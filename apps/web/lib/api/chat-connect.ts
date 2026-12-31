@@ -223,12 +223,13 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
   // link goes only to them, and they could as well connect a personal account and share it with the team.
   const reconnectsOwn = link.scope === "team" && Boolean(summary.account?.connectedByRequester);
   const addsToTeam = link.kind !== "channel" && link.scope === "team" && !link.connectionId;
-  // AIsa's accounts are for admins only, and its page takes whoever opens it.
+  // AIsa's accounts are for admins only.
   const adminRequired = byAisa ? !isOrgAdminRole(summary.actor.role) : link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
-  // WhatsApp and iMessage go on in a dialog of the signed-in console (/channels?connect=…), so the link's own user must be signed in.
-  const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage"))) && sessionUserId !== link.userId;
+  // A signed-in browser must match the intended recipient, including personal links and reconnects.
+  const signedInAsOther = sessionUserId !== null && sessionUserId !== link.userId;
+  const needsConsole = link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage");
+  const signInRequired = signedInAsOther || (!sessionUserId && (needsConsole || ((reconnectsOwn || addsToTeam) && !summary.chatOnly)));
   const notForAdmin = adminRequired && !isOrgAdminRole(summary.actor.role);
-  const signedInAsOther = (adminRequired || signInRequired) && Boolean(sessionUserId) && sessionUserId !== link.userId;
   return { ok: true, link, summary, adminRequired, notForAdmin, signInRequired, signedInAsOther };
 }
 
@@ -271,7 +272,7 @@ export function directStartPath(token: string): string {
  * to another account goes back to the page, which says whose link it is.
  */
 function signInFirst(read: ChatConnectRead, token: string, label?: string): string {
-  const chosen = read.link.chooseScope ? new URLSearchParams({ scope: "team", ...(label ? { name: label } : {}) }) : null;
+  const chosen = read.link.chooseScope ? new URLSearchParams({ scope: read.link.scope, ...(label ? { name: label } : {}) }) : null;
   const page = `/connect/${token}`;
   if (read.signedInAsOther) return `${page}?${chosen ?? "stay=1"}`;
   return `/login?next=${encodeURIComponent(chosen ? `${page}?${chosen}` : page)}`;
@@ -299,8 +300,6 @@ export async function startChatConnect(request: Request, later?: Later): Promise
   const sessionUserId = await resolveRequestUserId(request);
   const read = await readChatConnect(token, sessionUserId, scope === "team" || scope === "personal" ? scope : undefined);
   if (!read.ok) return redirect(donePath("expired"));
-  // The page is open to whoever holds the link. Someone else's browser must not agree for the person who asked.
-  if (sessionUserId && sessionUserId !== read.link.userId) delete read.link.roomSession;
   return beginChatConnect(request, read, typeof use === "string" && use ? use : null, token, typeof label === "string" ? label : undefined, later);
 }
 

@@ -434,6 +434,8 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
       : request.scope === "team"
         ? t("connectTeamTitle", { service })
         : t("connectPersonalTitle", { service });
+  const showScope = !(naming && request.chooseScope);
+  const scopeNamesTeam = showScope && request.scope === "team" && !request.account;
   const scope = request.account
     ? t(!request.missingAccess ? "connectScopeReconnect" : request.credentials ? "connectScopeMissingKeyAccess" : "connectScopeMissingAccess", { label: request.account })
     : request.scope === "team"
@@ -447,18 +449,19 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
         <div className={cn(SECTION, "pt-8 pb-7")}>
           <Pairing serviceName={service} iconUrl={request.iconUrl} />
           <h1 className="mt-7 text-[26px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance">{title}</h1>
-          {naming && request.chooseScope ? null : <p className="mt-2 text-[14px] text-muted-foreground">{scope}</p>}
+          {!scopeNamesTeam && <p className="mt-2 text-[14px] font-medium wrap-anywhere">{t("connectTargetTeam", { org: request.orgName })}</p>}
+          {showScope && <p className="mt-2 text-[14px] text-muted-foreground wrap-anywhere">{scope}</p>}
         </div>
 
         <div className={cn(SECTION, "space-y-6 border-t border-border pt-6 pb-7")}>
           {request.bank && request.mode === "oauth" ? <p className="text-[14px] leading-relaxed text-muted-foreground">{t("connectBankNotice")}</p> : null}
-          {request.notForAdmin ? (
-            <Notice>{t("connectAskAdmin", { name: request.memberName, service })}</Notice>
-          ) : request.signedInAsOther ? (
+          {request.signedInAsOther ? (
             <>
               <Notice>{t("connectWrongAccount", { name: request.memberName })}</Notice>
               <SwitchAccountButton />
             </>
+          ) : request.notForAdmin ? (
+            <Notice>{t("connectAskAdmin", { name: request.memberName, service })}</Notice>
           ) : request.adminRequired ? (
             <>
               <Notice>{t("connectAdminRequired")}</Notice>
@@ -494,7 +497,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
               </div>
             </>
           )}
-          {request.mode === "oauth" && request.adminApproval && !request.adminRequired && !request.signInRequired ? (
+          {request.mode === "oauth" && request.adminApproval && !request.signedInAsOther && !request.adminRequired && !request.signInRequired ? (
             <div className="border-t border-border pt-6"><AdminApprovalLink approval={request.adminApproval} surface="chat" /></div>
           ) : null}
         </div>

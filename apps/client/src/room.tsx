@@ -396,7 +396,7 @@ function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string
   const live = () => message().id.startsWith("live:");
   const open = () => chat.waiting().find(({ id }) => id === message().id) ?? null;
   const scheduled = computed(() => live() ? null : scheduledReply(message().text));
-  const signIn = computed(() => live() ? null : parseChatSignIn(message().text, new URL(serverUrl("/")).origin));
+  const signIn = computed(() => live() || message().issuedSignIn !== true ? null : parseChatSignIn(message().text, new URL(serverUrl("/")).origin));
   const access = computed(() => live() ? null : docAccessMessage(message().text));
   const prompt = computed(() => live() ? null : chat.promptOf(message().id));
   /** A batch that no longer waits, and which of its rows were sent, from 1. Null where nobody chose on its card. */

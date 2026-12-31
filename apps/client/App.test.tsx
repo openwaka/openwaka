@@ -16,7 +16,7 @@ const approval = (id: string, title = "Schedule Morning stock check?", detail = 
 const EMAILS = ["To: ann@shop.test — Invoice 7", "To: ben@shop.test — Invoice 8", "To: cem@shop.test — Invoice 9<br>Hi Cem,<br><br>Your \\<paid\\> copy — thank you."];
 const BATCH = `<!--waka-batch:ask.1-->\nSend 3 emails?\n\n${EMAILS.map((email) => `- ${email}`).join("\n")}\n\n1. Approve\n2. Deny`;
 
-type Entry = { id: string; role: "user" | "assistant"; text: string; files?: { url: string; filename: string }[] };
+type Entry = { issuedSignIn?: boolean; id: string; role: "user" | "assistant"; text: string; files?: { url: string; filename: string }[] };
 type Request = { url: string; body?: string | null };
 const bodyOf = (request: Request) => JSON.parse(request.body!) as Record<string, unknown>;
 type Network = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
@@ -37,7 +37,7 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
     network: {
       [`GET ${SERVER}/eve/v1/web/requests`]: { body: { items: [] } },
       [`GET ${SERVER}/eve/v1/web*`]: ({ url }: Request) => ({ body: {
-        messages: place(new URL(url).searchParams.get("conversation")).map(({ id, role, text, files = [] }) => ({ id, role, parts: [...files.map((file) => ({ type: "file", ...file })), { type: "text", text }] })),
+        messages: place(new URL(url).searchParams.get("conversation")).map(({ id, role, text, files = [], issuedSignIn }) => ({ id, role, metadata: { issuedSignIn }, parts: [...files.map((file) => ({ type: "file", ...file })), { type: "text", text }] })),
         pending: [], handled,
       } }),
       [`POST ${SERVER}/eve/v1/web`]: (request: Request) => {
@@ -328,10 +328,15 @@ test("opens a linked doc in the app, and a site in the browser", async () => {
 
 test("opens the sign-in of a card that still waits, and says how to get another once one ran out", async () => {
   const card = (service: string) => chatSignInMarkdown(`I need your ${service} account.`, service, `${SERVER}/connect/${service}`);
-  const server = waka([assistant("old", chatSignInSettledMarkdown(card("Notion"), { ending: "expired", service: "notion" })), assistant("now", card("Linear"))]);
+  const server = waka([
+    assistant("note", card("Calendar")),
+    { ...assistant("old", chatSignInSettledMarkdown(card("Notion"), { ending: "expired", service: "notion" })), issuedSignIn: true },
+    { ...assistant("now", card("Linear")), issuedSignIn: true },
+  ]);
   const app = await openChat(server.network);
   await app.waitFor("text:Not connected. Say “try again” and I'll send a new button.");
   expect(app.count("role:button[Connect Notion]")).toBe(0);
+  expect(app.count("role:button[Connect Calendar]")).toBe(0);
   await app.press("role:button[Connect Linear]");
   expect(app.openedUrls()).toEqual([`${SERVER}/connect/Linear`]);
 });

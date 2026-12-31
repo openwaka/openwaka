@@ -31,8 +31,9 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 
 ## How to use it
 
-- Name the account when it matters: "post this on the EU shop account".
-- To change who can use your account, open it and choose an option under **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Waka in a direct chat to add them. For **Whole team**, confirm with **Share with whole team**. You and team admins can change it.
+- Before connecting or reconnecting, check the team. Switch accounts if prompted.
+- Name the account, e.g. “Post on the EU shop account.”
+- You and team admins manage **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Waka to add them in direct chat. For **Whole team**, confirm with **Share with whole team**.
 - An account shared with you shows whose it is. You can read its tool permissions. **Remove from my list**, or asking in a direct chat, ends your access.
 - If several accounts match and the choice matters, Waka asks which to use.
 - Direct chats support all three types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Waka prefers a matching team account otherwise. If only your account matches, Waka uses it. Enabled [Slack Connect](channel-slack.md) rooms allow only **External** team accounts. Unverified rooms have no access.

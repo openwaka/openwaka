@@ -24,6 +24,7 @@ Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas espec
 
 ## Como usar
 
+- Ao conectar ou reconectar, confira o nome da equipe. Se estiver usando a conta de outra pessoa na Waka, troque de conta primeiro.
 - Diga o nome da conta quando fizer diferença: "publique isto na conta da loja da UE".
 - Em **Acesso**, selecione colegas por nome ou e-mail e salve, ou peça por DM. Confirme **Toda a equipe** com **Compartilhar com toda a equipe**. Você e os admins podem mudar isso.
 - Uma conta compartilhada com você mostra de quem ela é. Você pode ver as permissões das ferramentas. **Remover da minha lista**, ou um pedido em uma conversa direta, encerra seu acesso.

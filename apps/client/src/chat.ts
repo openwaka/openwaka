@@ -20,7 +20,7 @@ import type { Upload } from "./uploads";
  * `files` are the ones the person sent with it. `run` is the job's last run when it brought no result: it failed, or it asks whether to go on.
  * `unsent` marks one that never reached the server.
  */
-export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; files?: Attachment[]; run?: JobResult; unsent?: boolean };
+export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; issuedSignIn?: boolean; files?: Attachment[]; run?: JobResult; unsent?: boolean };
 
 /** What a press carries: the request and option it answers, and the terms on that card. */
 type Metadata = Pick<ChatPromptOption, "answer"> & Partial<NonNullable<ChatPromptOption["always"]> & NonNullable<ChatPromptOption["budget"]> &
@@ -119,7 +119,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const history = await response.json() as ChatHistory;
     const next = history.messages.map(({ id, role, metadata, parts }) => ({
-      id, role, at: metadata?.at, text: parts.map((part) => part.type === "text" ? part.text : "").join(""),
+      id, role, at: metadata?.at, issuedSignIn: metadata?.issuedSignIn, text: parts.map((part) => part.type === "text" ? part.text : "").join(""),
       files: parts.flatMap((part) => part.type === "file" ? [asFile(part.url, part.filename)] : []),
     }));
     return { history, next };

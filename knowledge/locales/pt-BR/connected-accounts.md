@@ -27,7 +27,7 @@ Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas espec
 - Diga o nome da conta quando fizer diferença: "publique isto na conta da loja da UE".
 - Em **Acesso**, selecione colegas por nome ou e-mail e salve, ou peça por DM. Confirme **Toda a equipe** com **Compartilhar com toda a equipe**. Você e os admins podem mudar isso.
 - Uma conta compartilhada com você mostra de quem ela é. Você pode ver as permissões das ferramentas. **Remover da minha lista**, ou um pedido em uma conversa direta, encerra seu acesso.
-- Se mais de uma conta servir e a escolha fizer diferença, a Waka pergunta qual usar.
+- Ao enviar vários e-mails de uma vez em uma conversa direta, a Waka mostra a conta correspondente no cartão de aprovação. Se mais de uma conta servir, a Waka pergunta qual usar.
 - Chats diretos aceitam os três tipos. Em canais internos verificados e DMs de grupo do Slack, diga “minha caixa de entrada” para usar sua conta ou uma compartilhada com você. Sem indicação, a Waka prefere a conta da equipe e usa a sua se for a única opção. O [Slack Connect](channel-slack.md) permite apenas contas da equipe **External**. Salas não verificadas ficam sem acesso.
 - Em Integrações, renomeie, reconecte ou desconecte. No chat, renomeie até 20 por serviço ou desconecte uma, com sua aprovação. Gerencie contas pessoais e permissões por DM. Renomear mantém o acesso. Desconectar remove a conta e seus dados em [sites](sites.md).
 

@@ -27,7 +27,7 @@ Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre
 - Nennen Sie das Konto beim Namen, wenn es darauf ankommt: „Poste das auf dem EU-Shop-Konto“.
 - Unter **Zugriff** Personen per Name oder E-Mail auswählen und speichern oder Waka per DM bitten. **Ganzes Team** mit **Mit ganzem Team teilen** bestätigen. Sie und Admins können die Freigabe ändern.
 - Bei einem mit Ihnen geteilten Konto sehen Sie, wem es gehört, und können die Tool-Berechtigungen lesen. **Aus meiner Liste entfernen** oder eine Bitte im Direktchat beendet Ihren Zugriff.
-- Passt mehr als ein Konto und ist die Wahl wichtig, fragt Waka, welches er nutzen soll.
+- Wenn Sie im Direktchat mehrere E-Mails auf einmal senden, zeigt Waka das passende Konto auf der Freigabekarte an. Passen mehrere Konten, fragt Waka, welches Sie nutzen möchten.
 - Direktchats erlauben alle drei Typen. In geprüften internen Slack-Kanälen und Gruppen-DMs wählen Sie mit „mein Postfach“ Ihr Konto oder ein mit Ihnen geteiltes. Sonst bevorzugt Waka passende Teamkonten, dann Ihr Konto. [Slack Connect](channel-slack.md) erlaubt nur Teamkonten mit **External**. Ungeprüfte Räume bleiben gesperrt.
 - Unter Integrationen umbenennen, neu verbinden oder trennen. Im Chat bis zu 20 je Dienst umbenennen oder eines mit Ihrer Freigabe trennen. Persönliche Konten und Tool-Rechte nur im Direktchat verwalten. Umbenennen erhält Zugriff, Trennen entfernt Konto und [Website-Daten](sites.md).
 

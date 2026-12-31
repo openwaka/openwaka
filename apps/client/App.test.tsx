@@ -91,9 +91,11 @@ async function openHome(network: object, storage: Record<string, string> = { "we
     // The first route that matches answers, so a test's own come before the team's.
     network: { ...network, ...Object.fromEntries(Object.entries(TEAM).filter(([route]) => !(route in network))) } as Network,
   });
-  // nsh knows what a page has a moment before an iPhone shows it, and until then a press fails. Such a press is made again.
+  // nsh knows what a page has a moment before an iPhone shows it, and until then a press fails. Such a press is made again. And when the
+  // page over it begins to slide away, iOS 27 has the home page further left for a moment: a press measured then lands beside its target.
   const press = app.press.bind(app);
   app.press = async (target) => {
+    await app.waitUntil(() => (app.layout("id:ask")?.x ?? 0) >= 0);
     for (const end = Date.now() + 5000; ;) {
       try { return await press(target); } catch (error) {
         if (Date.now() > end || !String(error).includes("no native view")) throw error;
@@ -117,10 +119,22 @@ const hello = () => waka([assistant("hello", "Hi, I'm Setall.")]);
 
 /** A wide window, as a computer's, has the sidebar in place of a phone's home page. */
 const wide = (app: App) => app.count("id:sidebar") > 0;
+
+/**
+ * Presses, and presses again if that did not show what it leads to at once. A panel of an iPhone that closed under a question of the system still
+ * takes the presses for up to a quarter of a second after the question has left the screen. Nothing on the screen tells when that ends.
+ */
+async function pressFor(app: App, target: string, shown: string) {
+  for (let tries = 1; ; tries++) {
+    await app.press(target);
+    try { return await app.waitFor(shown, { timeout: 2000 }); } catch (error) { if (tries === 3) throw error; }
+  }
+}
+
 /** Opens the options of the open job again after a choice, which closes them. They cover its bar until they are gone: a menu on a computer, a sheet on a phone. */
 async function optionsAgain(app: App) {
   for (const part of ["role:menuitem", "role:button[Close]", "role:button[Delete]"]) await app.waitFor(part, { state: "gone" });
-  await app.press("id:bar");
+  await pressFor(app, "id:bar", wide(app) ? "role:menuitem" : "role:button[Close]");
 }
 
 /** Waits until the list says this about a conversation. A row of the sidebar says it to a screen reader, and shows a dot at most. */
@@ -802,7 +816,7 @@ test("changes the days of a job, pauses it, and says when the server refuses", a
   await saveTime(app, "18:00");
   await timeClosed(app);
   await app.waitFor("id:schedule >> text:Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
-  await app.press("id:bar");
+  await optionsAgain(app);
   await app.press("text:Pause");
   await app.waitUntil(() => asked.length === 2);
   await app.waitFor("id:schedule >> text:Paused: Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
@@ -871,7 +885,7 @@ test("deletes a job with its task after asking, and offers one that needs no too
   if (wide(app)) await app.waitFor("id:chat");
   await app.waitFor("text:Compare 2 competitors");
   // On a computer the conversation beside the list offers it too.
-  await app.press("text:Compare 2 competitors >> nth=0");
+  await pressFor(app, "text:Compare 2 competitors >> nth=0", wide(app) ? "id:chat" : "id:job");
   // A computer begins with it in the member's own chat, and a phone in a conversation of its own.
   await app.waitFor("text:ok");
   if (wide(app)) return;
@@ -893,8 +907,7 @@ test("deletes what an admin said about a teammate's job before the job itself", 
     },
   });
   for (const [said, option, about] of [[1, "Delete conversation", "The job itself stays."], [0, "Delete", "It stops running"]] as const) {
-    await app.press("id:job-stock");
-    await app.waitFor("id:schedule");
+    await pressFor(app, "id:job-stock", "id:schedule");
     expect(app.count("text:12 blankets are left.")).toBe(said);
     await app.press("id:bar");
     if (wide(app)) {
@@ -1062,8 +1075,6 @@ test("offers a new member without tools or colleagues something to try, and what
   }, {});
   await app.press("role:button[Skip for now]");
   await app.waitFor("id:ask");
-  // An iPhone can lose a press while a page still slides away.
-  if (!wide(app)) await app.wait(SETTLED);
   // On a small phone the card, which loads by itself, moves the list below it out of sight. The member scrolls to it: a press
   // that has to scroll first can land on the card on Android.
   await app.waitFor("id:setup >> text:Invite your team");
@@ -1218,11 +1229,8 @@ test("says what the team still has to do and what a teammate brings it, until al
   tools = true;
   await app.press(wide(app) ? "id:setup >> role:button[Connect a tool]" : "text:Connect a tool");
   await app.waitFor("id:tools");
-  if (app.count("role:button[Back]")) {
-    await app.press("role:button[Back]");
-    // An iPhone can lose a press while a page still slides away.
-    await app.wait(SETTLED);
-  } else await app.press("id:ask");
+  if (app.count("role:button[Back]")) await app.press("role:button[Back]");
+  else await app.press("id:ask");
   await app.waitFor("id:setup >> text:2 people don't have Setall yet");
   await app.press(wide(app) ? "id:setup >> role:button[Invite your team]" : "text:Invite your team");
   await app.waitFor("role:button[Invite all 2 people]");

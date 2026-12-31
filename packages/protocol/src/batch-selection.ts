@@ -86,9 +86,16 @@ export function answeredIndices(label: string | null | undefined, card: { headin
   return label?.startsWith(copy.sent + " ") ? selectedIndices(label.slice(copy.sent.length), card.rows.length) : null;
 }
 
+/** Preserve the exact rows used for the selection check. Decode only in the batch reader. */
+export function webBatchPrompt(id: string, prompt: string) {
+  if (!prompt.includes("<!--")) return `<!--waka-batch:${id}-->\n${prompt}`;
+  return `<!--waka-batch:${id} quoted-comments-->\n${prompt.replaceAll("&", "&amp;").replaceAll("<!--", "&lt;!--")}`;
+}
+
 export function webBatchCard(body: string) {
-  const marker = /<!--waka-batch:([A-Za-z0-9_.-]+)-->\s*\n/.exec(body);
+  const marker = /<!--waka-batch:([A-Za-z0-9_.-]+)( quoted-comments)?-->\s*\n/.exec(body);
   if (!marker) return null;
-  const card = batchRows(body.slice(marker.index + marker[0].length));
+  const raw = body.slice(marker.index + marker[0].length);
+  const card = batchRows(marker[2] ? raw.replaceAll("&lt;!--", "<!--").replaceAll("&amp;", "&") : raw);
   return card && { ...card, id: marker[1]!, intro: body.slice(0, marker.index).trim() };
 }

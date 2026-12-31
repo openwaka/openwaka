@@ -1,3 +1,6 @@
+import { mapApiReminderToDemo } from "../../lib/api/reminder-view-model";
+import { resolveTaskPauseState } from "../../lib/unified-goals";
+import { unifiedTurn } from "../lib/task-rollout";
 import { gmailReplyRead } from "../integrations/connectors";
 import { watchGmailReply } from "../lib/gmail-follow-up";
 import { sameMemberResponder } from "../lib/approval-ux";
@@ -677,10 +680,14 @@ export const runScheduledTask = defineTool({
 });
 
 /** `allTeam` lists the team tasks every member sees on the Automations page, including their instructions and approved actions in verified internal chats. */
-export function listScheduledTasksTool(offerTeam: boolean) {
-  const schema = z.object({
+export function listOptions(offerTeam: boolean) {
+  return z.object({
     ...(offerTeam && { savedResults: z.boolean().optional().describe("List only tasks with refused results and their run IDs for Send again."), allTeam: z.boolean().optional().describe("True for every team task, also from other chats.") }),
   }).strict();
+}
+
+export function listScheduledTasksTool(offerTeam: boolean, unified = false, id?: string) {
+  const schema = listOptions(offerTeam);
   return defineTool({
     description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks. actions: what a task's runs may do without asking, in the shape update_scheduled_task takes.",
     inputSchema: schema,
@@ -695,6 +702,7 @@ export function listScheduledTasksTool(offerTeam: boolean) {
           ...(actor.userId && !allTeam ? [{ OR: [{ chatId: actor.chatId }, { createdByUserId: actor.userId }] }] : []),
         ],
         ...((actor.teamOnly || allTeam) && { visibility: "org" }),
+        ...(id && { id }),
         status: { in: savedResults ? ["active", "paused", "completed"] : ["active", "paused"] },
       };
       if (savedResults) {
@@ -712,7 +720,17 @@ export function listScheduledTasksTool(offerTeam: boolean) {
       const paces = await quietPaces(rows);
       // What runs may do names people and accounts, so keep it out of external or unverified rooms.
       const approved = !verified ? new Map<string, unknown[]>() : await approvedActionsOf(rows.map(row => row.id));
-      const tasks = rows.map(row => ({ ...view(row, undefined, paces.get(row.id)), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) })), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
+      const history = unified && verified ? await loadReminderRuns(rows, 1, [], verified.userId) : null;
+      const tasks = rows.map(row => {
+        const task = { ...view(row, undefined, paces.get(row.id)), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) };
+        if (!unified) return task;
+        const reminder = mapApiReminderToDemo({ ...row, nextRunAt: null, schedule: task.schedule,
+          mine: row.createdByUserId === actor.userId, canManage: canManageReminder(actor, row), runs: history?.runs.get(row.id) });
+        const { inProgress, waiting } = resolveTaskPauseState({ kind: "reminder", reminder });
+        return { ...task, key: (row.kind === "once" ? "once:" : "schedule:") + row.id,
+          section: inProgress ? "active" : "completed", waiting };
+      });
+      const now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
       return {
@@ -1586,4 +1604,26 @@ export async function reminderTools(ctx: DynamicContext) {
   };
 }
 
-export default defineDynamic((ctx) => ctx.session.auth.current?.attributes.scheduledOccurrenceId ? scheduledRunTools(ctx) : reminderTools(ctx));
+export default defineDynamic((ctx) => ctx.session.auth.current?.attributes.scheduledOccurrenceId ? scheduledRunTools(ctx) : unifiedTurn(ctx) ? null : reminderTools(ctx));
+
+export async function checkScheduleKind(auth: MemberAuth, id: string, once: boolean) {
+  const row = await lookup(await reminderActor(auth), id);
+  if ((row.kind === "once") !== once) throw new Error("Task type changed. Read tasks again.");
+}
+
+export function scheduleEdits(tools: NonNullable<Awaited<ReturnType<typeof reminderTools>>>, platform?: string) {
+  const { schedule_task, update_scheduled_task, run_scheduled_task } = tools;
+  const schema = updateTaskSchema(minIntervalMinutesForEnv(), platform === "teams" || platform === "slack" ? platform : undefined);
+  return {
+    schedule_task,
+    update_scheduled_task: { ...update_scheduled_task,
+      description: update_scheduled_task.description!.replace("list_scheduled_tasks. Set status to paused or active to pause or resume.", "tasks.")
+        .replace("edits, moves and resumes", "edits and moves").replace("contextMode, aisaBudgetUsd, pause and resume", "contextMode and aisaBudgetUsd"),
+      inputSchema: schema.omit({ status: true }).extend({ actions: schema.shape.actions.describe(schema.shape.actions.description!.replace("list_scheduled_tasks", "tasks")) }),
+    },
+    ...(run_scheduled_task && { run_scheduled_task: { ...run_scheduled_task,
+      description: run_scheduled_task.description!.replace("list_scheduled_tasks", "tasks"),
+      inputSchema: runNowInput.extend({ resendRunId: runNowInput.shape.resendRunId.describe(runNowInput.shape.resendRunId.description!.replace("list_scheduled_tasks", "tasks")) }),
+    } }),
+  };
+}

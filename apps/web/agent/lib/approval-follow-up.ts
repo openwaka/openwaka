@@ -59,6 +59,7 @@ function changedSomething(tool: string, output: unknown) {
   if (output && typeof output === "object" && "operationType" in output) {
     return output.operationType === "write" || output.operationType === "destructive";
   }
+  if (tool === "tasks") return !!output && typeof output === "object" && !("items" in output || "item" in output || "savedResults" in output || "error" in output);
   return /^(?:send_file|send_slack_dm|post_to_slack_channel|send_teams_dm|post_to_teams_room|answer_slack_dm|write_file|edit_file|publish_doc|send_email|schedule_task|update_scheduled_task|delete_doc)$/.test(tool);
 }
 

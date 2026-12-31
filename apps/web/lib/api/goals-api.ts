@@ -166,11 +166,11 @@ function summaryOf(item: Visible, actor: Creator, { people, replacements, spends
   };
 }
 
-export async function listGoalsForMember(actor: OrgActor) {
+export async function listGoalsForMember(actor: OrgActor, id?: string) {
   const creator = await creatorOf(actor);
   // Every page of the console reads this once a minute, so nothing here asks Slack.
   const [rows, slack, webGoals] = await Promise.all([
-    creator ? visibleGoals(creator) : [], connectionOf(actor.organizationId), isWebGoalsEnabled(actor.organizationId),
+    creator ? visibleGoals(creator, id) : [], connectionOf(actor.organizationId), isWebGoalsEnabled(actor.organizationId),
   ]);
   const data = creator && await summaryData(creator, rows);
   return { goals: rows.map(item => summaryOf(item, creator!, data!)), slackUrl: slackOpenUrl(slack), webGoals };

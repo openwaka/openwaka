@@ -257,6 +257,12 @@ test("reading a plugin skill records only the location, position band and respon
   assert.deepEqual(productProperties("waka_plugin_preview_finished", { ...response, ...fields }), response);
 });
 
+test("the first choice after installation contains only a category", () => {
+  assert.deepEqual(productProperties("waka_plugin_setup_choice", { action: "login", name: "secret", domain: "example.org" }), { action: "login" });
+  assert.deepEqual(productProperties("waka_plugin_setup_choice", { action: "later", installation: "private" }), { action: "later" });
+  assert.deepEqual(productProperties("waka_plugin_setup_choice", { action: "secret" }), {});
+});
+
 test("plugin link intent keeps the destination kind, never the destination or package", () => {
   const fields = { url: "https://example.org/terms", plugin: "example", filename: "setup.md" };
   for (const destination of ["privacy", "terms", "repository"]) {

@@ -207,6 +207,8 @@ Each supported HTTPS declaration gets a disabled, team-only [MCP record](../pack
 
 ### Plugin service sign-in
 
+After a successful installation with supported services, the [installer](../apps/web/components/plugin-import.tsx) offers sign-in for those installations only. It reads the same team catalog as the detail page. The admin can return later. Opening the offer starts no authorization, and a failed catalog load retries the list without installing again.
+
 The [service dialog](../apps/web/components/plugin-service-login.tsx) is available to team admins on the installed plugin. [Service actions](../apps/web/lib/api/plugin-service-admin.ts) take an installation ID and service ID, and look up the endpoint on the server. The team preview flag, current membership and installation binding are checked again before saving.
 
 1. **Sign in now** starts a fresh OAuth flow, optionally with a registered application's Client ID and Client Secret. A bearer token or single API key header can be used instead. A new sign-in clears the previous credentials and tool choices. For a token or key, listing tools must succeed before replacement. An OAuth callback can save a grant only for the same admin, current request, service and active installation.

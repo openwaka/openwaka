@@ -25,9 +25,9 @@ const methods = { oauth: "pluginBrowserLogin", registered: "pluginRegistered", b
 const modes = { off: "connectorToolOff", ask: "connectorToolAsk", auto: "connectorToolAuto" } as const;
 const selectStyle = "h-9 min-w-0 rounded-lg border bg-background px-2 text-sm";
 
-export function PluginServiceAction({ orgId, installationId, service, status, name, domain, reload }: {
+export function PluginServiceAction({ orgId, installationId, service, status, name, domain, reload, onLogin }: {
   orgId: string; installationId: string; service: ServiceAdmin; status: PluginServiceStatus;
-  name: string; domain: string; reload: () => void;
+  name: string; domain: string; reload: () => void; onLogin?: () => void;
 }) {
   const { t } = useLocale();
   const [screen, setScreen] = React.useState<Screen>();
@@ -152,7 +152,7 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
   return <div className="mt-2 flex flex-wrap gap-2">
     {reviewable && <Button size="sm" onClick={() => { setScreen("tools"); void review(); }}>{t("pluginSelectTools")}</Button>}
     {status !== "enabled" && <Button size="sm" variant={reviewable ? "outline" : "default"}
-      onClick={() => setScreen("login")}>{t(reviewable ? "pluginChangeLogin" : "pluginSignInNow")}</Button>}
+      onClick={() => { onLogin?.(); setScreen("login"); }}>{t(reviewable ? "pluginChangeLogin" : "pluginSignInNow")}</Button>}
     {service.enabled && <Button size="sm" variant="outline" onClick={() => setScreen("disable")}>{t("pluginStopService")}</Button>}
     <Dialog open={!!screen} onOpenChange={open => { if (!open) close(); }}>
       <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto [overflow-wrap:anywhere] sm:max-w-lg">

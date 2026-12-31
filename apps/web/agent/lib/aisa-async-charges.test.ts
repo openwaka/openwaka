@@ -92,6 +92,23 @@ test("reads a job settlement and rejects anything it cannot charge exactly", () 
   }
 });
 
+test("a temporary quote and a submitted job share one balance with independent rounding", async t => {
+  billing(t, "1.5");
+  const { orgId, auth } = await team(t, 100);
+  const holdId = randomUUID();
+  const reserve = (micros: number) => reserveAisaCredits({ orgId, holdId: randomUUID(), micros: BigInt(micros) });
+  assert.equal((await reserveAisaCredits({ orgId, holdId, micros: BigInt(90) })).ok, true);
+  const jobId = randomUUID();
+  const turn = { auth, sessionId: randomUUID(), turnId: randomUUID(), jobId, heldMicros: 40, readCall: null };
+  assert.equal(await registerAisaAsyncJob({ ...turn, transfer: { holdId, remaining: BigInt(30) } }), true);
+  assert.deepEqual(await readAvailableCredits(orgId), { balance: BigInt(100), held: BigInt(90), available: BigInt(10) });
+  assert.equal((await reserve(11)).ok, false);
+  assert.equal((await reserve(10)).ok, true);
+  assert.equal((await readAvailableCredits(orgId)).available, BigInt(0));
+  assert.equal(await readCreditBalance(orgId), BigInt(100));
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${"aisa-credit-hold:" + orgId}`);
+});
+
 test("a job belongs to the team that submitted it, and its hold comes out of what the team can spend", async (t) => {
   billing(t, "1.5");
   const { orgId } = await team(t, 10);

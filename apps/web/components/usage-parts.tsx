@@ -79,7 +79,7 @@ export function DailySpend({ usage, format }: { usage: UsageBreakdown; format: B
         bars={daily.map(({ date, totalMicros }, index) => ({
           key: date, value: Number(totalMicros), tip: fill(copy.dayTip, { date: format.day(day(index)), credits: spend(totalMicros, format) }),
         }))}
-        ticks={ticks.map(index => format.shortDay(day(index)))}
+        ticks={ticks.map(index => format.day(day(index)))}
       />
     </ChartPanel>
   );
@@ -194,10 +194,10 @@ export function UsageHeader({ title, ranges, range, onRange, format }: {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-      <div role="group" aria-label={copy.range} className="flex flex-wrap gap-1">
+      <div role="group" aria-label={copy.range} className="inline-flex max-w-full flex-wrap rounded-lg bg-accent p-0.5 dark:bg-muted">
         {ranges.map(option => (
           <button key={option} type="button" aria-pressed={range === option} onClick={() => onRange(option)}
-            className="rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-primary/10 aria-pressed:text-primary">
+            className="min-h-[30px] rounded-sm border border-transparent px-3 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-pressed:border-border aria-pressed:bg-card aria-pressed:text-foreground dark:text-muted-foreground dark:hover:text-foreground dark:aria-pressed:border-input dark:aria-pressed:bg-input/30 dark:aria-pressed:text-foreground">
             {option === "cycle" ? copy.cycle : fill(copy.shortDays, { days: parseInt(option, 10) })}
           </button>
         ))}

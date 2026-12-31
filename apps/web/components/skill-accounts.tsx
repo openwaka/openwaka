@@ -70,49 +70,52 @@ export function SkillAccounts({ providers }: { providers: string[] }) {
   const title = t("skillAccountsTitle");
   return (
     <section className="px-4 pt-4 md:px-8">
-      <h2 className="mb-2 text-sm font-medium">{title}</h2>
-      <ul aria-label={title} className="divide-y divide-border rounded-lg border border-border text-sm">
-        {rows.map(({ provider, target }, index) => {
-          const track = () => openCatalogItem("connectors", index, "skill_detail", orgId);
-          let label = provider;
-          let action: React.ReactNode = <Loader2 className="size-4 animate-spin" aria-hidden />;
-          if (target && (!all.data || aisaReady(all.data))) {
-            const { platform, source } = target;
-            label = source === "ads" && platform.social ? t("skillAccountsAds", { name: platform.id === "meta" ? "Meta" : platform.name }) : platform.name;
-            const state = all.data && platformState(target, all.data);
-            if (state === "connected") action = <Connected />;
-            else if (state === "admin") action = <span>{t("skillAccountsAdmin")}</span>;
-            else if (state === "choose") action = (
-              <a href={"/connector/" + encodeURIComponent(platform.id)} target="_blank" rel="noopener noreferrer"
-                onClick={track} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                {t("connectorReconnectAction")}<ArrowUpRight aria-hidden />
-              </a>
-            );
-            else if (state === "connect" || (state && typeof state === "object")) {
-              const reconnect = state === "connect" ? undefined : state;
-              action = (
-                <Button size="sm" variant="outline" onClick={() => { track(); setConnecting({ ...target, reconnect }); }}>
-                  {t(reconnect ? "connectorReconnectAction" : "connectorConnectAction")}
-                </Button>
+      {/* The same column as the banner above it. */}
+      <div className="mx-auto max-w-[780px]">
+        <h2 className="mb-2 text-sm font-medium">{title}</h2>
+        <ul aria-label={title} className="divide-y divide-border rounded-lg border border-border text-sm">
+          {rows.map(({ provider, target }, index) => {
+            const track = () => openCatalogItem("connectors", index, "skill_detail", orgId);
+            let label = provider;
+            let action: React.ReactNode = <Loader2 className="size-4 animate-spin" aria-hidden />;
+            if (target && (!all.data || aisaReady(all.data))) {
+              const { platform, source } = target;
+              label = source === "ads" && platform.social ? t("skillAccountsAds", { name: platform.id === "meta" ? "Meta" : platform.name }) : platform.name;
+              const state = all.data && platformState(target, all.data);
+              if (state === "connected") action = <Connected />;
+              else if (state === "admin") action = <span>{t("skillAccountsAdmin")}</span>;
+              else if (state === "choose") action = (
+                <a href={"/connector/" + encodeURIComponent(platform.id)} target="_blank" rel="noopener noreferrer"
+                  onClick={track} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  {t("connectorReconnectAction")}<ArrowUpRight aria-hidden />
+                </a>
               );
-            } else if (state !== undefined) action = <Unavailable retry={() => void all.mutate()} />;
-          } else if (catalog.data) {
-            const app = catalogApp(provider, catalog.data);
-            if (app && app.service !== "aisa") {
-              label = app.displayName;
-              action = app.accounts.active ? <Connected /> : <AppAction orgId={orgId} service={app.service} track={track} />;
-            } else action = null;
-          } else if (catalog.data === null) action = <Unavailable retry={() => void catalog.mutate()} />;
-          return (
-            <li key={provider} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1.5">
-              <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>
-              {action}
-            </li>
-          );
-        })}
-      </ul>
-      {connecting && <ServiceConnectDialog orgId={orgId} platform={connecting.platform} initialSource={connecting.source} reconnect={connecting.reconnect}
-        onClose={finished} onConnected={finished} />}
+              else if (state === "connect" || (state && typeof state === "object")) {
+                const reconnect = state === "connect" ? undefined : state;
+                action = (
+                  <Button size="sm" variant="outline" onClick={() => { track(); setConnecting({ ...target, reconnect }); }}>
+                    {t(reconnect ? "connectorReconnectAction" : "connectorConnectAction")}
+                  </Button>
+                );
+              } else if (state !== undefined) action = <Unavailable retry={() => void all.mutate()} />;
+            } else if (catalog.data) {
+              const app = catalogApp(provider, catalog.data);
+              if (app && app.service !== "aisa") {
+                label = app.displayName;
+                action = app.accounts.active ? <Connected /> : <AppAction orgId={orgId} service={app.service} track={track} />;
+              } else action = null;
+            } else if (catalog.data === null) action = <Unavailable retry={() => void catalog.mutate()} />;
+            return (
+              <li key={provider} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1.5">
+                <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>
+                {action}
+              </li>
+            );
+          })}
+        </ul>
+        {connecting && <ServiceConnectDialog orgId={orgId} platform={connecting.platform} initialSource={connecting.source} reconnect={connecting.reconnect}
+          onClose={finished} onConnected={finished} />}
+      </div>
     </section>
   );
 }

@@ -3,8 +3,11 @@ import { generateText } from "ai";
 import {
   billingEnabled, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, issueWebhookSetup, MAX_SCRIPT_SOURCE, PAGE_CHANGED, readAvailableCredits, tables,
 } from "@waka/db";
-import { defineDynamic, defineTool } from "eve/tools";
+import { defineDynamic, defineTool, type DynamicContext } from "eve/tools";
 import { z } from "zod";
+import { eventItems } from "../../lib/event-view-model";
+import { resolveTaskPauseState } from "../../lib/unified-goals";
+import { unifiedTurn } from "../lib/task-rollout";
 import { minIntervalMinutesForEnv } from "@waka/db/reminder-cadence";
 import { pinnedAppTrigger } from "../../lib/connector-approval-target";
 import { pageBaseline } from "../../lib/page-watch";
@@ -244,7 +247,7 @@ async function unnamedTeamsChannel(auth: MemberAuth, requested?: string) {
   }
 }
 
-export default defineDynamic(async ctx => {
+export async function eventTools(ctx: DynamicContext, unified = false) {
   const current = await actorFor(ctx.session.auth, () => turnChatAudience(ctx));
   if (!current) return null;
   const locale = await memberLocale(current.userId);
@@ -374,6 +377,12 @@ export default defineDynamic(async ctx => {
         // Project JSON-only fields (ISO strings for dates) so Eve's tool output serialization never sees Date objects.
         // Output quotes events and belongs in the creator's private chat, so the model gets only how the last run ended.
         const health = await subscriptionHealth(sources);
+        const states = unified ? eventItems({ items }).map(event => {
+          const { inProgress, waiting } = resolveTaskPauseState({ kind: "event", event: {
+            ...event, lastRunAt: event.lastRunAt && new Date(event.lastRunAt).toISOString(), createdAt: new Date(event.createdAt).toISOString(),
+          } });
+          return { key: "event:" + event.id, section: inProgress ? "active" : "completed", waiting };
+        }) : [];
         const serializeSource = ({ id, name, kind, status, slackChannelId, webhookAuthMode, lastEventAt, canManage,
           lastError, connectionId, appTriggerId, appTriggerConfig, lastCheckAt }: (typeof sources)[number]) => ({
           ...(kind === "app" && { triggerId: appTriggerId, config: appTriggerConfig, lastError,
@@ -384,8 +393,8 @@ export default defineDynamic(async ctx => {
           items: items.map(({
             id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, deliveryChannel, deliveryPlatform, deliverySlackChannel, status, visibility,
             consecutiveFailures, lastError, lastRunAt, canManage, lastRun, source,
-          }) => ({
-            id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, deliveryChannel, deliveryPlatform, deliverySlackChannel, status, visibility,
+          }, index) => ({
+            ...states[index], id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, deliveryChannel, deliveryPlatform, deliverySlackChannel, status, visibility,
             consecutiveFailures, lastError, lastRunAt: lastRunAt?.toISOString() ?? null, canManage,
             lastRun: lastRun ? { status: lastRun.status } : null,
             source: serializeSource(source),
@@ -607,4 +616,20 @@ export default defineDynamic(async ctx => {
       },
     }),
   };
-});
+}
+
+export default defineDynamic(ctx => unifiedTurn(ctx) ? null : eventTools(ctx));
+
+export function eventEdits(tools: NonNullable<Awaited<ReturnType<typeof eventTools>>>) {
+  const { list_app_triggers, create_event_trigger, test_event_trigger, manage_event_trigger } = tools;
+  return {
+    list_app_triggers, test_event_trigger,
+    create_event_trigger: { ...create_event_trigger, inputSchema: newHandler.safeExtend({
+      sourceId: newHandler.shape.sourceId.describe("Reuse a manageable source from tasks."),
+    }) },
+    manage_event_trigger: { ...manage_event_trigger,
+      description: manage_event_trigger.description!.replace("Pause, resume or edit", "Edit"),
+      inputSchema: update.safeExtend({ action: update.shape.action.exclude(["pause", "resume"]) }),
+    },
+  };
+}

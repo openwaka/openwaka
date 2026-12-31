@@ -52,7 +52,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPay, Inc. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Setall service at setall.com, the Setall Slack App and Setall for Microsoft Teams.",
-    updated: "Last updated: December 28, 2026",
+    updated: "Last updated: December 31, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -85,7 +85,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         table: {
           headers: ["Slack bot scope", "Why Setall uses it"],
           rows: [
-            ["app_mentions:read, chat:write, assistant:write", "Receive @Waka mentions in channels, show turn status, and post replies or approval buttons back to the thread or DM."],
+            ["app_mentions:read, chat:write, assistant:write", "Receive @Setall mentions in channels, show turn status, and post replies or approval buttons back to the thread or DM."],
             ["channels:history, groups:history, im:history, mpim:history", "Read the thread or DM where a team member messages or @mentions Setall. In channels Setall has joined, it can also read recent messages and earlier threads when a member asks, including in another joined channel that member can access. Private or shared channels can only be read from inside that channel or a 1:1 DM with Setall. Scheduled tasks can read the messages and files needed for a report a member has set up. An event trigger that a member creates and explicitly approves receives new messages from the channels that member chose, and Setall acts on them as instructed."],
             ["canvases:read, canvases:write", "Read and edit Slack canvases within the requesting member’s permissions. Create a canvas on request and share it with the current conversation or the requester."],
             ["lists:read, lists:write", "Read and edit Slack Lists within the requesting member’s permissions. Share new lists with the current conversation or the requester."],
@@ -229,7 +229,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPay, Inc.（以 AIsa 名义运营）在你和团队使用 setall.com 托管版 Setall、Setall Slack 应用和 Microsoft Teams 版 Setall 时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 28 日",
+    updated: "最后更新：2026 年 12 月 31 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -262,8 +262,8 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         table: {
           headers: ["Slack 权限范围", "具体用途"],
           rows: [
-            ["app_mentions:read, chat:write, assistant:write", "接收频道里的 @Waka 提及、展示执行进度，并把回复或确认按钮发回原话题或私聊。"],
-            ["channels:history, groups:history, im:history, mpim:history", "读取成员发给 Setall 的私信，或 @Waka 所在的话题。在 Setall 已加入的频道里，成员提出请求时，它还可以读取近期消息和更早的话题，包括该成员有权访问的其他已加入频道。私有频道和共享频道只能在该频道内，或在与 Setall 的一对一私信中读取。定时任务可以读取生成报告所需的消息和文件，报告由成员自己设置。成员创建并明确批准的事件触发器，会接收该成员所选频道里的新消息，并按设定的要求处理。"],
+            ["app_mentions:read, chat:write, assistant:write", "接收频道里的 @Setall 提及、展示执行进度，并把回复或确认按钮发回原话题或私聊。"],
+            ["channels:history, groups:history, im:history, mpim:history", "读取成员发给 Setall 的私信，或 @Setall 所在的话题。在 Setall 已加入的频道里，成员提出请求时，它还可以读取近期消息和更早的话题，包括该成员有权访问的其他已加入频道。私有频道和共享频道只能在该频道内，或在与 Setall 的一对一私信中读取。定时任务可以读取生成报告所需的消息和文件，报告由成员自己设置。成员创建并明确批准的事件触发器，会接收该成员所选频道里的新消息，并按设定的要求处理。"],
             ["canvases:read, canvases:write", "按成员的请求，在其权限范围内阅读和编辑 Slack 画布，或新建画布并分享给当前会话或请求人。"],
             ["lists:read, lists:write", "在请求人的权限范围内读写 Slack 清单。新建的清单会分享给当前会话或请求人。"],
             ["channels:join", "让管理员在接入时或在 Slack 频道设置中将 Setall 加入选定的公开频道，或在成员提出要求并批准后加入公开频道。"],
@@ -401,7 +401,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPay, Inc. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Setall em setall.com, o app Setall para Slack e a Setall para Microsoft Teams.",
-    updated: "Última atualização: 28 de dezembro de 2026",
+    updated: "Última atualização: 31 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -434,7 +434,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         table: {
           headers: ["Escopo de bot do Slack", "Finalidade"],
           rows: [
-            ["app_mentions:read, chat:write, assistant:write", "Receber menções @Waka, mostrar andamento e enviar respostas ou botões de confirmação no tópico ou DM."],
+            ["app_mentions:read, chat:write, assistant:write", "Receber menções @Setall, mostrar andamento e enviar respostas ou botões de confirmação no tópico ou DM."],
             ["channels:history, groups:history, im:history, mpim:history", "Ler o tópico ou a DM em que um membro da equipe conversa com a Setall ou a menciona. Nos canais em que a Setall está, ela também pode ler mensagens recentes e tópicos anteriores quando um membro pede, inclusive em outro canal em que ela está e que esse membro pode acessar. Canais privados ou compartilhados só podem ser lidos dentro do próprio canal ou em uma DM individual com a Setall. Tarefas agendadas podem ler as mensagens e os arquivos necessários para um relatório que um membro configurou. Um gatilho de eventos que um membro cria e aprova explicitamente recebe as novas mensagens dos canais escolhidos por esse membro, e a Setall age conforme as instruções dele."],
             ["canvases:read, canvases:write", "Ler e editar canvases do Slack dentro das permissões de quem fez o pedido. Criar um canvas a pedido de um membro e compartilhá-lo com a conversa atual ou com quem pediu."],
             ["lists:read, lists:write", "Ler e editar listas do Slack dentro das permissões de quem fez o pedido. Compartilhar novas listas com a conversa atual ou com quem pediu."],
@@ -881,7 +881,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             title: "Start chatting",
-            body: "In Chat apps, select Open chat next to Slack to send Setall a direct message. To ask in a channel, invite Setall to the channel and mention @Waka.",
+            body: "In Chat apps, select Open chat next to Slack to send Setall a direct message. To ask in a channel, invite Setall to the channel and mention @Setall.",
           },
         ],
       },
@@ -891,11 +891,11 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "Why isn’t Setall replying in my channel?",
-            a: "Enter /invite @Waka in the channel to invite Setall. Then check that your workspace is still connected at openwaka.com/channels.",
+            a: "Enter /invite @Setall in the channel to invite Setall. Then check that your workspace is still connected at openwaka.com/channels.",
           },
           {
             q: "How does Setall match Slack members to my Setall team?",
-            a: "Setall checks for a team member with the same verified Slack email. If there’s no match, a full workspace member can join the team by sending a DM or mentioning @Waka. Guests need a matching team account. Bots, deleted accounts and users from other workspaces can’t start a request.",
+            a: "Setall checks for a team member with the same verified Slack email. If there’s no match, a full workspace member can join the team by sending a DM or mentioning @Setall. Guests need a matching team account. Bots, deleted accounts and users from other workspaces can’t start a request.",
           },
           {
             q: "How do I disconnect Slack and remove stored tokens?",
@@ -964,7 +964,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             title: "开始对话",
-            body: "在「聊天应用」里点击 Slack 旁的「打开聊天」，就能私信 Setall。想在频道里使用，先邀请 Setall 加入频道，再发消息时 @Waka。",
+            body: "在「聊天应用」里点击 Slack 旁的「打开聊天」，就能私信 Setall。想在频道里使用，先邀请 Setall 加入频道，再发消息时 @Setall。",
           },
         ],
       },
@@ -973,12 +973,12 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         heading: "2. Slack 常见问题排查",
         qa: [
           {
-            q: "在频道里 @Waka 没有回复怎么办？",
-            a: "在频道里输入 /invite @Waka，邀请 Setall 加入。然后打开 openwaka.com/channels，确认工作区的状态是「已接入」。",
+            q: "在频道里 @Setall 没有回复怎么办？",
+            a: "在频道里输入 /invite @Setall，邀请 Setall 加入。然后打开 openwaka.com/channels，确认工作区的状态是「已接入」。",
           },
           {
             q: "在 Slack 里使用 Setall，需要先加入团队吗？",
-            a: "如果你在 Slack 验证过的邮箱与团队成员的邮箱一致，Setall 会使用已有账号。否则，工作区正式成员首次私信 Setall 或在频道里 @Waka 时，会自动加入团队。访客只有在邮箱匹配时才能使用。机器人、已删除的账号和其他工作区的用户无法发起请求。",
+            a: "如果你在 Slack 验证过的邮箱与团队成员的邮箱一致，Setall 会使用已有账号。否则，工作区正式成员首次私信 Setall 或在频道里 @Setall 时，会自动加入团队。访客只有在邮箱匹配时才能使用。机器人、已删除的账号和其他工作区的用户无法发起请求。",
           },
           {
             q: "如何断开 Slack 连接并删除已保存的令牌？",
@@ -1048,7 +1048,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             title: "Comece a conversar",
-            body: "Em Apps de mensagens, clique em Abrir conversa ao lado de Slack para mandar uma mensagem direta à Setall. Para usar um canal, convide a Setall e marque @Waka na mensagem.",
+            body: "Em Apps de mensagens, clique em Abrir conversa ao lado de Slack para mandar uma mensagem direta à Setall. Para usar um canal, convide a Setall e marque @Setall na mensagem.",
           },
         ],
       },
@@ -1057,12 +1057,12 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         heading: "2. Solução de problemas no Slack",
         qa: [
           {
-            q: "Por que a Setall não responde quando marco @Waka em um canal?",
-            a: "Digite /invite @Waka para convidar a Setall para o canal. Depois, confira em openwaka.com/channels se o workspace continua conectado.",
+            q: "Por que a Setall não responde quando marco @Setall em um canal?",
+            a: "Digite /invite @Setall para convidar a Setall para o canal. Depois, confira em openwaka.com/channels se o workspace continua conectado.",
           },
           {
             q: "Preciso entrar na equipe antes de usar a Setall no Slack?",
-            a: "Se o e-mail verificado no Slack corresponder ao de uma conta da equipe, a Setall usa essa conta. Caso contrário, membros plenos do workspace entram na equipe ao enviar a primeira mensagem direta ou marcar @Waka. Convidados precisam ter um e-mail correspondente. Bots, contas excluídas e pessoas de outros workspaces não podem iniciar pedidos.",
+            a: "Se o e-mail verificado no Slack corresponder ao de uma conta da equipe, a Setall usa essa conta. Caso contrário, membros plenos do workspace entram na equipe ao enviar a primeira mensagem direta ou marcar @Setall. Convidados precisam ter um e-mail correspondente. Bots, contas excluídas e pessoas de outros workspaces não podem iniciar pedidos.",
           },
           {
             q: "Como desconectar o Slack e remover os tokens salvos?",
@@ -1132,7 +1132,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             title: "Loschatten",
-            body: "Wählen Sie unter „Chat-Apps“ neben Slack „Chat öffnen“, um Setall eine Direktnachricht zu senden. Für Fragen in einem Kanal laden Sie Setall in den Kanal ein und erwähnen @Waka.",
+            body: "Wählen Sie unter „Chat-Apps“ neben Slack „Chat öffnen“, um Setall eine Direktnachricht zu senden. Für Fragen in einem Kanal laden Sie Setall in den Kanal ein und erwähnen @Setall.",
           },
         ],
       },
@@ -1142,11 +1142,11 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "Warum antwortet Setall in meinem Kanal nicht?",
-            a: "Geben Sie im Kanal /invite @Waka ein, um Setall einzuladen. Prüfen Sie anschließend unter openwaka.com/channels, ob Ihr Workspace noch verbunden ist.",
+            a: "Geben Sie im Kanal /invite @Setall ein, um Setall einzuladen. Prüfen Sie anschließend unter openwaka.com/channels, ob Ihr Workspace noch verbunden ist.",
           },
           {
             q: "Wie ordnet Setall Slack-Mitglieder meinem Setall-Team zu?",
-            a: "Setall prüft, ob es ein Teammitglied mit derselben bestätigten Slack-E-Mail-Adresse gibt. Falls nicht, kann ein reguläres Workspace-Mitglied dem Team beitreten, indem es Setall eine Direktnachricht sendet oder @Waka erwähnt. Gäste benötigen ein passendes Teamkonto. Bots, gelöschte Konten und Nutzer aus anderen Workspaces können keine Anfragen starten.",
+            a: "Setall prüft, ob es ein Teammitglied mit derselben bestätigten Slack-E-Mail-Adresse gibt. Falls nicht, kann ein reguläres Workspace-Mitglied dem Team beitreten, indem es Setall eine Direktnachricht sendet oder @Setall erwähnt. Gäste benötigen ein passendes Teamkonto. Bots, gelöschte Konten und Nutzer aus anderen Workspaces können keine Anfragen starten.",
           },
           {
             q: "Wie trenne ich Slack und entferne gespeicherte Tokens?",
@@ -1192,19 +1192,19 @@ export function getInfoDocument(page: InfoPageId, locale: Locale): InfoDocument 
     const notice = {
       en: {
         heading: "Early access applications",
-        paragraphs: ["When you apply, we store your email, company, role, company size and type, selected chat apps and tools, first-task answer, language and application source. If you apply through a connected service, we also store the website and the chat contact you give there, and use the contact only to reach you about your application. Authorized operators review these answers and record the decision, email delivery and whether your team received the offer. Approval emails use our email provider. Analytics receives categories and outcomes, never your email, company name or typed answers.", "Pending applications are deleted 90 days after their latest submission; declined applications 90 days after the decision. Unused approvals expire and are deleted 365 days after approval. Resending does not extend this period. Used applications remain until account deletion, which also removes applications matching your verified email. Deleting a team clears its reference without renewing the offer. Contact us to request deletion."],
+        paragraphs: ["When you apply, we store your email, company, role, company size and type, selected chat apps and tools, the countries or regions your customers are in if you name them, first-task answer, language and application source. We also store the country or region you apply from, derived from your IP address at that time; the IP address itself is not stored with the application. If you apply through a connected service, we also store the website and the chat contact you give there, and use the contact only to reach you about your application. Authorized operators review these answers and record the decision, email delivery and whether your team received the offer. Approval emails use our email provider. Analytics receives categories and outcomes, never your email, company name or typed answers.", "Pending applications are deleted 90 days after their latest submission; declined applications 90 days after the decision. Unused approvals expire and are deleted 365 days after approval. Resending does not extend this period. Used applications remain until account deletion, which also removes applications matching your verified email. Deleting a team clears its reference without renewing the offer. Contact us to request deletion."],
       },
       zh: {
         heading: "内测申请",
-        paragraphs: ["申请时，我们保存你的邮箱、公司、职位、公司规模和类型、所选聊天应用和工具、首项任务描述、语言及申请来源。如果你通过关联的服务申请，我们还会保存你在那里填写的官网和聊天联系方式，联系方式只用于就申请与你联系。获授权的运营人员审核这些回答，并记录决定、邮件发送结果和团队是否领取额度。批准邮件由邮件服务商发送。分析数据仅含类别和结果，不含邮箱、公司名或自由填写的回答。", "待审核申请在最近一次提交 90 天后删除；未通过的申请在决定 90 天后删除。未使用的内测资格在批准 365 天后失效并删除，重发邮件不会延长有效期。已使用的申请保留至账号删除，同时删除与已验证邮箱匹配的申请。删除团队只会清除关联，不会恢复领取资格。你可联系我们请求删除。"],
+        paragraphs: ["申请时，我们保存你的邮箱、公司、职位、公司规模和类型、所选聊天应用和工具、你选填的客户所在国家或地区、首项任务描述、语言及申请来源。我们还会保存你申请时所在的国家或地区，它由当时的 IP 地址推断得出；IP 地址本身不会随申请保存。如果你通过关联的服务申请，我们还会保存你在那里填写的官网和聊天联系方式，联系方式只用于就申请与你联系。获授权的运营人员审核这些回答，并记录决定、邮件发送结果和团队是否领取额度。批准邮件由邮件服务商发送。分析数据仅含类别和结果，不含邮箱、公司名或自由填写的回答。", "待审核申请在最近一次提交 90 天后删除；未通过的申请在决定 90 天后删除。未使用的内测资格在批准 365 天后失效并删除，重发邮件不会延长有效期。已使用的申请保留至账号删除，同时删除与已验证邮箱匹配的申请。删除团队只会清除关联，不会恢复领取资格。你可联系我们请求删除。"],
       },
       "pt-BR": {
         heading: "Solicitações de acesso antecipado",
-        paragraphs: ["Ao solicitar acesso, armazenamos e-mail, empresa, cargo, porte e tipo da empresa, apps de conversa e ferramentas selecionados, primeira tarefa, idioma e origem da solicitação. Se você solicitar por um serviço conectado, também armazenamos o site e o contato de chat informados ali e usamos o contato somente para falar com você sobre a solicitação. Operadores autorizados analisam as respostas e registram a decisão, o envio do e-mail e o uso da oferta pela equipe. Nosso provedor de e-mail envia a aprovação. A análise recebe categorias e resultados, nunca seu e-mail, nome da empresa ou respostas digitadas.", "Solicitações pendentes são excluídas 90 dias após o último envio; recusadas, 90 dias após a decisão. Aprovações não utilizadas expiram e são excluídas 365 dias após a aprovação. Reenviar não estende esse prazo. Solicitações utilizadas permanecem até a exclusão da conta, que também remove solicitações do e-mail verificado. Excluir uma equipe remove sua referência sem renovar a oferta. Entre em contato para solicitar exclusão."],
+        paragraphs: ["Ao solicitar acesso, armazenamos e-mail, empresa, cargo, porte e tipo da empresa, apps de conversa e ferramentas selecionados, os países ou regiões dos seus clientes, se você os informar, primeira tarefa, idioma e origem da solicitação. Também armazenamos o país ou a região de onde você envia a solicitação, obtido a partir do seu endereço IP naquele momento; o endereço IP em si não é armazenado com a solicitação. Se você solicitar por um serviço conectado, também armazenamos o site e o contato de chat informados ali e usamos o contato somente para falar com você sobre a solicitação. Operadores autorizados analisam as respostas e registram a decisão, o envio do e-mail e o uso da oferta pela equipe. Nosso provedor de e-mail envia a aprovação. A análise recebe categorias e resultados, nunca seu e-mail, nome da empresa ou respostas digitadas.", "Solicitações pendentes são excluídas 90 dias após o último envio; recusadas, 90 dias após a decisão. Aprovações não utilizadas expiram e são excluídas 365 dias após a aprovação. Reenviar não estende esse prazo. Solicitações utilizadas permanecem até a exclusão da conta, que também remove solicitações do e-mail verificado. Excluir uma equipe remove sua referência sem renovar a oferta. Entre em contato para solicitar exclusão."],
       },
       de: {
         heading: "Anträge auf Early Access",
-        paragraphs: ["Bei einem Antrag speichern wir E-Mail-Adresse, Unternehmen, Rolle, Unternehmensgröße und -art, ausgewählte Chat-Apps und Werkzeuge, erste Aufgabe, Sprache und Antragsquelle. Stellen Sie den Antrag über einen verbundenen Dienst, speichern wir auch die dort angegebene Website und den Chat-Kontakt und nutzen den Kontakt nur, um Sie wegen Ihres Antrags zu erreichen. Berechtigte Betreiber prüfen die Antworten und erfassen Entscheidung, E-Mail-Versand und Nutzung des Angebots durch Ihr Team. Unser E-Mail-Anbieter versendet die Zusage. Analysedaten enthalten nur Kategorien und Ergebnisse, niemals Ihre E-Mail-Adresse, den Unternehmensnamen oder eingegebene Antworten.", "Offene Anträge werden 90 Tage nach der letzten Einreichung gelöscht, abgelehnte 90 Tage nach der Entscheidung. Ungenutzte Zusagen verfallen und werden 365 Tage nach der Zusage gelöscht. Ein erneuter Versand verlängert diese Frist nicht. Genutzte Anträge bleiben bis zur Kontolöschung erhalten; diese entfernt auch Anträge mit Ihrer bestätigten E-Mail-Adresse. Das Löschen eines Teams entfernt dessen Verweis, erneuert aber nicht das Angebot. Für eine Löschanfrage kontaktieren Sie uns."],
+        paragraphs: ["Bei einem Antrag speichern wir E-Mail-Adresse, Unternehmen, Rolle, Unternehmensgröße und -art, ausgewählte Chat-Apps und Werkzeuge, die Länder oder Regionen Ihrer Kunden, sofern Sie sie angeben, erste Aufgabe, Sprache und Antragsquelle. Wir speichern auch das Land oder die Region, aus der Sie den Antrag stellen, abgeleitet aus Ihrer IP-Adresse zu diesem Zeitpunkt; die IP-Adresse selbst wird nicht mit dem Antrag gespeichert. Stellen Sie den Antrag über einen verbundenen Dienst, speichern wir auch die dort angegebene Website und den Chat-Kontakt und nutzen den Kontakt nur, um Sie wegen Ihres Antrags zu erreichen. Berechtigte Betreiber prüfen die Antworten und erfassen Entscheidung, E-Mail-Versand und Nutzung des Angebots durch Ihr Team. Unser E-Mail-Anbieter versendet die Zusage. Analysedaten enthalten nur Kategorien und Ergebnisse, niemals Ihre E-Mail-Adresse, den Unternehmensnamen oder eingegebene Antworten.", "Offene Anträge werden 90 Tage nach der letzten Einreichung gelöscht, abgelehnte 90 Tage nach der Entscheidung. Ungenutzte Zusagen verfallen und werden 365 Tage nach der Zusage gelöscht. Ein erneuter Versand verlängert diese Frist nicht. Genutzte Anträge bleiben bis zur Kontolöschung erhalten; diese entfernt auch Anträge mit Ihrer bestätigten E-Mail-Adresse. Das Löschen eines Teams entfernt dessen Verweis, erneuert aber nicht das Angebot. Für eine Löschanfrage kontaktieren Sie uns."],
       },
     }[locale];
     const draftNotice = {

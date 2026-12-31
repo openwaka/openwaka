@@ -1514,6 +1514,17 @@ test("a goal's people open every file its history shows, also from before they j
   assert.equal(await (await get(attached.url + here)).text(), "private edit");
   f.as(guest);
   assert.equal((await get(attached.url + here)).status, 404);
+  // After a domain change the page shows the file on the new host, and Eve can still fetch the earlier reference.
+  const { host, pathname, search } = new URL(video);
+  const { BETTER_AUTH_URL } = process.env;
+  t.after(() => {
+    process.env.BETTER_AUTH_URL = BETTER_AUTH_URL;
+    delete process.env.WAKA_PREVIOUS_APP_HOSTS;
+  });
+  Object.assign(process.env, { BETTER_AUTH_URL: "https://new.example.com", WAKA_PREVIOUS_APP_HOSTS: host });
+  const shown = (await f.get()).messages.flatMap((message: { parts: { url?: string }[] }) => message.parts.map(part => part.url));
+  assert.ok(shown.includes("https://new.example.com" + pathname + search));
+  assert.ok((await fetchAs(guest))?.bytes.equals(big));
 });
 
 for (const reschedule of [false, true]) test("goal page approval works in its own turn, next check " + (reschedule ? "tomorrow" : "by default"), async t => {

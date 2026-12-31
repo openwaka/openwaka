@@ -17,7 +17,7 @@ summary: Veja em uma página as aprovações, perguntas de metas e automações 
 
 **Enviadas por você** aparece quando você solicitou acesso a um documento nos últimos 14 dias. O título do documento aparece assim que você tiver acesso; caso contrário, o item continua como enviado, sem confirmar se o documento existe ou se foi recusado.
 
-**Resolvidos** guarda os itens concluídos por dia e mostra como cada um terminou: aprovado, recusado, respondido, expirado, retirado, dispensado, ou permitida, recusada ou encerrada para solicitações de documentos. Também lista as outras execuções das suas automações por horário e o canal que recebeu o resultado. Um ponto marca um novo resultado.
+**Resolvidos** guarda os itens concluídos por dia e mostra como cada um terminou: aprovado, recusado, respondido, expirado, retirado, dispensado, ou permitida, recusada ou encerrada para solicitações de documentos. Também lista as outras execuções das suas automações por horário e o canal que recebeu o resultado. Um ponto azul marca um novo resultado, um amarelo algo que espera por você e um vermelho uma execução que falhou.
 
 ## Disponibilidade e pré-requisitos
 
@@ -28,7 +28,7 @@ Todos os membros têm a página. Se você não a vê, ela não foi ativada na su
 1. Abra **Atividade**. Para ver só um tipo, escolha um app, **Metas**, **Automações** ou **Solicitações** no topo.
 2. Escolha um item. Uma aprovação abre a mensagem no Slack ou no Teams, o seu pedido no grupo ou canal do Teams, ou o chat em que está. A de um e-mail abre uma página com **Aprovar** e **Recusar**. Uma meta abre a página dela. Uma automação abre aquela execução. Em uma solicitação recebida, escolha **Permitir visualização** ou **Não permitir** diretamente na linha, ou abra o link do documento.
 3. Resolva por lá. O item passa sozinho para **Resolvidos**.
-4. Para deixar de lado um item pendente, escolha **Dispensar**. Para tirar da página um item resolvido, escolha **Remover**, em uma tela larga. **Desfazer**, na mensagem que aparece, reverte as duas ações.
+4. Para deixar de lado um item pendente, escolha **Dispensar**. Para tirar da página um item resolvido, escolha **Remover**, em uma tela larga. A linha fica no lugar com **Desfazer** até você sair da lista, ou por alguns segundos em uma tela sensível ao toque.
 
 ## Limites
 

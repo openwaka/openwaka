@@ -236,6 +236,19 @@ export function GoalRoute({ steps, planned = false, ended = false, over = false,
   );
 }
 
+/** How far the rest of the cap may reach. `brief` leaves out that work after an approval counts too. */
+export function GoalChecksLeft({ checksLeft, brief = false, className }: { checksLeft?: number; brief?: boolean; className?: string }) {
+  const { t } = useLocale();
+  const format = useCredits();
+  if (checksLeft === undefined) return null;
+  return (
+    <span className={cn("block text-pretty text-muted-foreground", className)}>
+      {checksLeft ? t("goalsChecksLeft", { count: format(checksLeft) }) : t("goalsChecksNone")}
+      {brief ? null : <span className="block">{t("goalsChecksApproval")}</span>}
+    </span>
+  );
+}
+
 export function GoalCredits({ credits: { used, cap, checksLeft, talk }, onEdit }: { credits: NonNullable<GoalDetail["credits"]>; onEdit?: () => void }) {
   const { t } = useLocale();
   const format = useCredits();
@@ -249,12 +262,7 @@ export function GoalCredits({ credits: { used, cap, checksLeft, talk }, onEdit }
         <div className="h-full origin-left bg-foreground transition-transform duration-250 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${cap ? Math.min(1, used / cap) : 1})` }} />
       </div>
       {onEdit ? <GoalLink onClick={onEdit}>{t("goalsCapEdit")}</GoalLink> : null}
-      {checksLeft === undefined ? null : (
-        <p className="mt-2 text-2sm text-pretty text-muted-foreground">
-          {checksLeft ? t("goalsChecksLeft", { count: format(checksLeft) }) : t("goalsChecksNone")}
-          <span className="block">{t("goalsChecksApproval")}</span>
-        </p>
-      )}
+      <GoalChecksLeft checksLeft={checksLeft} className="mt-2 text-2sm" />
       {talk ? (
         <p className="mt-2 flex items-baseline justify-between gap-3 text-2sm text-muted-foreground">
           <span className="text-pretty">{t("goalsTalk")}</span><span className="tabular-nums">{format(talk)}</span>

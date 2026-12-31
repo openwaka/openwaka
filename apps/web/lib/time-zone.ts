@@ -124,6 +124,8 @@ function zoneParts(id: string, locale: string, now: Date): { offset: string; min
   } catch {
     name = "";
   }
+  // "UTC" and "GMT+00:00" say the offset over again.
+  if (id === "UTC" || /^(UTC|GMT)([+-]|$)/.test(name)) name = "";
   const match = /^UTC([+-])(\d{2}):(\d{2})$/.exec(offset);
   const minutes = match ? (match[1] === "-" ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3])) : 0;
   return { offset, minutes, name };

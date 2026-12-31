@@ -57,12 +57,12 @@
     },
     "hero": {
       "repository": "The Open Source Alternative to Viktor",
-      "badge": "In WhatsApp, Telegram and Slack",
+      "badge": "In Slack, Microsoft Teams, WhatsApp and Telegram",
       "title": [
         "Meet Setall,",
         "your team’s AI coworker."
       ],
-      "body": "“Is the client report ready?” “What needs restocking?” “What shipped this week?” Ask Setall on the web or in <channels>Slack, WhatsApp or Telegram</channels>. It pulls the numbers from your team’s tools and sends back the finished report. In Slack, teammates follow up in the same thread.",
+      "body": "“Is the client report ready?” “What needs restocking?” “What shipped this week?” Ask Setall on the web or in <channels>Slack, Microsoft Teams, WhatsApp or Telegram</channels>. It pulls the numbers from your team’s tools and sends back the finished report. In Slack and Teams, teammates follow up in the same thread.",
       "note": "Chat in your browser · No installation required · Ad, creator and market research data included"
     },
     "demo": {
@@ -376,6 +376,211 @@
           }
         ]
       },
+      "teams": {
+        "team": "Bloom",
+        "channels": "Channels",
+        "replies": "{n} replies",
+        "composer": "Message {chat}",
+        "scenes": [
+          {
+            "chat": "Launch planning",
+            "label": "Microsoft Teams channel sample. Mia asks Setall to organize a pricing launch handoff. Setall shares a summary and checklist spreadsheet, and Leo follows up in the same channel.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:40",
+                "mention": true,
+                "text": "Can you draft Thursday’s pricing launch handoff? I’ll update the site, Leo checks checkout, and Ana prepares the FAQ."
+              },
+              {
+                "kind": "waka",
+                "time": "09:41",
+                "text": "Here’s the handoff checklist for Thursday. I split the tasks by owner and marked checkout verification before go-live.",
+                "file": {
+                  "name": "Pricing launch checklist.xlsx",
+                  "size": "24 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:46",
+                "text": "Which checkout cases should I test first?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:47",
+                "text": "Start with the first three rows: annual plan upgrade, renewal coupon and tax invoice. All three touch the new price tiers."
+              }
+            ]
+          },
+          {
+            "chat": "Client updates",
+            "label": "Microsoft Teams channel sample. Mia asks Setall to draft Northwind’s weekly recap and email it to their lead. Setall asks for Mia’s approval on an Adaptive Card before sending.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:10",
+                "mention": true,
+                "text": "Pull this week’s campaign numbers for Northwind, draft a recap and email it to their lead."
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "Conversions rose 14% and cost per acquisition dropped 11% this week. I’ve drafted the recap with channel highlights.",
+                "file": {
+                  "name": "Northwind weekly recap.docx",
+                  "size": "21 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "Should I send Northwind’s lead the recap from the team inbox with the document attached?",
+                "buttons": [
+                  "Approve",
+                  "Deny"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "14:14",
+                "text": "Sent. There’s a copy in the team’s Sent folder.",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "Ops digest",
+            "label": "Microsoft Teams channel sample. Leo sets up a Monday 9 AM ops digest automation. Setall posts the weekly summary and spreadsheet directly in the channel.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "Fri 17:00",
+                "mention": true,
+                "text": "Every Monday at 9 AM, post last week’s support backlog and response times here."
+              },
+              {
+                "kind": "waka",
+                "time": "17:00",
+                "text": "Saved. Every Monday at 9 AM, I’ll post last week’s support summary and open blockers in this channel. The first one arrives this Monday."
+              },
+              {
+                "kind": "waka",
+                "time": "Mon 09:00",
+                "text": "Last week, 96% of tickets met SLA and 12 remain open. Three billing tickets need follow-up today. Full breakdown attached.",
+                "file": {
+                  "name": "Weekly ops digest.xlsx",
+                  "size": "26 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "Sales pipeline",
+            "label": "Microsoft Teams channel sample. Mia asks Setall which enterprise deals are stuck in legal review. Setall summarizes from CRM with a spreadsheet, and Leo follows up in the same channel.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:15",
+                "mention": true,
+                "text": "Which enterprise deals have been waiting on security or legal review for over a week?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:16",
+                "text": "Four deals worth $148k total have been waiting over seven days. Contoso is waiting on our SOC 2 summary, and Fabrikam needs redlines returned.",
+                "file": {
+                  "name": "Stalled enterprise deals.xlsx",
+                  "size": "28 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:20",
+                "text": "Which one closes earliest this month?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:21",
+                "text": "Contoso ($54k), targeting the 25th. It’s in the first row with the account owner and last email date."
+              }
+            ]
+          },
+          {
+            "chat": "Product feedback",
+            "label": "Microsoft Teams channel sample. Leo asks Setall to group this week’s customer call notes. Setall shares a summary doc and creates Linear issues for the top requests.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "15:20",
+                "mention": true,
+                "text": "Group this week’s customer call notes by theme and highlight what came up most."
+              },
+              {
+                "kind": "waka",
+                "time": "15:23",
+                "text": "I reviewed 18 call transcripts. Single sign-on setup came up 7 times, CSV export speed 5 times, and role permissions 4 times. Full notes attached.",
+                "file": {
+                  "name": "Weekly customer themes.docx",
+                  "size": "32 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "15:28",
+                "text": "Create a Linear issue for each of those three."
+              },
+              {
+                "kind": "waka",
+                "time": "15:29",
+                "text": "Done. All three issues are in Linear with direct quotes from the calls."
+              }
+            ]
+          }
+        ]
+      },
       "whatsapp": {
         "chats": "Chats",
         "composer": "Type a message",
@@ -677,7 +882,7 @@
       "items": [
         {
           "title": "Pick where you chat",
-          "body": "Start in your browser. Once an admin connects Slack, full workspace members can use Setall right away. For WhatsApp or Telegram, link your own account first."
+          "body": "Start in your browser. Once an admin connects Slack or Microsoft Teams, full Slack members and Teams users can use Setall right away. For WhatsApp or Telegram, link your own account first."
         },
         {
           "title": "Connect your tools",
@@ -685,7 +890,7 @@
         },
         {
           "title": "Describe the task",
-          "body": "Send Setall a direct message or mention the app in a Slack channel. Include the details you’d give a colleague."
+          "body": "Send Setall a direct message or mention the app in a Slack or Teams channel. Include the details you’d give a colleague."
         }
       ],
       "connect": "Connect",
@@ -713,8 +918,18 @@
     },
     "channels": {
       "title": "In the chat apps you already use",
-      "note": "An admin connects each app for the team. Link your own account for WhatsApp or Telegram. Full Slack members can start right away.",
+      "note": "An admin connects each app for the team. Link your own account for WhatsApp or Telegram. Full Slack members and Teams users can start right away.",
       "cards": {
+        "slack": {
+          "name": "Slack",
+          "body": "Send Setall a direct message or mention the app in a channel it’s joined. Full members of the workspace don’t need a code.",
+          "demo": "See the Slack demo"
+        },
+        "teams": {
+          "name": "Microsoft Teams",
+          "body": "Message Setall privately or mention the app in an internal channel or group chat. Follow up without a mention, share files and approve actions on a card.",
+          "demo": "See the Teams demo"
+        },
         "whatsapp": {
           "name": "WhatsApp",
           "body": "Link your number with a one-time code. Send a file or voice note in a private chat and get the finished work back there. AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA.",
@@ -724,11 +939,6 @@
           "name": "Telegram",
           "body": "In Chat apps, select Connect next to Telegram, then tap Start in the bot’s chat. Send requests privately and approve actions with a tap.",
           "demo": "See the Telegram demo"
-        },
-        "slack": {
-          "name": "Slack",
-          "body": "Send Setall a direct message or mention the app in a channel it’s joined. Full members of the workspace don’t need a code.",
-          "demo": "See the Slack demo"
         }
       }
     },
@@ -739,15 +949,15 @@
       "items": [
         {
           "q": "How do we get started with Setall?",
-          "a": "Create a team and start chatting with Setall in your browser. Invite your coworkers and connect WhatsApp, Telegram or Slack when you’re ready. Each team has its own chats, files and connections."
+          "a": "Create a team and start chatting with Setall in your browser. Invite your coworkers and connect Slack, Microsoft Teams, WhatsApp or Telegram when you’re ready. Each team has its own chats, files and connections."
         },
         {
           "q": "Which chat apps does Setall work in?",
-          "a": "Alongside web chat, Setall works in WhatsApp, Telegram and Slack. Once an admin connects the app, use a one-time code for WhatsApp or tap Start in Telegram. Both support private chats only. Full Slack members can also mention the app in a channel. WhatsApp AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA."
+          "a": "Alongside web chat, Setall works in Slack, Microsoft Teams, WhatsApp and Telegram. Once an admin connects the app, full Slack members and Teams users can start right away in DMs or internal channels. Use a one-time code for WhatsApp or tap Start in Telegram (both support private chats only). WhatsApp AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA."
         },
         {
           "q": "What files can Setall handle?",
-          "a": "Send images, PDFs and other files on the web or in Slack, Telegram or WhatsApp. Web chat accepts up to 10 files per message, each up to 100 MB. For transcription, send a voice note through one of the chat apps."
+          "a": "Send images, PDFs and other files on the web or in Slack, Microsoft Teams, Telegram or WhatsApp. Web chat accepts up to 10 files per message, each up to 100 MB. For transcription, send a voice note through one of the chat apps."
         },
         {
           "q": "Which services can Setall connect to?",
@@ -755,7 +965,7 @@
         },
         {
           "q": "How do automations work?",
-          "a": "Tell Setall what to do and when in web chat, WhatsApp, Telegram or Slack. You can also use Automations in the console. Run a task once, daily, on weekdays, weekly, monthly or as often as every 10 minutes. A task can also start when something happens, such as a new email in your connected Gmail. Results go back to the original conversation. WhatsApp only allows replies within 24 hours of your last message."
+          "a": "Tell Setall what to do and when in web chat, Slack, Microsoft Teams, WhatsApp or Telegram. You can also use Automations in the console. Run a task once, daily, on weekdays, weekly, monthly or as often as every 10 minutes. A task can also start when something happens, such as a new email in your connected Gmail. Results go back to the original conversation. WhatsApp only allows replies within 24 hours of your last message."
         },
         {
           "q": "Can Setall follow our team’s process?",
@@ -898,7 +1108,7 @@
           },
           {
             "k": "Works in",
-            "v": "Web chat, Slack and Telegram"
+            "v": "Web chat, Slack, Microsoft Teams and Telegram"
           },
           {
             "k": "Works with",
@@ -1566,7 +1776,7 @@
   "Meta": {
     "home": {
       "title": "Setall · Your team’s AI coworker",
-      "description": "Ask Setall for client reports, morning briefs or weekly updates in your browser, Slack, WhatsApp or Telegram. You approve external emails first."
+      "description": "Ask Setall for client reports, morning briefs or weekly updates on the web or in Slack, Microsoft Teams, WhatsApp or Telegram. Approve emails first."
     },
     "product": {
       "overview": {
@@ -1660,6 +1870,7 @@
     "headline": "Work with Setall",
     "accent": "in Microsoft Teams",
     "intro": "You can message Setall privately or mention the app in an internal channel or group chat. Ask for a handoff, a file or a scheduled update right where you need it.",
+    "add": "Set up Microsoft Teams",
     "guide": "Read the setup guide",
     "support": "Contact support",
     "sample": {
@@ -1693,7 +1904,7 @@
     }
   },
   "Slack": {
-    "nameNote": "Setall, formerly Waka, still appears as Waka in Slack.",
+    "nameNote": "Setall was formerly called Waka.",
     "headline": "Your AI teammate",
     "accent": "in Slack",
     "intro": "Ask Setall a question in a channel or a direct message. Setall can find and read team files and docs, connect to your tools and run scheduled tasks like posting a weekly sales report.",

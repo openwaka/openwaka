@@ -24,7 +24,7 @@ test("recommended plugins: browse, search, install the checked version, and ask 
   const admin = await t.user("Shop Admin"), team = await t.team(admin, "Studio"), member = await t.member(admin, team, "Shop Member");
   const page = await visitorPage(t, admin);
   await page.goto("/connector");
-  await button(page, "Add Custom").waitFor({ timeout: 60_000 });
+  await button(page, "Add custom").waitFor({ timeout: 60_000 });
   t.assert.equal(await page.getByText(/Recommended plugins/).count(), 0, "a team without the switch sees nothing new");
 
   const web = await t.stack.startWeb("web-skills", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
@@ -44,12 +44,15 @@ test("recommended plugins: browse, search, install the checked version, and ask 
 
     await search.fill("klaviyo");
     await t.waitFor(async () => await cards(page).count() === 1, { message: "search by service" });
+    t.assert.match(await page.getByRole("tab", { name: /^All/ }).innerText(), /\b1$/, "the tab counts the plugin that matches");
+    t.assert.equal(await page.getByText("No matching integrations").count(), 0, "a plugin was found");
     await card(page, "Marketing").getByText("See details").click();
     await card(page, "Marketing").getByText("mcp.klaviyo.com", { exact: true }).waitFor();
     await card(page, "Marketing").getByText("Apache-2.0", { exact: true }).waitFor();
     await t.screenshot(page, "search", { caption: "Search finds a plugin by a service it uses. The details name every skill, every service address and the licence." });
     await search.fill("");
     const categories = page.getByRole("complementary", { name: "Categories" });
+    t.assert.match(await categories.getByRole("button", { name: /^Finance/ }).innerText(), /\b1$/, "a category that only a plugin has counts it");
     await categories.getByRole("button", { name: /^Finance/ }).click();
     await t.waitFor(async () => (await cards(page).evaluateAll(items => items.map(item => item.getAttribute("aria-label")))).join() === "Finance", { message: "category" });
     await categories.getByRole("button", { name: /^All/ }).click();

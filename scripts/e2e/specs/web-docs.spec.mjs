@@ -198,8 +198,15 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     await checkLink(web.url, "Team link");
     await t.screenshot(page, "team-link", { caption: "Team links open on the app host and require a team account." });
     await dialog.getByRole("radio", { name: "Public link" }).check();
-    await dialog.getByRole("button", { name: "Enable public sharing" }).click();
-    await checkLink(shareOrigin, "Public link");
+    // Until it is on, the public link opens nothing for the people it is sent to, so it is not shown and copying turns it on first.
+    t.assert.equal(await dialog.getByRole("textbox", { name: "Public link" }).inputValue(), "");
+    t.assert.equal(await dialog.getByRole("button", { name: "Copy link" }).count(), 0);
+    await t.screenshot(page, "public-link-off", { caption: "Before public sharing is on, the only copy button also turns it on." });
+    await dialog.getByRole("button", { name: "Enable and copy" }).click();
+    await dialog.getByText("Link copied to clipboard.").waitFor();
+    await dialog.getByRole("button", { name: "Copied", exact: true }).waitFor();
+    t.assert.equal(await page.evaluate(() => navigator.clipboard.readText()), shareOrigin + readerPath);
+    t.assert.equal(await dialog.getByRole("textbox", { name: "Public link" }).inputValue(), shareOrigin + readerPath);
     await t.screenshot(page, "public-link", { caption: "Enabling public sharing changes both the displayed and copied link." });
     await dialog.getByRole("button", { name: "Done" }).click();
     await page.reload();
@@ -240,6 +247,9 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
 test("docs search waits for typing to pause and keeps the list on screen", async (t) => {
   const ada = await t.user("Ada");
   const team = await t.team(ada, "Ada Team");
+  const id = t.uid("doc-");
+  await t.query('INSERT INTO doc (id, "organizationId", "createdByUserId", title) VALUES ($1, $2, $3, $4)', [id, team.id, ada.userId, "Launch notes"]);
+  await t.query('INSERT INTO doc_version (id, "docId", number, size, sha256, "sourceSha256", "createdByUserId") VALUES ($1, $2, 1, 1, $3, $3, $4)', [t.uid("ver-"), id, "0".repeat(64), ada.userId]);
   const page = await t.page(ada);
   const queries = [];
   page.on("request", (request) => {
@@ -247,7 +257,7 @@ test("docs search waits for typing to pause and keeps the list on screen", async
     if (url.pathname === `/api/orgs/${team.id}/docs`) queries.push(url.searchParams.get("query"));
   });
   await page.goto("/pages");
-  await page.getByText("No docs yet").waitFor({ timeout: 60_000 });
+  await page.getByRole("link", { name: "Launch notes" }).waitFor({ timeout: 60_000 });
   // The recent chats sidebar can still be loading independently of the Docs list.
   const docs = page.getByRole("main");
   await docs.evaluate((root) => {
@@ -410,7 +420,7 @@ test("a site with sign-in opens at its own address, keeps its data on restore an
   t.assert.equal(await address.inputValue(), siteUrl);
   await dialog.getByRole("radio", { name: "Specific people" }).check();
   await dialog.getByRole("checkbox", { name: /Alex Chen/ }).check();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.getByText("Sharing saved.").waitFor();
   t.assert.equal((await t.query("SELECT visibility FROM doc WHERE id = $1", [id]))[0].visibility, "specific");
   await t.screenshot(page, "site-share", { caption: "Share offers specific people and the team, never a public link, and says how clients are added." });

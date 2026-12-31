@@ -101,7 +101,6 @@ test("activity: what waits links to where it is handled and stays in the history
   const row = (page, title) => page.getByRole("main").getByRole("listitem").filter({ hasText: title });
   const waiting = (page) => page.getByRole("region", { name: "Waiting for you" }).getByRole("listitem");
   const handled = (page, title) => page.getByRole("region", { name: "Handled" }).getByRole("listitem").filter({ hasText: title });
-  const toast = (page, text) => page.locator("[data-sonner-toast]").filter({ hasText: text });
   /** The menu counts waiting items that were not opened. */
   const counted = (page, count) => nav(page).filter({ hasText: count ? new RegExp(`${count}$`) : /^Activity$/ }).waitFor({ timeout: 30_000 });
 
@@ -176,30 +175,59 @@ test("activity: what waits links to where it is handled and stays in the history
     await row(page, "Follow up with beta customers").getByRole("img", { name: "Unread" }).waitFor({ state: "detached" });
     t.assert.equal(await waiting(page).count(), 6);
 
-    // Dismissing moves an item to the history, and Undo brings it back.
+    // A dismissed item leaves the count and keeps its place with Undo, so the second click of a double click dismisses nothing else.
     const inbox = waiting(page).filter({ hasText: "Daily inbox summary" });
+    const inboxId = await inbox.getAttribute("data-item");
+    await inbox.hover();
+    await inbox.getByRole("button", { name: /^Dismiss/ }).dblclick();
+    await inbox.getByText("Dismissed").waitFor();
+    await counted(page, 4);
+    t.assert.equal(await waiting(page).count(), 6, "every row stays where it is");
+    t.assert.equal(await page.locator("[data-sonner-toast]").filter({ hasText: "Dismissed" }).count(), 0);
+    await shot(page, "dismissed", "A dismissed run leaves the count. Its row keeps its place, with Undo.", { fullPage: false });
+    await inbox.getByRole("button", { name: /^Undo/ }).click();
+    await inbox.getByText("Failed").waitFor();
+    await counted(page, 5);
+    // From the keyboard the focus goes to Undo and back. The list closes up once the pointer or the focus leaves it.
+    await inbox.getByRole("button", { name: /^Dismiss/ }).focus();
+    await page.keyboard.press("Enter");
+    await inbox.getByRole("button", { name: /^Undo/ }).and(page.locator(":focus")).waitFor();
+    await page.keyboard.press("Enter");
+    await inbox.getByRole("link").and(page.locator(":focus")).waitFor();
+    await inbox.hover();
     await inbox.getByRole("button", { name: /^Dismiss/ }).click();
+    await inbox.getByText("Dismissed").waitFor();
+    await page.getByRole("heading", { name: "Activity", level: 1 }).hover();
     await inbox.waitFor({ state: "detached" });
     await handled(page, "Daily inbox summary").getByText("Dismissed").waitFor();
-    await toast(page, "Dismissed: Daily inbox summary").waitFor();
-    await counted(page, 4);
-    await shot(page, "dismissed", "A dismissed run moves to the history and leaves the count. Undo brings it back.", { fullPage: false });
-    await toast(page, "Dismissed: Daily inbox summary").getByRole("button", { name: "Undo" }).click();
-    await inbox.waitFor();
-    await counted(page, 5);
+    // A change the server refuses is taken back and explained in the row.
+    const meeting = waiting(page).filter({ hasText: "Connect Google Calendar?" });
+    const refuse = (route) => route.request().method() === "PATCH" ? route.fulfill({ status: 500, json: {} }) : route.fallback();
+    await page.route("**/activity", refuse);
+    await meeting.hover();
+    await meeting.getByRole("button", { name: /^Dismiss/ }).click();
+    await meeting.getByRole("alert").filter({ hasText: "Not dismissed." }).waitFor();
+    t.assert.match(page.errors.splice(0).join(), /^HTTP 500 [^,]*\/activity$/, "only the refused change");
+    await page.unroute("**/activity", refuse);
+    // The run waits again for the rest of the test.
+    const restored = await page.evaluate(async ([url, id]) => (await fetch(url, { method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, change: "undo" }) })).status, [`/api/orgs/${team.id}/activity`, inboxId]);
+    t.assert.equal(restored, 200);
+    await page.reload();
+    await inbox.waitFor({ timeout: 60_000 });
 
     // Removing takes a handled item off the page, also after a reload, until it is undone.
     const invoices = handled(page, "Invoices that went out");
+    await invoices.hover();
     await invoices.getByRole("button", { name: /^Remove/ }).click();
-    await invoices.waitFor({ state: "detached" });
-    const undo = toast(page, "Removed: Invoices that went out").getByRole("button", { name: "Undo" });
-    await undo.hover(); // A toast under the pointer stays while the second page loads.
+    await invoices.getByText("Removed").waitFor();
+    const undo = invoices.getByRole("button", { name: /^Undo/ });
     const second = await t.page(ada);
     await second.goto(web.url + "/activity");
     await row(second, "Daily inbox summary").waitFor({ timeout: 60_000 });
     t.assert.equal(await row(second, "Invoices that went out").count(), 0);
     await undo.click();
-    await invoices.waitFor();
+    await invoices.getByText("Sent to #sales").waitFor();
     await second.reload();
     await row(second, "Invoices that went out").waitFor({ timeout: 60_000 });
     t.assert.deepEqual(second.errors, []);
@@ -303,6 +331,7 @@ test("activity: what waits links to where it is handled and stays in the history
     await toEnd();
     await handled(page, "Backup check").last().hover();
     await handled(page, "Backup check").last().getByRole("button", { name: /^Remove/ }).click();
+    await page.mouse.move(2, 2);
     await waitFor(async () => (await handled(page, "Backup check").count()) === 64, { message: "the removed run to leave" });
     await choose(/^All/);
     await toEnd();
@@ -310,14 +339,15 @@ test("activity: what waits links to where it is handled and stays in the history
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     const older = (url) => url.pathname.endsWith("/activity/history") && url.searchParams.has("before");
-    await page.route(older, async (route) => { await held; await route.continue(); });
+    let asked = false;
+    await page.route(older, async (route) => { asked = true; await held; await route.continue(); });
     await page.reload();
     await handled(page, "Backup check").first().waitFor({ timeout: 60_000 });
-    const asked = page.waitForRequest((request) => older(new URL(request.url())), { timeout: 30_000 });
-    await page.mouse.wheel(0, 5000);
-    await asked;
+    // Firefox goes back to where the page was, which can ask at once or take more than one turn of the wheel.
+    await waitFor(async () => { if (!asked) await page.mouse.wheel(0, 5000); return asked; }, { message: "the request for older rows" });
     await handled(page, "Backup check").first().hover();
     await handled(page, "Backup check").first().getByRole("button", { name: /^Remove/ }).click();
+    await page.mouse.move(2, 2);
     release();
     await toEnd();
     t.assert.equal(await handled(page, "Backup check").count(), 63);

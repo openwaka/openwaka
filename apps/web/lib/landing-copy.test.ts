@@ -117,7 +117,7 @@ describe("homepage demo copy", () => {
     for (const locale of LOCALES) {
       const copy = LANDING_COPY[locale];
       for (const text of [copy.hero.body, MESSAGES[locale].Meta.home.description]) {
-        for (const app of ["WhatsApp", "Telegram", "Slack"]) assert.match(text, new RegExp(app), `${locale}: ${text}`);
+        for (const app of ["Slack", "Microsoft Teams", "WhatsApp", "Telegram"]) assert.match(text, new RegExp(app), `${locale}: ${text}`);
       }
       assert.deepEqual(Object.keys(copy.channels.cards), [...SURFACES]);
       assert.deepEqual([...DEMO_APPS].sort(), [...SURFACES].sort(), "the demo has a tab for every surface");
@@ -136,9 +136,9 @@ describe("homepage demo copy", () => {
     }
   });
 
-  it("draws approvals each app's own way: Slack and Telegram buttons, WhatsApp numbered options", () => {
+  it("draws approvals each app's own way: Slack, Teams and Telegram buttons, WhatsApp numbered options", () => {
     const style = (message: DemoMessage) => (message.kind === "waka" && message.buttons ? "buttons" : message.kind === "waka" && message.options ? "options" : null);
-    const expected: Record<DemoApp, string> = { slack: "buttons", telegram: "buttons", whatsapp: "options" };
+    const expected: Record<DemoApp, string> = { slack: "buttons", teams: "buttons", telegram: "buttons", whatsapp: "options" };
     for (const locale of LOCALES) {
       for (const app of DEMO_APPS) {
         for (const scene of scenesOf(locale, app)) {
@@ -172,11 +172,13 @@ describe("homepage demo copy", () => {
     }
   });
 
-  it("starts each Slack thread with an @mention", () => {
+  it("starts each Slack and Teams channel sample with an @mention", () => {
     for (const locale of LOCALES) {
-      for (const scene of scenesOf(locale, "slack")) {
-        const [first] = scene.messages;
-        assert.ok(first.kind === "person" && first.mention, `${locale}/slack/${scene.chat} starts with an @mention`);
+      for (const app of ["slack", "teams"] as const) {
+        for (const scene of scenesOf(locale, app)) {
+          const [first] = scene.messages;
+          assert.ok(first.kind === "person" && first.mention, `${locale}/${app}/${scene.chat} starts with an @mention`);
+        }
       }
     }
   });
@@ -314,7 +316,7 @@ describe("Product and Solutions page copy", () => {
       // Discord hosts the community. It is not a supported Setall chat channel.
       const copy = LANDING_COPY[locale];
       assert.match(copy.nav.joinDiscord, /Discord/);
-      assert.doesNotMatch(JSON.stringify({ ...copy, nav: { ...copy.nav, joinDiscord: undefined } }), /coming soon|即将支持|em breve|Microsoft Teams|"Teams"|iMessage|Discord/i, locale);
+      assert.doesNotMatch(JSON.stringify({ ...copy, nav: { ...copy.nav, joinDiscord: undefined } }), /coming soon|即将支持|em breve|iMessage|Discord/i, locale);
     }
   });
 });

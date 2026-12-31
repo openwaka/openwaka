@@ -6,7 +6,8 @@ import { cn } from "cn";
 
 import { TeammatePicker } from "@/components/connector-access";
 import { GoalCapDialog, GoalPeopleRemoveDialog, GoalShareDialog } from "@/components/goal-dialogs";
-import { goalEnded } from "@/components/goal-parts";
+import { GoalChecksLeft, goalEnded } from "@/components/goal-parts";
+import { scheduleText } from "@/components/reminder-parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,8 +22,16 @@ import type { GoalDetail, GoalSummary } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import { intervalText, localeTag, type Locale } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
+import { parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import type { ReminderItem } from "@/lib/state";
-import { resolveTeamBalanceState, type TeamBalanceState, type UnifiedGoalItem, type WaitingHint } from "@/lib/unified-goals";
+import {
+  onceScheduledRun,
+  resolveTeamBalanceState,
+  wasOnceReminded,
+  type TeamBalanceState,
+  type UnifiedGoalItem,
+  type WaitingHint,
+} from "@/lib/unified-goals";
 
 /** Read the team's credit balance via the existing lightweight balance resource, preserving stale data across refresh errors. */
 export function useTeamBalanceState(): TeamBalanceState {
@@ -180,21 +189,61 @@ function formatNextDate(iso: string, timeZone: string, locale: Locale): string {
   return `${day} ${time}`;
 }
 
-/** One-line schedule description for a recurring task in the unified list (L3). */
+/** Format a goal's non-web origin label (e.g. "Slack #sales", "Slack", or "Teams"). */
+export function formatGoalSource(source: GoalSummary["source"] | null | undefined): string | null {
+  if (!source) return null;
+  if (source.app === "slack") {
+    return source.channelName ? `Slack #${source.channelName}` : "Slack";
+  }
+  if (source.app === "teams") {
+    return "Teams";
+  }
+  return null;
+}
+
+/** Resolve the ISO timestamp for a one-time reminder (preferring its nextRunAt or scheduled wall time). */
+function onceReminderIso(reminder: Pick<ReminderItem, "schedule" | "timeZone" | "nextRunAt">, fallbackZone: string): string | null {
+  if (reminder.nextRunAt) return reminder.nextRunAt;
+  if (reminder.schedule?.kind !== "once" || !reminder.schedule.at) return null;
+  const zone = reminder.timeZone || fallbackZone;
+  const wall = parseLocalDateTime(reminder.schedule.at);
+  return wall ? wallToInstant(wall, zone).toISOString() : null;
+}
+
+/** Format a one-time reminder's date/time for the list and modal (L3), in the viewer's zone like every other time. */
+export function formatOnceDateTime(
+  reminder: Pick<ReminderItem, "schedule" | "timeZone" | "nextRunAt" | "status" | "simulationHistory">,
+  viewerZone: string,
+  locale: Locale,
+  t: ReturnType<typeof useLocale>["t"],
+): string {
+  if (wasOnceReminded(reminder)) {
+    const run = onceScheduledRun(reminder);
+    const iso = run?.runAt || onceReminderIso(reminder, viewerZone);
+    const time = iso ? formatNextDate(iso, viewerZone, locale) : describeSchedule(reminder.schedule, locale);
+    return t("unifiedGoalsOnceReminded", { time });
+  }
+  const iso = onceReminderIso(reminder, viewerZone);
+  return iso ? formatNextDate(iso, viewerZone, locale) : describeSchedule(reminder.schedule, locale);
+}
+
+/** One-line schedule description for a recurring or one-time task in the unified list (L3). */
 export function useScheduleSummary() {
   const { t, locale } = useLocale();
   const viewerZone = useMemberTimeZone();
   return React.useCallback(
     (reminder: ReminderItem): string => {
-      const zone = reminder.timeZone || viewerZone;
+      if (reminder.schedule?.kind === "once") {
+        return formatOnceDateTime(reminder, viewerZone, locale, t);
+      }
       const cadence = cadenceOf(reminder.schedule);
       if (cadence === "daily" || cadence === "workdays") {
-        return describeSchedule(reminder.schedule, locale);
+        return scheduleText(reminder, viewerZone, locale);
       }
       if (reminder.status === "active" && reminder.nextRunAt) {
-        return t("unifiedGoalsNextAt", { time: formatNextDate(reminder.nextRunAt, zone, locale) });
+        return t("unifiedGoalsNextAt", { time: formatNextDate(reminder.nextRunAt, viewerZone, locale) });
       }
-      return describeSchedule(reminder.schedule, locale);
+      return scheduleText(reminder, viewerZone, locale);
     },
     [locale, t, viewerZone],
   );
@@ -505,6 +554,7 @@ export function GoalCapModalLoader({
     <GoalCapDialog
       open
       credits={goal.credits}
+      note={<GoalChecksLeft checksLeft={goal.credits.checksLeft} className="text-2sm" />}
       busy={busy}
       onClose={onClose}
       onSave={async (capCredits) => {

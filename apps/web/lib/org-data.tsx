@@ -246,6 +246,24 @@ function useRefreshOrgKey() {
   );
 }
 
+/** Drop cached reminder detail responses (base and `?run=` variants) after a write so reopening a modal fetches fresh state. */
+export function useInvalidateReminder() {
+  const { mutate } = useSWRConfig();
+  return React.useCallback(
+    (orgId: string, reminderId: string) => {
+      const prefix = `${base(orgId)}/reminders/${reminderId}`;
+      const matches = (key: unknown): key is string =>
+        typeof key === "string" && (key === prefix || key.startsWith(`${prefix}?`));
+      for (const key of inflight.keys()) {
+        if (matches(key)) inflight.delete(key);
+      }
+      bumpInvalidations();
+      return mutate(matches, undefined, { revalidate: true });
+    },
+    [mutate],
+  );
+}
+
 /**
  * After a skill was saved or imported: reloads the skills list and, with `name`, that skill's page. Only those two keys are
  * refreshed, not the pages of the other skills. Call it as `invalidateSkills(orgId, name)`.

@@ -14,7 +14,7 @@ Qualquer pessoa pode explorar a galeria. Depois de entrar, qualquer membro pode 
 
 ## Como usar
 
-1. Em Automações, escolha Nova automação e abra Modelos. Outra opção é escolher Ver modelos, abrir um modelo e selecionar Instalar. Se precisar entrar, você voltará ao modelo.
+1. Em Automações, escolha Ver modelos, ou Nova automação e depois Modelos. Na galeria pública, abra um modelo e selecione Instalar. Se precisar entrar, você voltará ao modelo.
 2. Busque uma rotina ou ferramenta e filtre por categoria. Confira o público, o horário sugerido e as ações previstas.
 3. Conecte cada ferramenta sugerida em outra aba e volte para verificar a conexão. Você pode escolher Pular esta ferramenta.
 4. Escolha Configurar automação. O chat web abre com a mensagem preenchida. Revise e envie. Se o Waka puder falar com você no Slack, a mensagem aparece primeiro: escolha Continuar no chat web, ou copie o texto, escolha Abrir no Slack e cole na sua mensagem direta com o Waka.

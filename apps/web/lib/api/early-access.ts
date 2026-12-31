@@ -2,7 +2,7 @@ import { db, tables } from "@waka/db";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { checkBotId } from "botid/server";
 import { checkRateLimit } from "@vercel/firewall";
-import { APPLICATION_SOURCES, applicationSchema } from "../early-access-form";
+import { APPLICATION_SOURCES, applicationRegion, applicationSchema } from "../early-access-form";
 import { earlyAccessSince } from "../early-access-config";
 import { BOT_CHECK_LEVEL } from "../auth/bot-protection";
 import { getAuth } from "../auth/auth";
@@ -13,15 +13,17 @@ import { captureAggregateEvent } from "../analytics/product-server";
 const table = tables.earlyAccessApplication;
 type Application = typeof table.$inferInsert;
 /** What not every source of applications asks for. */
-const OPTIONAL_ANSWERS = { role: "", companySize: "", chatApps: [] as string[], tools: [] as string[], contactApp: null, contactHandle: null, website: null };
+const OPTIONAL_ANSWERS = { role: "", companySize: "", chatApps: [] as string[], tools: [] as string[], contactApp: null, contactHandle: null, website: null, region: null, targetMarkets: [] as string[] };
 type Answers = Pick<Application, "email" | "company" | "companyKind" | "firstTask" | "locale" | "sourcePage"> & Partial<Pick<Application, keyof typeof OPTIONAL_ANSWERS>>;
 
 /**
  * Stores the one application of an email. It changes a pending application or replaces one whose time is up, never
- * a decided one. A pending application keeps the answers this source did not ask for; a replaced one loses them.
+ * a decided one. A pending application keeps the answers this source did not ask for, and its region when the new one
+ * is unknown; a replaced one loses them.
  */
-export async function saveEarlyAccessApplication(answers: Answers): Promise<void> {
+export async function saveEarlyAccessApplication({ region, ...given }: Answers): Promise<void> {
   const now = new Date();
+  const answers = region ? { ...given, region } : given;
   const values = { ...OPTIONAL_ANSWERS, ...answers, createdAt: now };
   const over = earlyAccessRetentionOver(now);
   const kept = Object.fromEntries((Object.keys(OPTIONAL_ANSWERS) as (keyof typeof OPTIONAL_ANSWERS)[]).filter(name => !(name in answers))
@@ -33,6 +35,10 @@ export async function saveEarlyAccessApplication(answers: Answers): Promise<void
     setWhere: and(isNull(table.claimedAt), or(eq(table.status, "pending"), over)),
   });
 }
+
+/** How a choice is stored: "other" becomes the text typed for it. */
+export const storedChoice = (value: string, other: string) => value === "other" ? `Other: ${other}` : value;
+export const storedChoices = (values: string[], other: string) => [...new Set(values.map(value => storedChoice(value, other)))];
 
 /** Analytics keeps only the listed source groups, never the raw value. */
 export function applicationSourceGroup(sourcePage: string) {
@@ -61,12 +67,15 @@ export async function submitEarlyAccessApplication(request: Request): Promise<Re
   }
   await saveEarlyAccessApplication({
     email: value.email, company: value.company,
-    role: value.role === "other" ? `Other: ${value.roleOther}` : value.role,
+    role: storedChoice(value.role, value.roleOther),
     companySize: value.companySize,
-    companyKind: value.companyKind === "other" ? `Other: ${value.companyKindOther}` : value.companyKind,
-    chatApps: [...new Set(value.chatApps.map(app => app === "other" ? `Other: ${value.chatAppsOther}` : app))],
-    tools: [...new Set(value.tools.map(tool => tool === "other" ? `Other: ${value.toolsOther}` : tool))],
+    companyKind: storedChoice(value.companyKind, value.companyKindOther),
+    chatApps: storedChoices(value.chatApps, value.chatAppsOther),
+    tools: storedChoices(value.tools, value.toolsOther),
     firstTask: value.firstTask, locale: value.locale, sourcePage: value.sourcePage,
+    // A form opened before this question existed sends no answer at all, which clears nothing.
+    ...(value.targetMarkets && { targetMarkets: value.targetMarkets }),
+    region: applicationRegion.safeParse(request.headers.get("x-vercel-ip-country")).data,
   });
   // One signal per accepted submission, even when a final decision means the stored row stays unchanged.
   captureAggregateEvent("waka_early_access_applied", {

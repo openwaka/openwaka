@@ -11,6 +11,7 @@ import { useLocale, type TranslationKey } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { listedPlugins, type ListedPlugin } from "@/lib/plugin-list";
 import { useTeamAdmin } from "./ask-admin";
+import { SectionCount } from "./connector-shared";
 import { PluginContents, PluginSummary, type usePluginCatalog } from "./plugin-catalog";
 import { Button } from "./ui/button";
 
@@ -71,7 +72,10 @@ export function PluginList({ plugins, catalog, orgId, install }: {
     </>;
   }
   return <section aria-labelledby="listed-plugins" className="space-y-3">
-    <h2 id="listed-plugins" className="text-md font-semibold">{t("pluginList")} · {plugins.length}</h2>
+    <div className="flex items-center gap-2">
+      <h2 id="listed-plugins" className="text-md font-semibold text-foreground">{t("pluginList")}</h2>
+      <SectionCount count={plugins.length} />
+    </div>
     <ul className={cn("grid grid-cols-1 gap-3 has-[details[open]]:items-start sm:grid-cols-2 lg:grid-cols-3",
       short && "max-sm:[&>li:nth-child(n+4)]:hidden")}>{plugins.map((plugin, index) => {
       const item = { name: plugin.packageName, displayName: plugin.name, icon: plugin.icon, author: plugin.author, license: plugin.license,

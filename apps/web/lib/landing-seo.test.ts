@@ -166,10 +166,7 @@ describe("sitemap", () => {
 
 describe("links to public pages", () => {
   // Pages that are published on purpose with no link from another public page, each with its reason.
-  const UNLINKED: ReadonlySet<string> = new Set([
-    // The Teams setup guide is in the sitemap but has no footer link.
-    TEAMS_PATH,
-  ]);
+  const UNLINKED: ReadonlySet<string> = new Set();
   // A page reached from its index page, which the footer links: a template from the library, an article from the Docs.
   const DETAIL = /^\/(templates|docs)\/./;
 

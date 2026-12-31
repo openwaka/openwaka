@@ -12,6 +12,7 @@ import { and, eq } from "drizzle-orm";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { sealCredentials } from "../../lib/api/custom-api-config";
+import { managePluginService } from "../../lib/api/plugin-service-admin";
 import { connectorBatch } from "../lib/connector-batch";
 import { scriptedDecisions } from "../lib/decision-fixture";
 import { scheduledToolsContext } from "../lib/scheduled-tools-fixture";
@@ -474,8 +475,20 @@ test("an installed service only offers reviewed tools and a pause also stops an 
   const query = { source: "mcp" };
   const input = { actionId: `mcp:${f.crmId}:find_contact`, input: { email: "customer@example.test" } };
   assert.deepEqual((await f.search(query)).actions, []);
-  await f.policy("mcp", "find_contact", "auto");
-  assert.deepEqual((await f.search(query)).actions.map(action => action.actionId), [input.actionId]);
+  const actor = { organizationId: f.orgId, userId: f.userId };
+  const manage = (input: object) => managePluginService(actor, id, f.crmId, input, AbortSignal.timeout(10_000));
+  const view = await manage({ action: "review" });
+  assert.equal(view.status, 200);
+  const { review, tools: offered } = await view.json();
+  assert.ok(!JSON.stringify(offered).includes(secret));
+  assert.deepEqual(offered.map((tool: Row) => tool.mode), ["off", "off", "off", "off"]);
+  assert.equal((await manage({ action: "allow", review, choices: [
+    { actionId: "find_contact", mode: "auto" }, { actionId: "add_note", mode: "ask" },
+  ], external: false })).status, 200);
+  const add = { actionId: `mcp:${f.crmId}:add_note` };
+  assert.deepEqual((await f.search(query)).actions.map(action => action.actionId), [input.actionId, add.actionId]);
+  assert.equal(await f.call(add), "Internal CRM · add\\_note");
+  assert.equal(f.crm.calls.length, 0);
   const tools = await f.load();
   assert.match(JSON.stringify(await f.call(input, f.web, tools)), /customer@example\.test/);
   await publish(false);
@@ -485,5 +498,5 @@ test("an installed service only offers reviewed tools and a pause also stops an 
   assert.equal(f.crm.requests.length, calls);
   await publish(true);
   await f.policy("mcp", "find_contact", "off");
-  assert.deepEqual((await f.search(query)).actions, []);
+  assert.deepEqual((await f.search(query)).actions.map(action => action.actionId), [add.actionId]);
 });

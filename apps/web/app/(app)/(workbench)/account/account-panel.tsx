@@ -24,6 +24,7 @@ import { squareCanvas } from "@/lib/avatar-canvas";
 import { AVATAR_ACCEPT, AVATAR_INPUT_MAX_BYTES, AVATAR_REQUEST_MAX_BYTES, AVATAR_SIZE } from "@/lib/avatar-upload";
 import { SettingRow, SettingsSection, settingsPanel, SwitchRow } from "@/components/settings-panel";
 import { TimeZonePicker } from "@/components/time-zone-picker";
+import { useSettingSaves } from "@/hooks/use-setting-saves";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useBrowserTimeZone } from "@/hooks/use-browser-time-zone";
@@ -53,7 +54,7 @@ import { DEPARTMENTS, DEPARTMENT_NAME, isDepartment } from "@/lib/departments";
 import { LoadError, useOrgResource } from "@/lib/org-data";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { isLocale, LOCALES, LOCALE_LABELS, type Locale } from "@/lib/locale";
-import { canonicalTimeZone, looksLikeIana, timeZoneOptions } from "@/lib/time-zone";
+import { canonicalTimeZone, looksLikeIana } from "@/lib/time-zone";
 import { visibleEmail } from "@/lib/utils";
 import { isWhatsappPlaceholderEmail } from "@/lib/auth/placeholder-email";
 
@@ -104,17 +105,13 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   const browserZone = useBrowserTimeZone();
   const effectiveZone = useMemberTimeZone();
   const zone = zoneDraft ?? effectiveZone;
-  const [savingZone, setSavingZone] = useState(false);
+  const { saves, save, refuse, clear } = useSettingSaves();
   // Name being edited. Null means the input matches the account name.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
-  const [nameError, setNameError] = useState(false);
-  const [savingName, setSavingName] = useState(false);
-  const [savingPhoto, setSavingPhoto] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [summaryEnabled, setSummaryEnabled] = useState<boolean | null>(null);
-  const [savingSummary, setSavingSummary] = useState(false);
   const loaded = !isPending && Boolean(user);
   const summaryVisible = summaryEnabled !== null;
 
@@ -130,25 +127,18 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
     return () => { active = false; };
   }, [loaded, user?.id, workbench.orgId]);
 
-  async function onToggleTaskSummary(next: boolean) {
-    if (savingSummary) return;
+  function onToggleTaskSummary(next: boolean) {
     const previous = summaryEnabled;
     setSummaryEnabled(next);
-    setSavingSummary(true);
-    try {
-      const res = await fetch("/api/me/task-summary", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ enabled: next }),
-      });
-      if (!res.ok) throw new Error("request_failed");
-      toast.success(t(next ? "accountTaskSummaryEnabled" : "accountTaskSummaryDisabled"));
-    } catch {
+    void save("taskSummary", async () => {
+      setSummaryEnabled(next);
+      const response = await fetch("/api/me/task-summary", {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: next }),
+      }).catch(() => null);
+      if (response?.ok) return {};
       setSummaryEnabled(previous);
-      toast.error(t("accountTaskSummaryError"));
-    } finally {
-      setSavingSummary(false);
-    }
+      return { error: { status: response?.status } };
+    });
   }
 
   // The link to this section opens the page before the section is there to scroll to. The lists above it load later and
@@ -167,70 +157,45 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
     return stop;
   }, [loaded, summaryVisible]);
 
-  async function onPhoto(file: File | null) {
-    if (savingPhoto) return;
-    if (file && (file.size > AVATAR_INPUT_MAX_BYTES || !AVATAR_ACCEPT.split(",").includes(file.type))) {
-      toast.error(t("memberPhotoInvalid"));
-      return;
-    }
-    setSavingPhoto(true);
-    try {
+  function onPhoto(file: File | null) {
+    if (file && (file.size > AVATAR_INPUT_MAX_BYTES || !AVATAR_ACCEPT.split(",").includes(file.type))) return refuse("photo", t("memberPhotoInvalid"));
+    void save("photo", async () => {
       // Send the original bytes, so the server validates the real source, unless they do not fit in one request.
-      const body = file && file.size > AVATAR_REQUEST_MAX_BYTES ? await smallerPhoto(file) : file;
-      const result = await fetch("/api/me/photo", { method: file ? "PUT" : "DELETE", body });
-      if (!result.ok) throw new Error("photo_invalid");
+      const body = file && file.size > AVATAR_REQUEST_MAX_BYTES ? await smallerPhoto(file).catch(() => null) : file;
+      const response = file && !body ? null : await fetch("/api/me/photo", { method: file ? "PUT" : "DELETE", body });
+      if (file && (!response || response.status === 400 || response.status === 415)) return { error: { code: "photo_invalid" } };
+      if (!response?.ok) return { error: { status: response?.status } };
       await refetch();
-      toast.success(t(file ? "teamAvatarUpdated" : "teamAvatarRemoved"));
-    } catch {
-      toast.error(t("memberPhotoInvalid"));
-    } finally {
-      setSavingPhoto(false);
-    }
+      return {};
+    });
   }
 
-  async function onSaveZone(next: string) {
-    if (!looksLikeIana(next) || savingZone || next === zone) return;
+  function onSaveZone(next: string) {
+    if (!looksLikeIana(next) || next === zone) return;
     const previous = zoneDraft;
     setZoneDraft(next);
-    setSavingZone(true);
-    const result = await authClient.updateUser({ timeZone: next }).catch((error: unknown) => ({ error: { message: error instanceof Error ? error.message : undefined } }));
-    setSavingZone(false);
-    if (result.error) {
-      setZoneDraft(previous);
-      toast.error(t("accountErrorTimeZone"), { description: t(errorCopyKey(result.error)) });
-      return;
-    }
-    trackProductEvent("waka_preference_changed", { scope: "account", setting_class: "time_zone" });
-    const picked = timeZoneOptions(locale, [next])[0];
-    toast.success(t("accountTimeZoneChanged", { city: picked?.city ?? next, offset: picked?.offset ?? "" }));
+    void save("zone", async () => {
+      setZoneDraft(next);
+      const result = await authClient.updateUser({ timeZone: next }).catch(() => ({ error: { code: "NETWORK_ERROR" } }));
+      if (result.error) setZoneDraft(previous);
+      return result;
+    }, () => trackProductEvent("waka_preference_changed", { scope: "account", setting_class: "time_zone" }));
   }
 
-  async function onSaveLocale(next: Locale) {
+  function onSaveLocale(next: Locale) {
     if (next === locale) return;
-    const result = await switchLocale(next);
-    if (result?.error) toast.error(t("accountErrorLanguage"), { description: t(errorCopyKey(result.error)) });
+    void save("language", async () => ({ error: (await switchLocale(next))?.error }));
   }
 
-  async function onSaveName() {
-    if (nameDraft === null || savingName || !user) return;
+  function onSaveName() {
+    if (nameDraft === null || !user) return;
     const next = nameDraft.trim();
-    if (!next) {
-      setNameError(true);
-      return;
-    }
+    if (!next) return refuse("name", t("accountNameRequired"));
     if (next === user.name) {
       setNameDraft(null);
-      return;
+      return clear("name");
     }
-    setSavingName(true);
-    const result = await authClient.updateUser({ name: next }).catch((error: unknown) => ({ error: { message: error instanceof Error ? error.message : undefined } }));
-    setSavingName(false);
-    if (result.error) {
-      toast.error(t("accountErrorName"), { description: t(errorCopyKey(result.error)) });
-      return;
-    }
-    setNameDraft(next);
-    toast.success(t("accountNameSaved"));
+    void save("name", () => authClient.updateUser({ name: next }), () => setNameDraft((draft) => (draft === nameDraft ? next : draft)));
   }
 
   async function onSwitch(organizationId: string) {
@@ -280,7 +245,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
 
   if (isPending || !user) {
     return (
-      <div aria-busy="true" className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+      <div aria-busy="true" className="flex w-full flex-col gap-9">
         <PageHeader title={t("accountTitle")} />
         <Section title={t("accountProfile")}>
           <div aria-hidden className={panel}>
@@ -306,28 +271,20 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   const header = (
     <PageHeader
       title={t("accountTitle")}
-      actions={
-        <>
-          {workbench.orgId ? (
-            <Tabs className="max-sm:[&_[role=tab]]:px-2" value={showUsage ? "usage" : showContext ? "context" : "profile"} onValueChange={changeTab}>
-              <TabsList aria-label={t("accountTitle")}>
-                <TabsTrigger value="profile">{t("accountTitle")}</TabsTrigger>
-                <TabsTrigger value="context">{t("accountContext")}</TabsTrigger>
-                {usage ? <TabsTrigger value="usage">{billingCopy(locale).usage}</TabsTrigger> : null}
-              </TabsList>
-            </Tabs>
-          ) : null}
-          <Button type="button" variant="outline" disabled={signingOut} onClick={() => void onSignOut()}>
-            <LogOut />
-            {signingOut ? t("accountSigningOut") : t("accountSignOut")}
-          </Button>
-        </>
-      }
+      actions={workbench.orgId ? (
+        <Tabs className="max-sm:[&_[role=tab]]:px-2" value={showUsage ? "usage" : showContext ? "context" : "profile"} onValueChange={changeTab}>
+          <TabsList aria-label={t("accountTitle")}>
+            <TabsTrigger value="profile">{t("accountGeneral")}</TabsTrigger>
+            <TabsTrigger value="context">{t("accountContext")}</TabsTrigger>
+            {usage ? <TabsTrigger value="usage">{billingCopy(locale).usage}</TabsTrigger> : null}
+          </TabsList>
+        </Tabs>
+      ) : null}
     />
   );
   if (showUsage || showContext) {
     return (
-      <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+      <div className="flex w-full flex-col gap-9">
         {header}
         {showUsage ? <AccountUsage key={usage.orgId} {...usage} /> : (
           <AccountContext key={workbench.orgId} orgId={workbench.orgId!} userId={user.id} />
@@ -337,45 +294,39 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+    <div className="flex w-full flex-col gap-9">
       {header}
 
       <Section title={t("accountProfile")}>
         <div className={panel}>
-          <SettingRow label={t("teamAvatar")}>
+          <SettingRow label={t("teamAvatar")} save={{ state: saves.photo }}>
             <div className="flex flex-wrap items-center gap-3">
               <PersonAvatar id={user.id} label={nameValue || visibleEmail(user.email)} className="size-[38px] text-[15px]" />
-              <AvatarPicker present={!!user.image?.startsWith("/api/members/")} busy={savingPhoto} testId="member-avatar-input"
-                onPick={(file) => void onPhoto(file)} onRemove={() => void onPhoto(null)} />
+              <AvatarPicker present={!!user.image?.startsWith("/api/members/")} busy={saves.photo?.status === "saving"} testId="member-avatar-input"
+                onPick={onPhoto} onRemove={() => onPhoto(null)} />
             </div>
           </SettingRow>
-          <SettingRow label={t("accountName")} labelFor="account-name">
+          <SettingRow label={t("accountName")} labelFor="account-name" save={{ state: saves.name, id: "account-name-error" }}>
             <form
               className="flex items-center gap-2.5"
               onSubmit={(event) => {
                 event.preventDefault();
-                void onSaveName();
+                onSaveName();
               }}
             >
               <Input
                 id="account-name"
                 value={nameValue}
                 autoComplete="name"
-                disabled={savingName}
-                aria-invalid={nameError || undefined}
-                aria-describedby={nameError ? "account-name-error" : undefined}
+                aria-invalid={saves.name?.status === "failed" || undefined}
+                aria-describedby={saves.name?.status === "failed" ? "account-name-error" : undefined}
                 onChange={(event) => {
                   setNameDraft(event.target.value);
-                  if (nameError) setNameError(false);
+                  if (saves.name?.status === "failed") clear("name");
                 }}
-                onBlur={() => void onSaveName()}
+                onBlur={onSaveName}
               />
             </form>
-            {nameError ? (
-              <p id="account-name-error" role="alert" className="mt-1.5 text-[13px] text-destructive">
-                {t("accountNameRequired")}
-              </p>
-            ) : null}
           </SettingRow>
           {visibleEmail(user.email) ? (
             <SettingRow label={t("accountEmail")}>
@@ -396,8 +347,8 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
             <span className="block text-sm text-foreground/80">{workbench.role ? t(roleKey(workbench.role)) : "—"}</span>
           </SettingRow>
           {workbench.orgId ? <DepartmentSetting key={workbench.orgId} orgId={workbench.orgId} /> : null}
-          <SettingRow label={t("accountLanguage")}>
-            <Select value={locale} onValueChange={(next) => (isLocale(next) ? void onSaveLocale(next) : undefined)}>
+          <SettingRow label={t("accountLanguage")} save={{ state: saves.language }}>
+            <Select value={locale} onValueChange={(next) => (isLocale(next) ? onSaveLocale(next) : undefined)}>
               <SelectTrigger className="w-full" aria-label={t("accountLanguage")}>
                 <SelectValue>{(value) => isLocale(value) ? LOCALE_LABELS[value] : ""}</SelectValue>
               </SelectTrigger>
@@ -410,16 +361,16 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
               </SelectContent>
             </Select>
           </SettingRow>
-          <SettingRow label={t("accountTimeZone")} hint={t("accountTimeZoneHint")}>
-            <TimeZonePicker value={zone} browserZone={browserZone} busy={savingZone} onChange={(next) => void onSaveZone(next)} />
+          <SettingRow label={t("accountTimeZone")} hint={t("accountTimeZoneHint")} save={{ state: saves.zone }}>
+            <TimeZonePicker value={zone} browserZone={browserZone} busy={saves.zone?.status === "saving"} onChange={onSaveZone} />
             {browserZone && !browserIsCurrent ? (
               <Button
                 type="button"
                 variant="link"
                 size="xs"
                 className="mt-1.5 h-auto px-0 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                disabled={savingZone}
-                onClick={() => void onSaveZone(browserZone)}
+                disabled={saves.zone?.status === "saving"}
+                onClick={() => onSaveZone(browserZone)}
               >
                 {t("accountTimeZoneUseBrowser", { tz: browserZone })}
               </Button>
@@ -431,8 +382,9 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
                 label={t("accountTaskSummary")}
                 hint={t("accountTaskSummaryHint")}
                 checked={summaryEnabled}
-                disabled={savingSummary}
-                onChange={(next) => void onToggleTaskSummary(next)}
+                disabled={saves.taskSummary?.status === "saving"}
+                save={saves.taskSummary}
+                onChange={onToggleTaskSummary}
               />
             </div>
           ) : null}
@@ -518,6 +470,11 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
         </div>
       </Section>
 
+      <Button type="button" variant="outline" className="self-start" disabled={signingOut} focusableWhenDisabled onClick={() => void onSignOut()}>
+        <LogOut />
+        {signingOut ? t("accountSigningOut") : t("accountSignOut")}
+      </Button>
+
       {deleteOpen ? (
         <DeleteAccountDialog
           onClose={() => setDeleteOpen(false)}
@@ -574,7 +531,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
 /** Keyed by team so an old team's read or save cannot replace the open team's selection. */
 function DepartmentSetting({ orgId }: { orgId: string }) {
   const { t } = useLocale();
-  const [saving, setSaving] = useState(false);
+  const { saves, save } = useSettingSaves();
   const url = `/api/orgs/${orgId}/member-department`;
   const { data, error, reload, update } = useOrgResource<{ department: string | null }>({
     key: url,
@@ -584,27 +541,23 @@ function DepartmentSetting({ orgId }: { orgId: string }) {
       return response.json();
     },
   });
-  async function save(value: string | null) {
-    const department = value === "" ? null : value;
-    if (saving || !data || department === data.department || (department !== null && !isDepartment(department))) return;
-    setSaving(true);
-    try {
+  const saving = saves.department?.status === "saving";
+  function choose(value: string | null) {
+    const department = value || null;
+    if (!data || department === data.department || (department !== null && !isDepartment(department))) return;
+    void save("department", async () => {
       const response = await fetch(url, {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ department }),
       });
-      if (!response.ok) throw new Error("request_failed");
+      if (!response.ok) return { error: { status: response.status } };
       const saved = await response.json() as { department: string | null };
       await update(() => saved);
-      toast.success(t("accountDepartmentSaved"));
-    } catch {
-      toast.error(t("errorGeneric"));
-    } finally {
-      setSaving(false);
-    }
+      return {};
+    });
   }
   return (
-    <SettingRow label={t("accountDepartment")}>
-      <Select value={data?.department ?? ""} disabled={!data || saving || !!error} onValueChange={(value) => void save(value)}>
+    <SettingRow label={t("accountDepartment")} save={{ state: saves.department }}>
+      <Select value={data?.department ?? ""} disabled={!data || saving || !!error} onValueChange={choose}>
         <SelectTrigger className="w-full" aria-label={t("accountDepartment")} aria-busy={!data || saving}>
           <SelectValue>{(value) => !data ? "—" : isDepartment(value) ? t(DEPARTMENT_NAME[value]) : t("accountDepartmentNotSet")}</SelectValue>
         </SelectTrigger>

@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { BillingReport } from "@/lib/api/billing";
 import type { UsageActivity, UsageBreakdown } from "@/lib/api/billing-usage";
 import { usageRanges, type UsageRange } from "@/lib/billing-model";
+import { dayText } from "@/lib/dates";
 import { deliveryChannelName, isDeliveryChannel } from "@/lib/channels-data";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import { useBillingFormat, type BillingFormat } from "./billing-format";
@@ -29,7 +30,6 @@ function activityLabel(row: UsageActivity, format: BillingFormat) {
 
 function Activity({ rows, format }: { rows: UsageActivity[]; format: BillingFormat }) {
   const { copy } = format;
-  const day = new Intl.DateTimeFormat(format.locale, { month: "short", day: "numeric", timeZone: "UTC" });
   return (
     <section aria-label={copy.recentActivity} className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
       <h3 className="mb-4 font-medium">{copy.recentActivity}</h3>
@@ -54,7 +54,7 @@ function Activity({ rows, format }: { rows: UsageActivity[]; format: BillingForm
                     <div className="min-w-0">
                       <div className="line-clamp-2 font-medium wrap-anywhere">{activityLabel(row, format)}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-2sm text-muted-foreground">
-                        <time dateTime={row.at}>{day.format(new Date(row.at))}</time>
+                        <time dateTime={row.at}>{dayText(row.at, format.locale, { timeZone: "UTC" })}</time>
                         {row.href ? (
                           <>
                             <MetaDot />

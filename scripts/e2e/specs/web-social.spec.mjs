@@ -234,6 +234,13 @@ test("web: social posts stay inside the team's accounts and wait for the request
     await billing.goto(web.url + "/billing");
     await billing.getByText(/^You can use \S+ now\. The rest is on hold for work still running, such as a video, or for scheduled posts\.$/).waitFor({ timeout: 60_000 });
     await t.screenshot(billing, "social-credits-on-hold", { caption: "The scheduled post holds its price: Billing shows what the team can use now." });
+    const spendable = (await billing.getByText(/^You can use \S+ now\./).innerText()).match(/^You can use (\S+) now\./)?.[1];
+    t.assert.ok(spendable);
+    await billing.getByRole("button", { name: "Account menu", exact: true }).click();
+    const menu = billing.getByRole("menu", { name: "Account menu" });
+    const credits = menu.getByRole("menuitem", { name: /^Available credits/ });
+    await credits.getByText(spendable, { exact: true }).waitFor();
+    await t.screenshot(billing, "social-credits-menu", { caption: "The account menu and Billing agree on the credits available while the post is scheduled." });
     await billing.close();
 
     // 3. A team admin connects an account under the team's profile. The page they approve it on never comes back to Waka.

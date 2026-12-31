@@ -368,9 +368,9 @@ test("interactive content uses an opaque offline frame and only managers see gra
   const url = new URL("https://example.test/docs?visibility=specific");
   assert.equal((await (await docsListResponse({ organizationId, userId: peer }, url)).json()).total, 1);
   const input = { blobs, docId, userId: peer, origin: url.origin };
-  for (const mode of ["frame", "attachment"] as const) {
+  for (const mode of ["frame", "app", "attachment"] as const) {
     const file = await docFileResponse({ ...input, mode });
-    assert.match(file.headers.get("content-disposition")!, mode === "frame" ? /^inline;/ : /^attachment;/);
+    assert.match(file.headers.get("content-disposition")!, mode === "attachment" ? /^attachment;/ : /^inline;/);
     const csp = file.headers.get("content-security-policy")!;
     assert.equal(csp, docHtmlContentCsp(url.origin, mode === "frame"));
     assert.match(csp, /^sandbox allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox;/);
@@ -537,7 +537,7 @@ test("a live page shows its rows only inside the reader's frame, and never keeps
   assert.equal(notice.status, 400);
   assert.match(await notice.text(), /Update your browser to see this site/);
   // A saved page would have no headers to stop its connections, so a download is always the PDF.
-  for (const mode of [undefined, "attachment"] as const) {
+  for (const mode of [undefined, "app", "attachment"] as const) {
     const file = await docFileResponse({ ...input, mode, version: 1 });
     assert.equal(file.status, 303);
     assert.equal(file.headers.get("location"), `/api/docs/${docId}/pdf?version=1`);

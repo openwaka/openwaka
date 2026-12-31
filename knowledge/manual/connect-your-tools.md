@@ -17,7 +17,7 @@ Setall checks inputs and uses accounts you can access in shops, ad networks and 
 
 ## Availability and prerequisites
 
-Open Integrations in the web console. If you see "The integration catalog isn't set up on this deployment", catalog services are unavailable. Custom MCP servers and [custom REST APIs](custom-integrations.md) still work without it.
+If the web console says "The integration catalog isn't set up on this deployment", custom MCP servers and [custom REST APIs](custom-integrations.md) still work.
 
 Any member can connect a private or team account and share a private one later. Manage accounts you connect. Admins manage all team accounts. See [Private, shared and team accounts](connected-accounts.md).
 
@@ -27,7 +27,8 @@ Choose **Connect** on a [skill](skills.md). Admins can **Reconnect** expired soc
 
 Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 
-1. In Integrations, search for the service or pick a category, such as Finance. Sort by popularity or name. Services you already use appear under Connected.
+1. In Integrations, search or filter by category. Sort by popularity or name. Find your services under Connected. In preview teams these labels are **Plugins** and **Added**. Open a plugin to install it or ask an admin.
+
 2. Open the service and choose Add account. Pick who can use it (only you or the whole team) and name it.
 3. Choose a connection method:
    - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.

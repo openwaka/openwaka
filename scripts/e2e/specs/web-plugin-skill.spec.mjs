@@ -14,7 +14,7 @@ test("standalone skills: inspect once, confirm a team skill and keep the selecte
     const dialog = page.getByRole("dialog");
     const open = async () => {
       await page.goto(web.url + "/connector");
-      await button(page, "Add custom").click({ timeout: 60_000 });
+      await button(page, "Add plugin").click({ timeout: 60_000 });
       await page.getByRole("menuitem", { name: "Install from GitHub or ZIP" }).click();
     };
     const upload = files => dialog.locator('input[type="file"]').setInputFiles({

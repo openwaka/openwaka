@@ -6,9 +6,9 @@ summary: Um tour pelo console web da Waka: cada página da barra lateral e de "C
 
 ## O que faz
 
-Converse pelo navegador. Use a barra lateral para trabalhar e Ajustes, no fim dela, para abrir as configurações. No celular, toque na engrenagem ao lado do seu nome.
+Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao lado do seu nome para as configurações (na barra estreita, Ajustes, no fim dela).
 
-- Chat: conversa privada na web na equipe atual.
+- [Chat](web-chat.md): seus chats privados com a Waka na equipe atual, listados em "Recentes".
 - [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.
 - [Metas](slack-goals.md): resultados em que a Waka trabalha por vários dias.
 - Apps de mensagens: conecte WhatsApp, Telegram ou iMessage, [escreva à Waka por e-mail](channel-email.md) e abra a conversa da equipe no Slack ou no Teams.
@@ -40,7 +40,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. S
 - Apps de mensagens: conecte ou desconecte as próprias contas. Só admins conectam o Slack da equipe. As configurações de cada app e Desconectar ficam em **Gerenciar**.
 - Admins da Waka que são Administradores do Teams ou Administradores Globais da Microsoft conectam uma organização e baixam o [pacote do Teams](channel-teams.md). Em instalações próprias, configure o bot. A instalação ou atualização pede consentimento para o acesso a mensagens. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
 - Gerencie automações próprias e pause as da equipe que rodam por horário. Outras mudanças nas da equipe exigem criador ou admin.
-- Integrações: adicione e gerencie contas próprias, compartilhe com colegas ou equipe. Só admins gerenciam APIs personalizadas, servidores MCP e todas as contas da equipe.
+- Integrações: adicione e gerencie contas próprias, compartilhe com colegas ou equipe — e adicione e gerencie suas APIs personalizadas e servidores MCP pessoais quando permitido em Membros → Configurações. Só admins gerenciam APIs personalizadas da equipe, servidores MCP da equipe e todas as contas da equipe.
 - Documentos: criador e admins renomeiam, excluem ou alteram acesso.
 - Só admins criam, importam, editam, ativam, desativam ou excluem habilidades da equipe, publicam [as enviadas por membros](skill-submissions.md) e ativam ou desativam as incluídas.
 - Equipe: escolha seu [modelo pessoal](model-selection.md) (quando disponível). Só admins alteram configurações comuns, transferem administração ou excluem a equipe.

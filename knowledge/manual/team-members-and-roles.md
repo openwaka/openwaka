@@ -15,13 +15,13 @@ ownerDoc: docs/auth-and-teams.md
 
 A team shares Waka’s skills, files, connections and memory. It has two roles:
 
-- Admins manage members, roles, settings, Slack, team skills, team connections, REST APIs and MCP servers. With billing, they change plans and buy credits.
-- A Waka admin who is a Microsoft Teams or Global admin can connect an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
-- Members chat on the web or in linked apps, view members and team settings, add and [share](connected-accounts.md) their own accounts, and manage their automations.
-- Members can view team tool permissions. Admins and whoever last connected the account set them. Only you can set your own account’s.
-- Everyone can check the team balance and their own usage. Only admins see the [team breakdown](credits-and-billing.md).
-- Only admins let Waka [cover for others](proactive-updates.md) or [use websites](use-websites.md) (Members → Settings).
-- Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
+- Admins manage members, roles, settings, Slack, team skills, team connections, team REST APIs and team MCP servers. With billing, they change plans and buy credits.
+- A Waka admin who is a Microsoft Teams or Global admin can connect an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md).
+- Members chat on the web or in linked apps, view members and team settings, add and [share](connected-accounts.md) accounts, add personal [MCP servers](custom-mcp-servers.md) and [REST APIs](custom-integrations.md) when allowed, and manage their automations.
+- Members view team tool permissions; admins and the member who last connected the account set them. Only you manage your own personal accounts, MCP servers and REST APIs.
+- Everyone checks the team balance and their own usage; only admins see the [team breakdown](credits-and-billing.md).
+- Only admins toggle [out-of-office cover](proactive-updates.md), [using websites](use-websites.md), or **Members can add personal MCP servers and REST APIs** (Members → Settings).
+- Everyone reads [style and instructions](personalization-and-brand-kit.md) and helps with the brand kit; only admins edit style or instructions.
 
 In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. No lookup in private, external or unverified chats or automations.
 
@@ -37,9 +37,9 @@ Waka emails invitations when email is set up. Otherwise, admins share links priv
 
 ## How to use it
 
-- Invite by email (admins): on Members, choose Invite people. On the Email tab, paste up to 20 addresses and pick Admin or Member. Or ask Waka [in chat](change-settings-in-chat.md) to invite members or manage invitations. Each address can have one pending invitation.
-- On the Invite link tab, admins can create a link that lets anyone with a Waka account join as a member. Reset or disable a leaked link, or ask Waka to turn it off. The old link stops at once and members stay. When someone leaves or is removed, the link turns off automatically.
-- The Invites tab shows roles, senders and expiration dates. Admins can copy links, revoke invitations or resend by email if configured. Pending invitations lapse when the sender loses admin rights or leaves, or when the recipient leaves or is removed.
+- Invite by email (admins): on Members, choose Invite people → Email, paste up to 20 addresses and pick Admin or Member, or ask Waka [in chat](change-settings-in-chat.md). Each address can have one pending invite.
+- On the Invite link tab, admins create a link so anyone with a Waka account joins as a member. Reset or disable a leaked link, or ask Waka to turn it off; members stay. Removing someone turns the link off automatically.
+- Invites shows roles, senders and expiry dates. Admins copy links, revoke invites or resend by email if configured. Pending invites lapse if the sender loses admin rights or leaves, or the recipient leaves or is removed.
 - Accepting: open the link. If you are signed out, sign in or create an account on that page and you are added on return. An email invitation works only for the invited address; signed in with another account, you are asked to switch. You can also decline. If it has expired, ask for a new one.
 - Change a role (admins): pick Admin or Member in the person's row on Members.
 - Remove someone (admins): use the row's menu and confirm. They lose access and their WhatsApp, Telegram and iMessage links for this team. Admins can read and [take over](slack-goals.md) their unfinished web goals. You can invite them again.
@@ -60,7 +60,7 @@ Waka emails invitations when email is set up. Otherwise, admins share links priv
 
 ## Common misconceptions
 
-- "Admins can read my private files or use my private accounts." No. Admin rights cover team settings and shared resources, not your files, accounts you have not shared with them or personal memory.
+- "Admins can read my private files or use my private accounts." No. Admin rights cover team settings and shared resources, not your private files, unshared accounts, personal MCP servers, personal REST APIs or personal memory.
 - “Only admins can use the Team page.” All can view settings and pick a [model](model-selection.md) if unlocked.
 - "Leaving a team deletes the team." No. The team and its shared files stay for everyone else; only an admin can delete a team, from the Team page.
 - "Disconnecting Slack removes Slack-only members at once." No. That takes up to 14 business days.

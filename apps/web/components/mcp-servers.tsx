@@ -30,11 +30,17 @@ import { useDemo } from "@/lib/state";
 import { visibleEmail } from "@/lib/utils";
 
 /**
- * The Custom tab lists team REST APIs and MCP servers.
- * Admins can add, edit, disable and delete servers. Members can view and retest them.
+ * The Custom tab lists team and personal REST APIs and MCP servers.
+ * Admins manage team servers; members can manage their own personal servers when allowed by team settings.
  */
 
-type ListBody = { canManage: boolean; externalPermissionsEnabled?: boolean; servers: McpServerView[] };
+type ListBody = {
+  canManage: boolean;
+  canAddPersonal?: boolean;
+  allowMemberCustomTools?: boolean;
+  externalPermissionsEnabled?: boolean;
+  servers: McpServerView[];
+};
 type AuthChoice = McpAuthType | "keep";
 type HeaderDraft = { name: string; value: string };
 
@@ -70,10 +76,22 @@ export function useMcpServers() {
   return { body, error, reload: () => setRevision((value) => value + 1) };
 }
 
-export function AddCustom({ reload, install }: { reload: () => void; install?: () => void }) {
+export function AddCustom({
+  reload,
+  install,
+  canAddTeam = true,
+  canAddPersonal = false,
+}: {
+  reload: () => void;
+  install?: () => void;
+  canAddTeam?: boolean;
+  canAddPersonal?: boolean;
+}) {
   const { t } = useLocale();
   const router = useRouter();
   const [adding, setAdding] = React.useState<"api" | "mcp" | null>(null);
+  const canChooseScope = canAddTeam && canAddPersonal;
+  const defaultScope: "team" | "personal" = canAddTeam ? "team" : "personal";
   function done(path: string) {
     setAdding(null);
     reload();
@@ -88,24 +106,51 @@ export function AddCustom({ reload, install }: { reload: () => void; install?: (
         <DropdownMenuItem onClick={() => setAdding("mcp")}><Server aria-hidden />{t("customServer")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    {adding === "api" && <CustomApiDialog onClose={() => setAdding(null)} onSaved={api => done("/connector/api/" + api.id)} />}
-    {adding === "mcp" && <McpServerDialog onClose={() => setAdding(null)} onSaved={server => done("/connector/mcp/" + server.id)} />}
+    {adding === "api" && (
+      <CustomApiDialog
+        canChooseScope={canChooseScope}
+        defaultScope={defaultScope}
+        onClose={() => setAdding(null)}
+        onSaved={api => done("/connector/api/" + api.id)}
+      />
+    )}
+    {adding === "mcp" && (
+      <McpServerDialog
+        canChooseScope={canChooseScope}
+        defaultScope={defaultScope}
+        onClose={() => setAdding(null)}
+        onSaved={server => done("/connector/mcp/" + server.id)}
+      />
+    )}
   </>;
 }
 
 export function useCustomApis() {
   const { organizationId } = useDemo();
-  const [result, setResult] = React.useState<{ org: string; apis: CustomApiView[] | null }>();
+  const [result, setResult] = React.useState<{ org: string; apis: CustomApiView[] | null; canAddPersonal?: boolean; allowMemberCustomTools?: boolean }>();
   const [revision, setRevision] = React.useState(0);
   React.useEffect(() => {
     if (!organizationId) return;
     let cancelled = false;
     void sendJson(`/api/orgs/${organizationId}/custom-apis`, "GET").then(({ body }) => {
-      if (!cancelled) setResult({ org: organizationId, apis: Array.isArray(body.apis) ? body.apis : null });
+      if (!cancelled) {
+        setResult({
+          org: organizationId,
+          apis: Array.isArray(body.apis) ? body.apis : null,
+          canAddPersonal: typeof body.canAddPersonal === "boolean" ? body.canAddPersonal : undefined,
+          allowMemberCustomTools: typeof body.allowMemberCustomTools === "boolean" ? body.allowMemberCustomTools : undefined,
+        });
+      }
     });
     return () => { cancelled = true; };
   }, [organizationId, revision]);
-  return { apis: result?.org === organizationId ? result.apis : undefined, reload: () => setRevision(n => n + 1) };
+  const current = result?.org === organizationId ? result : undefined;
+  return {
+    apis: current?.apis,
+    canAddPersonal: current?.canAddPersonal,
+    allowMemberCustomTools: current?.allowMemberCustomTools,
+    reload: () => setRevision(n => n + 1),
+  };
 }
 
 export function CustomList({ query, state, rest, pluginCount = 0 }: {
@@ -127,27 +172,56 @@ export function CustomList({ query, state, rest, pluginCount = 0 }: {
       {t(needle ? "connectorNoResults" : "customEmpty")}
     </div>
   );
-  return <div className={GRID_CLASS}>
-    {apis.map((api, index) => (
-      <Link key={api.id} href={"/connector/api/" + api.id}
-        onNavigate={() => openCatalogItem("custom_api", index, needle ? "search" : "browse", organizationId)}
-        className="flex min-h-[92px] min-w-0 items-start gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 hover:bg-row-hover focus-visible:outline-ring">
-        <Code aria-hidden className="size-10 shrink-0 rounded-lg bg-muted p-2 text-muted-foreground" />
-        <span className="flex min-w-0 flex-col gap-1">
-          <span className="truncate text-[15px] font-medium">{api.name}</span>
-          <span className="truncate text-[13px] text-muted-foreground">{hostOf(api.baseUrl)}</span>
-          <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Badge variant="outline">REST API</Badge>
-            {body.externalPermissionsEnabled && api.allowExternalChannels && <Badge variant="outline">{t("externalChannelBadge")}</Badge>}
-            {!api.enabled ? t("mcpDisabled") : !api.connected ? t("apiPending") : null}
+  const personalApis = apis.filter(api => api.scope === "personal");
+  const teamApis = apis.filter(api => api.scope !== "personal");
+  const personalServers = servers.filter(server => server.scope === "personal");
+  const teamServers = servers.filter(server => server.scope !== "personal");
+  const hasPersonal = personalApis.length > 0 || personalServers.length > 0;
+  const renderGrid = (sectionApis: CustomApiView[], sectionServers: McpServerView[], offset: number) => (
+    <div className={GRID_CLASS}>
+      {sectionApis.map((api, index) => (
+        <Link key={api.id} href={"/connector/api/" + api.id}
+          onNavigate={() => openCatalogItem("custom_api", offset + index, needle ? "search" : "browse", organizationId)}
+          className="flex min-h-[92px] min-w-0 items-start gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 hover:bg-row-hover focus-visible:outline-ring">
+          <Code aria-hidden className="size-10 shrink-0 rounded-lg bg-muted p-2 text-muted-foreground" />
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="truncate text-[15px] font-medium">{api.name}</span>
+            <span className="truncate text-[13px] text-muted-foreground">{hostOf(api.baseUrl)}</span>
+            <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <Badge variant="outline">REST API</Badge>
+              {api.scope === "personal" && <Badge variant="secondary">{t("customScopePersonal")}</Badge>}
+              {body.externalPermissionsEnabled && api.scope === "team" && api.allowExternalChannels && <Badge variant="outline">{t("externalChannelBadge")}</Badge>}
+              {!api.enabled ? t("mcpDisabled") : api.pausedByAdmin ? <span className="text-warning">{t("customPausedByAdmin")}</span> : !api.connected ? t("apiPending") : null}
+            </span>
           </span>
-        </span>
-      </Link>
-    ))}
-    {servers.map((server, index) => (
-      <McpServerCard onOpen={() => openCatalogItem("custom_mcp", apis.length + index, needle ? "search" : "browse", organizationId)} key={server.id} server={server} showExternal={Boolean(body.externalPermissionsEnabled)} />
-    ))}
-  </div>;
+        </Link>
+      ))}
+      {sectionServers.map((server, index) => (
+        <McpServerCard
+          onOpen={() => openCatalogItem("custom_mcp", offset + sectionApis.length + index, needle ? "search" : "browse", organizationId)}
+          key={server.id}
+          server={server}
+          showExternal={Boolean(body.externalPermissionsEnabled)}
+        />
+      ))}
+    </div>
+  );
+  if (!hasPersonal) return renderGrid(teamApis, teamServers, 0);
+  const hasTeam = teamApis.length > 0 || teamServers.length > 0;
+  return (
+    <div className="space-y-8">
+      <section aria-labelledby="custom-personal-heading" className="space-y-3">
+        <h2 id="custom-personal-heading" className="text-base font-semibold text-foreground">{t("customPersonalSection")}</h2>
+        {renderGrid(personalApis, personalServers, 0)}
+      </section>
+      {hasTeam ? (
+        <section aria-labelledby="custom-team-heading" className="space-y-3">
+          <h2 id="custom-team-heading" className="text-base font-semibold text-foreground">{t("customTeamSection")}</h2>
+          {renderGrid(teamApis, teamServers, personalApis.length + personalServers.length)}
+        </section>
+      ) : null}
+    </div>
+  );
 }
 
 function McpServerCard({ server, showExternal, onOpen }: { onOpen: () => void; server: McpServerView; showExternal: boolean }) {
@@ -165,12 +239,15 @@ function McpServerCard({ server, showExternal, onOpen }: { onOpen: () => void; s
         <span className="flex min-w-0 items-center gap-2 pt-0.5">
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <span className="border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground">{t(authLabelKey(server.auth.type))}</span>
-            {showExternal && server.allowExternalChannels ? (
+            {server.scope === "personal" ? <Badge variant="secondary">{t("customScopePersonal")}</Badge> : null}
+            {showExternal && server.scope === "team" && server.allowExternalChannels ? (
               <Badge variant="outline">{t("externalChannelBadge")}</Badge>
             ) : null}
           </span>
           {!server.enabled ? (
             <span className="shrink-0 text-[13px] font-medium text-muted-foreground">{t("mcpDisabled")}</span>
+          ) : server.pausedByAdmin ? (
+            <span className="shrink-0 text-[13px] font-medium text-warning">{t("customPausedByAdmin")}</span>
           ) : server.auth.type === "oauth" && !server.auth.authorized ? (
             <span className="shrink-0 text-[13px] font-medium text-warning">{t("mcpOAuthNotAuthorized")}</span>
           ) : null}
@@ -226,7 +303,8 @@ export function McpServerDetailView({ id }: { id: string }) {
     );
   }
 
-  const canManage = body.canManage;
+  const canManage = server.canManage;
+  const isPersonal = server.scope === "personal";
   // A successful test also tells which icon the server declares for itself.
   const declaredIcon = probe.state === "done" && probe.result.ok ? probe.result.server?.icon : undefined;
   const fail = (title: TranslationKey, code: unknown, params?: Record<string, string>) =>
@@ -337,10 +415,12 @@ export function McpServerDetailView({ id }: { id: string }) {
       <div className="flex min-w-0 items-center gap-4">
         <McpServerIcon icons={declaredIcon ? [declaredIcon, ...server.icons] : server.icons} className="size-12" />
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <h1 className="truncate text-[26px] leading-tight font-semibold tracking-[-0.01em] text-foreground">{server.name}</h1>
+            {isPersonal ? <Badge variant="secondary">{t("customScopePersonal")}</Badge> : null}
             {server.enabled ? <Badge variant="success">{t("mcpEnabled")}</Badge> : <Badge variant="secondary">{t("mcpDisabled")}</Badge>}
-            {body.externalPermissionsEnabled && server.allowExternalChannels ? (
+            {server.pausedByAdmin ? <Badge variant="outline">{t("customPausedByAdmin")}</Badge> : null}
+            {body.externalPermissionsEnabled && !isPersonal && server.allowExternalChannels ? (
               <Badge variant="outline">{t("externalChannelBadge")}</Badge>
             ) : null}
           </div>
@@ -352,6 +432,12 @@ export function McpServerDetailView({ id }: { id: string }) {
           </Button>
         ) : null}
       </div>
+
+      {server.pausedByAdmin ? (
+        <p role="status" className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-foreground">
+          {t("customPausedByAdminHint")}
+        </p>
+      ) : null}
 
       <section aria-labelledby="mcp-tools" className="space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -375,7 +461,7 @@ export function McpServerDetailView({ id }: { id: string }) {
           server.auth.type === "oauth" && canManage ? (
             <span className="flex min-w-0 items-center justify-between gap-3">
               <span className="min-w-0 truncate">{authText(server, t)}</span>
-              <Button type="button" variant={server.auth.authorized ? "outline" : "default"} size="sm" className="shrink-0" disabled={authorizing} onClick={authorize}>
+              <Button type="button" variant={server.auth.authorized ? "outline" : "default"} size="sm" className="shrink-0" disabled={authorizing || Boolean(server.pausedByAdmin)} onClick={authorize}>
                 {t(server.auth.authorized ? "mcpOAuthReauthorize" : "mcpOAuthAuthorize")}
               </Button>
             </span>
@@ -405,11 +491,12 @@ export function McpServerDetailView({ id }: { id: string }) {
           {t("connectorTabSettings")}
         </h2>
         {!canManage ? <p className="text-[13px] text-muted-foreground">{t("mcpMemberHint")}</p> : null}
+        {isPersonal ? <p className="text-[13px] text-muted-foreground">{t("customPersonalDirectOnlyHint")}</p> : null}
         <div className={PANEL}>
           <SettingLine label={t("mcpEnable")} labelFor="mcp-enabled">
             <Switch id="mcp-enabled" checked={server.enabled} disabled={!canManage || toggling} onCheckedChange={(checked) => void toggle(checked)} />
           </SettingLine>
-          {body.externalPermissionsEnabled ? (
+          {body.externalPermissionsEnabled && !isPersonal ? (
             <SettingLine label={t("mcpExternalChannelsLabel")} hint={t("mcpExternalChannelsHint")} labelFor="mcp-allow-external">
               <Switch
                 id="mcp-allow-external"
@@ -459,10 +546,14 @@ export function McpServerDetailView({ id }: { id: string }) {
  */
 function McpServerDialog({
   server,
+  canChooseScope = false,
+  defaultScope = "team",
   onClose,
   onSaved,
 }: {
   server?: McpServerView;
+  canChooseScope?: boolean;
+  defaultScope?: "team" | "personal";
   onClose: () => void;
   onSaved: (server: McpServerView) => void;
 }) {
@@ -470,6 +561,7 @@ function McpServerDialog({
   const { organizationId } = useDemo();
   const [name, setName] = React.useState(server?.name ?? "");
   const [url, setUrl] = React.useState(server?.url ?? "");
+  const [scope, setScope] = React.useState<"team" | "personal">(server?.scope ?? defaultScope);
   const [auth, setAuth] = React.useState<AuthChoice>(server ? "keep" : "none");
   const [token, setToken] = React.useState("");
   const [headers, setHeaders] = React.useState<HeaderDraft[]>([{ name: "", value: "" }]);
@@ -484,7 +576,7 @@ function McpServerDialog({
     return { type: "headers", headers: headers.filter((item) => item.name.trim() || item.value.trim()) };
   };
   const payload = () => {
-    const body: Record<string, unknown> = { name, url };
+    const body: Record<string, unknown> = { name, url, ...(!server ? { scope } : {}) };
     const authBody = authPayload();
     if (authBody !== undefined) body.auth = authBody;
     return body;
@@ -558,6 +650,22 @@ function McpServerDialog({
           <Field id="mcp-name" label={t("mcpName")}>
             <Input id="mcp-name" value={name} maxLength={40} autoComplete="off" autoFocus={!server} required onChange={(event) => setName(event.target.value)} />
           </Field>
+          {!server && canChooseScope ? (
+            <Field id="mcp-scope" label={t("connectorScopeLabel")}>
+              <Select value={scope} onValueChange={(value) => setScope(value === "personal" ? "personal" : "team")}>
+                <SelectTrigger id="mcp-scope" className="w-full">
+                  <SelectValue>{(value) => t(value === "personal" ? "customScopePersonal" : "customScopeTeam")}</SelectValue>
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectItem value="team">{t("customScopeTeam")}</SelectItem>
+                  <SelectItem value="personal">{t("customScopePersonal")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[13px] text-muted-foreground">{t(scope === "personal" ? "customScopePersonalHint" : "customScopeTeamHint")}</p>
+            </Field>
+          ) : !server && scope === "personal" ? (
+            <p className="text-[13px] text-muted-foreground">{t("customPersonalDirectOnlyHint")}</p>
+          ) : null}
           <Field id="mcp-url" label={t("mcpUrl")}>
             <Input
               id="mcp-url"

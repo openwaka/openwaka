@@ -54,4 +54,4 @@ In [Teams](channel-teams.md) können Sie in geprüften internen Kanälen und Gru
 
 - „Um aus dem Chat zu verbinden, sende ich Waka mein Passwort oder meinen Schlüssel.“ Der Chat gibt Ihnen nur einen Link: Sie melden sich beim Dienst selbst an oder geben Schlüssel oder Zugangsdaten auf der geöffneten Seite ein, nie im Chat.
 - „Jeder Dienst im Katalog ist sofort nutzbar.“ Ein Dienst funktioniert erst, nachdem jemand ein Konto dafür verbunden hat.
-- „Verbundene Dienste und eigene MCP-Server sind dasselbe.“ Eigene MCP-Server fügen Admins separat hinzu, über Eigene hinzufügen. Waka kann beide nutzen.
+- „Verbundene Dienste und eigene MCP-Server sind dasselbe.“ Eigene MCP-Server werden separat über Eigene hinzufügen angelegt (Team-Server von Admins, persönliche Server von jedem Mitglied, wenn erlaubt). Waka kann beide nutzen.

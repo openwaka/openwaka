@@ -4,10 +4,13 @@ import { writeZip, type ObjectStore } from "@waka/db";
 import type { selectPlugin } from "./plugin-preview";
 
 type Selection = NonNullable<Awaited<ReturnType<typeof selectPlugin>>>;
-type Origin = { github?: string; commit?: string };
-type Installed = Selection["plugin"] & Origin & {
+type Origin = { github?: string; commit?: string; branch?: string | null };
+export type Installed = Selection["plugin"] & Origin & {
   id: string;
   fingerprint: string;
+  previousFingerprint?: string;
+  retiredFingerprint?: string;
+  toggleId?: string;
   installedAt: string;
   enabled: boolean;
   removing?: true;
@@ -47,12 +50,16 @@ export async function installedPlugins(objects: ObjectStore, orgId: string) {
   return (await index(objects, orgId)).items;
 }
 
+function exceedsLimits(items: Installed[], plugin: Selection["plugin"]) {
+  return items.reduce((n, p) => n + p.fileCount, plugin.fileCount) > 300 ||
+    items.reduce((n, p) => n + p.bytes, plugin.bytes) > 10 * 1024 * 1024;
+}
+
 export async function installPlugin(objects: ObjectStore, orgId: string, selection: Selection, origin: Origin, fingerprint: string) {
   const { items, save } = await index(objects, orgId);
   const { plugin, contents } = selection;
   if (items.some(p => p.name === plugin.name)) return { ok: false, status: 409, error: "already_installed" } as const;
-  if (items.reduce((n, p) => n + p.fileCount, plugin.fileCount) > 300 ||
-      items.reduce((n, p) => n + p.bytes, plugin.bytes) > 10 * 1024 * 1024) {
+  if (exceedsLimits(items, plugin)) {
     return { ok: false, status: 413, error: "team_limit" } as const;
   }
   const item: Installed = { ...plugin, ...origin, fingerprint, id: randomUUID(), installedAt: new Date().toISOString(), enabled: true };
@@ -70,16 +77,68 @@ export async function installPlugin(objects: ObjectStore, orgId: string, selecti
   return { ok: true, plugin: item } as const;
 }
 
-export async function changePlugin(objects: ObjectStore, orgId: string, id: string, enabled: boolean | null) {
+/** This version changes even if the admin switches off and back on before confirming. */
+export const pluginRevision = (item: Installed) => item.toggleId ?? item.fingerprint;
+
+async function cleanRetired(objects: ObjectStore, orgId: string, item: Installed) {
+  if (item.retiredFingerprint) await objects.delete(packageKey(orgId, { ...item, fingerprint: item.retiredFingerprint }));
+}
+
+/** Stage immutable bytes, then publish them in one conditional index write. Never reuse a prior archive on A → B → A. */
+export async function replacePlugin(objects: ObjectStore, orgId: string, expected: Installed, selection: Selection,
+  origin: Origin, digest: string) {
+  const { items, save } = await index(objects, orgId);
+  const current = items.find(p => p.id === expected.id);
+  if (!current || current.removing || current.name !== selection.plugin.name ||
+      pluginRevision(current) !== pluginRevision(expected) || current.enabled !== expected.enabled ||
+      current.branch !== expected.branch) return conflict;
+  if (exceedsLimits(items.filter(p => p !== current), selection.plugin)) {
+    return { ok: false, status: 413, error: "team_limit" } as const;
+  }
+
+  // Retry a missed cleanup before discarding its pointer. The current and previous packages stay available.
+  await cleanRetired(objects, orgId, current);
+  const fingerprint = createHash("sha256").update(digest).update(randomUUID()).digest("hex");
+  const item: Installed = { ...selection.plugin, ...origin, id: current.id, installedAt: current.installedAt,
+    enabled: current.enabled, fingerprint, previousFingerprint: current.fingerprint, retiredFingerprint: current.previousFingerprint };
+  const key = packageKey(orgId, item);
+  const stored = await objects.put(key, writeZip(selection.contents), { ifAbsent: true });
+  if (stored.status !== "written") return conflict;
+  const published = await save(items.map(p => p === current ? item : p)).catch(error => ({ error }));
+  if (published !== true) {
+    const latest = (await installedPlugins(objects, orgId)).find(p => p.id === item.id);
+    if (latest?.fingerprint !== fingerprint && latest?.previousFingerprint !== fingerprint) {
+      await objects.delete(key);
+      if (published !== false) throw published.error;
+      return conflict;
+    }
+  }
+  // A failed delete cannot undo a successful publication. Keep the retired key for retry on update or uninstall.
+  await cleanRetired(objects, orgId, item).catch(() => {});
+  return { ok: true, plugin: item } as const;
+}
+
+/** Record an explicit admin choice on a legacy install without changing its archive or enabled state. */
+export async function rememberPluginBranch(objects: ObjectStore, orgId: string, id: string, branch: string) {
+  const { items, save } = await index(objects, orgId);
+  const item = items.find(p => p.id === id);
+  if (!item?.github || item.removing || item.branch !== undefined) return false;
+  return save(items.map(p => p.id === id ? { ...p, branch } : p));
+}
+
+export async function changePlugin(objects: ObjectStore, orgId: string, id: string, enabled: boolean | null, expectedRevision?: string) {
   const { items, save } = await index(objects, orgId);
   const current = items.find(item => item.id === id);
   if (!current) return { ok: false, status: 404, error: "not_found" } as const;
+  if (expectedRevision !== undefined && pluginRevision(current) !== expectedRevision) return conflict;
   if (current.removing && enabled !== null) return conflict;
   if (enabled === current.enabled) return { ok: true, changed: false, plugin: current } as const;
-  const next = enabled === null ? { ...current, enabled: false, removing: true as const } : { ...current, enabled };
+  const next = enabled === null ? { ...current, enabled: false, removing: true as const } : { ...current, enabled, toggleId: randomUUID() };
   if (!current.removing && !await save(items.map(item => item.id === id ? next : item))) return conflict;
   if (enabled !== null) return { ok: true, changed: true, plugin: next } as const;
   // Keep a disabled entry until cleanup succeeds. A retry only deletes this installation's archive.
+  await cleanRetired(objects, orgId, current);
+  if (current.previousFingerprint) await objects.delete(packageKey(orgId, { ...current, fingerprint: current.previousFingerprint }));
   await objects.delete(packageKey(orgId, current));
   const latest = await index(objects, orgId);
   if (!latest.items.some(p => p.id === id)) return { ok: true, changed: false, plugin: null } as const;

@@ -21,9 +21,9 @@ export async function serviceAccounts(organizationId: string, source: "ads" | "s
   }));
 }
 
-export async function serviceTools(target: ServiceTarget, signal: AbortSignal, env = process.env) {
+export async function serviceTools(target: ServiceTarget, signal: AbortSignal, env = process.env, viewerMemberId?: string) {
   const { source, organizationId, targetId } = target;
-  if (source === "mcp") return mcpServerTools(organizationId, targetId, signal);
+  if (source === "mcp") return mcpServerTools(organizationId, targetId, signal, viewerMemberId);
   const config = aisaApiConfigFromEnv(env);
   if (!config) return null;
   const account = (await serviceAccounts(organizationId, source, signal, env)).find(a => a.targetId === targetId);
@@ -48,11 +48,19 @@ export function validChanges(tools: ConnectorTool[], updates: ToolPolicyUpdate[]
 
 export async function saveServiceTools(target: ServiceTarget, userId: string, updates: ToolPolicyUpdate[], previous?: Map<string, string>) {
   return db.transaction(async tx => {
-    // Serialize editors even for the first override, and recheck membership after review.
-    const { organization, member } = tables;
-    const [admin] = await tx.select({ id: member.id }).from(organization).innerJoin(member, eq(organization.id, member.organizationId))
-      .where(and(eq(organization.id, target.organizationId), eq(member.userId, userId), eq(member.role, "admin"))).for("no key update");
-    if (!admin) return null;
+    // Serialize editors even for the first override, and recheck membership / ownership after review.
+    const { organization, member, mcpServer } = tables;
+    const [caller] = await tx.select({ id: member.id, role: member.role }).from(organization).innerJoin(member, eq(organization.id, member.organizationId))
+      .where(and(eq(organization.id, target.organizationId), eq(member.userId, userId))).for("no key update");
+    if (!caller) return null;
+    if (target.source === "mcp") {
+      const [server] = await tx.select({ ownerMemberId: mcpServer.ownerMemberId }).from(mcpServer)
+        .where(and(eq(mcpServer.organizationId, target.organizationId), eq(mcpServer.id, target.targetId))).for("update");
+      if (!server) return null;
+      if (server.ownerMemberId ? server.ownerMemberId !== caller.id : caller.role !== "admin") return null;
+    } else if (caller.role !== "admin") {
+      return null;
+    }
     const store = toolPolicyStore(target, tx);
     if (previous) {
       const current = await store.list();

@@ -12,7 +12,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { cn } from "cn";
 import { AccountMenu, AccountMenuItem, AccountMenuLink, AccountMenuSeparator } from "@/components/account-menu";
 import { OrgAvatar } from "@/components/org-avatar";
-import { RAIL_BLOCK, useRail } from "@/components/sidebar-rail";
+import { RAIL_BLOCK, useNavRows, useRail } from "@/components/sidebar-rail";
 import { useSidebar } from "@/components/ui/sidebar";
 import { WakaMark } from "@/components/waka-mark";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -33,7 +33,8 @@ export function OrgSwitcher() {
   const { t } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { setOpenMobile } = useSidebar();
+  const rows = useNavRows();
   const { iconsOnly } = useRail();
   const workbench = useWorkbenchOrg();
   const [open, setOpen] = useState(false);
@@ -63,6 +64,8 @@ export function OrgSwitcher() {
     closeMobile();
     const list = listOfPage(pathname);
     if (list) router.replace(list);
+    // A conversation belongs to one team, so the other one opens with its main chat.
+    else if (pathname === "/chat" && window.location.search) window.history.replaceState(null, "", "/chat");
     workbench.refresh();
     const picked = workbench.organizations.find((org) => org.id === organizationId);
     if (picked) toast.success(t("orgSwitched", { name: picked.name }));
@@ -73,21 +76,21 @@ export function OrgSwitcher() {
       open={open}
       onOpenChange={setOpen}
       label={t("orgSwitch")}
-      side={isMobile ? "bottom" : "right"}
+      side={rows ? "bottom" : "right"}
       align="start"
-      sideOffset={isMobile ? 4 : 12}
-      popupClassName={cn("flex flex-col overflow-hidden", isMobile ? "w-[var(--anchor-width)] min-w-56" : "w-60")}
+      sideOffset={rows ? 4 : 12}
+      popupClassName={cn("flex flex-col overflow-hidden", rows ? "w-[var(--anchor-width)] min-w-56" : "w-60")}
       trigger={
         <button
           type="button"
-          className={cn("hover:bg-accent data-popup-open:bg-accent", isMobile
+          className={cn("hover:bg-accent data-popup-open:bg-accent", rows
             ? "flex w-full items-center gap-2 rounded-md p-1.5 text-left outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             : cn(RAIL_BLOCK, "gap-1 py-1.5"))}
           aria-label={current ? t("orgSwitchNamed", { name: current.name }) : t("orgSwitch")}
           title={label}
         >
           <WakaMark className="size-7 shrink-0" />
-          {isMobile ? (
+          {rows ? (
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-md leading-5 font-semibold text-foreground">{t("appName")}</span>
               {current ? <span className="truncate text-xs text-muted-foreground">{current.name}</span> : null}
@@ -98,7 +101,7 @@ export function OrgSwitcher() {
               <ChevronsUpDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
             </span>
           )}
-          {isMobile ? <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
+          {rows ? <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
         </button>
       }
     >

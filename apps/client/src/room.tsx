@@ -198,10 +198,12 @@ const BAR = 47;
 const barSpace = () => topSpace() + BAR + 14;
 
 /** How wide the sidebar of a desktop window is. */
-export const SIDEBAR = 288;
+export const SIDEBAR = 248;
 
-/** How far a conversation keeps from the sides, and at least `least`. Its bar, messages and composer share one column, whose lines are still easy to read. */
-const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? SIDEBAR : 0) - 680) / 2);
+/** How wide a conversation gets: its bar, messages and composer share one column, whose lines are still easy to read. */
+const COLUMN = 680;
+/** How far that column keeps from the sides, and at least `least`. */
+const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? SIDEBAR : 0) - COLUMN) / 2);
 
 /** News of the conversation: a hop when it needs the person, a nod otherwise. */
 const HOP: MotionSpec = {
@@ -679,9 +681,9 @@ function Composer(props: { room: Room; next?: NextStepController }) {
           <IconButton icon="mic" label={t("voice.start")} onPress={voice.start} tint="tint-muted-foreground" class="h-[46px]" />
           <If
             when={chat.sending() && !chat.greeting() && !draft().trim() && !uploads.items().length}
-            else={<IconButton icon="arrowUp" label={t("chat.send")} disabled={!ready()} onPress={() => send()} tint="tint-white" class={`h-[46px] w-[46px] ${ready() ? "bg-primary" : "bg-foreground/40"}`} />}
+            else={<IconButton icon="arrowUp" label={t("chat.send")} disabled={!ready()} onPress={() => send()} tint="tint-white" fill={ready() ? "primary" : "off"} class="h-[46px] w-[46px]" />}
           >
-            <IconButton icon="stop" label={t("chat.stop")} onPress={props.room.stop} tint="tint-background" class="h-[46px] w-[46px] bg-foreground" />
+            <IconButton icon="stop" label={t("chat.stop")} onPress={props.room.stop} tint="tint-background" fill="dark" class="h-[46px] w-[46px]" />
           </If>
         </If>
       </View>

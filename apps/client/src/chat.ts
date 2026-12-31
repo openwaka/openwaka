@@ -221,6 +221,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   /** A message sent while Waka works joins that turn, and the turn's one reply then answers the newest message. */
   async function send(text: string, metadata?: Metadata, files: Upload[] = [], suggested: string | null = null) {
     if (greeting()) return;
+    // Until history holds something, the job may not exist yet. What the member writes then makes it.
+    if (job?.start && !metadata && !record.messages?.length) metadata = { job: { title: job.start.title, service: job.start.service } };
     const id = crypto.randomUUID();
     record.written.add(id);
     const stored = files.flatMap((file) => file.stored ?? []);
@@ -300,12 +302,12 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     await send(chosen ? clickMessage(chosen.interactionId, option.label) : option.label, { ...terms, ...(chosen && { answer: chosen }) });
   }
 
-  /** The job's first message, which also makes the job. Again when it did not go through. */
+  /** The job's first message, which also makes the job. Again when it did not go through. A start without words waits for the member's. */
   function begin() {
     if (!job?.start || messages().length || sending()) return;
     const { text, ...start } = job.start;
     loaded.set(true);
-    void send(text, { job: start });
+    if (text) void send(text, { job: start });
   }
 
   /** Follows a next-step button click already accepted by the server. `own: false` keeps button text out of the composer on failure. */

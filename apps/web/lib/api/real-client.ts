@@ -93,6 +93,11 @@ export function fetchEventDestinations(orgId: string, view: "destinations" | "te
   return getJson(`/api/orgs/${orgId}/event-triggers?view=${view}`);
 }
 
+/** What the member gave Waka to do, with their separate conversations. */
+export function fetchOrgJobs(orgId: string, archived: boolean) {
+  return getJson(`/api/orgs/${orgId}/jobs${archived ? "?archived=1" : ""}`);
+}
+
 export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
   return getJson(`/api/orgs/${orgId}/goals${scope ? "?scope=" + scope : ""}`);
 }
@@ -358,6 +363,10 @@ export async function saveConnectorCommentRequests(orgId: string, service: strin
 
 export async function disconnectConnectorAccount(orgId: string, service: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "DELETE");
+}
+
+export function comparePluginSource(orgId: string, form: FormData, confirm = false) {
+  return send("/api/orgs/" + orgId + "/plugins/updates", { method: confirm ? "PUT" : "POST", body: form });
 }
 
 export function inspectPluginSource(orgId: string, form: FormData, install = false) {

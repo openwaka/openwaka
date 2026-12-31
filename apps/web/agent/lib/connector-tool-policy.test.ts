@@ -419,6 +419,9 @@ test("external channels and a batch always show a card", async t => {
   f.room.external = true;
   const external = f.makeContext("CEXT") as unknown as ToolContext;
   assert.equal(await review(action, message, external).request(), "user-approval");
+  const batch = { service: account.service, scope: account.scope, items: [message, message] };
+  assert.match(await approvalCard(tools.connector_execute_batch, batch, external).denial(), /Select an active account/);
+  assert.equal(await review(tools.connector_execute_batch, { ...batch, account: account.account }, external).request(), "user-approval");
   await assert.rejects(async () => action.execute(message, external), /requires approval/);
   assert.equal(states.length, 0);
 });
@@ -743,7 +746,7 @@ test("batch checks all items before asking and before dispatch", async t => {
   const { tools, review, set, calls, role } = await setup(t);
   await role("admin");
   const batch = tools.connector_execute_batch;
-  const input = { ...account, items: [message, { ...message, actionId: alias }] };
+  const input = { service: account.service, scope: account.scope, items: [message, { ...message, actionId: alias }] };
   const card = review(batch, input);
   assert.equal(await card.request(), "user-approval");
   assert.equal(offeredAlwaysApprove(card.prompt()), null);

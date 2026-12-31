@@ -60,6 +60,8 @@ export const relations = defineRelations(tables, (r) => ({
     organization: r.one.organization({ from: r.member.organizationId, to: r.organization.id, optional: false }),
     user: r.one.user({ from: r.member.userId, to: r.user.id, optional: false }),
     connections: r.many.connection({ from: r.member.id, to: r.connection.ownerMemberId }),
+    mcpServers: r.many.mcpServer({ from: r.member.id, to: r.mcpServer.ownerMemberId }),
+    customApis: r.many.customApi({ from: r.member.id, to: r.customApi.ownerMemberId }),
     whatsappBinding: r.one.whatsappBinding({ from: r.member.id, to: r.whatsappBinding.memberId }),
     telegramBinding: r.one.telegramBinding({ from: r.member.id, to: r.telegramBinding.memberId }),
     imessageBinding: r.one.imessageBinding({ from: r.member.id, to: r.imessageBinding.memberId }),
@@ -111,7 +113,13 @@ export const relations = defineRelations(tables, (r) => ({
   },
   mcpServer: {
     organization: r.one.organization({ from: r.mcpServer.organizationId, to: r.organization.id, optional: false }),
+    owner: r.one.member({ from: r.mcpServer.ownerMemberId, to: r.member.id }),
     createdBy: r.one.user({ from: r.mcpServer.createdByUserId, to: r.user.id }),
+  },
+  customApi: {
+    organization: r.one.organization({ from: r.customApi.organizationId, to: r.organization.id, optional: false }),
+    owner: r.one.member({ from: r.customApi.ownerMemberId, to: r.member.id }),
+    createdBy: r.one.user({ from: r.customApi.createdByUserId, to: r.user.id }),
   },
   chat: {
     organization: r.one.organization({ from: r.chat.organizationId, to: r.organization.id, optional: false }),

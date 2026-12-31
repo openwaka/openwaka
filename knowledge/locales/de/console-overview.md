@@ -6,9 +6,9 @@ summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste un
 
 ## Überblick
 
-Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, Optionen ganz unten zu den Einstellungen. In der schmalen Leiste am Computer heißen Automatisierungen Abläufe und Integrationen Tools. Am Handy öffnet das Zahnrad neben Ihrem Namen die Einstellungen.
+Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neben Ihrem Namen zu den Einstellungen. In einem schmalen Fenster heißen sie Optionen, Automatisierungen Abläufe und Integrationen Tools.
 
-- Chat: Ihr privater Webchat im aktuellen Team.
+- [Chat](web-chat.md): Ihre privaten Chats mit Waka im aktuellen Team, aufgelistet unter „Zuletzt“.
 - [Aktivität](activity.md): was auf Sie wartet, etwa Freigaben und nicht abgeschlossene geplante Automatisierungen.
 - [Ziele](slack-goals.md): Ergebnisse, an denen Waka über mehrere Tage arbeitet.
 - Chat-Apps: WhatsApp, Telegram oder iMessage verbinden, [Waka per E-Mail schreiben](channel-email.md) und den Slack- oder Teams-Chat des Teams öffnen.
@@ -40,7 +40,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 - Chat-Apps: Eigene Konten selbst verbinden oder trennen. Nur Admins verbinden das Slack des Teams. Einstellungen und Trennen stehen bei jeder App unter **Verwalten**.
 - Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bei eigener Installation den Bot einrichten. Installation oder Update fragt nach der Zustimmung zum Nachrichtenzugriff. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
 - Eigene Automatisierungen verwalten und geplante Team-Automatisierungen pausieren. Andere Änderungen an Team-Automatisierungen nur durch Ersteller oder Admins.
-- Integrationen: eigene Konten hinzufügen, verwalten und mit Einzelnen oder dem Team teilen. Nur Admins verwalten eigene APIs, MCP-Server und sämtliche Teamkonten.
+- Integrationen: eigene Konten hinzufügen, verwalten und mit Einzelnen oder dem Team teilen — sowie persönliche eigene APIs und MCP-Server hinzufügen und verwalten, wenn unter Mitglieder → Einstellungen erlaubt. Nur Admins verwalten Team-APIs, Team-MCP-Server und sämtliche Teamkonten.
 - Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.
 - Nur Admins erstellen, importieren, bearbeiten, schalten oder löschen Teamskills, veröffentlichen [eingereichte Skills](skill-submissions.md) und schalten integrierte Skills.
 - Team: [Persönliches Modell](model-selection.md) (falls freigeschaltet) frei wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen Adminrechte oder löschen das Team.

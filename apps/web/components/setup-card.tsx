@@ -95,7 +95,7 @@ export function SetupEntry({ card, onDismiss }: SetupCardProps) {
               {setupRequired ? null : <DismissButton onDismiss={onDismiss} />}
             </div>
             <SetupBar card={card} />
-            {card.locked > 0 ? <p className="text-xs font-medium text-primary tabular-nums dark:text-sidebar-selected-foreground">{t("setupCardLocked", { credits: format(card.locked) })}</p> : null}
+            {card.locked > 0 ? <p className="text-xs font-medium text-primary tabular-nums">{t("setupCardLocked", { credits: format(card.locked) })}</p> : null}
             <Link ref={next} href={SETUP_HREF} onClick={() => setOpen(false)} className={buttonVariants({ size: "sm", className: "text-sm" })} {...warm}>{t("setupContinue")}</Link>
           </Popover.Popup>
         </Popover.Positioner>
@@ -126,7 +126,7 @@ function DismissButton({ onDismiss, className }: Pick<SetupCardProps, "onDismiss
   );
 }
 
-/** The drawer's way back to the setup page while a step is left (`setupCard` in lib/setup-progress.ts). Hidden per team in this browser. */
+/** The way back to the setup page in the drawer and the full sidebar while a step is left (`setupCard` in lib/setup-progress.ts). Hidden per team in this browser. */
 export function SetupCard({ card, onDismiss }: SetupCardProps) {
   const { t } = useLocale();
   const { setOpenMobile } = useSidebar();
@@ -147,7 +147,7 @@ export function SetupCard({ card, onDismiss }: SetupCardProps) {
           <span className="text-muted-foreground tabular-nums">{card.done}/{card.total}</span>
         </span>
         <SetupBar card={card} />
-        {card.locked > 0 ? <span className="block text-xs font-medium text-primary tabular-nums dark:text-sidebar-selected-foreground">{t("setupCardLocked", { credits: format(card.locked) })}</span> : null}
+        {card.locked > 0 ? <span className="block text-xs font-medium text-primary tabular-nums">{t("setupCardLocked", { credits: format(card.locked) })}</span> : null}
       </Link>
       {setupRequired ? null : <DismissButton onDismiss={onDismiss} className="absolute top-2 right-2" />}
     </div>

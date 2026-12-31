@@ -122,8 +122,9 @@ test("web chat replies mark file and Doc links, end with one card each, copy ema
   await doc.scrollIntoViewIfNeeded();
   await t.screenshot(page, "reply-bottom", { fullPage: false, caption: "回复末尾每个文件和在线文档一张卡片；句子里的链接前有类型图标" });
 
-  // A reply that only answers has the button; the question bubble does not.
-  t.assert.equal(await page.locator(".is-user").getByRole("button", { name: "复制", exact: true }).count(), 0);
+  // What the member wrote can be copied too.
+  const own = page.locator(".is-user");
+  t.assert.equal(await own.getByRole("button", { name: "复制", exact: true }).count(), await own.count());
 
   const phone = await openChat(t, owner, text, { width: 390, height: 844 }, team.id);
   await phone.answer.locator('[data-chat-card="doc"]').scrollIntoViewIfNeeded();

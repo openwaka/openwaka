@@ -47,6 +47,9 @@ export async function startFakeGithub() {
     revision(repository, ref, commit, files) {
       const api = "api.github.com/repos/" + repository;
       responses.set(api + "/commits/" + encodeURIComponent(ref), commit);
+      const branch = ref === "HEAD" ? "main" : ref;
+      if (ref === "HEAD") responses.set(api, JSON.stringify({ default_branch: branch }));
+      responses.set(api + "/git/ref/heads/" + branch, JSON.stringify({ ref: "refs/heads/" + branch, object: { type: "commit", sha: commit } }));
       const tree = Object.entries(files).map(([path, content]) => {
         const bytes = Buffer.from(content);
         const sha = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");

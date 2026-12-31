@@ -146,6 +146,15 @@ export function onceScheduledRun(
   return reminder.simulationHistory.find((run) => run.trigger === "schedule") ?? reminder.simulationHistory[0] ?? null;
 }
 
+/** Longest a run may stay without an outcome before it counts as interrupted. */
+const RUN_SETTLE_MS = 30 * 60_000;
+
+/** A run has no outcome until its turn ends, so a recent one without a reason is still working. */
+function runUnderway(run: SimulationRecord, now: Date): boolean {
+  return runInProgress(run.status) ||
+    (run.status === "unknown" && !run.reason && now.getTime() - Date.parse(run.runAt) < RUN_SETTLE_MS);
+}
+
 /** True when a one-time reminder's scheduled run failed, missed, was not confirmed delivered, lacks a proven finish time, was blocked, or is still pending/running. */
 export function isOnceUnconfirmedRun(run: SimulationRecord | null | undefined): boolean {
   if (!run) return false;
@@ -237,7 +246,7 @@ export function resolveTaskPauseState(
     if (reminder.status === "completed" && isOnce) {
       const run = onceScheduledRun(reminder);
       if (run && isOnceUnconfirmedRun(run)) {
-        const running = runInProgress(run.status);
+        const running = runUnderway(run, now);
         return {
           inProgress: true,
           systemPause: null,
@@ -903,7 +912,8 @@ export function resolveGoalLegacyRedirect(
  * assistant message) and waiting-message highlighting (to scroll to and highlight the exact prompt).
  */
 export function matchWaitingAssistantMessage(input: {
-  messages: readonly { id: string; role: string; text: string; at: number }[];
+  /** `plan` marks a plan card. Its steps can name the question, but it never asks it. */
+  messages: readonly { id: string; role: string; text: string; at: number; plan?: boolean }[];
   waitingFor: string;
   waitingSince: string | null | undefined;
   locale: Locale;
@@ -912,8 +922,8 @@ export function matchWaitingAssistantMessage(input: {
   if (!asked) return { askedIn: -1, unsaid: false, matchedId: null };
   const waitingSinceMs = Date.parse(input.waitingSince ?? "");
   // A goal can ask the same again every week, so only what was said in this wait counts. The two are saved seconds apart.
-  const inWait = (msg?: { role: string; at: number }) =>
-    Boolean(msg && msg.role === "assistant" && (Number.isNaN(waitingSinceMs) || msg.at >= waitingSinceMs - 60_000));
+  const inWait = (msg?: { role: string; at: number; plan?: boolean }) =>
+    Boolean(msg && msg.role === "assistant" && !msg.plan && (Number.isNaN(waitingSinceMs) || msg.at >= waitingSinceMs - 60_000));
   const target = headline(asked, input.locale);
   let askedIn = -1;
   if (target) {
@@ -926,7 +936,7 @@ export function matchWaitingAssistantMessage(input: {
     }
   }
   // Waka seldom asks in the words it saved. Any question in its last message stands for them.
-  let lastAssistant: { id: string; role: string; text: string; at: number } | undefined;
+  let lastAssistant: (typeof input.messages)[number] | undefined;
   for (let i = input.messages.length - 1; i >= 0; i -= 1) {
     if (input.messages[i]!.role === "assistant") {
       lastAssistant = input.messages[i];
@@ -951,7 +961,7 @@ export function matchWaitingAssistantMessage(input: {
  * Used identically whether entering from the Goal Detail Modal, the list waiting hint, Activity, or a legacy link (E14).
  */
 export function findWaitingMessageId(input: {
-  messages: readonly { id: string; role: string; text: string; at: number }[];
+  messages: readonly { id: string; role: string; text: string; at: number; plan?: boolean }[];
   goal: Pick<GoalDetail, "state" | "waitingFor" | "waitingSince"> | null;
   openPromptIndex: number;
   locale: Locale;

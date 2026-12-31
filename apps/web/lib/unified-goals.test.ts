@@ -11,6 +11,7 @@ import {
   extractGoalDocLinks,
   filterTeamGoals,
   findWaitingMessageId,
+  matchWaitingAssistantMessage,
   groupGoalActivityByDay,
   isDeliveryFailureReason,
   isMissingSelectedRun,
@@ -241,6 +242,15 @@ describe("buildUnifiedGoals", () => {
     }
     assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceAwaitingReply }, now).waiting?.kind, "delivery");
     assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceRunning }, now).waiting, null);
+
+    // A run has no outcome while it works. It asks for attention only once it should have ended.
+    const ranFor = (ms: number, reason: string | null = null) => resolveTaskPauseState({ kind: "reminder", reminder: makeReminder({
+      ...onceMessageGone,
+      simulationHistory: [{ ...onceMessageGone.simulationHistory[0]!, runAt: new Date(now.getTime() - ms).toISOString(), reason }],
+    }) }, now);
+    assert.deepEqual([ranFor(60_000).inProgress, ranFor(60_000).waiting], [true, null]);
+    assert.equal(ranFor(31 * 60_000).waiting?.kind, "run_failed");
+    assert.equal(ranFor(60_000, "slack_delivery_unknown").waiting?.kind, "delivery");
 
     // 4. Cleared failed one-off (cancelled after failure) -> Completed, never "Reminded"
     const onceClearedFailed = makeReminder({ ...onceFailedOld, id: "once_cleared", status: "cancelled" });
@@ -1200,6 +1210,18 @@ describe("findWaitingMessageId", () => {
       }),
       "m2",
     );
+
+    // An approved plan can name the question in a step. The message that asks it wins, and without one it is unsaid.
+    const plan = { id: "plan", role: "assistant", text: "Interview outline. Ask which customers to interview", at: baseAt - 20_000, plan: true };
+    const asking = { waitingFor: "which customers to interview", waitingSince: "2026-12-31T10:00:00.000Z", locale: "en" as const };
+    assert.equal(
+      findWaitingMessageId({
+        messages: [plan, { id: "asks", role: "assistant", text: "Started. Which kind of customers should I interview?", at: baseAt + 5_000 }],
+        goal: { state: "waiting", ...asking }, openPromptIndex: -1, locale: "en",
+      }),
+      "asks",
+    );
+    assert.equal(matchWaitingAssistantMessage({ messages: [plan], ...asking }).unsaid, true);
 
     // Synthetic "goal" message fallback when unsaid
     assert.equal(

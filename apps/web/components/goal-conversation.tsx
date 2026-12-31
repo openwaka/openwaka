@@ -185,7 +185,7 @@ export function useGoalConversation({
   const asked = goal?.state === "waiting" && openPrompt < 0 ? goal.waitingFor ?? "" : "";
   const sentAt = (message: UIMessage) => Date.parse((message.metadata as { at?: string } | undefined)?.at ?? "") || now;
   const matchedWait = matchWaitingAssistantMessage({
-    messages: messages.map((message) => ({ id: message.id, role: message.role, text: textOf(message), at: sentAt(message) })),
+    messages: messages.map((message, index) => ({ id: message.id, role: message.role, text: textOf(message), at: sentAt(message), plan: Boolean(chat?.prompts[index]?.prompt.goal) })),
     waitingFor: asked,
     waitingSince: goal?.waitingSince,
     locale,
@@ -244,7 +244,7 @@ export function useGoalConversation({
 
   const shownOpenPrompt = openPrompt >= 0 ? shown.findIndex((entry) => entry.message.id === messages[openPrompt]?.id) : -1;
   const waitingMessageId = findWaitingMessageId({
-    messages: shown.map(({ message, at }) => ({ id: message.id, role: message.role, text: textOf(message), at })),
+    messages: shown.map(({ message, prompt, at }) => ({ id: message.id, role: message.role, text: textOf(message), at, plan: Boolean(prompt?.prompt.goal) })),
     goal,
     openPromptIndex: shownOpenPrompt,
     locale,

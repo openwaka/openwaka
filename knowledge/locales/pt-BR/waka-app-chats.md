@@ -29,7 +29,7 @@ No [app da Setall](waka-app.md) você pode dar outro nome a uma conversa, mantê
 - Uma conversa que espera a sua resposta não pode ser arquivada. Responda primeiro.
 - Uma automação sobre a qual você nunca conversou só pode ser excluída aqui. Para pausar ou mudar, veja [Automações](waka-app-tasks.md).
 - Excluir uma tarefa sua faz com que ela pare e apaga a sua conversa sobre ela. Da tarefa de um colega, você só pode excluir a sua própria conversa. Um administrador sem essa conversa pode excluir a tarefa em si. A Setall também apaga o que as automações lembram nessa conversa.
-- A busca mostra até 30 conversas, as mais recentes primeiro, e só encontra mensagens que a Setall ainda guarda. Cada conversa guarda as últimas 100 mensagens, por sete dias depois da última.
+- A busca mostra até 30 conversas, as mais recentes primeiro, e só encontra mensagens que a Setall ainda guarda. Cada conversa guarda as últimas 500 mensagens, que expiram após 90 dias sem uma nova.
 
 ## Equívocos comuns
 

@@ -143,6 +143,8 @@ Setall then picks the account in this order:
 
 A Teams-only account that signs in on the web keeps its `@teams.invalid` address, uses no seat, and cannot create a team or become an admin.
 
+When someone leaves, is removed, or deletes their account, the team records the [linked Microsoft identity](../packages/db/src/teams-directory.ts) in its existing auto-join list before removing membership. Only the team's connected tenant is considered. An explicit rejoin, including an accepted invitation, clears the corresponding entry. Sending the invitation alone does not.
+
 The account joins, as a `member`, the team [linked](channels.md#microsoft-teams-installation) to the token's organization when all of these hold:
 
 - The team's Teams channel is [enabled](deploy/env.md#microsoft-teams) and **Let people join Setall from Teams** is on. Turning the switch off keeps existing members, Teams-only ones included, and they can still sign in.

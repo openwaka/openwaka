@@ -17,6 +17,8 @@ Todas as equipes do setall.com podem conectar o Teams. Em instalações própria
 
 Por padrão, funcionários elegíveis podem ingressar como membros exclusivos do Teams ao escrever à Setall em particular ou mencioná-la em uma conversa interna. Em **Apps de mensagens**, um administrador da Setall pode restringir o acesso aos [membros atuais](who-can-use-waka.md), inclusive quem só usa o Teams. Também pode liberar a Setall no Teams só para pessoas escolhidas ou bloquear algumas.
 
+Depois de sair da equipe, ser removido ou excluir sua conta, você não volta automaticamente com a mesma conta Microsoft. Peça um novo convite a um administrador.
+
 Se a sua equipe também tiver acesso à prévia para conversas externas, quem já é membro da equipe da Setall e foi identificado como funcionário pode mencionar **@Setall** com uma pergunta em texto em um grupo ou canal com participantes externos, inclusive um canal compartilhado verificado. A Setall precisa verificar todos os participantes. Convidados e pessoas de outras organizações não podem fazer pedidos.
 
 Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um administrador da Microsoft precisa autorizar o aplicativo a ler arquivos de toda a organização. Desativar a leitura na Setall interrompe o recurso para a equipe. Para revogar a permissão da Microsoft, um administrador também precisa removê-la no Microsoft Entra. Uma conta conectada do [SharePoint](sharepoint.md) é independente disso.

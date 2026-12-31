@@ -1,9 +1,10 @@
+import { directoryEmail, microsoftAccountId } from "../../agent/lib/teams-member";
 import { createSlackSenderResolver, scheduledSlackMember, setSlackAccountBlock } from "../../agent/lib/slack-member";
 import { slackRoomFixture } from "../../agent/lib/slack-room-fixture";
 import { createEventTrigger, db, requireRow, setConnectionToolPolicy, tables, whereSql } from "@waka/db";
 
 import { getCurrentAuthEndpointContext } from "@better-auth/core/context";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
@@ -368,6 +369,41 @@ describe("organization members through Better Auth", () => {
     assert.deepEqual(sent.map(([to]) => to), [admin.email, person.email, person.email]);
     assert.match(sent[0]![1], / joined Members Org$/);
     assert.deepEqual(sent.slice(1).map(([, subject]) => subject), ["You are now an admin of Members Org", "You were removed from Members Org"]);
+  });
+
+  it("keeps Teams membership changes scoped to the linked tenant until a fresh invitation is accepted", async () => {
+    const auth = await getAuth();
+    const admin = await signUp("teams-admin");
+    const person = await signUp("teams-returning");
+    const organizationId = await createOrg(admin.headers);
+    const tenant = randomUUID(), other = randomUUID(), oid = randomUUID();
+    const address = directoryEmail(tenant, oid);
+    const foreign = directoryEmail(other, oid);
+    const block = (email: string) => db.query.slackAutoJoinBlock.findFirst({ where: { organizationId, email } });
+    await db.insert(tables.teamsConnection).values({ organizationId, teamsTenantId: tenant });
+    await db.insert(tables.account).values([tenant, other].map(id => ({
+      id: randomUUID(), userId: person.userId, providerId: "microsoft", accountId: microsoftAccountId(id, oid),
+    })));
+    const invite = () => auth.api.createInvitation({ body: { organizationId, email: person.email, role: "member" }, headers: admin.headers });
+    await auth.api.acceptInvitation({ body: { invitationId: (await invite()).id }, headers: person.headers });
+    for (const action of ["remove", "leave"]) {
+      if (action === "remove") {
+        await auth.api.removeMember({ body: { memberIdOrEmail: person.email, organizationId }, headers: admin.headers });
+      } else {
+        await auth.api.leaveOrganization({ body: { organizationId }, headers: person.headers });
+      }
+      assert.ok(await block(address));
+      assert.ok(await block(person.email));
+      assert.equal(await block(foreign), undefined);
+      await db.insert(tables.slackAutoJoinBlock).values({ organizationId, email: foreign });
+      const invitation = await invite();
+      assert.ok(await block(address));
+      await auth.api.acceptInvitation({ body: { invitationId: invitation.id }, headers: person.headers });
+      assert.equal(await block(address), undefined);
+      assert.equal(await block(person.email), undefined);
+      assert.ok(await block(foreign));
+      await db.delete(tables.slackAutoJoinBlock).where(and(eq(tables.slackAutoJoinBlock.organizationId, organizationId), eq(tables.slackAutoJoinBlock.email, foreign)));
+    }
   });
 
   it("blocks Slack auto-join after removal or departure until the member rejoins explicitly", async t => {

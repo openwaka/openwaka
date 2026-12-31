@@ -3,7 +3,7 @@ import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } f
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import {
   billingEnabled, db, deleteConnections, deleteEmailMemberState, isBlockedStarterEmailDomain, lockStarterHourlyCap, readStarterHourlyCapMicros,
-  requireRow, starterClaimHashes, starterHourlyCapReached, starterSubjectHashes, tables, transaction, whereSql,
+  requireRow, setTeamsAccountBlock, starterClaimHashes, starterHourlyCapReached, starterSubjectHashes, tables, transaction, whereSql,
   type Database,
 } from "@waka/db";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN } from "@waka/db/placeholder-email";
@@ -140,6 +140,7 @@ async function runInAuthTransaction<T>(
             if (args.model === "member") {
               const member = await adapter.findOne<typeof tables.member.$inferSelect>({ model: "member", where: args.where });
               if (member) {
+                await setTeamsAccountBlock(tx, member.organizationId, member.userId, true);
                 await detachMemberApps(member.organizationId, [member], tx);
                 await deleteConnections(eq(tables.connection.ownerMemberId, member.id), tx);
                 await deleteEmailMemberState(tx, member.id);
@@ -239,6 +240,7 @@ function membershipEndpoint<E extends (...args: never[]) => Promise<unknown>>(
           .where(and(eq(tables.organization.id, organizationId), isNotNull(tables.organization.inviteToken)));
         await cancelPendingInvitations(tx, { organizationId, inviterUserId: userId, email });
       } else {
+        await setTeamsAccountBlock(tx, organizationId, userId, false);
         await tx.delete(block).where(and(eq(tables.slackAutoJoinBlock.organizationId, organizationId), eq(tables.slackAutoJoinBlock.email, email)));
       }
       return result;

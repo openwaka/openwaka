@@ -195,6 +195,15 @@ The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. Installing
 - DELETE with the installation `id` marks it disabled and pending removal before deleting its current and retained archives. Retry with the same ID after an interrupted removal. A request referring to an old installation cannot remove its replacement.
 - The team object store holds a separate immutable ZIP per installed revision under `meta/plugins/`. It contains the selected package and its shared files, excluding symbolic links and nested packages. Conditional writes to `meta/plugins.json` publish the list. Refresh after a concurrent change.
 
+### Plugin service ownership
+
+Each supported HTTPS declaration gets a disabled, team-only [MCP record](../packages/db/src/plugin-services.ts). The package cannot supply login credentials. The importer ignores package headers and OAuth configuration and skips URLs with embedded user info or recognized credential parameters. The preview still shows only names and domains. Setting up a standalone service never claims a plugin record.
+
+- The pair `pluginInstallationId` and `pluginServerName` identifies the installation and the declared service within the team. Both are null on independent team and personal connections. Display names receive a numeric suffix when needed.
+- The [package index](../apps/web/lib/api/plugin-store.ts) marks services unavailable before changing the set. Reconciliation locks the installation, checks the published revision and keeps accounts only for unchanged service names and URLs. A changed URL gets a fresh disabled record, even on the same domain. A failed sync can resume from the current archive on a switch or update. Uninstall disables the installation and removes its service records, authorizations and tool policies before deleting the package.
+- [Access checks](../apps/web/lib/api/plugin-service-access.ts) require the team flag and a live, enabled installation. An unreadable index affects only plugin services. New tools start off, including read-only tools. Live Docs require explicit automatic access. The standalone service editor, test endpoint and login cannot act on these records. This change does not offer a plugin sign-in screen or enable any tools.
+- For rollback, turn off the preview and remove plugin-owned connections and policies first. Confirm there are no bound records before running older code that does not check the plugin index. The two nullable columns can remain in place.
+
 ### Plugin management in Integrations
 
 The [preview and detail views](../apps/web/components/plugin-catalog.tsx) label privacy and service terms as the publisher’s policies, with the destination domain. The [manifest reader](../apps/web/lib/api/plugin-preview.ts) accepts public HTTPS links from version 1.1.0 and the alternate dot-directory manifest and preserves their section anchors. No site is contacted automatically. Older installations without saved links omit them. See the [client checklist](https://agent-plugins.org/client-implementers/conformance).

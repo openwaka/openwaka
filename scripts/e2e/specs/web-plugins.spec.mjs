@@ -52,6 +52,12 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await button(dialog, "Install").click();
     await dialog.waitFor({ state: "hidden" });
     const [{ id }] = await list();
+    const services = () => t.query(`SELECT id, "pluginServerName", enabled, "allowExternalChannels", "ownerMemberId",
+      "oauthCiphertext" IS NULL AND "headersCiphertext" IS NULL AS empty FROM mcp_server
+      WHERE "organizationId" = $1 AND "pluginInstallationId" = $2`, [team.id, id]);
+    const [service] = await services();
+    t.assert.deepEqual(await services(), [{ id: service.id, pluginServerName: "inventory", enabled: false, allowExternalChannels: false,
+      ownerMemberId: null, empty: true }]);
     await page.getByRole("link", { name: /inventory.*1 skill/i }).first().waitFor();
     await t.screenshot(page, "catalog", { caption: "Installed plugins appear in Integrations without refreshing." });
     await page.getByRole("link", { name: /inventory.*1 skill/i }).first().click();
@@ -94,6 +100,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     const updated = (await list())[0];
     t.assert.notEqual(updated.fingerprint, installedFingerprint);
     t.assert.equal(updated.id, id);
+    t.assert.deepEqual(await services(), [service]);
     t.assert.equal(updated.enabled, true);
     await t.screenshot(page, "updated-zip", { caption: "Confirming the reviewed ZIP keeps this installation and its switch." });
     await other.goto(page.url());
@@ -108,6 +115,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     // A member can add personal tools, but no plugin.
     await button(other, "Add Custom").click();
     await other.getByRole("menuitem", { name: "API", exact: true }).waitFor();
+    await other.getByRole("menuitem", { name: "MCP Server", exact: true }).waitFor();
     t.assert.equal(await menu(other).count(), 0);
     await other.keyboard.press("Escape");
     await other.getByRole("link", { name: /inventory.*1 skill/i }).first().click();
@@ -256,6 +264,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await button(dialog, "Uninstall").click();
     await dialog.waitFor({ state: "hidden" });
     t.assert.deepEqual((await list()).map(p => p.name), ["shipping"]);
+    t.assert.deepEqual(await services(), []);
     await page.getByRole("link", { name: /Shipping desk.*1 skill/i }).waitFor();
     // The dialog closes before the list has loaded again.
     await t.waitFor(async () => await page.getByRole("link", { name: /inventory.*1 skill/i }).count() === 0, { message: "uninstalled plugin leaves the list" });

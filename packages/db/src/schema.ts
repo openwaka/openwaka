@@ -383,6 +383,9 @@ export const mcpServer = pgTable("mcp_server", {
   allowExternalChannels: boolean().default(false).notNull(),
   // Null belongs to the team (managed by admins). Non-null is private to that member and cannot be used in external channels.
   ownerMemberId: text(),
+  // Paired only for team services declared by a particular installation in the workspace plugin index.
+  pluginInstallationId: text(),
+  pluginServerName: text(),
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp({ precision: 3 }).notNull().$onUpdate(() => new Date()),
@@ -403,6 +406,11 @@ export const mcpServer = pgTable("mcp_server", {
     foreignColumns: [member.id],
     name: "mcp_server_ownerMemberId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
+  uniqueIndex("mcp_server_plugin_service_key").on(table.organizationId, table.pluginInstallationId, table.pluginServerName)
+    .where(sql`"pluginInstallationId" IS NOT NULL`),
+  check("mcp_server_plugin_binding_check", sql`("pluginInstallationId" IS NULL AND "pluginServerName" IS NULL) OR
+    ("ownerMemberId" IS NULL AND "pluginInstallationId" IS NOT NULL AND "pluginServerName" IS NOT NULL
+     AND btrim("pluginInstallationId") <> '' AND btrim("pluginServerName") <> '')`),
   uniqueIndex("mcp_server_team_name_key").on(table.organizationId, table.name).where(sql`("ownerMemberId" IS NULL)`),
   uniqueIndex("mcp_server_personal_name_key").on(table.organizationId, table.ownerMemberId, table.name).where(sql`("ownerMemberId" IS NOT NULL)`),
   check("mcp_server_one_auth_check", sql`(("headersCiphertext" IS NULL) OR ("oauthCiphertext" IS NULL))`),

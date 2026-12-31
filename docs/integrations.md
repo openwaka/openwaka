@@ -529,6 +529,8 @@ The source is available only when `AISA_API_KEY` is set, for a member's turn or 
 
 ## Custom MCP servers
 
+[Services declared by plugins](skills.md#plugin-service-ownership) belong to their installation. They are separate from the standalone team and personal servers described here.
+
 Team admins can add shared **Team** [MCP](https://modelcontextprotocol.io) servers whose tools are available to every member's turns in that team. When `organization.allowMemberCustomTools` is on (default `true` for new teams, while existing teams are backfilled to `false` by `20261230122207_personal_custom_tools` until enabled after old-deployment sessions finish; toggled by admins in **Members → Settings** or `workspace_settings`), any member can also add private **Only me** personal MCP servers that only they can see and use, strictly in verified 1:1 direct chats and personal scheduled tasks delivering to their own 1:1 direct chat (excluded from channels, external channels, Goals, event triggers and live data in Docs/Sites).
 
 ### Adding and managing

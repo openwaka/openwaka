@@ -47,8 +47,8 @@ test("invite: a signed-out invitee signs in inline and joins without another cli
   // Show the team-joined notice on entering web chat.
   await page.getByText("You joined Iris Team.").waitFor({ timeout: 30_000 });
   await page.waitForTimeout(500); // Wait for the toast to finish fading in before capturing it.
-  await t.screenshot(page, "概览-受邀人登录后自动加入，提示条在顶部，不挡输入框");
-  // In chat the toast sits at the top, clear of the message box.
+  await t.screenshot(page, "概览-受邀人登录后自动加入，提示条在输入框上方，不挡输入框");
+  // In chat the toast sits above the message box, clear of it.
   const toastBox = await page.locator("[data-sonner-toast]").first().boundingBox();
   const messageBox = await page.getByRole("textbox", { name: "Message Waka" }).boundingBox();
   t.assert.ok(toastBox && messageBox && toastBox.y >= 0 && toastBox.y + toastBox.height < messageBox.y, `toast ${JSON.stringify(toastBox)} above message box ${JSON.stringify(messageBox)}`);

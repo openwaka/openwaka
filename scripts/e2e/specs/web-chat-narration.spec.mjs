@@ -144,7 +144,8 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
     // Copy takes the reply only.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: web.url });
     await answer.getByRole("button", { name: "Copy", exact: true }).click();
-    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    let copied = "";
+    await waitFor(async () => (copied = await page.evaluate(() => navigator.clipboard.readText())), { message: "the copied reply" });
     t.assert.equal(copied.trim(), `${ACK}\n\n${REPLY}`);
 
     await page.reload();

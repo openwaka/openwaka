@@ -286,7 +286,14 @@ pnpm evals:scorecard --live --runs 3 --max-usd 5 --cases apps/web/evals/model-co
 pnpm evals:scorecard --models <scorecard.json of every run and model>
 ```
 
-Run the first command for each model on the same commit, then give all saved scorecards to the second. It joins the runs of each model and prints, in total and per suite, the pass rate, score, agent cost per case, median and 95th percentile time, amount spent and graded results. It then lists the cases that did not pass equally often with every model. `--cases` also limits `--models` to a list, so that full scorecards can be used. The command refuses scorecards of different commits, scoring or cases.
+Run the first command for each model on the same commit, then give all saved scorecards to the second. It joins the runs of each model and prints, in total and per suite, the pass rate, score, agent cost per case, median and 95th percentile time, amount spent and graded results. It then prints the two tables below and lists the cases that did not pass equally often with every model. `--cases` also limits `--models` to a list, so that full scorecards can be used. The command refuses scorecards of different commits, scoring or cases.
+
+A total does not say where a model falls short, so the comparison also shows:
+
+- **By dimension.** The share of finished runs in which every check of one kind passed: accuracy, files, scope, privacy, tools, explanation and format. A run that hit its call limit, its time limit or an error is not in these shares. It counts as "Not finished", because a cut-off reply says nothing about the quality of the answer.
+- **By task.** The share of passed runs per kind of work, such as spreadsheets, research or schedules. Each kind has at most nine cases, so read a difference as a reason to look, not as a ranking.
+
+[`dimensions.json`](../apps/web/evals/dimensions.json) puts every check of these cases into one dimension and every case into one task. When you add or rename a check in a listed case, add it there. The comparison names the checks that it could not sort. Scorecards saved before the file existed need `--from` first.
 
 `--max-usd` is a limit for each run. The command checks it before it starts a suite, so a run can exceed it by the cost of one suite. The suites that did not start count as `missing`, and the remaining runs do not start. A cost that was not reported is not counted. For a hard limit, also set a budget on the Gateway key.
 
@@ -396,7 +403,9 @@ Run `pnpm e2e web-teams-onboarding --report` to follow a new team on the setup p
 
 Run `pnpm e2e web-teams-sign-in --report` to follow [Continue with Microsoft Teams](auth-and-teams.md#joining-a-team-by-signing-in-with-microsoft-teams) from the button through a local Microsoft identity provider to the opened team, a file card from a Teams room, a guest and an unverified email, and to connect a Microsoft account from the profile. The [spec](../scripts/e2e/specs/web-teams-sign-in.spec.mjs) ends TLS itself with a temporary OpenSSL certificate, because Teams settings require an HTTPS origin. [Sign-in tests](../apps/web/lib/auth/teams-sign-in.test.ts) cover claims, joining, removal, seats and merging, and [merge tests](../packages/db/src/member-merge.test.ts) fail when a new table refers to a user or a membership without saying what a merge does with it.
 
-Run `pnpm e2e web-unread-automations --report`, also with `WAKA_E2E_BROWSER=firefox`, for the page, list and calendar of an [automation nobody reacts to](scheduled-tasks.md#tasks-nobody-reacts-to): the question, Keep and Pause, the weekly pace and the way back, on desktop, at 375 px and in the dark theme. The [rule tests](../apps/web/agent/lib/quiet-tasks.test.ts) run the real scheduler at simulated times, with two pollers, each sign of a reader, clock changes and failing checks.
+Run `pnpm e2e web-task-summaries --report` for the Account switch on desktop and mobile. For one paid recommendation against a disposable local team, run `WAKA_REAL_TASK_SUMMARY=1 pnpm --filter @waka/web with-test-db tsx --test agent/lib/task-summary.real.test.ts` with a development Gateway key. The test verifies actual usage and balance. It does not send to a real chat workspace.
+
+Run `pnpm e2e web-unread-automations --report`, also with `WAKA_E2E_BROWSER=firefox`, to verify that old questions do not affect the task page, list or calendar on desktop and mobile. The [scheduler tests](../apps/web/agent/lib/quiet-tasks.test.ts) exercise the original schedule with and without the summary flag, including old question state and simultaneous polls.
 
 Run `pnpm e2e web-signed-in-devices --report` after a change to sessions, their user agent or the [signed-in devices](auth-and-teams.md#signed-in-devices) in Profile. The [spec](../scripts/e2e/specs/web-signed-in-devices.spec.mjs) signs one account in from two browsers and the native client, signs them out one by one, all at once and from chat, and checks that the other browser lands on the sign-in page, that the phone's notifications end and that no token reaches the page.
 

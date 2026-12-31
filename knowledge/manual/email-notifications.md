@@ -25,7 +25,7 @@ Emails to you:
 - An invitation when an admin invites you to a team.
 - When an admin removes you from a team, when your role changes between Admin and Member, or when a team you belong to is deleted.
 - When someone accepts an invitation you sent.
-- For an automation of yours that runs on a schedule and sends to web chat: the start of each new result, a notice with a link to the run when one fails, and a question whether you still need it when nobody seems to read the results.
+- For scheduled automations that send to web chat, you get the start of each result, a link when a run fails and [repair suggestions](task-summaries.md) if delivery keeps failing.
 - When one of your own connected accounts expires, or one of your personal MCP servers needs a new sign-in.
 - When a teammate asks to see a Doc you created and Waka cannot reach you in Slack, Teams, Telegram or iMessage. If the creator left the team, up to five admins get this email instead.
 - When you get access to a Doc you asked for and Waka cannot reach you in those apps.

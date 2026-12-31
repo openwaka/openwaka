@@ -634,8 +634,8 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     const entered = { token, method: "api_key", label: "Mia's webhook", apiKey: "secret-key", extra: { signingSecret: "secret-extra" } };
     const cached = async () => JSON.stringify(await db.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache`, "objects"));
     // A key the service refuses can be corrected on the same page.
-    fixture.failNextPost("/connected-accounts/api-key", "invalid_input", "bad key", 422);
-    assert.deepEqual(await credentials(entered), { status: 422, body: { error: "credential_rejected" } });
+    fixture.failNextPost("/connected-accounts/api-key", "invalid_input", "Invalid API key", 422);
+    assert.deepEqual(await credentials(entered), { status: 422, body: { error: "credential_rejected", detail: "Invalid API key" } });
     assert.deepEqual(delivered, []);
     const saved = await credentials(entered);
     assert.equal(saved.status, 200);
@@ -658,6 +658,8 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.deepEqual((await credentials(entered)).body, { location: `/connect/${token}?scope=team&name=Alerts` });
     assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0);
     setSessionResolverForTests(async () => memberUser);
+    fixture.failNextPost("/connected-accounts/custom-credential", "provider_error", "Missing permission: read orders", 403);
+    assert.deepEqual(await credentials(entered), { status: 422, body: { error: "credential_rejected", detail: "Missing permission: read orders" } });
     assert.match(String((await credentials(entered)).body.location), /state=connected/);
     const row = await db.query.connection.findFirst({ where: { organizationId: orgId, provider: "notification_app" } }).then(requireRow);
     assert.deepEqual([row.status, row.ownerMemberId, row.connectedByUserId], ["active", null, memberUser]);

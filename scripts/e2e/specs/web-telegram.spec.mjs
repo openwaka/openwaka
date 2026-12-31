@@ -265,7 +265,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       part.text.includes('First load the "aisa" skill with eve__skill') && part.text.endsWith("\n\nHello Waka")));
 
     t.assert.equal((await webhook(text(sender, "Schedule Telegram test"))).status, 200);
-    const approval = await findReply(sender, "Schedule Telegram test?");
+    const approval = await findReply(sender, "Schedule “Telegram test”?");
     const buttons = approval.input.reply_markup.inline_keyboard.flat();
     const approved = buttons.find(({ text }) => text === "Approve");
     t.assert.ok(approved, JSON.stringify(buttons));

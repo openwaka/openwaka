@@ -31,16 +31,13 @@ export const events = {
   },
   waka_job_started: { start: ["written", "suggested", "task"] },
   waka_chat_list_used: {
-    action: ["new", "open", "delete", "search"], target: ["main", "other"], indicator: ["none", "working", "asks", "unread"],
+    action: ["new", "open", "delete", "search"], target: ["main", "other"], indicator: ["none", "working", "asks", "failed", "unread"],
     group: ["pinned", "recent", "archived"], surface: ["sidebar", "sheet", "header", "search", "keyboard"],
   },
   waka_schedule_form_opened: { entry_point: ["task_list", "task_detail"], mode, prefilled: "boolean" },
   waka_schedule_save_failed: { phase: ["validation", "save"], reason: ["title", "instruction", "schedule", "target", "aisaBudget", "save"], mode, schedule_kind },
   waka_scheduled_task_changed: {
     action: ["update", "pause", "resume", "cancel"], change_group: ["content", "timing", "audience", "budget", "status", "approvals", "multiple"], frequency_band, channel, approved_action_count: "count",
-  },
-  waka_quiet_task_changed: {
-    action: ["asked", "kept", "weekly", "paused"], channel, answered_by: ["button", "console", "chat", "edit", "run_now", "reply", "emoji", "doc"],
   },
   waka_goal_draft_opened: { resumed: "boolean" },
   waka_goal_draft_started: {},

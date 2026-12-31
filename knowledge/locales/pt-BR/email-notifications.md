@@ -18,7 +18,7 @@ E-mails para você:
 - Um convite quando um admin convida você para uma equipe.
 - Quando um admin remove você de uma equipe, quando sua função muda entre Admin e Membro, ou quando uma equipe de que você faz parte é excluída.
 - Quando alguém aceita um convite que você enviou.
-- Para uma automação sua que roda por horário e entrega no chat web: o início de cada novo resultado, um aviso com o link da execução quando ela falha e uma pergunta se você ainda precisa dela quando parece que ninguém lê os resultados.
+- Nas automações agendadas que enviam resultados para o chat web, você recebe o início de cada resultado e um link quando a execução falha. Se a entrega falhar várias vezes, você recebe [sugestões de correção](task-summaries.md).
 - Quando uma das suas próprias contas conectadas expira ou um dos seus servidores MCP pessoais precisa de um novo login.
 - Quando um colega pede para ver um Doc que você criou e a Waka não consegue falar com você no Slack, Teams, Telegram ou iMessage. Se quem criou o Doc saiu da equipe, até cinco admins recebem este e-mail.
 - Quando você recebe acesso a um Doc que pediu para ver e a Waka não consegue falar com você nesses apps.

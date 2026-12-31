@@ -50,7 +50,7 @@ export type ConnectedSummary = {
   mcpServers: string[];
   personalMcpServers?: string[];
   /** Enabled MCP servers whose tools are missing until an admin (or owner, for personal servers) signs in to them. */
-  mcpSignIn?: Array<{ id: string; name: string; personal?: boolean }>;
+  mcpSignIn?: Array<{ id: string; name: string; personal?: boolean; pluginInstallationId?: string }>;
   customApis?: string[];
   personalCustomApis?: string[];
   /** The deployment can open a sign-in for a new account from a chat. */
@@ -157,7 +157,9 @@ export async function activeConnectedSummary(input: {
     accounts,
     mcpServers,
     ...(personalMcpServers.length && { personalMcpServers }),
-    ...(mcp?.waiting.length && { mcpSignIn: mcp.waiting.map(({ id, name, ownerMemberId: owner }) => ({ id, name: sanitizeDisplayText(name), ...(owner ? { personal: true } : {}) })) }),
+    ...(mcp?.waiting.length && { mcpSignIn: mcp.waiting.map(({ id, name, ownerMemberId: owner, pluginInstallationId }) => ({
+      id, name: sanitizeDisplayText(name), ...(owner ? { personal: true } : {}), ...(pluginInstallationId && { pluginInstallationId }),
+    })) }),
     ...(teamApis.length && { customApis: teamApis }),
     ...(personalCustomApis.length && { personalCustomApis }),
     ...(connectorsEnabled && oomolProjectConfigFromEnv(env) && { canConnect: true }),

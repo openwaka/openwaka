@@ -1214,6 +1214,37 @@ test("signs out without a network, and has the server end the session as soon as
   expect(ended).toEqual([`Bearer ${TOKEN}`]);
 });
 
+test("signs in and out on a device whose disk is full", async () => {
+  const { exchanged, network } = signInServer();
+  const ended: string[] = [];
+  // The system keeps what it was given until the app closes, and says that it is not on the disk.
+  const kept = new Map<string, string>();
+  const full = () => { throw Object.assign(new Error("No space left on device"), { code: "ENOSPC" }); };
+  const app = await open("./App.tsx", {
+    ...COMPUTER,
+    modules: { nsh: {
+      "Storage.getItem": async (name: string) => kept.get(name) ?? null,
+      "Storage.setItem": async (name: string, value: string) => { kept.set(name, value); full(); },
+      "Storage.removeItem": async (name: string) => { kept.delete(name); full(); },
+    } },
+    network: {
+      ...offers(...EVERY), ...network, [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+      [`POST ${SERVER}/api/auth/sign-out`]: ({ headers }) => { ended.push(headers.authorization!); return { body: { success: true } }; },
+    },
+  });
+  await app.press("role:button[Continue in your browser]");
+  await app.waitUntil(() => app.openedUrls().length === 1);
+  await app.openWithUrl(`waka://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
+  await app.waitFor("id:team-pill");
+  expect(exchanged.length).toBe(1);
+
+  await app.press("role:button[Your account]");
+  await app.press("role:menuitem[Sign out]");
+  await app.waitFor("role:button[Continue in your browser]");
+  await app.waitUntil(() => ended.length === 1);
+  expect([ended, kept.has("token")]).toEqual([[`Bearer ${TOKEN}`], false]);
+});
+
 test("offers to restart once a new version is there", async () => {
   const done: string[] = [];
   const app = await open("./App.tsx", {

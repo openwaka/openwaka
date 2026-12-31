@@ -4,10 +4,11 @@ import * as React from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { useWorkbenchOrg } from "@/components/workbench-state";
-import { chatHref, chatRows, newConversationId, openChat, type ChatMark, type LiveChat, type OpenChat } from "@/lib/conversations";
+import { sendJson } from "@/lib/api/real-client";
+import { chatGroups, chatHref, conversationsIn, newConversationId, openChat, type ChatMark, type Kept, type LiveChat, type OpenChat } from "@/lib/conversations";
 import { useLocale } from "@/lib/i18n";
-import { orgResources, useOrgResource, type OrgResource } from "@/lib/org-data";
-import type { JobList } from "@waka/protocol/api";
+import { orgResources, useOrgResource, usePlaceJob } from "@/lib/org-data";
+import type { Job, JobChange, JobList } from "@waka/protocol/api";
 
 /** Stands in for the main chat, which has no ID, where the conversations on the page are told apart. */
 export const MAIN_CHAT = "main";
@@ -21,6 +22,10 @@ type ChatWorkspace = {
   /** The conversations deleted here. */
   gone: ReadonlySet<string>;
   forget: (id: string) => void;
+  /** What the member changed about their conversations and the server has not answered yet. */
+  kept: readonly Kept[];
+  /** Renames, pins or archives a conversation. The page shows it at once and takes it back when the server refuses, which null tells. */
+  keep: (id: string, change: JobChange) => Promise<Job | null>;
   /** The ID of the next new conversation. It stays until the first message, so an unsent draft is found again. */
   draftId: string;
   keepDraft: (id: string) => void;
@@ -33,8 +38,11 @@ type ChatWorkspace = {
   follow: (event: { preventDefault(): void }, chat: OpenChat, options?: { write?: boolean; inSheet?: boolean }) => void;
   /** The address of a new conversation, or of the one that is open and still without a message. */
   newChat: () => OpenChat;
-  /** What gets the focus when the sheet closes that a conversation was opened from. */
-  afterSheet: () => HTMLElement | true;
+  /** What gets the focus when the sheet or the search closes that a conversation was opened from. False while the search opens, which takes it. */
+  afterSheet: () => HTMLElement | boolean;
+  /** The search over the page. */
+  searching: boolean;
+  search: (open: boolean) => void;
   /** Counts the requests for the cursor. `takeFocus` gives it to the conversation it is meant for, once. */
   focus: number;
   takeFocus: (id: string) => boolean;
@@ -48,8 +56,8 @@ export function useChatWorkspace(): ChatWorkspace {
   return context;
 }
 
-type State = { orgId: string | null; draftId: string; live: ReadonlyMap<string, LiveChat>; gone: ReadonlySet<string>; mainMark: ChatMark | null };
-const begin = (orgId: string | null): State => ({ orgId, draftId: newConversationId(), live: new Map(), gone: new Set(), mainMark: null });
+type State = { orgId: string | null; draftId: string; live: ReadonlyMap<string, LiveChat>; gone: ReadonlySet<string>; kept: readonly Kept[]; mainMark: ChatMark | null };
+const begin = (orgId: string | null): State => ({ orgId, draftId: newConversationId(), live: new Map(), gone: new Set(), kept: [], mainMark: null });
 
 /** State that the list of conversations (in the shell) and the chat page share. It must render without a router, as the shell's landmark test does. */
 export function ChatWorkspaceProvider({ children }: { children: React.ReactNode }) {
@@ -76,6 +84,24 @@ export function ChatWorkspaceProvider({ children }: { children: React.ReactNode 
     live.delete(id);
     return { ...current, live, gone: new Set(current.gone).add(id) };
   }), []);
+  const place = usePlaceJob();
+  /** The change on its way. The next one waits for it, because the last pinned conversation is on top. */
+  const sending = React.useRef<Promise<unknown>>(null);
+  const keep = React.useCallback(async (id: string, change: JobChange) => {
+    if (!orgId) return null;
+    const mine: Kept = { id, change, at: new Date().toISOString() }, before = sending.current;
+    setState((current) => ({ ...current, kept: [...current.kept, mine] }));
+    const sent = (async () => {
+      await before;
+      const { status, body } = await sendJson(`/api/orgs/${orgId}/jobs/${id}`, "PATCH", change);
+      return status === 200 ? body as unknown as Job : null;
+    })();
+    sending.current = sent;
+    const job = await sent;
+    if (job) place(orgId, id, job);
+    setState((current) => ({ ...current, kept: current.kept.filter((one) => one !== mine) }));
+    return job;
+  }, [orgId, place]);
   const keepDraft = React.useCallback((id: string) => setState((current) => current.draftId === id ? current : { ...current, draftId: id }), []);
   const setMainMark = React.useCallback((mainMark: ChatMark | null) => setState((current) => current.mainMark === mainMark ? current : { ...current, mainMark }), []);
   const want = React.useCallback((chat: OpenChat) => {
@@ -95,7 +121,14 @@ export function ChatWorkspaceProvider({ children }: { children: React.ReactNode 
       show(chat, write);
     } else if (write) want(chat);
   }, [show, want]);
+  const [searching, setSearching] = React.useState(false);
+  const opening = React.useRef(false);
+  const search = React.useCallback((open: boolean) => {
+    opening.current = open;
+    setSearching(open);
+  }, []);
   const afterSheet = React.useCallback(() => {
+    if (opening.current) return false;
     const composer = writes.current && document.querySelector<HTMLElement>("[data-chat-pane]:not([hidden]) textarea[name=message]");
     writes.current = false;
     return composer || true;
@@ -112,9 +145,9 @@ export function ChatWorkspaceProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const value = React.useMemo<ChatWorkspace>(() => ({
-    live: state.live, gone: state.gone, draftId: state.draftId, mainMark: state.mainMark,
-    report, retract, forget, keepDraft, setMainMark, show, follow, newChat, afterSheet, focus, takeFocus,
-  }), [state, report, retract, forget, keepDraft, setMainMark, show, follow, newChat, afterSheet, focus, takeFocus]);
+    live: state.live, gone: state.gone, kept: state.kept, draftId: state.draftId, mainMark: state.mainMark,
+    report, retract, forget, keep, keepDraft, setMainMark, show, follow, newChat, afterSheet, searching, search, focus, takeFocus,
+  }), [state, report, retract, forget, keep, keepDraft, setMainMark, show, follow, newChat, afterSheet, searching, search, focus, takeFocus]);
   return <ChatWorkspaceContext.Provider value={value}>{children}</ChatWorkspaceContext.Provider>;
 }
 
@@ -124,18 +157,23 @@ const works = (list: JobList | undefined) => [...list?.mine ?? [], ...list?.team
 export function useChats() {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
-  const { live, draftId } = useChatWorkspace();
-  const { data, error, reload, update } = useOrgResource(orgId ? orgResources.jobs(orgId) as OrgResource<unknown> as OrgResource<JobList> : null, {
+  const { live, kept, draftId } = useChatWorkspace();
+  const { data, error, reload: reloadList } = useOrgResource(orgId ? orgResources.jobs(orgId) : null, {
     revalidateOnFocus: true, refreshInterval: (list) => works(list) ? 10_000 : 60_000,
   });
+  const { data: archive, reload: reloadArchive } = useOrgResource(orgId ? orgResources.jobs(orgId, true) : null, { revalidateOnFocus: true });
+  const reload = React.useCallback(async () => {
+    const [list, archived] = await Promise.all([reloadList(), reloadArchive()]);
+    return list && conversationsIn(list, archived);
+  }, [reloadList, reloadArchive]);
   const query = useSearchParams(), here = usePathname() === "/chat";
   const address = openChat(here ? query : null);
   const id = address.id ?? (address.fresh ? draftId : undefined);
-  const jobs = [...data?.mine ?? [], ...data?.team ?? []];
-  const listed = jobs.find((job) => job.id === id);
-  const begun = id !== undefined && (live.get(id)?.title !== undefined || !!listed?.conversation);
-  const open: OpenChat | null = here ? { id, fresh: address.fresh && !begun } : null;
-  const rows = React.useMemo(() => chatRows(data, live, id), [data, live, id]);
-  const title = !id ? t("navChat") : open?.fresh ? t("chatNew") : listed?.title ?? live.get(id)?.title;
-  return { open, title, rows, jobs: data, failed: !data && !!error, reload, update };
+  const jobs = React.useMemo(() => conversationsIn(data, archive), [data, archive]);
+  const groups = React.useMemo(() => chatGroups(jobs, live, kept, id), [jobs, live, kept, id]);
+  /** What is open, as its row shows it. The main chat and one without a message have none. */
+  const row = id === undefined ? undefined : [...groups.pinned, ...groups.recent, ...groups.archived].find((chat) => chat.id === id);
+  const open: OpenChat | null = here ? { id, fresh: address.fresh && !row } : null;
+  const title = !id ? t("navChat") : open?.fresh ? t("chatNew") : row?.title;
+  return { open, title, row, groups, jobs, loaded: !!data, failed: !data && !!error, reload, reloadArchive };
 }

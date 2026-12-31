@@ -1,7 +1,7 @@
 ---
 id: several-chats
 title: Several web chats
-summary: Keep separate chats with Waka in the web console: start a new one, switch while Waka works, what the dots in the list mean, and what deleting a chat does.
+summary: Keep separate chats with Waka in the web console: start and switch chats while Waka works, what the dots in the list mean, how to search, rename, pin and archive chats, and what deleting one does.
 category: chat-apps
 visibility: public
 status: shipped
@@ -23,16 +23,23 @@ Besides your main chat you can keep other private chats with your team’s Waka,
 ## How to use it
 
 - **Start.** Click **+** next to Chat in the sidebar. On a phone or in a narrow window you can also use the pen at the top right. The first line you send becomes the title. A chat without a message is not saved.
-- **Find.** **Recent** in the sidebar lists your other chats, the latest first. On a phone, open the menu. In a narrow window, use the button at the top left.
+- **See them all.** **Recent** in the sidebar lists your other chats, the latest first. On a phone, open the menu. In a narrow window, use the button at the top left.
+- **Search.** Click the magnifier above the list, or press Cmd+K on a Mac and Ctrl+K elsewhere, on any page of the console. Type a word from the title or from a message. Archived chats and your main chat are searched too. The arrow keys and Enter open a result. The search also finds the pages of the console.
 - **Switch.** Open another chat at any time, also while Waka works. It goes on, and its reply only appears in the chat where you asked.
 - **See what is new.** A spinner means that Waka is working in that chat, an amber dot that it waits for your answer, a blue dot that there is a new reply. Chat shows the same for your main chat while another one is open.
 - **Come back.** Your browser’s Back button, a bookmark or a reload opens the same chat again. Results by email, cards in [Activity](activity.md) and the details of an automation’s run link to the chat where the work happened.
-- **Delete.** Point at the chat, open its **⋯** menu and choose Delete. Waka says first if this also cancels automations.
+- **Rename, pin, archive or delete.** Point at the chat and open its **⋯** menu. On a phone or in a narrow window, the open chat also has this menu at the top.
+  - **Rename** gives the chat another title. It then stays, and an automation in the chat keeps its own name.
+  - **Pin** keeps the chat on top under **Pinned**, the one you pinned last first.
+  - **Archive** puts the chat away under **Archived** at the end of the list. Undo is offered for a few seconds, and Unarchive in the menu brings it back at any time.
+  - **Delete** removes it for good. Waka says first if this also cancels automations.
 
 ## Limits and boundaries
 
 - Deleting a chat deletes its messages and cancels the [automations](scheduled-tasks.md) you created in it. This cannot be undone. A teammate’s automation goes on. Files you uploaded stay in your private files.
-- The main chat cannot be deleted.
+- The main chat cannot be renamed, pinned, archived or deleted.
+- An archived chat keeps its messages as long as any other, and its automations go on. It comes back to the list by itself when Waka writes in it. A chat that waits for your answer cannot be archived.
+- The search lists up to 30 chats with a matching message. It cannot find messages that have expired.
 - Each chat shows its latest 500 messages, which expire after 90 days without a new one. The chat itself stays in the list.
 - Waka does not read one chat while it answers in another. Your files, connections and what it remembers about you apply in all of them.
 - Unsent text and files stay with their chat while you switch. Leaving the Chat page clears them.

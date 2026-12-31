@@ -612,7 +612,8 @@ type ReviewState = SlackChannelState & {
 // Mark the message being answered until the turn settles. Best effort, and only in verified internal rooms.
 async function reactToRequest(ctx: ChannelEventContext<SlackEventContext>, name: string) {
   const state = ctx.channel.state as ReviewState;
-  const timestamp = ctx.session.auth.current?.attributes.slackMessageTs;
+  const attrs = ctx.session.auth.current?.attributes;
+  const timestamp = attrs?.slackMessageTs ?? attrs?.slackSearchTs;
   if (state.wakaReaction || state.wakaExternal || !state.wakaInternal || typeof timestamp !== "string") return;
   state.wakaReaction = { timestamp, name };
   await ctx.channel.slack.request("reactions.add", { channel: ctx.channel.slack.channelId, timestamp, name }).catch(() => {});
@@ -1084,15 +1085,15 @@ const slack = slackChannel({
         state.wakaReviewId = undefined;
         state.wakaReaction = undefined;
         state.wakaOpening = undefined;
-        const started = Date.now();
+        const attrs = ctx.session.auth.current?.attributes;
         ctx.waitUntil(stopSlackProgress(state));
         await checkReplyAudience(ctx, event.data.turnId);
-        // A model command is marked once the model is known. A followed message may end in no_reply, so it never gets eyes.
-        if (!ctx.session.auth.current?.attributes.slackModelCommand) await reactToRequest(ctx, "eyes");
+        // Model commands wait for model selection. Unmentioned messages wait for visible work.
+        if (!attrs?.slackModelCommand && attrs?.slackFollow !== "true") await reactToRequest(ctx, "eyes");
         state.wakaActiveTurnKey = await trackSlackReply(
           ctx.session.auth.current, slackContinuationToken(ctx.channel.slack), ctx.session.id, event.data.turnId,
         ).catch(() => { console.warn("Could not register the Slack Stop target"); return undefined; });
-        if (state.wakaInternal && !state.wakaExternal) startSlackProgress(ctx, event.data.turnId, state.wakaActiveTurnKey, started);
+        if (state.wakaInternal && !state.wakaExternal) startSlackProgress(ctx, event.data.turnId, state.wakaActiveTurnKey);
         // Scheduled runs must stay quiet and must not call agents.sessions.setStatus or typing indicators.
         if (isScheduledSlackTurn(ctx.session.auth.current)) {
           state.quietStatus = true;
@@ -1411,7 +1412,10 @@ const slack = slackChannel({
         await postOpening(ctx, event.data.capability.name);
         const turnId = event.scope?.turnId ?? ctx.session.turn.id;
         if (event.data.capability.name === "no_reply") ctx.waitUntil(stopSlackProgress(ctx.channel.state, turnId));
-        else refreshSlackProgress(ctx, turnId, event.data);
+        else if (refreshSlackProgress(ctx, turnId, event.data)) {
+          const attrs = ctx.session.auth.current?.attributes;
+          if (attrs?.slackFollow === "true" && !attrs.slackModelCommand) ctx.waitUntil(reactToRequest(ctx, "eyes"));
+        }
         await next();
       },
       async "call.progress"(_event, ctx, next) {

@@ -257,7 +257,8 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await dialog.waitFor({ state: "hidden" });
     t.assert.deepEqual((await list()).map(p => p.name), ["shipping"]);
     await page.getByRole("link", { name: /Shipping desk.*1 skill/i }).waitFor();
-    t.assert.equal(await page.getByRole("link", { name: /inventory.*1 skill/i }).count(), 0);
+    // The dialog closes before the list has loaded again.
+    await t.waitFor(async () => await page.getByRole("link", { name: /inventory.*1 skill/i }).count() === 0, { message: "uninstalled plugin leaves the list" });
     const changes = () => t.posthog.events.filter(e => e.event === "waka_plugin_changed" && e.properties.org_id === team.id);
     await t.waitFor(() => changes().length === 7, { message: "two installs, two updates, two state changes and one uninstall" });
     t.assert.deepEqual(changes().map(e => e.properties.action).sort(), ["disable", "enable", "install", "install", "uninstall", "update", "update"]);

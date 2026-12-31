@@ -139,7 +139,7 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
       reason = "timeout";
     }
     if (reason) logEvent("upstream.failed", {
-      provider: "aisa", org_id: request.orgId, source: listSource, reason, http_status, code: listSource ? undefined : code,
+      provider: "aisa", org_id: request.orgId, source: listSource, reason, http_status, code,
     }, "ERROR");
   };
   let response: Response;

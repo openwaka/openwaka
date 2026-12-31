@@ -114,7 +114,7 @@ export function unifyCatalog(list: CatalogList, integrations: Integrations, t: (
     const groups = new Map(PLATFORMS.map((platform) => [platform.id, apps.filter(({ service }) => platformOf(service)?.id === platform.id)]));
     const card = (platform: IntegrationPlatform) => {
       const item = platformCard(platform, groups.get(platform.id)!, accounts, t);
-      if ((pending && !integrations.unavailable.length) || platformSources(platform).some(source => integrations.unavailable.includes(source))) {
+      if (platformSources(platform).some(source => integrations.unavailable.includes(source))) {
         item.accountState = pending ? "loading" : "unavailable";
       }
       return item;

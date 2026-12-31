@@ -40,6 +40,13 @@ test("integrations load local cards independently of social and ad accounts", as
     const link = (page, id) => page.locator('a[href="/connector/' + id + '"]');
     const pause = () => hold = { started: Promise.withResolvers(), release: Promise.withResolvers() };
     const resume = () => { hold.release.resolve(); hold = undefined; };
+    const returnToDirectory = async page => {
+      await page.locator('a[href="/skills"]').first().click();
+      await page.waitForURL(/\/skills$/);
+      pause();
+      await page.goBack();
+      await hold.started.promise;
+    };
     for (const team of teams) {
       await t.api(admin, "/api/auth/organization/set-active", { method: "POST", body: { organizationId: team.id } });
       for (const locale of ["en", "zh"]) {
@@ -49,10 +56,23 @@ test("integrations load local cards independently of social and ad accounts", as
         const zh = locale === "zh";
         const name = team === classic ? (zh ? /^已连接/ : /^Connected/) : (zh ? /^已添加/ : /^Added/);
         const added = page.getByRole("tab", { name });
+        const heights = new Map();
         const shots = async (state, caption) => {
           for (const width of [1440, 390]) {
             await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
             t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            if (team === preview) {
+              const card = link(page, "googleads");
+              const description = zh ? "投放数据、广告和预算" : "Ad results, campaigns and budgets";
+              t.assert.ok(await card.getByText(description).isVisible());
+              if (state !== "ready") {
+                const status = state === "loading" ? (zh ? "读取中…" : "Loading…") : (zh ? "状态未知" : "Status unknown");
+                t.assert.ok(await card.getByText(status).isVisible());
+              }
+              const height = (await card.boundingBox()).height;
+              if (state === "loading") heights.set(width, height);
+              else t.assert.equal(height, heights.get(width), "status does not change the card height");
+            }
             await t.screenshot(page, [team.name, locale, width, state].join("-"), { fullPage: false, caption });
           }
         };
@@ -84,6 +104,28 @@ test("integrations load local cards independently of social and ad accounts", as
         await retry.waitFor({ state: "hidden" });
         await added.getByText(team === classic ? "4" : "3", { exact: true }).waitFor();
         await shots("ready", "Retry restores the account lists and the exact count.");
+        if (zh) {
+          await page.setViewportSize({ width: 1440, height: 900 });
+          if (team === classic) await added.click();
+          const known = team === classic ? link(page.getByRole("tabpanel", { name }), "instagram")
+            : link(page.locator('section[aria-labelledby="added-plugins"]'), "linkedin");
+          const label = await known.innerText();
+          const count = await added.innerText();
+          await returnToDirectory(page);
+          await page.getByText("正在读取社媒和广告账号…").waitFor();
+          await page.getByRole("tab").first().getByText(/\d/).waitFor();
+          t.assert.equal(await added.innerText(), count, "the known total stays visible during a refresh");
+          t.assert.equal(await known.innerText({ timeout: 2000 }), label);
+          await t.screenshot(page, team.name + "-zh-1440-return", {
+            fullPage: false, caption: "Back keeps known accounts and their count while both lists refresh.",
+          });
+          failures = ["social"];
+          resume();
+          await page.getByText("暂时无法读取社媒账号。").waitFor();
+          await retry.waitFor();
+          t.assert.doesNotMatch(await added.innerText(), /\d/);
+          t.assert.equal(await known.count(), 0);
+        }
         if (!zh) {
           pause();
           await page.setViewportSize({ width: 390, height: 480 });
@@ -113,6 +155,9 @@ test("integrations load local cards independently of social and ad accounts", as
     await page.goto(web.url + "/connector?tab=connected");
     await page.getByText("Can’t load ad accounts right now.").waitFor();
     await link(page, "instagram").waitFor();
+    await returnToDirectory(page);
+    resume();
+    await page.getByText("Can’t load ad accounts right now.").waitFor();
     const retry = page.getByRole("button", { name: "Retry" });
     failures = ["social"];
     await retry.click();
@@ -130,9 +175,9 @@ test("integrations load local cards independently of social and ad accounts", as
     await west.getByText("3").waitFor();
     await west.click();
     await link(page, "linkedin").waitFor();
-    await t.waitFor(() => reads().length >= 3, { message: "the first read, retry and new team read" });
+    await t.waitFor(() => reads().length >= 4, { message: "the first read, return, retry and new team read" });
     t.assert.deepEqual(reads().map(({ properties: p }) => [p.org_id, p.retry, p.missing]), [
-      [classic.id, false, "ads"], [classic.id, true, "social"], [preview.id, false, "none"],
+      [classic.id, false, "ads"], [classic.id, false, "ads"], [classic.id, true, "social"], [preview.id, false, "none"],
     ]);
     t.assert.doesNotMatch(JSON.stringify(reads()), /Studio|fixture|orders/);
     t.assert.equal(await page.getByRole("tabpanel", { name: /^Added/ }).getByText("Instagram").count(), 0);

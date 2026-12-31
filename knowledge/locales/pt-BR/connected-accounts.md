@@ -18,7 +18,7 @@ Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nom
 
 ## Disponibilidade e pré-requisitos
 
-Enquanto faltarem contas de redes sociais ou anúncios, **Conectadas** (**Adicionados** na prévia) mostra as conexões confirmadas sem o total.
+Ao voltar, você vê as contas e o total anteriores em **Conectadas** (**Adicionados** na prévia) até a atualização terminar. Se a lista de contas de redes sociais ou de anúncios estiver incompleta, o total fica oculto.
 
 Em **Integrações**, **Todas** e **Conectadas** contam contas ativas por serviço e tipo. Abra o serviço para ver o status e quem adicionou ou compartilhou cada conta. Totais por grupo incluem **Reconectando** e **Sessão expirada**.
 

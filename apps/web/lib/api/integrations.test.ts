@@ -31,7 +31,7 @@ test("local integrations never call AIsa and the default still includes every av
   const { read, profile, events, failure } = await fixture(t);
   const fake = t.mock.method(globalThis, "fetch", async (url: URL) => {
     if (url.pathname.endsWith("/profiles")) return profile();
-    if (url.pathname.endsWith("/accounts")) return Response.json({ error: { code: "private", message: "private" } }, { status: 503 });
+    if (url.pathname.endsWith("/accounts")) return Response.json({ error: { code: "accounts.unavailable", message: "private" } }, { status: 503 });
     return Response.json({ data: [{ id: "adc_1", profileId: "team", platform: "google" }] });
   });
   const local = await read("?part=local");
@@ -40,7 +40,7 @@ test("local integrations never call AIsa and the default still includes every av
   const remote = await read("?part=services");
   assert.deepEqual(remote.unavailable, ["social"]);
   assert.deepEqual(remote.accounts.map((a: { source: string }) => a.source), ["ads"]);
-  assert.deepEqual(events.map(e => e.attributes), [{ ...failure, reason: "server_error", source: "social", http_status: 503 }]);
+  assert.deepEqual(events.map(e => e.attributes), [{ ...failure, reason: "server_error", source: "social", http_status: 503, code: "accounts.unavailable" }]);
   const full = await read();
   assert.deepEqual(full.accounts, [...remote.accounts, ...local.accounts]);
   assert.deepEqual(full.unavailable, remote.unavailable);
@@ -48,7 +48,7 @@ test("local integrations never call AIsa and the default still includes every av
 
 test("a shared profile failure emits one event and no upstream text", async t => {
   const { read, events, failure } = await fixture(t);
-  t.mock.method(globalThis, "fetch", async () => Response.json({ error: { code: "private", message: "private" } }, { status: 429 }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({ error: { code: "invalid code", message: "private" } }, { status: 429 }));
   assert.deepEqual((await read()).unavailable, ["social", "ads"]);
   assert.deepEqual(events.map(e => e.attributes), [{ ...failure, reason: "rate_limit", source: "profile", http_status: 429 }]);
 });

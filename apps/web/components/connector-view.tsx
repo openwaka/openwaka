@@ -87,7 +87,7 @@ export type CatalogList = {
 const BATCH = 48;
 
 /** What the page reads. */
-type Loaded = { orgId: string; list: CatalogList; all: Integrations; pending: boolean };
+type Loaded = { orgId: string; list: CatalogList; all: Integrations; pending: "load" | "retry" | false };
 
 /** The last catalog read per team, so coming back to the page renders at once while a fresh read runs. */
 const catalogCache = new Map<string, Loaded>();
@@ -114,7 +114,8 @@ export function ConnectorView() {
   const [revision, setRevision] = React.useState(0);
 
   const found = organizationId ? (loaded?.orgId === organizationId ? loaded : catalogCache.get(organizationId) ?? null) : null;
-  const [pluginAccess, setPluginAccess] = React.useState<{ orgId: string; admin: boolean }>();
+  const [pluginAccess, setPluginAccess] = React.useState(() => found?.all.pluginPreview
+    ? { orgId: found.orgId, admin: found.all.canManage } : undefined);
   const pluginTeam = pluginAccess?.orgId === organizationId ? organizationId : null;
   const pluginAdmin = canManageOrg && pluginAccess?.admin === true;
   const plugins = usePluginCatalog(pluginTeam, query);
@@ -136,7 +137,7 @@ export function ConnectorView() {
   const installDialog = pluginAdmin && pluginTeam && importing?.team === pluginTeam
     ? <PluginImport key={pluginTeam} orgId={pluginTeam} listed={importing.listed} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
   const catalog = React.useMemo(() => {
-    const all = found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key], found.pending);
+    const all = found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key], Boolean(found.pending));
     if (!all || !pluginTeam) return all;
     // Every recommended plugin can be filtered, also when no service shares its category.
     const missing = [...new Set(listedPlugins.map((plugin) => plugin.category))].filter((id) => !all.categories.some((item) => item.id === id));
@@ -164,7 +165,17 @@ export function ConnectorView() {
         return;
       }
       const local = all.body as Integrations;
-      const next = { orgId: organizationId, list: res.body as CatalogList, all: local, pending: aisaReady(local) };
+      // Back keeps this team's last account lists until their replacements arrive.
+      const cached = catalogCache.get(organizationId)?.all;
+      const previous = cached && aisaReady(cached) ? cached : undefined;
+      const pending = aisaReady(local);
+      const next: Loaded = {
+        orgId: organizationId, list: res.body as CatalogList, pending: pending ? "load" : false,
+        all: pending ? {
+          ...local, accounts: [...local.accounts, ...(previous?.accounts.filter(isServiceAccount) ?? [])],
+          unavailable: previous?.unavailable ?? ["social", "ads"],
+        } : local,
+      };
       catalogCache.set(organizationId, next);
       setFailure(undefined);
       setLoaded(next);
@@ -181,9 +192,9 @@ export function ConnectorView() {
       const all: Integrations = status === 200 && isServiceList(body)
         ? { ...loaded.all, accounts: [...loaded.all.accounts.filter(a => !isServiceAccount(a)), ...body.accounts], unavailable: body.unavailable }
         : { ...loaded.all, unavailable: ["social", "ads"] };
-      const next = { ...loaded, all, pending: false };
+      const next: Loaded = { ...loaded, all, pending: false };
       trackProductEvent("waka_catalog_accounts_loaded", {
-        org_id: loaded.orgId, retry: loaded.all.unavailable.length > 0,
+        org_id: loaded.orgId, retry: loaded.pending === "retry",
         missing: all.unavailable.length === 2 ? "both" : all.unavailable[0] ?? "none",
       });
       catalogCache.set(loaded.orgId, next);
@@ -192,13 +203,13 @@ export function ConnectorView() {
     return () => controller.abort();
   }, [loaded, organizationId]);
 
-  const incomplete = found && (found.pending || found.all.unavailable.length > 0);
+  const incomplete = found && found.all.unavailable.length > 0;
   const notice = found && !error && tab !== "mcp" && aisaReady(found.all) && (
     <div role="status" className="flex min-h-8 items-center gap-2 text-2sm text-muted-foreground max-sm:min-h-10">
       {found.pending ? t("connectorLoadingAccounts") : incomplete ? <>
         <span>{t(found.all.unavailable.length === 2 ? "connectorMissingAccounts" :
           found.all.unavailable[0] === "social" ? "connectorMissingSocial" : "connectorMissingAds")}</span>
-        <Button type="button" size="sm" variant="link" onClick={() => setLoaded({ ...found, pending: true })}>{t("retry")}</Button>
+        <Button type="button" size="sm" variant="link" onClick={() => setLoaded({ ...found, pending: "retry" })}>{t("retry")}</Button>
       </> : null}
     </div>
   );
@@ -710,9 +721,10 @@ function ServiceCard({ service, onOpen, directory }: { service: CatalogListItem;
           {directory && service.custom && <Badge variant="secondary">{t("pluginDirectoryCustom")}</Badge>}
           {!directory && service.builtIn ? <Badge variant="info">{t("integrationBuiltIn")}</Badge> : null}
         </span>
-        {directory ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+        {directory ? <span className={cn("flex min-w-0 items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]",
+          !service.accountState && "flex-wrap")}>
           {service.builtIn ? <span>{t("pluginDirectoryReady")}</span> : <>
-            {service.custom || (!isConnected(service) && !service.accountState) ? <span title={description} className="truncate">{description}</span> : null}
+            {service.custom || !isConnected(service) ? <span title={description} className="truncate">{description}</span> : null}
             {service.custom?.note ? <span>{t(service.custom.note)}</span> : <AccountState service={service} directory />}
           </>}
         </span> : <span className="flex min-w-0 items-center gap-2">

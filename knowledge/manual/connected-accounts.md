@@ -25,9 +25,9 @@ Each service can have several accounts with unique names (1–40 characters).
 
 ## Availability and prerequisites
 
-Incomplete social or ad lists hide the connected total.
+On return, the last total stays visible during refresh. Incomplete lists hide it.
 
-In **Integrations**, **All** and **Connected** count active accounts by service and type. Open one for status and who added or shared it. Group totals include **Reconnecting** and **Sign-in expired**.
+**All** and **Connected** count active accounts by service and type. Open one for status and who added or shared it. Group totals include **Reconnecting** and **Sign-in expired**.
 
 You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can switch **Allow in external channels** on or off in chat or on the team account's **Access** tab. It starts off. Such accounts show an **External** badge.
 

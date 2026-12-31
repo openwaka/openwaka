@@ -86,7 +86,8 @@ describe("unifyCatalog", () => {
   });
 
   it("keeps the same cards and known connections while only affected platform totals are incomplete", () => {
-    const loading = unifyCatalog(catalog, integrations, t, true);
+    const loading = unifyCatalog(catalog, { ...integrations, unavailable: ["social", "ads"] }, t, true);
+    assert.deepEqual(unifyCatalog(catalog, integrations, t, true), list, "refreshing complete lists keeps the known counts");
     const partial = unifyCatalog(catalog, { ...integrations, unavailable: ["social"] }, t);
     assert.deepEqual(ids(loading), ids(list));
     assert.deepEqual(ids(partial), ids(list));

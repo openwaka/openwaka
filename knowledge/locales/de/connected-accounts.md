@@ -18,7 +18,7 @@ Ein Dienst kann mehrere Konten haben, zum Beispiel zwei Shops. Jedes hat einen N
 
 ## Verfügbarkeit und Voraussetzungen
 
-Solange Social-Media- oder Werbekonten fehlen, zeigt **Verbunden** (in der Vorschau **Hinzugefügt**) bekannte Verbindungen ohne Gesamtzahl.
+Wenn Sie zurückkehren, zeigt **Verbunden** (in der Vorschau **Hinzugefügt**) bis zum Abschluss der Aktualisierung die bisherigen Konten und die Gesamtzahl. Bei unvollständigen Listen der Social-Media- oder Werbekonten entfällt die Gesamtzahl.
 
 Unter **Integrationen** zählen **Alle** und **Verbunden** aktive Konten pro Dienst und Typ. Öffnen Sie den Dienst für Status und Herkunft. Gruppensummen enthalten auch **Verbindet neu…** und **Anmeldung abgelaufen**.
 

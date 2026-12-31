@@ -36,7 +36,7 @@ function slackCommand(text: string | undefined, botUserId: string) {
 }
 
 export function isSlackHelp(text: string | undefined, botUserId: string) {
-  return slackCommand(text, botUserId).name === "help";
+  return slackCommand(text, botUserId).name === "help" || /^@(?:Setall|Waka)\s+help$/i.test(text?.trim() ?? "");
 }
 
 /**
@@ -74,10 +74,10 @@ export function isSlackMentionCopy(payload: unknown, botUserId: string) {
 }
 
 const SLACK_HELP: Record<Locale, string> = {
-  en: "I can answer questions, research a topic, draft documents and set up automations. DM me or mention @Waka in a channel. Connect accounts at /connector.\nAdd `!fast` or `!deep` to choose a model for one reply.\nTo stop a running reply, press Stop or send `!stop`. Send `!mute` in a channel thread to pause automatic replies until a member mentions @Waka again.\nSlack help /docs/channel-slack · Privacy /privacy · Support /support",
-  zh: "我可以回答问题、查资料、起草文档和设置自动任务。私信我，或在频道里 @Waka。在 /connector 连接账号。\n在消息中加上 `!fast` 或 `!deep`，只为这次回复选择模型。\n要中止正在生成的回复，点击「停止」或发送 `!stop`。在频道对话串发送 `!mute` 暂停自动回复，成员再次 @Waka 即可恢复。\nSlack 帮助 /docs/channel-slack · 隐私政策 /privacy · 支持 /support",
-  "pt-BR": "Posso responder perguntas, pesquisar, redigir documentos e configurar automações. Envie uma mensagem direta ou mencione @Waka em um canal. Conecte contas em /connector.\nUse `!fast` ou `!deep` para escolher o modelo de uma única resposta.\nPara interromper uma resposta, clique em Parar ou envie `!stop`. Envie `!mute` na conversa do canal para pausar respostas automáticas até que um membro mencione @Waka de novo.\nAjuda do Slack /docs/channel-slack · Privacidade /privacy · Suporte /support",
-  de: "Ich kann Fragen beantworten, recherchieren, Dokumente entwerfen und Automatisierungen einrichten. Schreiben Sie mir direkt oder erwähnen Sie @Waka im Kanal. Konten verbinden Sie unter /connector.\nMit `!fast` oder `!deep` wählen Sie das Modell für eine einzelne Antwort.\nUm eine laufende Antwort abzubrechen, klicken Sie auf Stopp oder senden Sie `!stop`. Mit `!mute` pausieren Sie automatische Antworten im Kanal-Thread, bis ein Mitglied @Waka erneut erwähnt.\nSlack-Hilfe /docs/channel-slack · Datenschutz /privacy · Support /support",
+  en: "I can answer questions, research a topic, draft documents and set up automations. DM me or mention @Setall in a channel. Connect accounts at /connector.\nAdd `!fast` or `!deep` to choose a model for one reply.\nTo stop a running reply, press Stop or send `!stop`. Send `!mute` in a channel thread to pause automatic replies until a member mentions @Setall again.\nSlack help /docs/channel-slack · Privacy /privacy · Support /support",
+  zh: "我可以回答问题、查资料、起草文档和设置自动任务。私信我，或在频道里 @Setall。在 /connector 连接账号。\n在消息中加上 `!fast` 或 `!deep`，只为这次回复选择模型。\n要中止正在生成的回复，点击「停止」或发送 `!stop`。在频道对话串发送 `!mute` 暂停自动回复，成员再次 @Setall 即可恢复。\nSlack 帮助 /docs/channel-slack · 隐私政策 /privacy · 支持 /support",
+  "pt-BR": "Posso responder perguntas, pesquisar, redigir documentos e configurar automações. Envie uma mensagem direta ou mencione @Setall em um canal. Conecte contas em /connector.\nUse `!fast` ou `!deep` para escolher o modelo de uma única resposta.\nPara interromper uma resposta, clique em Parar ou envie `!stop`. Envie `!mute` na conversa do canal para pausar respostas automáticas até que um membro mencione @Setall de novo.\nAjuda do Slack /docs/channel-slack · Privacidade /privacy · Suporte /support",
+  de: "Ich kann Fragen beantworten, recherchieren, Dokumente entwerfen und Automatisierungen einrichten. Schreiben Sie mir direkt oder erwähnen Sie @Setall im Kanal. Konten verbinden Sie unter /connector.\nMit `!fast` oder `!deep` wählen Sie das Modell für eine einzelne Antwort.\nUm eine laufende Antwort abzubrechen, klicken Sie auf Stopp oder senden Sie `!stop`. Mit `!mute` pausieren Sie automatische Antworten im Kanal-Thread, bis ein Mitglied @Setall erneut erwähnt.\nSlack-Hilfe /docs/channel-slack · Datenschutz /privacy · Support /support",
 };
 
 const replyLabels = {
@@ -93,14 +93,15 @@ export function slackModelFooter(model: TurnModel) {
   return `\n\n_${model.command === "fast" ? "⚡" : "🧠"} ${label} · ${model.displayName}_`;
 }
 
-export function slackHelp(locale: Locale, base = appBaseURL()) {
-  return base ? SLACK_HELP[locale].replace(/\/(?:connector|docs\/channel-slack|privacy|support)\b/g, path => new URL(path, base).href)
-    : SLACK_HELP[locale];
+export function slackHelp(locale: Locale, botUserId: string, base = appBaseURL()) {
+  const text = SLACK_HELP[locale].replaceAll("@Setall", `<@${botUserId}>`);
+  return base ? text.replace(/\/(?:connector|docs\/channel-slack|privacy|support)\b/g, path => new URL(path, base).href)
+    : text;
 }
 
 export const SLACK_GREETING: Record<Locale, string> = {
   en: [
-    "Hi, I'm Waka, your team's AI coworker. Mention @Waka in this channel or send me a DM to get started.",
+    "Hi, I'm Setall, your team's AI coworker. Mention @Setall in this channel or send me a DM to get started.",
     "",
     "Here's what I can help with:",
     "• *Connectors* — Connect tools like Gmail, Calendar, Drive, Notion, Linear or Shopify so I can work with your data (and ask before taking action).",
@@ -113,7 +114,7 @@ export const SLACK_GREETING: Record<Locale, string> = {
     "DM me `help` anytime for quick tips and links.",
   ].join("\n"),
   zh: [
-    "大家好，我是 Waka，团队的 AI 同事。在这个频道里 @Waka，或者直接私信我就能开始使用。",
+    "大家好，我是 Setall，团队的 AI 同事。在这个频道里 @Setall，或者直接私信我就能开始使用。",
     "",
     "我可以帮大家做这些事：",
     "• *工具连接（Connectors）* — 连接 Gmail、日历、云盘、Notion、Linear、Shopify 等工具，直接基于团队数据协作（重要操作会先请你确认）。",
@@ -126,7 +127,7 @@ export const SLACK_GREETING: Record<Locale, string> = {
     "随时私信我发送 `help`，可查看快速指引和常用链接。",
   ].join("\n"),
   "pt-BR": [
-    "Olá, eu sou a Waka, a colega de IA da equipe. Mencione @Waka neste canal ou me envie uma mensagem direta para começar.",
+    "Olá, eu sou a Setall, a colega de IA da equipe. Mencione @Setall neste canal ou me envie uma mensagem direta para começar.",
     "",
     "Veja como posso ajudar:",
     "• *Conectores* — Conecte ferramentas como Gmail, Agenda, Drive, Notion, Linear ou Shopify para eu trabalhar com os dados da equipe (sempre pedindo confirmação antes de agir).",
@@ -139,7 +140,7 @@ export const SLACK_GREETING: Record<Locale, string> = {
     "Envie `help` por mensagem direta quando quiser ver dicas rápidas e links úteis.",
   ].join("\n"),
   de: [
-    "Hallo, ich bin Waka, der KI-Kollege Ihres Teams. Erwähnen Sie @Waka in diesem Kanal oder schreiben Sie mir eine Direktnachricht, um loszulegen.",
+    "Hallo, ich bin Setall, der KI-Kollege Ihres Teams. Erwähnen Sie @Setall in diesem Kanal oder schreiben Sie mir eine Direktnachricht, um loszulegen.",
     "",
     "Dabei kann ich unterstützen:",
     "• *Konnektoren* — Verbinden Sie Tools wie Gmail, Kalender, Drive, Notion, Linear oder Shopify, damit ich mit Ihren Daten arbeiten kann (vor wichtigen Aktionen frage ich nach).",
@@ -157,39 +158,39 @@ export const SLACK_GREETING: Record<Locale, string> = {
 export const SLACK_DM_WELCOME: Record<Locale, readonly [start: string, more: string]> = {
   en: [
     [
-      "Hi, I'm Waka, your team's AI coworker. Ask me a question or share a file right here, for example:",
+      "Hi, I'm Setall, your team's AI coworker. Ask me a question or share a file right here, for example:",
       "• What did our competitors announce this week?",
       "• Summarize this contract (share the file here)",
       "• Every Monday at 9, remind me to send my weekly report",
     ].join("\n"),
-    "Send `help` anytime for a quick guide. To add me to a channel, type `/invite @Waka` there.",
+    "Send `help` anytime for a quick guide. To add me to a channel, type `/invite @Setall` there.",
   ],
   zh: [
     [
-      "你好，我是 Waka，团队的 AI 同事。直接在这里提问或发文件给我就行，比如：",
+      "你好，我是 Setall，团队的 AI 同事。直接在这里提问或发文件给我就行，比如：",
       "• 查一下竞品这周有什么新动态",
       "• 把这份合同总结成要点（直接把文件发到这里）",
       "• 每周一 9 点提醒我交周报",
     ].join("\n"),
-    "随时发送 `help` 查看快速指引。想让我加入某个频道，在那个频道里输入 `/invite @Waka` 即可。",
+    "随时发送 `help` 查看快速指引。想让我加入某个频道，在那个频道里输入 `/invite @Setall` 即可。",
   ],
   "pt-BR": [
     [
-      "Olá, eu sou a Waka, a colega de IA da equipe. Faça uma pergunta ou envie um arquivo aqui mesmo, por exemplo:",
+      "Olá, eu sou a Setall, a colega de IA da equipe. Faça uma pergunta ou envie um arquivo aqui mesmo, por exemplo:",
       "• O que os concorrentes anunciaram esta semana?",
       "• Resuma este contrato (envie o arquivo aqui)",
       "• Toda segunda às 9h, me lembre de enviar o relatório semanal",
     ].join("\n"),
-    "Envie `help` quando quiser um guia rápido. Para me adicionar a um canal, digite `/invite @Waka` nele.",
+    "Envie `help` quando quiser um guia rápido. Para me adicionar a um canal, digite `/invite @Setall` nele.",
   ],
   de: [
     [
-      "Hallo, ich bin Waka, der KI-Kollege Ihres Teams. Stellen Sie mir hier eine Frage oder teilen Sie eine Datei, zum Beispiel:",
+      "Hallo, ich bin Setall, der KI-Kollege Ihres Teams. Stellen Sie mir hier eine Frage oder teilen Sie eine Datei, zum Beispiel:",
       "• Was haben unsere Wettbewerber diese Woche angekündigt?",
       "• Fassen Sie diesen Vertrag zusammen (Datei einfach hier teilen)",
       "• Erinnern Sie mich jeden Montag um 9 Uhr an meinen Wochenbericht",
     ].join("\n"),
-    "Mit `help` erhalten Sie jederzeit eine Kurzanleitung. Um mich zu einem Kanal hinzuzufügen, geben Sie dort `/invite @Waka` ein.",
+    "Mit `help` erhalten Sie jederzeit eine Kurzanleitung. Um mich zu einem Kanal hinzuzufügen, geben Sie dort `/invite @Setall` ein.",
   ],
 };
 
@@ -300,20 +301,21 @@ export function parseSlackAppHomeMessagesOpen(
   return { channel, user };
 }
 
-const SLACK_CONNECTED_NOTE: Record<Locale, (list: string) => string> = {
-  en: (list) => `Already connected for your team: ${list} — mention @Waka here to use them right away.`,
-  zh: (list) => `团队已连接的工具：${list}，在这个频道里 @Waka 即可直接使用。`,
-  "pt-BR": (list) => `Já conectado para a equipe: ${list} — mencione @Waka aqui para usar agora mesmo.`,
-  de: (list) => `Bereits für Ihr Team verbunden: ${list} — erwähnen Sie @Waka hier, um sie direkt zu nutzen.`,
+const SLACK_CONNECTED_NOTE: Record<Locale, (list: string, mention: string) => string> = {
+  en: (list, mention) => `Already connected for your team: ${list} — mention ${mention} here to use them right away.`,
+  zh: (list, mention) => `团队已连接的工具：${list}，在这个频道里 ${mention} 即可直接使用。`,
+  "pt-BR": (list, mention) => `Já conectado para a equipe: ${list} — mencione ${mention} aqui para usar agora mesmo.`,
+  de: (list, mention) => `Bereits für Ihr Team verbunden: ${list} — erwähnen Sie ${mention} hier, um sie direkt zu nutzen.`,
 };
 
 /** Build the Slack channel greeting, optionally naming active team tools already connected for verified internal channels. */
-function slackChannelGreeting(locale: Locale, connected?: ConnectedSummary): string {
-  const base = SLACK_GREETING[locale];
+function slackChannelGreeting(locale: Locale, botUserId: string, connected?: ConnectedSummary): string {
+  const mention = `<@${botUserId}>`;
+  const base = SLACK_GREETING[locale].replaceAll("@Setall", mention);
   if (!hasConnectedItems(connected)) return base;
   const list = formatConnectedListForLocale(connected!, locale);
   if (!list) return base;
-  const note = SLACK_CONNECTED_NOTE[locale](list);
+  const note = SLACK_CONNECTED_NOTE[locale](list, mention);
   const split = base.lastIndexOf("\n\n");
   if (split < 0) return `${base}\n\n${note}`;
   return `${base.slice(0, split)}\n\n${note}${base.slice(split)}`;
@@ -383,7 +385,7 @@ export async function greetJoinedChannel(app: SlackApp, channel: string, inviter
     slackGreetingLocale(app, inviterSlackUserId),
     internalChannelTeamConnections(app, channel),
   ]);
-  return postGreeting(app, channel, slackChannelGreeting(locale, connected), "bot_joined");
+  return postGreeting(app, channel, slackChannelGreeting(locale, app.botUserId, connected), "bot_joined");
 }
 
 /** Whether Waka answers this person's DMs as a full member: active, in this workspace and not removed from the team. */

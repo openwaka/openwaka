@@ -146,7 +146,7 @@ describe("skill-showcase", () => {
     );
     // A Slack link cannot carry a message, and Slack refuses to send one that starts with a slash.
     assert.equal(channels[2]!.openUrl, "https://slack.com/app_redirect?app=A0CP76MTHLH&team=T0AN0BWKK09");
-    assert.equal(slackSkillText("ad-library-spy", "Audit Allbirds ads"), "@Waka /ad-library-spy Audit Allbirds ads");
+    assert.equal(slackSkillText("ad-library-spy", "Audit Allbirds ads"), "@Setall /ad-library-spy Audit Allbirds ads");
 
     // Rejects invalid/untrusted URLs even when marked connected.
     assert.deepEqual(

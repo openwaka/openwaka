@@ -95,7 +95,7 @@ export const slackChannelManageTools = {
     "Invite full workspace members to an existing Slack channel, only when the current user explicitly asks. For a public channel Waka joins first if needed. " + RESULT,
     peopleInput, ({ channel, people }) => ({ action: "invite", channel, people })),
   join_slack_channel: channelTool(
-    "Have Waka join an existing public Slack channel, only when the current user explicitly asks. For a private channel, someone in it must use /invite @Waka. " + RESULT,
+    "Have Waka join an existing public Slack channel, only when the current user explicitly asks. For a private channel, someone in it must use /invite @Setall. " + RESULT,
     channelInput, ({ channel }) => ({ action: "join", channel })),
   set_slack_channel_topic: channelTool(
     "Set a Slack channel topic on explicit request. Show the exact new topic. Waka joins a public channel first if needed. Report any join even if the topic change fails.",

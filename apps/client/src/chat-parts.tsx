@@ -1,7 +1,7 @@
 import { Clipboard, cleanup, createAnimatedValue, effect, Image, platform, signal, Text, View, type ImageAsset, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, ContextMenu, DropdownMenuItem, DropdownMenuLabel, Shimmer, Skeleton, toast, Tooltip } from "nsh-ui";
+import { Button, Shimmer, Skeleton, toast, Tooltip } from "nsh-ui";
 
 import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { webReplyPrefix } from "../../../packages/protocol/src/web-chat";
@@ -9,6 +9,7 @@ import arrowDown from "../assets/arrow-down.svg";
 import arrowUpRight from "../assets/arrow-up-right.svg";
 import type { ChatMessage } from "./chat";
 import { timeText } from "./jobs";
+import { HoldMenu } from "./page-parts";
 import { language } from "./session";
 import { dense, divided, Icon, Mark, type IconName } from "./ui";
 
@@ -168,23 +169,41 @@ export const Working = (props: { text: string }) => (
 async function copy(text: string) {
   Haptics.impact("light");
   const failed = await Clipboard.writeText(text).catch(() => "failed") === "failed";
-  void toast(t(failed ? "chat.copy_failed" : "common.copied"), { id: "copied", kind: failed ? "error" : "success", duration: failed ? 4000 : 1600 });
+  if (failed) void toast(t("chat.copy_failed"), { id: "copy", kind: "error" });
+  else Haptics.notification("success");
+  return !failed;
 }
 
-export const CopyButton = (props: { text: () => string }) => (
-  <Button
-    testID="copy" variant="ghost" size="xs" iconOnly icon="copy" iconClass="text-muted-foreground"
-    accessibilityLabel={t("chat.copy")} tooltip={platform.desktop ? <Tooltip>{t("chat.copy")}</Tooltip> : undefined}
-    onPress={() => void copy(props.text())}
-  />
-);
+const COPIED_MS = 1600;
 
-/** What a held finger or the right mouse button does with a message. Its menu says when the message was written. */
+/** Copies, and says so itself for a moment. Nothing comes over what the person reads. */
+export function CopyButton(props: { text: () => string }) {
+  const done = signal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const press = async () => {
+    if (!await copy(props.text())) return;
+    clearTimeout(timer);
+    done.set(true);
+    timer = setTimeout(() => done.set(false), COPIED_MS);
+  };
+  cleanup(() => clearTimeout(timer));
+  const label = () => t(done() ? "common.copied" : "chat.copy");
+  return (
+    <Button
+      testID="copy" variant="ghost" size="xs" iconOnly icon={done() ? "check" : "copy"} iconClass={done() ? "text-foreground" : "text-muted-foreground"}
+      accessibilityLabel={label()} tooltip={platform.desktop ? <Tooltip>{label()}</Tooltip> : undefined} onPress={() => void press()}
+    />
+  );
+}
+
+/** What a held finger or the right mouse button does with a message. It says when the message was written. A phone has this only for the member's own. */
 export const MessageMenu = (props: { text: () => string; at: string | undefined; children: JSX.Element }) => (
-  <ContextMenu trigger={props.children} disabled={!props.text()} size={dense() ? "sm" : "md"}>
-    <If when={clockText(props.at)}>{(time) => <DropdownMenuLabel>{time()}</DropdownMenuLabel>}</If>
-    <DropdownMenuItem icon="copy" onSelect={() => void copy(props.text())}>{t("chat.copy")}</DropdownMenuItem>
-  </ContextMenu>
+  <HoldMenu
+    title={t("chat.yours")} note={clockText(props.at) ?? undefined} label={clockText(props.at) ?? undefined} small={dense()}
+    choices={props.text() ? [{ id: "copy", label: t("chat.copy"), icon: "copy", onPress: () => void copy(props.text()) }] : []}
+  >
+    {props.children}
+  </HoldMenu>
 );
 
 /** The way back to what was said last. The dot says that something came meanwhile. */

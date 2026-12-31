@@ -244,8 +244,9 @@ test("update comparison keeps only source type and outcome", () => {
 test("a plugin update event never includes the review, package or its changes", () => {
   assert.deepEqual(productProperties("waka_plugin_changed", {
     action: "update", commit: "private", domain: "example.org", review: "not-for-analytics",
-    plugin: "inventory", skills: "count", lines: "+ Check all orders.",
-  }), { action: "update" });
+    plugin: "inventory", skills: "count", lines: "+ Check all orders.", from_list: true, listed: "inventory",
+  }), { action: "update", from_list: true });
+  assert.deepEqual(productProperties("waka_plugin_request_sent", { outcome: "sent", plugin: "inventory", admins: "Bob" }), { outcome: "sent" });
 });
 
 test("plugin link intent keeps the destination kind, never the destination or package", () => {

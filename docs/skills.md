@@ -209,6 +209,17 @@ Team members can open `/connector?plugin=<id>` to inspect a package. The gated `
 
 The list uses the display name when present and can be searched by author. The team catalog also includes the source type (ZIP or GitHub), installation date and [a summary of skipped components](../apps/web/lib/plugin-limitations.ts). The admin link opens the selected directory at the installed revision.
 
+### Recommended plugins
+
+Everyone in a team with `plugin-preview` on sees **Recommended plugins** in the All tab of Integrations. The entries are a [typed list](../apps/web/lib/plugin-list.ts) in this repository, so the page shows them, with search and categories, without asking GitHub or the connector catalog. An icon has to be a file of ours. Without one the card shows the package icon.
+
+- **Install.** Each entry names a repository, a folder and the full commit that a person read. An admin's **Install** opens the usual preview, with `listed=<id>` in place of `github`. The [server](../apps/web/lib/api/plugin-source.ts) takes the source from its own list and refuses the id together with a URL, ZIP, commit or branch. If the list changes between preview and confirmation, the confirmation returns 409 and the admin previews again. When GitHub limits requests or cannot be read, only the preview says so.
+- **Updates.** A listed plugin is stored with its entry's id and an explicit null `branch`, so the daily check and chat never move it. When a release of this app names another commit for the entry, the catalog marks the installation as `newer`. The admin then goes through the [reviewed update](#applying-a-reviewed-update), which accepts only the commit in the list. If the files are the same, only the recorded commit changes. A plugin whose entry was removed stays installed at its commit.
+- **Same name.** A team can hold one plugin of each name. If an admin added one with the entry's `packageName` by hand, the card says so and links to it, and the list never updates it.
+- **Members** see everything but cannot preview or install. **Ask an admin to install** ([route](../apps/web/app/api/orgs/[orgId]/plugins/request/route.ts)) emails up to five admins a link to the entry. It shares the [limit of credit requests](../apps/web/lib/api/admin-request.ts): one request per member, team and plugin every 10 minutes per server process. If no email can be sent, the card names the admins.
+
+To add or update an entry, read every file at the new commit as untrusted text and never run it. Run the preview on that commit and copy the skills and services it accepts. Then change the commit in a pull request together with everything else that differs. The [list test](../apps/web/lib/plugin-list.test.ts) rejects a short commit, a repeated id or name, an unknown category, a missing language and an icon from another server. It cannot tell whether somebody read the files.
+
 ### Checking for changes
 
 On a plugin detail page, an admin can [compare the installed files](../apps/web/components/plugin-updates.tsx) on demand. This preview never replaces a package, changes its switch, runs code or connects an account. Members can see the last successful check, any update and the latest failure in the catalog, the detail view and chat settings. They cannot trigger a check.

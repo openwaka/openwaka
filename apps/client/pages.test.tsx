@@ -335,9 +335,19 @@ test("fits a phone, where templates have their own page", async () => {
   await app.waitFor("id:task-list");
   expect(app.count("role:button[Run now Store sales]")).toBe(0);
   await app.press("role:button[More Store sales]");
-  await app.waitFor("role:menuitem[Run now]");
+  await app.waitFor("role:button[Run now]");
+  await app.press("role:button[Close]");
+  await app.waitFor("role:button[Run now]", { state: "gone" });
+  // A held finger gets the same sheet.
+  await app.longPress("label:Store sales");
+  await app.waitFor("role:button[Run now]");
+  expect(app.count("role:menuitem")).toBe(0);
+  // Also a small phone has room for the head of the sheet, and scrolls to its end.
+  await app.setViewport(320, 568);
+  expect(app.layout("role:button[Close]")!.y).toBeGreaterThan(0);
+  await app.setViewport(390, 844);
   // The app does not have its conversation, so the console shows the task.
-  await app.press("role:menuitem[Open]");
+  await app.press("role:button[Open]");
   await app.waitUntil(() => app.openedUrls().length > 0);
   expect(app.openedUrls()).toEqual([`${SERVER}/reminders/sales?org=org`]);
   await app.press("role:button[New task]");

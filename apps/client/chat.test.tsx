@@ -86,13 +86,24 @@ test("copies a message with its button and from the menu of a right click, and s
   const alone = await openChat(waka([say("a", "assistant", "They are **up 12%**.")], () => ({ status: 503 })).network);
   await alone.press("id:copy");
   await alone.waitUntil(() => alone.clipboard() === "They are **up 12%**.");
-  await alone.waitFor("text:Copied");
+  await alone.waitFor("role:button[Copied]");
   const app = await openChat(waka([HELLO, say("q", "user", "How are sales?")], () => ({ status: 503 })).network);
   for (const text of ["Hi, I'm Waka.", "How are sales?"]) {
     await app.rightClick(`text:${text}`);
-    await app.press("text:Copy");
+    await app.press("role:menuitem[Copy]");
     await app.waitUntil(() => app.clipboard() === text);
+    // The menu fades, and would be there twice for the next one.
+    await app.waitFor("role:menuitem[Copy]", { state: "gone" });
   }
+});
+
+test("copies the member's own message on a phone from the sheet of a held finger", async () => {
+  const app = await openChat(waka([HELLO, say("q", "user", "How are sales?")], () => ({ status: 503 })).network, { platform: "ios", width: 390, height: 844 });
+  await app.longPress("text:How are sales?");
+  await app.waitFor("text:Your message");
+  await app.press("role:button[Copy]");
+  await app.waitUntil(() => app.clipboard() === "How are sales?");
+  await app.waitFor("text:Your message", { state: "gone" });
 });
 
 test("offers the way back to the end only to a person who reads further up, and marks it when something new comes", async () => {

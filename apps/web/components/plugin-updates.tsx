@@ -29,7 +29,8 @@ export function PluginStatus({ check, compact }: { check: PluginCheck; compact?:
   </span>;
 }
 
-type Installed = { update?: PluginCheck; id: string; name: string; displayName?: string; source: "zip" | "github"; version?: string; branch?: string | null };
+type Installed = { update?: PluginCheck; id: string; name: string; displayName?: string; source: "zip" | "github"; version?: string; branch?: string | null;
+  listed?: string; newer?: boolean };
 type Review = PluginComparison & {
   review?: string; enabled?: boolean; installedVersion?: string; installedSkills?: string[]; commit?: string; zip?: File;
 };
@@ -90,7 +91,9 @@ export function PluginUpdates({ item, orgId, reload }: { item: Installed; orgId:
   const zip = item.source === "zip";
   const legacy = !zip && item.branch === undefined;
   const fixed = !zip && item.branch === null;
-  const label = zip ? "pluginCompareZip" : "pluginCheckNow";
+  // A plugin from our list has no branch. It can only move to the commit that the list names now.
+  const newer = fixed && !!item.newer;
+  const label = zip ? "pluginCompareZip" : newer ? "pluginViewChanges" : "pluginCheckNow";
 
   async function check(file?: File) {
     if (busy) return;
@@ -135,7 +138,7 @@ export function PluginUpdates({ item, orgId, reload }: { item: Installed; orgId:
 
   return <section className="space-y-2 border-t pt-3" aria-busy={busy}>
     <h3 className="font-semibold">{t("pluginUpdates")}</h3>
-    <p className="text-2sm text-muted-foreground">{zip ? t("pluginZipHelp") : fixed ? t("pluginPinned")
+    <p className="text-2sm text-muted-foreground">{zip ? t("pluginZipHelp") : fixed ? t(newer ? "pluginListNewer" : item.listed ? "pluginListPinned" : "pluginPinned")
       : legacy ? t("pluginBranchHelp") : t("pluginBranch", { name: item.branch! })}</p>
     {item.update && <PluginStatus check={item.update} />}
     {zip && <input ref={input} type="file" accept=".zip" hidden onChange={e => {
@@ -145,14 +148,14 @@ export function PluginUpdates({ item, orgId, reload }: { item: Installed; orgId:
     }} />}
     {legacy && <Input value={branch} maxLength={1024} disabled={busy} onChange={e => setBranch(e.target.value)}
       aria-label={t("pluginBranchLabel")} placeholder={t("pluginBranchLabel")} />}
-    {!fixed && <Button variant="outline" size="sm" disabled={busy || (legacy && !branch.trim())}
+    {(!fixed || newer) && <Button variant="outline" size="sm" disabled={busy || (legacy && !branch.trim())}
       onClick={() => zip ? input.current?.click() : check()}>
       {busy ? <Loader2 className="animate-spin" /> : zip ? <Upload /> : <RefreshCw />}{t(label)}
     </Button>}
     {error && <p role="alert" className="text-2sm text-destructive">{t(error)}</p>}
-    {zip && result && !result.changed && <p role="status" className="text-2sm">{t("pluginSame")}</p>}
+    {(zip || fixed) && result && !result.changed && <p role="status" className="text-2sm">{t("pluginSame")}</p>}
     {result?.changed && <>
-      <div><Button size="sm" variant="link" className="px-0" onClick={() => setOpen(true)}>{t("pluginViewChanges")}</Button></div>
+      {!newer && <div><Button size="sm" variant="link" className="px-0" onClick={() => setOpen(true)}>{t("pluginViewChanges")}</Button></div>}
       <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
         <DialogContent closeLabel={t("close")} showCloseButton={!busy}
           className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 [overflow-wrap:anywhere] sm:max-w-xl">

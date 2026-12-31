@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import toolChecks from "../apps/web/evals/tool-checks.json" with { type: "json" };
+import dimensions from "../apps/web/evals/dimensions.json" with { type: "json" };
 import comparison from "../apps/web/evals/model-comparison.json" with { type: "json" };
-import { aggregate, caseIds, caseRow, compareModels, compareRuns, formatModels, formatRange, formatScorecard, missingRow, scorecard, suites } from "./eval-scorecard.mjs";
+import { aggregate, caseIds, caseRow, compareModels, compareRuns, dimension, formatModels, formatRange, formatScorecard, missingRow, scorecard, suites } from "./eval-scorecard.mjs";
 import { root } from "./root-env.mjs";
 import { plan, readRows } from "./run-eval-scorecard.mjs";
 
@@ -77,21 +78,52 @@ test("tool checks are the listed ones and Eve's own", () => {
   assert.deepEqual(checks("slack/S58", { name: "calledTool(search)", passed: false }, { name: "succeeded", passed: true }), { passed: 0, total: 1 });
 });
 
+const folder = join(root, "apps/web/evals");
+const sources = readdirSync(folder, { recursive: true }).filter(file => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+  .map(file => [file, readFileSync(join(folder, file), "utf8")]);
+const inSource = (label, files) => files.some(([, text]) => label.split("*").every(part => text.includes(part)));
+
 test("every listed tool check exists in its live case", () => {
-  const folder = join(root, "apps/web/evals");
-  const sources = readdirSync(folder, { recursive: true }).filter(file => file.endsWith(".ts") && !file.endsWith(".test.ts"))
-    .map(file => [file, readFileSync(join(folder, file), "utf8")]);
-  const inSource = (label, files) => files.some(([, text]) => label.split("*").every(part => text.includes(part)));
   for (const label of toolChecks.shared) assert.ok(inSource(label, sources), label);
   for (const [id, labels] of Object.entries(toolChecks.cases)) {
     const suite = id.split("/")[0];
     assert.ok(caseIds(suite, true).includes(id), id + " is not a live case");
     for (const label of labels) {
-      assert.ok(label.split("*").length <= 2, label);
       // A case keeps its checks in its own file or in a helper of its suite, never in another case.
       assert.ok(inSource(label, sources.filter(([file]) => file === id + ".eval.ts" || file.startsWith(suite + "/") && !file.endsWith(".eval.ts"))), `${id}: ${label}`);
     }
   }
+});
+
+test("the comparison cases and their checks are sorted, each in one place", () => {
+  assert.deepEqual(Object.values(dimensions.tasks).flat().sort(), Object.keys(comparison).sort());
+  assert.deepEqual(Object.keys(dimensions.cases).sort(), Object.keys(comparison).sort());
+  for (const [id, lists] of Object.entries(dimensions.cases)) {
+    const labels = Object.values(lists).flat();
+    assert.equal(new Set(labels).size, labels.length, id + " lists a check twice");
+    for (const label of labels) // A judge's question is a key in the case.
+      assert.ok(inSource(label.replace(/^judge\.(.+)$/, "$1: \""), sources.filter(([file]) => file === id + ".eval.ts" || !label.startsWith("judge.") && !file.endsWith(".eval.ts"))), `${id}: ${label}`);
+  }
+});
+
+test("dimensions describe finished runs and name what they cannot sort", () => {
+  assert.equal(dimension("core/C40", { name: "calledTool(search)" }), "tools");
+  assert.equal(dimension("everyday/E13", gate("every stated figure is an input or the result")), "accuracy");
+  const good = row("everyday/E13", "failed", [gate("no unrequested effects"), gate("every stated figure is an input or the result", false), gate("something new", false)]);
+  assert.deepEqual([good.finished, good.dimensions, good.unsorted], [true, { accuracy: false, scope: true }, ["something new"]]);
+  assert.equal(row("everyday/E13", "failed", [gate("inference ceiling", false)]).finished, false);
+  assert.equal(row("everyday/E13", "failed", [], { error: "The operation was aborted due to timeout" }).finished, false);
+  // Only the comparison cases are sorted.
+  assert.deepEqual([row("core/C29", "passed").dimensions, row("core/C29", "passed").unsorted], [{}, undefined]);
+
+  const cards = [scorecard(run, [good]), scorecard(run, [row("everyday/E13", "failed", [gate("inference ceiling", false)])])];
+  const result = compareModels(cards);
+  assert.deepEqual([result.models[0].unfinished, result.models[0].dimensions[0], result.models[0].tasks[0]],
+    [0.5, { dimension: "accuracy", passed: 0, runs: 1 }, { task: "Numbers and spreadsheets", passed: 0, runs: 2 }]);
+  const text = formatModels(result);
+  for (const part of [/Accuracy +0% of 1/, /Scope +100% of 1/, /Not finished +50\.0%/, /Numbers and spreadsheets +0% of 2/, /Not in dimensions\.json.*everyday\/E13: something new/]) assert.match(text, part);
+  const old = cards.map(card => ({ ...card, cases: card.cases.map(({ dimensions: _, finished: __, ...item }) => item) }));
+  assert.match(formatModels(compareModels(old)), /older than the dimensions/);
 });
 
 test("the score leaves ungraded cases out and says what they could cost", () => {

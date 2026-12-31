@@ -1,0 +1,35 @@
+---
+id: waka-app-chats
+title: Chats in der Waka-App ordnen
+summary: In der Waka-App einen Chat umbenennen, anheften, archivieren oder löschen und ihn über seinen Namen oder seinen Inhalt finden.
+---
+
+## Überblick
+
+In der [Waka-App](waka-app.md) können Sie einem Chat einen anderen Namen geben, ihn oben halten oder ihn weglegen, ohne ihn zu verlieren. Die Suche findet Chats über den Namen und über das, was Sie und Waka darin geschrieben haben.
+
+## Verfügbarkeit und Voraussetzungen
+
+- Sie brauchen die Waka-App. Der Web-Chat bietet das nicht.
+- Es gilt für Ihre eigenen Chats zu Aufträgen und für das, was Sie und Waka zum Auftrag eines Kollegen geschrieben haben. Ihr Haupt-Chat mit Waka bleibt immer an seinem Platz.
+
+## Verwendung
+
+1. **Auswahl öffnen.** Zeigen Sie am Computer links in der Liste auf einen Chat und klicken Sie auf die drei Punkte, oder klicken Sie ihn mit der rechten Maustaste an. Halten Sie ihn auf dem Smartphone gedrückt. Auf beiden können Sie ihn auch öffnen und oben auf seinen Namen klicken oder tippen.
+2. **Umbenennen.** Schreiben Sie einen Namen mit bis zu 80 Zeichen und wählen Sie **Speichern**.
+3. **Anheften.** Ein angehefteter Chat steht unter **Angeheftet** über den anderen. **Lösen** bringt ihn zurück.
+4. **Archivieren.** Der Chat verschwindet sofort aus der Liste. **Rückgängig** holt ihn zurück, solange der Hinweis zu sehen ist. Danach finden Sie ihn am Ende der Liste unter **Archiviert**. Dort holt ihn **Aus dem Archiv holen** zurück.
+5. **Suchen.** Klicken Sie am Computer auf die Lupe über der Liste oder drücken Sie Command+K, unter Windows Strg+K. Auf dem Smartphone nutzen Sie **Chats durchsuchen** oben auf der Startseite. Archivierte Chats werden auch gefunden.
+
+## Grenzen
+
+- Nur Sie sehen den Namen, das Anheften und das Archiv. Eine geplante Aufgabe behält ihren Namen, und für Ihre Kollegen ändert sich nichts.
+- Archivieren hält nichts an. Eine geplante Aufgabe läuft weiter, und der Chat kommt von selbst zurück, wenn Waka darin schreibt.
+- Ein Chat, der auf Ihre Antwort wartet, lässt sich nicht archivieren. Antworten Sie zuerst.
+- Eine geplante Aufgabe, über die Sie nie geschrieben haben, lässt sich hier nur löschen. Zum Anhalten oder Ändern siehe [geplante Aufgaben](waka-app-tasks.md).
+- Die Suche zeigt bis zu 30 Chats, die neuesten zuerst, und findet nur Nachrichten, die Waka noch hat. Ein Chat behält seine letzten 100 Nachrichten, und zwar bis sieben Tage nach der letzten.
+
+## Häufige Irrtümer
+
+- „Archivieren löscht den Chat.“ Nein. Das tun nur **Löschen** und **Chat löschen**, und beide fragen vorher.
+- „Wenn ich den Chat umbenenne, heißt auch der Auftrag meines Kollegen anders.“ Nein. Der Name gehört nur Ihnen.

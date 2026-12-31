@@ -66,7 +66,7 @@ export const pageWidth = () => measured() || windowSize().width;
 /** An Android phone, where pages have a flat bar with an arrow, sheets reach the edges, and what starts something new stands over the list. */
 export const android = () => platform.os === "android" && !wide();
 
-/** Android's own answer to a touch, for light and dark surfaces alike and for Waka's blue. */
+/** Android's own answer to a touch, for light and dark surfaces alike and for Setall's blue. */
 export const RIPPLE = { ripple: { color: "rgba(127,127,127,0.24)" } };
 const RIPPLE_ON_BLUE = { ripple: { color: "rgba(255,255,255,0.24)" } };
 const FOCUS = "focus-visible:ring-2 focus-visible:ring-link";
@@ -246,7 +246,7 @@ export function TextButton(props: { label: string; about?: string; onPress: () =
   );
 }
 
-/** Something to ask Waka for, which a press begins. */
+/** Something to ask Setall for, which a press begins. */
 export const Idea = (props: { text: string; onPress: () => void }) => (
   <Press onPress={props.onPress} android={RIPPLE} class={`justify-center border bg-card active:bg-muted hover:bg-row-hover ${dense() ? "min-h-8 rounded-md border-border px-3" : "min-h-11 rounded-[18px] border-pale px-4"} ${FOCUS}`}>
     <Text class={dense() ? "text-[13px] font-medium text-foreground" : "text-[15px] font-semibold text-link"}>{props.text}</Text>

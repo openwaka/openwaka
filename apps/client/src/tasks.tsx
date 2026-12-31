@@ -245,7 +245,7 @@ type Asking = { task: ScheduledTask; about: "when" | "where" | "who" };
 const newest = (a: Automation, b: Automation) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
 
 /**
- * What Waka does by itself, at its times or when something happens. `onTemplates` opens the page of morning updates, which a wide window shows
+ * What Setall does by itself, at its times or when something happens. `onTemplates` opens the page of morning updates, which a wide window shows
  * over this one. `canPost` lets results go to channels.
  */
 export function TasksPage(props: {
@@ -677,7 +677,7 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
 /** How often a new task runs: every day, on weekdays, or on one day of the week. */
 const REPEATS = [{ value: "daily", days: EVERY_DAY }, { value: "weekdays", days: [1, 2, 3, 4, 5] }, ...EVERY_DAY.map((day) => ({ value: String(day), days: [day] }))];
 
-/** Asks what Waka should do, how often, and where the result goes. */
+/** Asks what Setall should do, how often, and where the result goes. */
 function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; onClose: () => void }) {
   const title = signal("");
   const ask = signal("");
@@ -690,7 +690,7 @@ function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; o
   /** A phone asks for the days and the time in the panel that changes them later, too. */
   const timing = signal(false);
   const empty = () => batch(() => { title.set(""); ask.set(""); when.set({ time: MORNING, weekdays: EVERY_DAY }); });
-  // What was written stays until Waka has it, also when the dialog was closed meanwhile.
+  // What was written stays until Setall has it, also when the dialog was closed meanwhile.
   onOpening(() => props.open, () => batch(() => {
     if (!title() && !ask()) { empty(); to.set(props.inSlack ? "slack" : "web"); }
     refused.set(null); timing.set(false);

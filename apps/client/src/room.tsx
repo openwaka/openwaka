@@ -125,7 +125,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     before = next;
   });
 
-  /** What the person should know now. Empty when Waka just waits for them. */
+  /** What the person should know now. Empty when Setall just waits for them. */
   const news = () => {
     if (voice.phase() === "recording") return t("face.listening");
     // Words that did not go out say so themselves.
@@ -142,7 +142,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     return chat.stopped() ? t("face.stopped") : "";
   };
 
-  /** What Waka does on the reply, once there is something to say about it. */
+  /** What Setall does on the reply, once there is something to say about it. */
   const work = () => chat.stopping() ? t("chat.stopping") : chat.doing() || (chat.greeting() || now() - chat.since() >= 60_000 ? news() : "");
 
   /** Reads a conversation that did not load once more. */
@@ -258,7 +258,7 @@ const FADE = 20;
 const COLUMN = 720;
 /** How far that column keeps from the sides, and at least `least`. */
 const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? sidebarWidth() : 0) - COLUMN) / 2);
-/** Room for Waka's mark beside its words. A phone has its mark in the bar. */
+/** Room for Setall's mark beside its words. A phone has its mark in the bar. */
 const gutter = () => wide() ? GUTTER : 0;
 
 /** News of the conversation: a hop when it needs the person, a nod otherwise. */
@@ -399,7 +399,7 @@ function Own(props: { message: ChatMessage; room: Room }) {
 /** The logo that belongs to a service's name, as the connectors call it. */
 const logoOf = (name: string) => { const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "_"); return id === "google_ads" || id === "google_calendar" ? id.replace("_", "") : id; };
 
-/** What Waka said, beside its mark. */
+/** What Setall said, beside its mark. */
 function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string | null; repeats?: Repeats | null; foot?: JSX.Element }) {
   const { chat } = props.room;
   const message = () => props.row.message;
@@ -565,7 +565,7 @@ export function Conversation(props: { room: Room; testID: string; children: JSX.
   );
 }
 
-/** Clickable follow-up buttons below Waka's latest reply, plus live schedule status feedback. */
+/** Clickable follow-up buttons below Setall's latest reply, plus live schedule status feedback. */
 function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId: string) => void }) {
   const { actionSet, actionError, submittingAction, clickAction } = props.next;
   const locale = () => t("common.language") as Locale;
@@ -718,7 +718,7 @@ export function Stream(props: {
 
 /**
  * The foot of a conversation: what went wrong, words to begin with, and the composer. `ideas` says that the conversation has only
- * just begun, and `onSkills` opens everything Waka knows how to do.
+ * just begun, and `onSkills` opens everything Setall knows how to do.
  */
 export function Dock(props: { room: Room; next?: NextStepController; ideas?: string[]; onSkills?: () => void }) {
   const { room } = props;

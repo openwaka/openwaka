@@ -77,7 +77,7 @@ function Wheel(props: { label: string; values: { value: number; text: string }[]
 function TimeWheels(props: { time: string; onChange: (time: string) => void }) {
   const { now, half, set } = timeParts(props);
   const { hour, minute } = untracked(now);
-  // A time that Waka set to the minute keeps its place on the wheel.
+  // A time that Setall set to the minute keeps its place on the wheel.
   const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort((a, b) => a - b);
   const hours = half ? Array.from({ length: 12 }, (_, index) => ({ value: index, text: String(index || 12) })) : Array.from({ length: 24 }, (_, value) => ({ value, text: two(value) }));
   return (
@@ -204,7 +204,7 @@ export function WhenPanel(props: { open: boolean; name?: string; when: When; res
 const FEW = 6;
 
 /**
- * Asks where in Slack the results go. `mine` offers the member's own chat with Waka, which is null, and `rooms` the channels. `now` is
+ * Asks where in Slack the results go. `mine` offers the member's own chat with Setall, which is null, and `rooms` the channels. `now` is
  * where they go already: the name of a channel, or null for that chat. `app` names this app instead, while they stay here. `note` says
  * what this is about.
  */
@@ -224,7 +224,7 @@ export function WherePanel(props: { open: boolean; note: string; now?: string | 
   onOpening(() => props.open, () => { batch(() => { query.set(""); picked.set(null); }); if (props.rooms) void load(); });
   const found = () => channels()?.filter(({ name }) => name.toLowerCase().includes(query().trim().replace(/^#/, "").toLowerCase())) ?? [];
   const size = (channel: SlackChannel) => channel.people === null ? undefined : t(channel.people === 1 ? "where.person" : "where.people", { count: channel.people });
-  /** One place, with a mark on the one that has them now, and on the pressed one while Waka is at it. */
+  /** One place, with a mark on the one that has them now, and on the pressed one while Setall is at it. */
   const place = (id: string, title: string, detail: string | undefined, now: boolean, channel: SlackChannel | null) => (
     <Option
       title={title} detail={detail} selected={now}

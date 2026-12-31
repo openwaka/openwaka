@@ -14,7 +14,7 @@ import { Card, dense, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Bac
 /** Where a teammate connects a tool. */
 const TOOLS_PAGE = "/connector";
 
-/** What keeps Waka from helping the whole team: no tool and nobody else, no tool, people without Waka, or nothing any more. */
+/** What keeps Setall from helping the whole team: no tool and nobody else, no tool, people without Setall, or nothing any more. */
 type Need = "both" | "tool" | "people" | "done";
 /** What this device has shown a team: something to do, that all is done, or nothing more since the member closed it. */
 type Shown = "open" | "done" | "closed";
@@ -22,7 +22,7 @@ const shownKey = (orgId: string) => `setup:${orgId}`;
 /** Whether the member has closed the meter in the sidebar. */
 const meterKey = (orgId: string) => `setup-meter:${orgId}`;
 
-/** What the team still has to do before Waka can help all of it, and the free credits that brings. */
+/** What the team still has to do before Setall can help all of it, and the free credits that brings. */
 export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, people: People) {
   const state = signal<SetupState | null>(null);
   /** Undefined until it is read. */
@@ -44,7 +44,7 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
     if (!slack || slack.connected && !people.members()) return null;
     const asked = invited() + joined();
     if (!tools) return known.teammates || asked ? "tool" : "both";
-    // Waka forgets an invitation after a week. The card does not ask again for what it has called done.
+    // Setall forgets an invitation after a week. The card does not ask again for what it has called done.
     if (people.at("new").length) return shown() === "done" ? null : "people";
     return asked && shown() ? "done" : null;
   });
@@ -129,7 +129,7 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
 
 export type Setup = ReturnType<typeof createSetup>;
 
-/** How many of the team Waka has written to, or could. */
+/** How many of the team Setall has written to, or could. */
 const invitedText = (setup: Setup) => setup.joined() ? t("people.came", { count: setup.joined(), all: setup.joined() + setup.invited() }) : setup.invited() ? t("setup.invited", { count: setup.invited() }) : setup.fresh() ? t("setup.in_slack", { people: peopleText(setup.fresh()) }) : undefined;
 
 /** One step: what to do and what it brings the team, or that it is done. */
@@ -238,7 +238,7 @@ const Part = (props: { icon: IconName; title: string; detail?: string | null; do
   </View>
 );
 
-/** What Waka says at the end of the member's chat about what the team still has to do, until it is done or they close it. */
+/** What Setall says at the end of the member's chat about what the team still has to do, until it is done or they close it. */
 export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: () => void }) {
   const { setup } = props;
   const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(webPage(TOOLS_PAGE))}`);
@@ -277,7 +277,7 @@ export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: 
   );
 }
 
-/** The steps that get Waka working for the whole team, done or not, and the free credits they bring. */
+/** The steps that get Setall working for the whole team, done or not, and the free credits they bring. */
 export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () => void; onTools: () => void; onInvite: () => void; onDone: () => void }) {
   const { setup } = props;
   const slack = () => setup.apps.slack()?.configured !== false;

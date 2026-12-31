@@ -6,11 +6,11 @@ import { LOCALES, type Locale } from "./locale";
 
 /**
  * The hidden first message the chat page sends when a member's web conversation is empty. The web channel
- * (agent/channels/web.ts) answers it once with Waka's self-introduction; the page and the history never show it.
+ * (agent/channels/web.ts) answers it once with Setall's self-introduction; the page and the history never show it.
  */
 export const WEB_CHAT_INTRO = "[waka:intro]";
 
-/** How long after a message the chat keeps saying Waka is working on it. A turn asks to continue after 25 minutes by default. */
+/** How long after a message the chat keeps saying Setall is working on it. A turn asks to continue after 25 minutes by default. */
 export const MAX_REPLY_WAIT_MS = 30 * 60_000;
 
 /**
@@ -79,7 +79,7 @@ export function readPromptAnswers(text: string): string[] {
 
 /**
  * Hidden markers around streamed text (agent/channels/web.ts replyText). Each text part opens with narrationStart. Eve
- * reports whether a part is narration (what Waka writes before it calls a tool) or reply only once the part is
+ * reports whether a part is narration (what Setall writes before it calls a tool) or reply only once the part is
  * complete, so a narration part is then closed with narrationEnd and the page drops it (withoutNarration), as
  * history, which keeps the reply only, does.
  */
@@ -119,7 +119,7 @@ export function docAccessMessage(text: string): { body: string; request?: DocAcc
   return { body: text.slice(marker.length), ...(docId && memberId && { request: { docId, memberId } }) };
 }
 
-/** A card or note that Waka puts into the chat by itself, not as a reply. It does not count as the start of a conversation. */
+/** A card or note that Setall puts into the chat by itself, not as a reply. It does not count as the start of a conversation. */
 export const isPostedCard = (text: string) => skillReviewId(text) !== undefined || docAccessMessage(text) !== null;
 
 /** The session of the browser that works right now, from a reply as it streams. */
@@ -237,7 +237,7 @@ const EARLIER_HEADINGS = [
   ["Event handler “", "”"], ["事件处理器「", "」"], ["Resposta a evento “", "”"], ["Ereignisaktion „", "“"],
 ] as const;
 
-/** Above what Waka writes in web chat about a request in a file comment. */
+/** Above what Setall writes in web chat about a request in a file comment. */
 export const COMMENT_HEADING = {
   en: (file: string) => `Comment in “${file}”`,
   zh: (file: string) => `「${file}」里的评论`,
@@ -524,7 +524,7 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   let paragraphStart = bodyEnd - 1;
   while (paragraphStart > 0 && lines[paragraphStart - 1]!.trim() !== "") paragraphStart--;
   const lastParagraph = lines.slice(paragraphStart, bodyEnd).join("\n").trim();
-  // Its marker says that Waka is asking. Without one, only the text can.
+  // Its marker says that Setall is asking. Without one, only the text can.
   const asksQuestion = !!answer(0) || QUESTION_ENDING.test(lastParagraph);
   const hasRecommended = items.some((item) => RECOMMENDED_MARKER.test(item.label));
   if (!asksQuestion && !hasRecommended) return null;
@@ -589,7 +589,7 @@ export function promptInteraction({ body, options }: ChatPromptParts) {
   return options[0]?.answer?.interactionId ?? batch?.slice(batch.indexOf(".") + 1);
 }
 
-/** Waka reads anyone in a goal's conversation at once while a question is open there. Approvals are the owner's. */
+/** Setall reads anyone in a goal's conversation at once while a question is open there. Approvals are the owner's. */
 export const asksEveryone = ({ text }: { text: string }) => parseChatPromptOptions(text)?.kind === "choice";
 
 /** `aside`: written by a colleague who cannot answer what is open, so it leaves that as it is. */
@@ -604,7 +604,7 @@ export function withAsides<T extends { id: string; text: string; colleague: bool
   });
 }
 
-/** A result or card that Waka posts in the chat without being asked there. */
+/** A result or card that Setall posts in the chat without being asked there. */
 export const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || isPostedCard(text);
 
 /**
@@ -839,7 +839,7 @@ export function parseChatSignIn(text: string, currentOrigin?: string): ChatSignI
 }
 
 /**
- * Whether the person answers this reply on another page: a sign-in, or a step in the cloud browser. What Waka does next
+ * Whether the person answers this reply on another page: a sign-in, or a step in the cloud browser. What Setall does next
  * then reaches the chat through its history, not as a stream.
  */
 export function answeredElsewhere(text: string, currentOrigin?: string): boolean {
@@ -848,7 +848,7 @@ export function answeredElsewhere(text: string, currentOrigin?: string): boolean
   return /\]\([^)\s]+\/browser\/[^)\s]+\)/.test(text) && parseChatPromptOptions(text) !== null;
 }
 
-/** Whether Waka still has something to say after this reply. It also does once the sign-in is settled. */
+/** Whether Setall still has something to say after this reply. It also does once the sign-in is settled. */
 export function continuesElsewhere(text: string, currentOrigin?: string): boolean {
   return parseChatSignIn(text, currentOrigin) !== null || answeredElsewhere(text, currentOrigin);
 }

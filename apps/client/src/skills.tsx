@@ -34,7 +34,7 @@ function SkillRow(props: { skill: Skill; first: boolean; onAsk: (text: string) =
   const look = () => `min-w-0 shrink flex-1 justify-center self-stretch py-2.5 ${dense() ? ROW : "min-h-[62px]"} ${roomy() ? "px-5" : "px-4"}`;
   return (
     <View testID="skill" class={`flex-row items-center ${props.skill.enabled ? "hover:bg-row-hover" : ""} ${divided(props.first ? 0 : 1)}`}>
-      {/* Waka cannot use a skill that is off, so a press on it does nothing. */}
+      {/* Setall cannot use a skill that is off, so a press on it does nothing. */}
       <If when={props.skill.enabled} else={<View class={look()}>{words()}</View>}>
         <Button onPress={() => props.onAsk(`/${props.skill.name} `)} class={`active:bg-muted ${FOCUS_IN} ${look()}`}>{words()}</Button>
       </If>
@@ -59,7 +59,7 @@ function SkillRow(props: { skill: Skill; first: boolean; onAsk: (text: string) =
   );
 }
 
-/** What Waka knows how to do for this team. A press starts a message that uses the skill, and what a skill says is on the web. */
+/** What Setall knows how to do for this team. A press starts a message that uses the skill, and what a skill says is on the web. */
 export function SkillsPage(props: { back?: Back | null; onAsk: (text: string) => void }) {
   const list = signal<SkillList | null>(null);
   const failed = signal(false);
@@ -74,7 +74,7 @@ export function SkillsPage(props: { back?: Back | null; onAsk: (text: string) =>
   const pull = createPull(load, () => failed() && Boolean(list()));
   const find = (skills: Skill[]) => skills.filter(({ name, description }) => [name, nameText(name), description].join(" ").toLowerCase().includes(query().trim().toLowerCase()));
   const team = () => find(list()?.skills.map((skill) => ({ ...skill, managed: false })) ?? []);
-  // Waka uses the team's skill of the same name, which is in the list already.
+  // Setall uses the team's skill of the same name, which is in the list already.
   const provided = () => find(list()?.managed.filter(({ shadowed }) => !shadowed).map((skill) => ({ ...skill, managed: true })) ?? []);
   const field = (look: string) => <SearchField testID="skill-search" label={t("skills.search")} value={query()} onChange={query.set} class={look} />;
   const rows = (skills: () => Skill[]) => <Card><Each of={skills()} key={(skill) => skill.name}>{(skill, index) => <SkillRow skill={skill()} first={!index()} onAsk={props.onAsk} />}</Each></Card>;

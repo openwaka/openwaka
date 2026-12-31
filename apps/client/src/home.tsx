@@ -28,7 +28,7 @@ export type HomePlace = "chat" | "team" | "invite" | "tools";
 /** The team this session works in, and the way to its people. With several teams a press offers the others first. */
 function TeamPill(props: { onOpen: () => void }) {
   const teams = () => me()?.organizations ?? [];
-  const name = () => myTeam()?.name ?? "Waka";
+  const name = () => myTeam()?.name ?? "Setall";
   const move = (id: string) => {
     if (id === me()?.orgId) return;
     switchTeam(id).catch(() => report(t("common.save_failed")));
@@ -66,7 +66,7 @@ function TeamPill(props: { onOpen: () => void }) {
   );
 }
 
-/** What a row says when the member should look: Waka needs an answer, has something new, or did not manage. The console and a computer have the same colors. */
+/** What a row says when the member should look: Setall needs an answer, has something new, or did not manage. The console and a computer have the same colors. */
 const TONES = { needs: "text-warning", news: "text-link", problem: "text-destructive" };
 type Tone = keyof typeof TONES;
 
@@ -236,7 +236,7 @@ function Results(props: { finder: Finder; jobs: Jobs; mood: Room["mood"]; onChat
   );
 }
 
-/** Everything Waka does for the member, on a phone's first page. A wide window has the sidebar for it (./sidebar.tsx). */
+/** Everything Setall does for the member, on a phone's first page. A wide window has the sidebar for it (./sidebar.tsx). */
 export function Home(props: {
   room: Room; jobs: Jobs; apps: ChatAppsState; people: People; setup: Setup;
   onOpen: (place: HomePlace) => void; onJob: (job: OpenJob) => void; acts: JobActions; onNew: () => void; onAccount: () => void;
@@ -304,7 +304,7 @@ export function Home(props: {
 /** The connector service of a template's first tool, for the job's logo. */
 const SERVICE: Record<string, string> = { google_calendar: "googlecalendar" };
 
-/** Gives Waka something new: work it knows how to do, or what the member writes. What they wrote for one that did not begin stands first, because no list has it. */
+/** Gives Setall something new: work it knows how to do, or what the member writes. What they wrote for one that did not begin stands first, because no list has it. */
 export function NewJobPanel(props: { open: boolean; left: () => Left[]; onUpdate: () => void; onJob: (job: OpenJob) => void; onClose: () => void }) {
   const templates = signal<TemplateList["items"] | null>(null);
   const text = signal("");

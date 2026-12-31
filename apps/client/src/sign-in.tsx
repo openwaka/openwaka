@@ -92,7 +92,7 @@ function Scene(props: { scale: number }) {
 /** An agency, a software company and a web shop. */
 const SAMPLES = ["ads", "signups", "sales"] as const;
 
-/** What Waka posts in the channels of three teams, and what a colleague answers. The person swipes from one to the next. */
+/** What Setall posts in the channels of three teams, and what a colleague answers. The person swipes from one to the next. */
 const Samples = () => (
   <Carousel accessibilityLabel={t("signin.examples")} class="gap-1">
     <CarouselContent class="gap-3 rounded-[20px]">
@@ -365,7 +365,7 @@ function Agree(props: { legal: SignInMethods["legal"] }) {
 export const SignIn = () => <If when={platform.desktop} else={<OnPhone />}><OnComputer /></If>;
 
 /**
- * Waka introduces itself with what it does, then asks who is there. Whoever has been signed out reads that instead. The page
+ * Setall introduces itself with what it does, then asks who is there. Whoever has been signed out reads that instead. The page
  * scrolls when the screen is too short for the text, and a tablet has the same column.
  */
 function OnPhone() {
@@ -410,7 +410,7 @@ function OnPhone() {
   );
 }
 
-/** Everything in Waka belongs to a team. Someone without one says where theirs chats, and the app goes on once the server knows of it. */
+/** Everything in Setall belongs to a team. Someone without one says where theirs chats, and the app goes on once the server knows of it. */
 export function NoTeam() {
   const visit = createSlackVisit(() => "/api/slack/install?from=app", () => false);
   /** Their Slack admin has to say yes first. */

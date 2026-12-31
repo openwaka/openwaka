@@ -113,10 +113,10 @@ function TeamMenu(props: { onMembers: () => void }) {
     <DropdownMenu
       contentStyle={MENU}
       trigger={
-        <Button variant="ghost" testID="team-pill" accessibilityLabel={`${t("nav.switch_team")}, ${myTeam()?.name ?? "Waka"}`} class={`mb-1.5 h-11 gap-2 pl-1.5 pr-1 ${OPENS}`}>
+        <Button variant="ghost" testID="team-pill" accessibilityLabel={`${t("nav.switch_team")}, ${myTeam()?.name ?? "Setall"}`} class={`mb-1.5 h-11 gap-2 pl-1.5 pr-1 ${OPENS}`}>
           <Mark size={26} round />
           <View class="shrink flex-1">
-            <Text maxFontSizeMultiplier={1.2} class="text-sm font-semibold leading-[18px] text-foreground">Waka</Text>
+            <Text maxFontSizeMultiplier={1.2} class="text-sm font-semibold leading-[18px] text-foreground">Setall</Text>
             <Text maxFontSizeMultiplier={1.2} class="truncate text-xs leading-4 text-muted-foreground">{myTeam()?.name ?? ""}</Text>
           </View>
           <Last><Glyph src={chevrons} class="tint-muted-foreground" /></Last>
@@ -184,7 +184,7 @@ const DOTS: Partial<Record<Job["state"], string>> = { asks: "bg-warning-dot", re
 /** Whether a conversation in the list has something to say about itself. */
 export const says = ({ state }: Job) => state === "working" || state === "paused" || DOTS[state] !== undefined;
 
-/** What it says without words, as in the console: it turns while Waka works, and is amber when it waits for the member, blue with something new and red after a failure. Two lines stand for a task that is paused. */
+/** What it says without words, as in the console: it turns while Setall works, and is amber when it waits for the member, blue with something new and red after a failure. Two lines stand for a task that is paused. */
 export const News = (props: { state: Job["state"]; class?: string }) => (
   <Last testID="news" class={props.class}>
     <If when={DOTS[props.state]} else={<If when={props.state === "working"} else={<Glyph src={pause} size={14} class="tint-muted-foreground" />}><Spinner size="xs" class="text-muted-foreground" /></If>}>
@@ -333,7 +333,7 @@ export function Sidebar(props: {
   /** The member's main chat waits for them, or has something new, while they look at something else. */
   const calls = () => props.at !== "chat" && Boolean(room.news()) && room.mood() !== "working";
   const nav = () => (
-    <View accessibilityLabel="Waka" role="navigation" class="gap-0.5 pt-2.5">
+    <View accessibilityLabel="Setall" role="navigation" class="gap-0.5 pt-2.5">
       <Each of={PLACES.filter(({ name }) => has(name))} key={({ name }) => name}>
         {(place) => (
           <If

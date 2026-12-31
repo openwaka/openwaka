@@ -9,14 +9,14 @@ import type { Room } from "./room";
 import { api, serverUrl, whileOpen } from "./session";
 import { dense } from "./ui";
 
-/** What Waka suggests to write after its reply to the message `answered`. `text` is null until the server has written it, when it has none, and once the person has gone another way. */
+/** What Setall suggests to write after its reply to the message `answered`. `text` is null until the server has written it, when it has none, and once the person has gone another way. */
 export type NextStep = { answered: string; text: string | null; shown?: boolean };
 
 /** Longer than the server waits for the reply to be saved and for the model. A later answer is of no use. */
 const ANSWER_WAIT_MS = 15_000;
 /** Whoever asks first gets the one suggestion. An app that only read the reply lets the page or app that sent the message ask before it. */
 const OTHERS_WAIT_MS = 8_000;
-/** How often the app polls a clicked schedule button while Waka sets it up or waits for confirmation. */
+/** How often the app polls a clicked schedule button while Setall sets it up or waits for confirmation. */
 const SCHEDULE_POLL_MS = 2_000;
 
 const address = (query: { conversation: string; message?: string; client?: string }) => `/eve/v1/web/next-step?${new URLSearchParams(query)}`;
@@ -27,7 +27,7 @@ export function countNextStep(conversation: string, use: NextStepUse) {
 }
 
 /**
- * One suggested next message in the empty composer plus 0–3 clickable next-step action buttons below Waka's latest reply,
+ * One suggested next message in the empty composer plus 0–3 clickable next-step action buttons below Setall's latest reply,
  * matching the web chat page (apps/web/components/chat-next-step.tsx). Both come from the same POST call, while action
  * state also restores across restarts/rebuilds via GET and tracks `shown` once on first visible foreground render.
  */
@@ -58,7 +58,7 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
     const old = before();
     const last = chat.items().at(-1);
     const id = latestUserId();
-    // What Waka says by itself, such as the result of a task, has another kind of ID.
+    // What Setall says by itself, such as the result of a task, has another kind of ID.
     if (!id || last?.role !== "assistant" || !/^reply:[^:]/.test(last.id)) return null;
     return step()?.answered === id || !old.has(last.id) ? id : null;
   });

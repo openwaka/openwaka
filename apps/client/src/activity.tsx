@@ -112,7 +112,7 @@ const taskOf = (item: WaitingItem) => /^\/reminders\/([^/?]+)/.exec(item.href ??
 /** The reasons that a new connection of the chat app puts right (packages/protocol/src/run-problem.ts). */
 const APP_LOST = ["channel_not_connected", "whatsapp_not_linked", "telegram_not_linked", "imessage_not_linked"];
 
-/** Everything that needs the member: what Waka may not do alone, what it asks, and the tasks that did not finish. */
+/** Everything that needs the member: what Setall may not do alone, what it asks, and the tasks that did not finish. */
 export function ActivityPage(props: {
   back: Back | null; activity: Activity; jobs: Jobs; tasks: Tasks; connectors: ConnectorsState;
   /** Opens the member's own chat, or the conversation of the job with this ID. */

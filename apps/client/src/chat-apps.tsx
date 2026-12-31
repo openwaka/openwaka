@@ -68,7 +68,7 @@ function imessageInvite(body: Body): Invite | null {
   return "link" in issued ? { link: issued.link, qrImage: issued.qrImage, expiresAt: issued.expiresAt } : { code: issued.code, expiresAt: issued.expiresAt };
 }
 
-/** The chat apps this member can reach Waka from. The server says what is connected; a link back into the app never does. */
+/** The chat apps this member can reach Setall from. The server says what is connected; a link back into the app never does. */
 export function createChatApps() {
   const loaded = signal(false);
   const failed = signal(false);
@@ -162,7 +162,7 @@ export function createChatApps() {
     });
   }
 
-  /** The chosen channels Waka is not in yet. */
+  /** The chosen channels Setall is not in yet. */
   const joining = () => chosen().filter((id) => channels()?.some((channel) => channel.id === id && !channel.isMember));
 
   const joinChannels = () => run("slack", "join", async () => {
@@ -188,7 +188,7 @@ export function createChatApps() {
       batch(() => { slack.set(status); wait(app, null); });
       setAskedAdmin(false);
       Haptics.notification("success");
-      // Waka answers only in channels it is in, so choosing them is part of connecting.
+      // Setall answers only in channels it is in, so choosing them is part of connecting.
       return void pickChannels();
     }
     if (app === "teams") {
@@ -233,7 +233,7 @@ export function createChatApps() {
     return null;
   });
 
-  /** Where the member's chat with Waka in an app opens, once the server has said so. */
+  /** Where the member's chat with Setall in an app opens, once the server has said so. */
   const chatIn = (app: JobTask["channel"]) => app === "web" ? null : app === "slack" ? slack()?.openUrl : app === "teams" ? teams()?.chatUrl : links()[app]?.openUrl;
 
   return { loaded, failed, chatIn, links, slack, teams, admins, waiting, wait, busy, problem, picking, channels, chosen, joining, visit, load, watch, link, unlink, connectTeam, pickChannels, joinChannels, disconnectSlack };
@@ -357,7 +357,7 @@ function Slack(props: { apps: ChatAppsState; status: SlackStatus; onManage: () =
   );
 }
 
-/** What an admin can change about the team's Slack: the channels Waka is in, and the connection itself. */
+/** What an admin can change about the team's Slack: the channels Setall is in, and the connection itself. */
 function ManageSlack(props: { apps: ChatAppsState; open: boolean; onClose: () => void }) {
   const { busy, pickChannels, disconnectSlack, slack } = props.apps;
   const leave = (next: () => void) => { props.onClose(); next(); };
@@ -409,7 +409,7 @@ function Teams(props: { apps: ChatAppsState; status: TeamsStatus; first: boolean
   );
 }
 
-/** The channels Waka could join, for an admin to tick. */
+/** The channels Setall could join, for an admin to tick. */
 function Channels(props: { apps: ChatAppsState }) {
   const { picking, channels, chosen, busy, joining, problem, pickChannels, joinChannels } = props.apps;
   const close = () => picking.set(false);
@@ -461,7 +461,7 @@ function Channels(props: { apps: ChatAppsState }) {
   );
 }
 
-/** Where the member can reach Waka: the team's apps, and their own. */
+/** Where the member can reach Setall: the team's apps, and their own. */
 export function ChatAppsPage(props: { back: Back | null; apps: ChatAppsState }) {
   const { apps } = props;
   const slack = () => apps.slack()?.configured ? apps.slack() : null;

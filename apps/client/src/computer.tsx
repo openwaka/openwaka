@@ -12,7 +12,7 @@ const STAYS = "stays";
 const UPDATE_MS = 6 * 60 * 60_000;
 const WINDOWS = platform.os === "windows";
 
-/** Closing the window only hides it, so that Waka can still tell the person what waits for them. */
+/** Closing the window only hides it, so that Setall can still tell the person what waits for them. */
 export const stays = signal(true);
 const atLogin = signal(false);
 
@@ -70,7 +70,7 @@ export function UpdateBar() {
   );
 }
 
-/** Asks once whether Waka may notify them here, when they have reached the home page. */
+/** Asks once whether Setall may notify them here, when they have reached the home page. */
 export function NotifyPanel(props: { ready: boolean }) {
   return (
     <Dialog open={props.ready && asksToNotify()} onOpenChange={({ open }) => { if (!open) void setNotifies(false); }} accessibilityLabel={t("computer.ask")}>
@@ -99,7 +99,7 @@ const Setting = (props: { testID: string; title: string; about: string; on: bool
   </Field>
 );
 
-/** What Waka may do on this computer. */
+/** What Setall may do on this computer. */
 export function ComputerPage(props: { back: Back | null }) {
   const failed = signal(false);
   async function openAtLogin(on: boolean) {

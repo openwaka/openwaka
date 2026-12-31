@@ -224,6 +224,83 @@ test("setup: a new team picks Telegram, links it on the setup page and has Waka 
   }
 }, { timeout: 240_000 });
 
+test("setup: invite before connecting either app without opening the console or awarding credits early", async (t) => {
+  const fake = await startFakeSlack();
+  let web;
+  try {
+    web = await t.stack.startWeb("web-setup-invite", { ...fake.env, WAKA_BILLING: "1", WAKA_SETUP_REQUIRED_FROM: "2026-01-01" });
+    const admin = await t.user("Ari");
+    const team = await t.team(admin, "Willow Studio");
+    const page = await t.page(admin);
+    await page.goto(web.url + "/setup");
+    const invite = step(page, "Invite your teammates").getByRole("button", { name: "Invite", exact: true });
+    const dialog = page.getByRole("dialog");
+    await step(page, "Add Waka to Slack").waitFor({ timeout: 60_000 });
+    t.assert.equal(await invite.count(), 1);
+    await invite.click();
+    const email = t.uid("e2e-invite-") + "@example.test";
+    await dialog.getByRole("textbox", { name: "Emails" }).fill(email);
+    await t.screenshot(page, "invite-early", { caption: "The admin can invite a teammate without leaving setup, even before connecting Slack or a tool." });
+    await dialog.getByRole("button", { name: "Send invitation" }).click();
+    await dialog.getByText(email, { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Copy link" }).waitFor();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    t.assert.equal(new URL(page.url()).pathname, "/setup");
+
+    await invite.click();
+    await dialog.getByRole("tab", { name: "Invite link" }).click();
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    const field = dialog.getByRole("textbox", { name: "Invite link" });
+    await field.waitFor();
+    const link = await field.inputValue();
+    // Verify the exact URL passed to the clipboard without changing the system clipboard.
+    await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copiedLink = text; }; });
+    await dialog.getByRole("button", { name: "Copy link" }).click();
+    t.assert.equal(await page.evaluate(() => window.copiedLink), link);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    t.assert.equal(new URL(page.url()).pathname, "/setup");
+    const progress = async () => {
+      const response = await page.request.get(web.url + `/api/orgs/${team.id}/setup`);
+      t.assert.equal(response.status(), 200);
+      const { teammates, rewards } = await response.json();
+      return [teammates, Boolean(rewards.find((reward) => reward.stage === "team").unlockedAt)];
+    };
+    t.assert.deepEqual(await progress(), [false, false]);
+    for (const destination of ["/members", "/chat", "/goals"]) {
+      await page.goto(web.url + destination);
+      await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
+    }
+
+    const colleague = await t.user("Lee");
+    await t.query('UPDATE "user" SET "emailVerified" = false WHERE id = $1', [colleague.userId]);
+    const other = await t.page(colleague);
+    await other.goto(web.url + new URL(link).pathname);
+    await other.getByRole("button", { name: "Join team" }).click({ timeout: 60_000 });
+    await other.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
+    await other.goto(web.url + "/setup");
+    const memberStep = step(other, "Invite your teammates");
+    await memberStep.waitFor({ timeout: 60_000 });
+    t.assert.equal(await memberStep.getByRole("button").count(), 0);
+    t.assert.equal(await memberStep.getByRole("link").count(), 0);
+    t.assert.deepEqual(await progress(), [true, false]);
+    await t.query('UPDATE "user" SET "emailVerified" = true WHERE id IN ($1, $2)', [admin.userId, colleague.userId]);
+    t.assert.deepEqual(await progress(), [true, true]);
+    await refocus(page);
+    await step(page, "Invite your teammates").getByText("Done", { exact: true }).waitFor();
+    t.assert.equal(await page.getByRole("button", { name: "Finish setup" }).isDisabled(), true);
+    const credits = page.getByRole("region", { name: "Free credits" });
+    await waitFor(async () => (await credits.innerText()).replace(/\s+/g, " ") === "5,000 of 10,000 free credits unlocked", { timeout: 30_000, message: "the team reward to finish updating" });
+    await t.screenshot(page, "joined-early", { caption: "A teammate has joined. The admin still needs to connect Slack and a tool to finish setup." });
+    t.assert.deepEqual(page.errors, []);
+    t.assert.deepEqual(other.errors, []);
+  } finally {
+    await web?.stop();
+    fake.close();
+  }
+}, { timeout: 240_000 });
+
 test("setup: a new team adds Slack, connects a tool, then the console opens and credits arrive on the way", async (t) => {
   const channels = ["general", "sales"].map((name, index) => ({
     id: `CSETUP${index}`, name, is_channel: true, is_private: false, is_shared: false, is_ext_shared: false, is_member: false, num_members: 12, topic: { value: "" },
@@ -253,20 +330,20 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.waitForURL((url) => url.pathname === "/setup", { timeout: 90_000 });
     const [team] = await t.query(`select o.id from organization o join member m on m."organizationId" = o.id where m."userId" = $1`, [admin.userId]);
 
-    // Nothing is done: the third step and the rest of the console are locked.
+    // Inviting is available before setup. The rest of the console is still locked.
     const credits = page.getByRole("region", { name: "Free credits" });
     const has = (text) => waitFor(async () => (await credits.innerText()).replace(/\s+/g, " ") === text, { timeout: 30_000, message: text });
     await has("1,000 of 10,000 free credits unlocked");
     const slack = step(page, "Add Waka to Slack");
     const invite = step(page, "Invite your teammates");
     await slack.getByText("+4,000 credits", { exact: true }).waitFor();
-    await invite.getByRole("img", { name: "Locked" }).waitFor();
+    await invite.getByRole("button", { name: "Invite", exact: true }).waitFor();
     t.assert.equal(await invite.getByRole("link").count(), 0);
     await page.getByText("Chat, automations, Docs and skills open after steps 1 and 2", { exact: true }).waitFor();
     t.assert.equal(await page.getByRole("button", { name: "Finish setup" }).isDisabled(), true);
     t.assert.equal(await page.getByRole("region", { name: "Have Waka do one thing" }).count(), 0);
     await slack.getByRole("link", { name: "Add to Slack" }).waitFor({ timeout: 60_000 });
-    await t.screenshot(page, "locked", { caption: "A new team's setup: 1,000 credits are in, Slack and a tool come first, and the rest is locked until both are done." });
+    await t.screenshot(page, "locked", { caption: "A new team's setup: 1,000 credits are in, invites are open, and the console still needs Slack and a tool." });
     await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", admin.userId]);
     const phone = await t.page(admin, { locale: "zh", viewport: { width: 390, height: 844 } });
     await phone.goto(web.url + "/setup");
@@ -317,7 +394,13 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await t.screenshot(page, "slack-added", { caption: "Then the step is done and its 4,000 credits are in. A tool is the one thing left before the console opens." });
     t.assert.equal(await page.getByRole("button", { name: "Finish setup" }).isDisabled(), true);
 
-    // Step 2 opens the console and the third step.
+    await invite.getByRole("button", { name: "Invite", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Invite people" });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    t.assert.equal(new URL(page.url()).pathname, "/setup");
+
+    // Step 2 opens the console, including the full Members page.
     await step(page, "Connect a tool").getByRole("link", { name: "Browse integrations" }).click();
     await page.waitForURL((url) => url.pathname === "/connector", { timeout: 60_000 });
     await t.query(
@@ -329,7 +412,7 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await invite.getByRole("link", { name: "Invite" }).waitFor();
     await step(page, "Message Waka from WhatsApp").getByText("+1,000 credits", { exact: true }).waitFor();
     await page.getByRole("link", { name: "Chat", exact: true }).waitFor();
-    await t.screenshot(page, "opened", { caption: "With Slack and a tool connected, everything opens: chat, automations, Docs and skills, inviting, and a first task." });
+    await t.screenshot(page, "opened", { caption: "With Slack and a tool connected, everything opens: chat, automations, Docs and skills, Members, and a first task." });
 
     // Finishing goes on to the page the admin was opening. A teammate who joins later is announced where the admin is.
     await page.getByRole("button", { name: "Finish setup" }).click();
@@ -488,7 +571,7 @@ test("setup: Microsoft Teams does the first required step where the team is offe
     await page.getByRole("link", { name: "Back to setup" }).click();
     await app.getByText("Done", { exact: true }).waitFor({ timeout: 60_000 });
     await app.getByText("4,000 credits added", { exact: true }).waitFor();
-    await step(page, "Invite your teammates").getByRole("img", { name: "Locked" }).waitFor();
+    await step(page, "Invite your teammates").getByRole("button", { name: "Invite", exact: true }).waitFor();
     await t.query(
       `insert into mcp_server (id, "organizationId", name, url, "createdByUserId", "updatedAt") values ($1, $2, 'Shop', $3, $4, now())`,
       [t.uid("e2e-"), team.id, "https://mcp.example.test/mcp", admin.userId],

@@ -127,7 +127,9 @@ export default defineHook({
     },
     async "model.requested"({ data }, ctx) {
       const auth = goalReplyAuth(ctx.session.auth, ctx.view, data.owner && "turnId" in data.owner ? data.owner.turnId : undefined);
-      if (!await goalMayRun(auth)) {
+      const continuing = !!(isGoalWake(auth.current) && ctx.view && data.owner && "turnId" in data.owner &&
+        runs(ctx.view, { turnId: data.owner.turnId }).some(run => run.outcome === "completed"));
+      if (!await goalMayRun(auth, continuing)) {
         ctx.cancel("The goal is no longer active.");
         return;
       }

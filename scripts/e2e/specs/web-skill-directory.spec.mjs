@@ -66,6 +66,8 @@ test("skills preview: browse each source and open a matching file, a draft or a 
     await fromPlugin.getByText("store-tools", { exact: true }).waitFor();
     t.assert.equal(await page.getByText(/Reads \d+/).count(), 1);
     t.assert.equal(await page.getByRole("tree").count(), 0);
+    t.assert.equal(await page.getByRole("searchbox").count(), 1);
+    t.assert.ok(await page.getByRole("main").getByRole("searchbox").isVisible());
     const pending = page.getByRole("link", { name: /Daily check/ });
     await pending.waitFor();
     await t.screenshot(page, "skills", { fullPage: false, caption: "Review a draft, open an inactive skill or see which version the team uses. Reads belong to the team entry alone." });
@@ -130,3 +132,39 @@ test("skills preview: browse each source and open a matching file, a draft or a 
     t.assert.deepEqual(phone.errors, []);
   } finally { await web.stop(); }
 }, { timeout: 240_000 });
+
+test("skills: without the preview the sidebar stays in place while the team loads", async t => {
+  const admin = await t.user("Kim");
+  await t.team(admin, "Studio");
+  for (const [width, appearance] of [[1440, undefined], [900, "sidebar=wide"], [1440, "sidebar=wide"]]) {
+    const page = await t.page(admin, { viewport: { width, height: 900 }, appearance });
+    const resume = Promise.withResolvers();
+    const context = url => url.pathname === "/api/me/context";
+    const request = page.waitForRequest(req => context(new URL(req.url())));
+    await page.route(context, async route => {
+      await resume.promise;
+      await route.continue();
+    });
+    const layout = width + (appearance ? "-wide" : "-regular");
+    const sidebar = page.getByRole("complementary", { name: "Skills", exact: true });
+    const search = sidebar.getByRole("searchbox", { name: "Search skills or files" });
+    const position = () => sidebar.evaluate(el => [el.getBoundingClientRect().x, el.offsetWidth]);
+    let before;
+    try {
+      await page.goto("/skills", { waitUntil: "domcontentloaded" });
+      await request;
+      await search.waitFor({ timeout: 10_000 });
+      if (width === 1440 && appearance) await sidebar.getByRole("button", { name: "Skills", exact: true }).waitFor();
+      before = await position();
+      t.assert.ok(before[1] > 0, layout);
+      await t.screenshot(page, layout + "-pending", { fullPage: false, caption: "The skill list and search are already in place before the team responds." });
+    } finally { resume.resolve(); }
+    await page.getByRole("tree", { name: "Provided by Setall" }).waitFor();
+    await page.getByRole("heading", { name: "Influencer Discovery & Outreach" }).waitFor();
+    t.assert.deepEqual(await position(), before, layout);
+    t.assert.ok(await search.isVisible(), layout);
+    t.assert.deepEqual(page.errors, []);
+    await t.screenshot(page, layout + "-loaded", { fullPage: false, caption: "The skill list fills in without moving the sidebar." });
+    await page.close();
+  }
+}, { timeout: 150_000 });

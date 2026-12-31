@@ -436,8 +436,8 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const chatPage = pathname === "/chat";
   const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
   const { orgId, setupRequired, goals, activity, unifiedGoals, pluginPreview } = useWorkbenchOrg();
-  // Avoid a temporary second search field before the team loads. Detail pages keep the file tree.
-  const showSkillTree = skillsPage && (pathname !== "/skills" || (!!orgId && !pluginPreview));
+  // Keep the existing sidebar until the team opts into the new home. Details always keep the file tree.
+  const showSkillTree = skillsPage && (pathname !== "/skills" || !pluginPreview);
   const skillsNav = showTree && showSkillTree;
   const navigation = pluginPreview ? NAV_CONFIG.map((item): NavItemConfig => item.key === "connector"
     ? { ...item, titleKey: "pluginDirectory", shortKey: "pluginDirectory" }

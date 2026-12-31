@@ -988,7 +988,7 @@ test("keeps what a page has at its top right clear of the window's buttons on Wi
 });
 
 test("shows all of what the buttons at a conversation's top right do, whatever the window's width and the language", async () => {
-  const jobs = [{ id: "sales", title: "Store sales", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null }] satisfies Job[];
+  const jobs = [{ id: "sales", title: "Store sales", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null }] satisfies Job[];
   for (const platform of ["macos", "windows"] as const) for (const width of [1280, 680]) for (const language of ["en", "zh-Hans-CN", "pt-BR", "de"]) {
     const right = platform === "windows" ? 138 : 0;
     const app = await open("./App.tsx", {

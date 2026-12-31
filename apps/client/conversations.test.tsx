@@ -12,7 +12,7 @@ type Request = { url: string; body?: string | null };
 
 const BEN = { name: "Ben Ode", image: null };
 const talk = (id: string, title: string, changes: Partial<Job> = {}): Job =>
-  ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, conversation: true, pinnedAt: null, archivedAt: null, ...changes });
+  ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, cancels: 0, reply: null, news: null, problem: null, conversation: true, pinnedAt: null, archivedAt: null, ...changes });
 /** A scheduled task that the member has never talked about. */
 const silent = (id: string, title: string, changes: Partial<Job> = {}): Job => {
   const { conversation: _, ...job } = talk(id, title, changes);

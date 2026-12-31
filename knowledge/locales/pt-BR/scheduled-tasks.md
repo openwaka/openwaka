@@ -44,6 +44,8 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Exportar CSV inclui as últimas 50 execuções e também a selecionada, se for mais antiga. No chat web, o histórico mostra os nomes dos arquivos entregues, inclusive PDFs exportados. No Slack e em chats privados de outros apps, mostra apenas o status e o motivo, sem mensagens nem nomes de arquivos.
 - A cópia de uma automação única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.
 
+Se **Metas** também incluir automações, concluir uma tarefa recorrente no chat a coloca em pausa. Um lembrete único é cancelado após confirmação.
+
 ## Limites
 
 - Automações pessoais no Slack exigem uma DM verificada. Membros podem agendar automações da equipe em canais internos verificados, DMs em grupo e [canais do Slack Connect](channel-slack.md) habilitados. No Slack Connect, quem criou a automação recebe uma prévia por DM por padrão. Com pedidos externos e envio automático habilitados, participantes externos só podem agendar e gerenciar automações da equipe nesse canal, no fuso do workspace. Voltar à prévia bloqueia essas postagens até que um membro crie uma automação ou o envio automático seja reativado. Destinos externos pausados ou não verificados bloqueiam a entrega.

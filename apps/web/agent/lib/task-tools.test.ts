@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { after, test } from "node:test";
+import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
+import { eq } from "drizzle-orm";
+import { changeGoal, CHARGE_ROW_ID_PREFIX, createEventTrigger, createReminder, db, startGoal, tables, webConversationThreadId, webThreadId } from "@waka/db";
+import type { DynamicContext } from "eve/tools";
+import { z } from "zod";
+import { approvalCard } from "./approval-fixture";
+import { slackWorkspace } from "./slack-room-fixture";
+import { memberAuth } from "./whatsapp-auth";
+import goals, { goalTools } from "../tools/goal";
+import events, { eventTools } from "../tools/event_triggers";
+import schedules, { reminderTools } from "../tools/reminders";
+import guidance from "../instructions/reminders";
+import tasks from "../tools/tasks";
+import { selectTaskTools, taskGuidance, unifiedTurn } from "./task-rollout";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+after(() => db.$client.end());
+
+test("management tools follow the rollout across chat audiences", async t => {
+  const f = await slackWorkspace(t);
+  Object.assign(process.env, { WAKA_FLAG_SLACK_GOALS: "1", WAKA_FLAG_WEB_GOALS: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: f.orgId,
+    WHATSAPP_PHONE_NUMBER_ID: "100000001", WHATSAPP_DISPLAY_NUMBER: "15550001111", WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test", WHATSAPP_AI_REGION_RESTRICTION: "false" });
+  const base = f.makeContext("CPUBLIC");
+  const { teamId } = base.channel.metadata;
+  const contexts = {
+    web: memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) }),
+    goal: memberAuth("waka-web", f, { webThreadId: webConversationThreadId(f.memberId, "goal-" + randomUUID()) }),
+    slack: base.session.auth.current,
+    teams: memberAuth("waka-teams", f, { teamsConversationType: "personal", teamsUserId: "sender", teamsConnectionId: "connection",
+      teamsAadObjectId: "sender", teamsTenantId: "tenant", teamsConversationId: "personal", teamsReplyToId: "" }),
+    whatsapp: memberAuth("waka-whatsapp", f, { waUserId: "15550002222" }),
+    external: memberAuth("waka-slack", { orgId: f.orgId, userId: null, memberId: null }, {
+      slackTeamId: teamId, slackThreadId: "CPUBLIC:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
+    }),
+  };
+  for (const [name, current] of Object.entries(contexts)) {
+    if (name === "external") {
+      f.room.external = true;
+      await db.insert(tables.slackChannelPolicy).values({
+        organizationId: f.orgId, slackTeamId: teamId, slackChannelId: "CPUBLIC", allowExternalPrompt: true, threadReplyMode: "auto",
+      });
+    }
+    const ctx = { ...base, session: { ...base.session, auth: { current, initiator: current } },
+      memo: async (key: string[], read: () => unknown) => name === "teams" && key[0] === "chat-audience" ? { teamAllowed: true, audience: "direct" } : read() };
+    await contextStorage.run(new ContextContainer(), async () => {
+      const offered = async () => Object.assign({}, ...await Promise.all([goals, events, schedules, tasks].map(d => dynamicEvaluate(d)(ctx))));
+      const legacy = Object.assign({}, ...await Promise.all([goalTools, eventTools, reminderTools].map(build => build(ctx as unknown as DynamicContext))));
+      process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+      await selectTaskTools(ctx.turn.id, ctx.session.auth);
+      process.env.WAKA_FLAG_UNIFIED_GOALS = f.orgId;
+      // Flipping the flag after the turn started must not strand an open legacy approval.
+      assert.equal(unifiedTurn(ctx), false);
+      assert.equal(manifest(await offered()), manifest(legacy), name);
+      const text = (await dynamicEvaluate(guidance)(ctx)).content;
+      assert.match(text, /list_scheduled_tasks/);
+
+      ctx.turn.id = randomUUID();
+      await selectTaskTools(ctx.turn.id, ctx.session.auth);
+      const tools = await offered();
+      assert.ok(tools.tasks && tools.schedule_task && tools.update_scheduled_task, name);
+      assert.equal(Boolean(tools.tasks.inputSchema.shape.savedResults), !!legacy.run_scheduled_task);
+      assert.equal(tools.update_scheduled_task.inputSchema.shape.status, undefined);
+      assert.doesNotMatch(manifest(tools) + taskGuidance(text + readFileSync(new URL("../instructions.md", import.meta.url), "utf8")),
+        /list_scheduled_tasks|cancel_scheduled_task|list_event_triggers/);
+      if (legacy.goal) assert.deepEqual(tools.goal.inputSchema.shape.action.options,
+        legacy.goal.inputSchema.shape.action.options.filter((action: string) => !["read", "pause", "resume", "stop"].includes(action)));
+      if (legacy.manage_event_trigger) assert.deepEqual(tools.manage_event_trigger.inputSchema.shape.action.options, ["update", "setup_link", "delete"]);
+    });
+  }
+});
+
+function manifest(tools: Record<string, { description: string; inputSchema: z.ZodType }>) {
+  return JSON.stringify(Object.entries(tools).map(([name, tool]) => ({
+    name, description: tool.description, inputSchema: z.toJSONSchema(tool.inputSchema, { io: "input", unrepresentable: "any" }),
+  })));
+}
+
+async function chat(f: Omit<Awaited<ReturnType<typeof slackWorkspace>>, "userId"> & { userId: string }, channel?: string) {
+  const ctx = f.makeContext(channel ?? "DDM");
+  if (!channel) {
+    const current = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+    ctx.session.auth = { current, initiator: current };
+  }
+  process.env.WAKA_FLAG_UNIFIED_GOALS = f.orgId;
+  await selectTaskTools(ctx.turn.id, ctx.session.auth);
+  const tool = (await dynamicEvaluate(tasks)(ctx)).tasks;
+  const call = { ...ctx, callId: randomUUID() };
+  return {
+    execute: (input: object) => tool.execute(input, call),
+    card: (input: Record<string, unknown>) => approvalCard(tool, input, ctx),
+  };
+}
+
+test("private web chat manages a Slack goal without disclosing it to other channels or owners", async t => {
+  const f = await slackWorkspace(t);
+  const teamId = f.makeContext("DDM").channel.metadata.teamId;
+  const actor = { app: "slack" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId, teamId, threadId: "DDM:123.456" };
+  const row = await startGoal(actor, { title: "Private contracts", instruction: "Collect signatures", capMicros: BigInt(1000), plan: ["Ask"] });
+  const key = "goal:" + row.id;
+  await contextStorage.run(new ContextContainer(), async () => {
+    const room = await chat(f, "CPUBLIC");
+    assert.doesNotMatch(JSON.stringify(await room.execute({ action: "read" })), /Private contracts/);
+    await assert.rejects(room.execute({ action: "read", key }), /unavailable/);
+    await assert.rejects(room.execute({ action: "pause", key }), /owner/);
+    const userId = await makeTestUser();
+    await makeTestMember(f.orgId, userId);
+    t.after(() => dropTestUsers([userId]));
+    const other = { ...f, userId, memberId: `m-${f.orgId}-${userId}` };
+    await assert.rejects((await chat(other)).execute({ action: "pause", key }), /owner/);
+    const web = await chat(f);
+    assert.equal((await web.execute({ action: "read" })).items[0].key, key);
+    for (const action of ["pause", "resume", "complete", "resume"]) {
+      assert.equal((await web.execute({ action, key })).ok, true);
+      assert.equal((await web.execute({ action: "read", key })).item.section, action === "resume" ? "active" : "completed");
+    }
+
+    await changeGoal(actor, row.id, { action: "pause" });
+    process.env.WAKA_BILLING = "1";
+    const turn = randomUUID(), charge = CHARGE_ROW_ID_PREFIX + turn;
+    const base = { organizationId: f.orgId, chatId: row.chatId!, parts: [] };
+    await db.insert(tables.message).values([
+      { ...base, id: turn, turnId: turn, role: "user" },
+      { ...base, id: charge, turnId: charge, role: "user" },
+      { ...base, id: randomUUID(), turnId: charge, role: "assistant", status: "done", costMicrosUsd: 5000 },
+    ]);
+    await db.insert(tables.reminderOccurrence).values({ reminderId: row.id, scheduledAt: new Date(), messageId: turn });
+    const result = await web.execute({ action: "resume", key });
+    assert.match(result.error, /credit cap/);
+    assert.ok(result.path.includes("/goals/" + row.id));
+  });
+});
+
+test("a pending legacy cancellation can finish after the team switches tools", async t => {
+  const f = await slackWorkspace(t);
+  const row = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: null, title: "Stock",
+    instruction: "Check stock.", visibility: "personal", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] } });
+  const ctx = f.makeContext("DDM");
+  const current = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  ctx.session.auth = { current, initiator: current };
+  await contextStorage.run(new ContextContainer(), async () => {
+    process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+    await selectTaskTools(ctx.turn.id, ctx.session.auth);
+    const legacy = await dynamicEvaluate(schedules)(ctx);
+    const card = approvalCard(legacy.cancel_scheduled_task, { id: row.id }, ctx);
+    assert.equal(await card.request(), "user-approval");
+    assert.match(card.prompt(), /Stock/);
+    process.env.WAKA_FLAG_UNIFIED_GOALS = f.orgId;
+    assert.ok((await dynamicEvaluate(schedules)(ctx)).cancel_scheduled_task);
+    assert.equal((await card.answer()).status, "allowed");
+    await card.execute();
+    assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.status, "cancelled");
+    ctx.turn.id = randomUUID();
+    await selectTaskTools(ctx.turn.id, ctx.session.auth);
+    assert.equal(await dynamicEvaluate(schedules)(ctx), null);
+    assert.ok((await dynamicEvaluate(tasks)(ctx)).tasks);
+  });
+});
+
+test("a budgeted resume and one-off cancellation use their original approval cards", async t => {
+  const f = await slackWorkspace(t);
+  const base = { organizationId: f.orgId, createdByUserId: f.userId, chatId: null, title: "Stock", instruction: "Check stock.",
+    visibility: "personal" as const, timeZone: "UTC" };
+  const weekly = await createReminder({ ...base, aisaBudgetMicros: 500000, schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] } });
+  await db.update(tables.reminder).set({ status: "paused" }).where(eq(tables.reminder.id, weekly.id));
+  const once = await createReminder({ ...base, title: "One check", schedule: { kind: "once", at: "2099-12-31T09:00" } });
+  await contextStorage.run(new ContextContainer(), async () => {
+    const web = await chat(f);
+    const resume = { action: "resume", key: "schedule:" + weekly.id };
+    const cancel = { action: "complete", key: "once:" + once.id };
+    assert.equal((await web.execute({ action: "read" })).items.length, 2);
+    const resumeCard = web.card(resume);
+    assert.match(await resumeCard.approve(), /Stock/);
+    await assert.rejects(web.execute(resume), /approval/i);
+    await resumeCard.execute();
+    assert.equal((await db.query.reminder.findFirst({ where: { id: weekly.id } }))?.status, "active");
+    const cancelCard = web.card(cancel);
+    await assert.rejects(web.execute({ action: "complete", key: "once:" + weekly.id }), /type changed/i);
+    assert.match(await cancelCard.approve(), /One check/);
+    await assert.rejects(web.execute(cancel), /approval/i);
+    await cancelCard.execute();
+    assert.equal((await db.query.reminder.findFirst({ where: { id: once.id } }))?.status, "cancelled");
+  });
+});
+
+test("completing a listener pauses it and resuming still checks the approved destination", async t => {
+  const f = await slackWorkspace(t);
+  const { handlerId } = await createEventTrigger({ organizationId: f.orgId, userId: f.userId },
+    { kind: "webhook", name: "Store", authMode: "hmac_sha256" }, { title: "Orders", instruction: "Summarize each order." });
+  const key = "event:" + handlerId;
+  await contextStorage.run(new ContextContainer(), async () => {
+    const web = await chat(f);
+    await web.execute({ action: "complete", key });
+    const read = () => web.execute({ action: "read", key });
+    assert.equal((await read()).item.status, "paused");
+    const card = web.card({ action: "resume", key });
+    assert.match(await card.approve(), /Orders/);
+    await card.execute();
+    assert.equal((await read()).item.status, "active");
+  });
+});

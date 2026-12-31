@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, signal, Text, untracked, View } from "nsh";
+import { batch, cleanup, computed, effect, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import { TextView } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -12,7 +12,7 @@ import { newJob, refusalText, scheduleText, type Jobs, type OpenJob } from "./jo
 import { asSchedule, asWhen, EVERY_DAY, WhenPanel, type When } from "./schedule";
 import { Logo, ServiceTile } from "./services";
 import { api, me, openLink, teamPath } from "./session";
-import { Blank, Card, Cta, divided, Icon, Mark, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, divided, Icon, Mark, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
 import { Headline, Parts, partsOf } from "./update";
 
 /**
@@ -29,11 +29,11 @@ const request = ({ id }: MorningUpdate, service: string | null, form: "report" |
 const choices = (kind: MorningUpdate, state: ConnectorsState) => kind.services.flatMap((id) => state.find(id) ?? []);
 const working = (service: ConnectorService) => service.accounts.active > 0;
 
-/** Asks which number the member wants to see every morning, and has them connect what it takes. */
-export function PickPage(props: { back?: Back | null; state: ConnectorsState; onStart: (update: FirstUpdate) => void; onSkip?: () => void }) {
-  const { state } = props;
+/** Follows the member from an update they pick, over the service it needs, to `onReady`, once Waka can do it. */
+function createPicker(state: ConnectorsState, onReady: (kind: MorningUpdate, service: ConnectorService | null) => void) {
   /** The update whose service is being connected. */
   const wanted = signal<{ kind: MorningUpdate; service: ConnectorService } | null>(null);
+  /** The update that several services can bring. */
   const asking = signal<MorningUpdate | null>(null);
   void state.load();
 
@@ -44,8 +44,7 @@ export function PickPage(props: { back?: Back | null; state: ConnectorsState; on
 
   function begin(kind: MorningUpdate, service: ConnectorService | null) {
     wanted.set(null);
-    const name = service?.displayName ?? null;
-    props.onStart({ kind, service: name, job: newJob({ title: t(`update.${kind.id}`), service: service?.service, quiet: true, text: request(kind, name, "report") }) });
+    onReady(kind, service);
   }
 
   async function use(kind: MorningUpdate, service: ConnectorService) {
@@ -70,6 +69,23 @@ export function PickPage(props: { back?: Back | null; state: ConnectorsState; on
   });
 
   const names = (kind: MorningUpdate) => choices(kind, state).map(({ displayName }) => displayName).join(t("apps.or")) || t("update.no_tool");
+  /** Whether Waka can begin at once. */
+  const ready = (kind: MorningUpdate) => { const offered = choices(kind, state); return !offered.length || offered.some(working); };
+  return { kinds, names, ready, asking, pick, use, drop: () => { wanted.set(null); asking.set(null); } };
+}
+
+/** The logo of an update's service, or a globe for one that needs none. */
+const KindLogo = (props: { kind: MorningUpdate; size: number }) => (
+  <If when={props.kind.services[0]} else={<Icon name="globe" size={props.size - 2} class="tint-link" />}>{(service) => <Logo bare service={service()} size={props.size} />}</If>
+);
+
+/** Asks which number the member wants to see every morning, and has them connect what it takes. */
+export function PickPage(props: { back?: Back | null; state: ConnectorsState; onStart: (update: FirstUpdate) => void; onSkip?: () => void }) {
+  const { state } = props;
+  const { kinds, names, asking, pick, use } = createPicker(state, (kind, service) => {
+    const name = service?.displayName ?? null;
+    props.onStart({ kind, service: name, job: newJob({ title: t(`update.${kind.id}`), service: service?.service, quiet: true, text: request(kind, name, "report") }) });
+  });
   return (
     <Page narrow testID="updates" back={props.back} title={t("update.pick")} foot={props.onSkip && <Cta look="plain" label={t("update.skip")} onPress={() => props.onSkip?.()} />}>
       <If when={state.catalog()} else={<If when={state.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
@@ -80,21 +96,91 @@ export function PickPage(props: { back?: Back | null; state: ConnectorsState; on
                 class={divided(index())}
                 title={t(`update.${kind().id}`)}
                 detail={names(kind())}
-                lead={<View class="w-8 items-center"><If when={kind().services[0]} else={<Icon name="globe" size={28} class="tint-link" />}>{(service) => <Logo bare service={service()} size={30} />}</If></View>}
+                lead={<View class="w-8 items-center"><KindLogo kind={kind()} size={30} /></View>}
                 onPress={() => pick(kind())}
               />
             )}
           </Each>
         </Card>
       </If>
-      <Panel open={asking() !== null} title={t("update.which")} onClose={() => asking.set(null)}>
-        <Options>
-          <Each of={asking() ? choices(asking()!, state) : []} key={(service) => service.service}>
-            {(service) => <Option title={service().displayName} lead={<Logo bare service={service().service} size={30} url={service().iconUrl} name={service().displayName} />} onPress={() => { const kind = asking(); if (kind) void use(kind, service()); }} />}
-          </Each>
-        </Options>
-      </Panel>
+      <WhichPanel kind={asking()} state={state} onPick={(kind, service) => void use(kind, service)} onClose={() => asking.set(null)} />
     </Page>
+  );
+}
+
+/** Asks which of its services an update should use. */
+function WhichPanel(props: { kind: MorningUpdate | null; state: ConnectorsState; onPick: (kind: MorningUpdate, service: ConnectorService) => void; onClose: () => void }) {
+  return (
+    <Panel open={props.kind !== null} title={t("update.which")} onClose={props.onClose}>
+      <Options>
+        <Each of={props.kind ? choices(props.kind, props.state) : []} key={(service) => service.service}>
+          {(service) => <Option title={service().displayName} lead={<Logo bare service={service().service} size={dense() ? 28 : 30} url={service().iconUrl} name={service().displayName} />} onPress={() => { if (props.kind) props.onPick(props.kind, service()); }} />}
+        </Each>
+      </Options>
+    </Panel>
+  );
+}
+
+/** The order in which the dialog lists them, by how many teams have the tool. */
+const ORDER: MorningUpdate["id"][] = ["sales", "ads", "signups", "visitors", "shipped", "prices", "emails", "meetings"];
+
+/**
+ * The same choice over the page with the scheduled tasks. One that Waka can do begins with its next morning, and the dialog stays for
+ * more. `added` says which the member has, and `onAdd` creates the task and gives what went wrong.
+ */
+export function PickDialog(props: { open: boolean; state: ConnectorsState; inSlack: boolean; added: (id: MorningUpdate["id"]) => boolean; onAdd: (task: Record<string, unknown>) => Promise<string | null>; onClose: () => void }) {
+  const { state } = props;
+  const busy = signal<MorningUpdate["id"] | null>(null);
+  const refused = signal<string | null>(null);
+  const picker = createPicker(state, (kind, service) => void add(kind, service));
+  onOpening(() => props.open, () => { picker.drop(); refused.set(null); void state.load(); });
+
+  async function add(kind: MorningUpdate, service: ConnectorService | null) {
+    if (busy() || props.added(kind.id)) return;
+    batch(() => { busy.set(kind.id); refused.set(null); });
+    const why = await props.onAdd({
+      title: t(`update.${kind.id}`), instruction: request(kind, service?.displayName ?? null, props.inSlack ? "message" : "report"),
+      schedule: asSchedule({ time: MORNING, weekdays: kind.weekday ? [kind.weekday] : EVERY_DAY }), platform: props.inSlack ? "slack" : "web",
+    });
+    batch(() => { busy.set(null); refused.set(why); });
+    Haptics.notification(why ? "error" : "success");
+  }
+
+  const kinds = () => ORDER.flatMap((id) => picker.kinds().find((kind) => kind.id === id) ?? []);
+  const close = () => { picker.drop(); props.onClose(); };
+  return (
+    <Panel open={props.open} title={t("update.pick")} note={t(props.inSlack ? "update.to_slack" : "update.to_app")} onClose={close}>
+      <View class={`pb-1 pt-4 ${dense() ? "px-5" : "px-6"}`}>
+        <If when={state.catalog()} else={<If when={state.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
+          <Card testID="kinds">
+            <Scroll style={{ maxHeight: Math.min(438, windowSize().height * 0.55) }}>
+              <Each of={kinds()} key={(kind) => kind.id}>
+                {(kind, index) => {
+                  const name = () => t(`update.${kind().id}`);
+                  return (
+                    <View class={`min-h-[61px] flex-row items-center gap-[13px] px-4 py-2 ${divided(index())}`}>
+                      <View class="w-7 items-center"><KindLogo kind={kind()} size={28} /></View>
+                      <View class="shrink flex-1">
+                        <Text class="text-sm font-medium leading-[21px] text-foreground">{name()}</Text>
+                        <Text class="text-[13px] leading-5 text-muted-foreground">{picker.names(kind())}</Text>
+                      </View>
+                      <If
+                        when={props.added(kind().id)}
+                        else={<Chip label={t(picker.ready(kind()) ? "update.put" : "apps.connect")} about={name()} disabled={busy() !== null && busy() !== kind().id} busy={busy() === kind().id} onPress={() => picker.pick(kind())} />}
+                      >
+                        <View class="flex-row items-center gap-1.5"><Icon name="check" size={16} class="tint-success" /><Text class="text-sm font-medium text-success">{t("update.added")}</Text></View>
+                      </If>
+                    </View>
+                  );
+                }}
+              </Each>
+            </Scroll>
+          </Card>
+        </If>
+        <Trouble class="pt-3" text={refused()} />
+      </View>
+      <WhichPanel kind={picker.asking()} state={state} onPick={(kind, service) => void picker.use(kind, service)} onClose={() => picker.asking.set(null)} />
+    </Panel>
   );
 }
 

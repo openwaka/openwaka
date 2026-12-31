@@ -1,4 +1,4 @@
-import { cleanup, colorScheme, effect, keymap, mount, Notifications, platform, signal, Storage, untracked, View, wakeCount, type JSX } from "nsh";
+import { cleanup, colorScheme, computed, effect, keymap, mount, Notifications, platform, signal, Storage, untracked, View, wakeCount, type JSX } from "nsh";
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Menu, titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -12,34 +12,38 @@ import "./assets/fonts/Inter-SemiBold.woff2";
 import type { Job, JobList } from "../../packages/protocol/src/api";
 import { newsOf } from "../../packages/protocol/src/news";
 import { AccountPage, AccountPanel } from "./src/account";
+import { ActivityPage, createActivity } from "./src/activity";
 import { ChatAppsPage, createChatApps } from "./src/chat-apps";
 import { createChat, type Kept } from "./src/chat";
 import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, stays, UpdateBar } from "./src/computer";
 import { ConfirmDialog, report } from "./src/confirm";
 import { createConnectors, ServicePanel } from "./src/connectors";
-import { createCounts } from "./src/counts";
 import { DocPage, DocsPage, type Doc } from "./src/docs";
 import { createNewChat, type Drafts } from "./src/drafts";
+import { createGoals, GoalsPage } from "./src/goals";
 import { Home, NewJobPanel } from "./src/home";
 import { AskPage, JobPage } from "./src/job";
 import { createJobs, newsText, type OpenJob } from "./src/jobs";
+import { MembersPage } from "./src/members";
 import { tell } from "./src/notify";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { hearFromServer } from "./src/push";
 import { createRequests } from "./src/requests";
 import { createRoom, SIDEBAR } from "./src/room";
 import { SearchPanel } from "./src/search";
-import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token } from "./src/session";
-import { createSetup, SetupPage } from "./src/setup";
+import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token, webPage, whileOpen } from "./src/session";
+import { createSetup, FirstUpdateRow, SetupPage } from "./src/setup";
 import { Sidebar, type SettingsPlace } from "./src/sidebar";
 import { Front, FrontButton, NoTeam, SignIn } from "./src/sign-in";
+import { SkillsPage } from "./src/skills";
 import { AskAdmin, SlackTrouble } from "./src/slack";
+import { createTasks, TasksPage } from "./src/tasks";
 import { ToolsPage } from "./src/tools";
 import { Cta, Mark, NoInternet, buttonsOverPage, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
 
 type Route =
-  | { name: "home" | "chat" | "team" | "tools" | "apps" | "docs" | "account" | "computer" | "setup" | "admin" }
+  | { name: "home" | "chat" | "activity" | "goals" | "tasks" | "team" | "tools" | "apps" | "docs" | "skills" | "account" | "computer" | "setup" | "admin" }
   | { name: "job"; job: OpenJob }
   | { name: "doc"; doc: Doc }
   /** `first` greets a new member, who has nowhere to go back to. */
@@ -64,7 +68,11 @@ function Shell() {
   const apps = createChatApps();
   const people = createPeople(() => Boolean(apps.slack()?.connected));
   const setup = createSetup(apps, connectors, people);
-  const counts = createCounts();
+  const tasks = createTasks(() => void jobs.load());
+  const activity = createActivity();
+  const goals = createGoals();
+  /** How much waits for the member on a page. */
+  const counts = () => ({ activity: activity.count(), goals: goals.list()?.filter(({ mine, state }) => mine && state === "waiting").length ?? 0 });
   const requests = createRequests(() => void jobs.load());
   const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
   const nav = createNavStack<Route>([HOME]);
@@ -124,7 +132,10 @@ function Shell() {
   const ask = (text: string) => { nav.setRoutes([HOME, ASK]); room.write(text); };
   room.bindReader((doc) => nav.push({ name: "doc", doc }));
   // The member may have done a step on the page they come from, or outside the app.
-  effect(() => { beside(); wakeCount(); untracked(() => { void setup.load(); void counts.load(); }); });
+  effect(() => { beside(); wakeCount(); untracked(() => { void setup.load(); if (me()?.activity) void activity.load(); }); });
+  // The page of the goals reads them itself.
+  const hasGoals = computed(() => Boolean(me()?.goals));
+  effect(() => { if (hasGoals() && beside().name !== "goals") whileOpen(60_000, () => void goals.load()); });
 
   const inSlack = () => Boolean(apps.slack()?.connected);
   const canPost = () => inSlack() && isAdmin();
@@ -132,6 +143,8 @@ function Shell() {
 
   /** A new member starts with something to see every morning, before Waka introduces itself. The app asks once in each team. */
   const greets = signal(false);
+  /** They have not chosen that yet. The sidebar may have led them away from the choice. */
+  const choosing = signal(false);
   let asked = false;
   effect(() => {
     const team = me()?.orgId;
@@ -142,12 +155,12 @@ function Shell() {
       if (seen) return greets.set(true);
       // nsh on iOS takes back a page that is pushed before the first one has appeared.
       setTimeout(() => {
-        if (nav.routes().length === 1) nav.push({ name: "updates", first: true });
+        if (nav.routes().length === 1) { choosing.set(true); nav.push({ name: "updates", first: true }); }
         greets.set(true);
       }, 300);
     });
   });
-  const settle = () => { const team = me()?.orgId; if (team) void Storage.setItem(welcomed(team), "1"); };
+  const settle = () => { choosing.set(false); const team = me()?.orgId; if (team) void Storage.setItem(welcomed(team), "1"); };
 
   // What waits for the member, or is new to them, reaches them while they look elsewhere. What went to a chat app has its notification there.
   tell(() => jobs.list() && jobs.list()!.mine.filter(({ state }) => state === "asks" || state === "ready" || state === "failed")
@@ -192,8 +205,7 @@ function Shell() {
       found = match() ?? await jobs.read(taskId);
     }
     if (found) return open({ name: "job", job: found });
-    const orgId = me()?.orgId;
-    openLink(orgId ? `/reminders/${taskId}?org=${encodeURIComponent(orgId)}` : `/reminders/${taskId}`);
+    openLink(webPage(`/reminders/${taskId}`));
   }
 
   /** Colleagues come after a first report, as long as none of them has heard from Waka. */
@@ -223,18 +235,27 @@ function Shell() {
           onAccount={() => sheet.set("account")}
         />
       );
-      case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} setup={setup} onBack={pop()} onTools={() => wide() ? go({ name: "tools" }) : nav.push({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onOpenTask={(taskId) => void openTask(taskId)} />;
+      case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} setup={setup} onBack={pop()} onTools={() => wide() ? go({ name: "tools" }) : nav.push({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} />;
+      case "activity": return (
+        <ActivityPage
+          back={back()} activity={activity} jobs={jobs} tasks={tasks} connectors={connectors}
+          onOpenChat={(id) => { if (id) void openTask(id); else open(ASK); }} onOpenTask={(taskId) => void openTask(taskId)} onChatApps={() => nav.push({ name: "apps" })}
+        />
+      );
+      case "goals": return <GoalsPage back={back()} goals={goals} />;
+      case "tasks": return <TasksPage back={back()} tasks={tasks} jobs={jobs} connectors={connectors} inSlack={inSlack()} canPost={canPost()} onOpenTask={(taskId) => void openTask(taskId)} onTemplates={() => nav.push({ name: "updates" })} />;
+      case "skills": return <SkillsPage back={back()} onAsk={ask} />;
       case "account": return <AccountPage back={back()} />;
       case "setup": return <SetupPage back={back()} setup={setup} onApps={() => go({ name: "apps" })} onTools={() => go({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onDone={home} />;
-      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} drafts={drafts} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onGone={home} />;
+      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} drafts={drafts} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} onGone={home} />;
       case "doc": return <DocPage doc={route.doc} back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
       case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
-      case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} />;
+      case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} jobs={jobs} onJob={(job) => open({ name: "job", job })} banner={choosing() ? <FirstUpdateRow tools={connectors.mine().filter(({ accounts }) => accounts.active).length} onPress={() => nav.setRoutes([HOME, { name: "updates", first: true }])} /> : undefined} />;
       case "apps": return <ChatAppsPage back={back()} apps={apps} />;
       case "computer": return <ComputerPage back={back()} />;
-      case "team": return <TeamPage back={back()} people={people} onInvite={() => nav.push({ name: "invite" })} />;
+      case "team": return wide() ? <MembersPage back={back()} people={people} /> : <TeamPage back={back()} people={people} onInvite={() => nav.push({ name: "invite" })} />;
       case "admin": return <AskAdmin back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} visit={apps.visit} onSetUp={home} />;
-      case "invite": return <InvitePage back={route.begins ? null : back()} people={people} begins={route.begins} onDone={() => wide() && !route.begins && deep() ? nav.pop() : home()} />;
+      case "invite": return wide() && !route.begins ? <MembersPage back={back()} people={people} inviting /> : <InvitePage back={route.begins ? null : back()} people={people} begins={route.begins} onDone={() => wide() && !route.begins && deep() ? nav.pop() : home()} />;
       case "updates": return (
         <PickPage
           back={route.first ? null : back()}
@@ -286,7 +307,7 @@ function Shell() {
             <View class="flex-1 flex-row bg-background">
               <View class="border-r border-border" style={{ width: SIDEBAR }}>
                 <Sidebar
-                  room={room} jobs={jobs} setup={setup} counts={counts.at()} at={sideOf(beside())} settings={inSettings(beside())}
+                  room={room} jobs={jobs} setup={setup} counts={counts()} at={sideOf(beside())} settings={inSettings(beside())}
                   onOpen={(name) => name === "chat" && beside() === ASK ? room.follow() : go(name === "chat" ? ASK : { name })}
                   onSettings={settings} onBack={home} onJob={(job) => go({ name: "job", job })} onNew={newChat} onDelete={(job) => void remove(job)} onSetup={() => go({ name: "setup" })}
                 />
@@ -314,7 +335,7 @@ function Shell() {
       </If>
       <NewJobPanel open={sheet() === "new"} onClose={() => sheet.set(null)} onUpdate={() => open({ name: "updates" })} onJob={(job) => { open({ name: "job", job }); }} />
       <SearchPanel open={sheet() === "search"} jobs={jobs} onJob={(job) => go({ name: "job", job })} onOpen={(name) => go(name === "chat" ? ASK : { name })} onNew={newChat} onUpdates={() => go({ name: "updates" })} onSettings={() => settings()} onClose={() => sheet.set(null)} />
-      <AccountPanel open={sheet() === "account"} connectors={connectors} apps={apps} onOpen={(name) => open({ name })} onClose={() => sheet.set(null)} />
+      <AccountPanel open={sheet() === "account"} connectors={connectors} apps={apps} counts={counts()} onOpen={(name) => open({ name })} onClose={() => sheet.set(null)} />
       <ServicePanel state={connectors} onAsk={beside().name === "updates" && canInvite() ? () => nav.push({ name: "invite" }) : undefined} />
       <SlackTrouble visit={apps.visit} onAsk={() => nav.push({ name: "admin" })} onLater={() => null} />
       <NotifyPanel ready={settled()} />
@@ -330,7 +351,7 @@ const WORDS: Record<string, () => string> = {
 };
 
 /** What the sidebar marks as open: a conversation, or the page that a deeper one belongs to. */
-const PARENT: Partial<Record<Route["name"], Route["name"]>> = { doc: "docs", admin: "apps", invite: "team" };
+const PARENT: Partial<Record<Route["name"], Route["name"]>> = { doc: "docs", updates: "tasks", update: "tasks", admin: "apps", invite: "team" };
 const sideOf = (route: Route) => route.name === "job" ? route.job.id : PARENT[route.name] ?? route.name;
 const inSettings = (route: Route) => route.name === "invite" ? !route.begins : ["team", "account", "computer"].includes(route.name);
 

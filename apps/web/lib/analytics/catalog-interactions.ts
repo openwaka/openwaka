@@ -4,8 +4,8 @@ import { useEffect, useRef } from "react";
 import { searchCategories } from "./catalog/connections";
 import { trackProductEvent } from "./product-client";
 
-type Catalog = "connectors" | "custom_mcp" | "custom_api" | "skills";
-export function openCatalogItem(catalog: Catalog, index: number, entry: "search" | "browse" | "connected", orgId?: string | null) {
+type Catalog = "connectors" | "custom_mcp" | "custom_api" | "skills" | "plugins";
+export function openCatalogItem(catalog: Catalog, index: number, entry: "search" | "browse" | "connected" | "skill_detail", orgId?: string | null) {
   trackProductEvent("waka_catalog_item_opened", {
     org_id: orgId, catalog, entry_point: entry, rank_band: index === 0 ? "first" : index < 5 ? "two_to_five" : "later",
   });

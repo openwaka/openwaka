@@ -1,13 +1,54 @@
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 
-import { jobPrefix, parseWebThreadId, webThreadId } from "./chat";
+import { ensureMainChat, jobPrefix, parseWebThreadId, WEB_HISTORY_LIMIT, webThreadId } from "./chat";
 import type { Database } from "./client";
 import { webConversationOf, WEB_STATE } from "./deletion";
 import type { ObjectStore } from "./object-store";
 import * as tables from "./schema";
 
 const COPY_BATCH = 8;
+const MCP_SERVER_NAME_MAX = 40;
+const CUSTOM_API_NAME_MAX = 60;
+
+function renamedForCollision(name: string, taken: ReadonlySet<string>, maxChars: number, caseInsensitive: boolean): string {
+  const key = (value: string) => caseInsensitive ? value.toLowerCase() : value;
+  const base = Array.from(name);
+  for (let n = 2; ; n += 1) {
+    const suffix = ` (${n})`;
+    const suffixChars = Array.from(suffix);
+    const prefix = base.slice(0, Math.max(1, maxChars - suffixChars.length)).join("").trimEnd();
+    const candidate = `${prefix}${suffix}`;
+    if (!taken.has(key(candidate))) return candidate;
+  }
+}
+
+async function movePersonalCustomTools(tx: Database, organizationId: string, fromMemberId: string, toMemberId: string) {
+  const existingMcp = await tx.select({ name: tables.mcpServer.name }).from(tables.mcpServer)
+    .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.ownerMemberId, toMemberId)));
+  const takenMcp = new Set(existingMcp.map((r) => r.name));
+  const incomingMcp = await tx.select({ id: tables.mcpServer.id, name: tables.mcpServer.name }).from(tables.mcpServer)
+    .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.ownerMemberId, fromMemberId)))
+    .orderBy(tables.mcpServer.createdAt, tables.mcpServer.id);
+  for (const row of incomingMcp) {
+    const name = takenMcp.has(row.name) ? renamedForCollision(row.name, takenMcp, MCP_SERVER_NAME_MAX, false) : row.name;
+    takenMcp.add(name);
+    await tx.update(tables.mcpServer).set({ ownerMemberId: toMemberId, name }).where(eq(tables.mcpServer.id, row.id));
+  }
+
+  const existingApis = await tx.select({ name: tables.customApi.name }).from(tables.customApi)
+    .where(and(eq(tables.customApi.organizationId, organizationId), eq(tables.customApi.ownerMemberId, toMemberId)));
+  const takenApis = new Set(existingApis.map((r) => r.name.toLowerCase()));
+  const incomingApis = await tx.select({ id: tables.customApi.id, name: tables.customApi.name }).from(tables.customApi)
+    .where(and(eq(tables.customApi.organizationId, organizationId), eq(tables.customApi.ownerMemberId, fromMemberId)))
+    .orderBy(tables.customApi.createdAt, tables.customApi.id);
+  for (const row of incomingApis) {
+    const lower = row.name.toLowerCase();
+    const name = takenApis.has(lower) ? renamedForCollision(row.name, takenApis, CUSTOM_API_NAME_MAX, true) : row.name;
+    takenApis.add(name.toLowerCase());
+    await tx.update(tables.customApi).set({ ownerMemberId: toMemberId, name }).where(eq(tables.customApi.id, row.id));
+  }
+}
 
 /** Team records that name a user and carry their own organizationId. member-merge.test.ts fails when a new one is missing. */
 const AUTHORED = [
@@ -66,6 +107,7 @@ export async function mergeMember(
   const items = tables.activityItem;
   await tx.update(items).set({ userId: to.userId }).where(and(eq(items.organizationId, organizationId), eq(items.userId, from.userId)));
   await tx.update(tables.connection).set({ ownerMemberId: to.memberId }).where(eq(tables.connection.ownerMemberId, from.memberId));
+  await movePersonalCustomTools(tx, organizationId, from.memberId, to.memberId);
   const consent = tables.reminderToolConsent;
   await tx.update(consent).set({ approvedByUserId: to.userId })
     .where(and(eq(consent.organizationId, organizationId), eq(consent.approvedByUserId, from.userId)));
@@ -113,19 +155,23 @@ export async function mergeMember(
     }
   }
   await moveConversations(tx, from.memberId, to.memberId);
+  await ensureMainChat(organizationId, from.memberId, tx);
   const ownedChats = tx.select({ id: chat.id }).from(chat).where(and(eq(chat.organizationId, organizationId), eq(chat.threadRootId, to.memberId)));
   await tx.delete(people).where(and(eq(people.memberId, to.memberId), inArray(people.chatId, ownedChats)));
   await tx.delete(member).where(eq(member.id, from.memberId));
 }
 
 /**
- * What `chat_state_*` holds of the member's conversations about goals and jobs. The main chat stays behind. Both may have asked
- * about the same team task: the target's own conversation stays.
+ * What `chat_state_*` holds of the member's web conversations, which nobody can open once the membership is gone. Both may have
+ * asked about the same team task: the target's own conversation stays. Their main chats become one.
  */
 async function moveConversations(tx: Database, from: string, to: string) {
   const [old, next] = [webThreadId(from, ""), webThreadId(to, "")];
+  // One sequence numbers the messages of all chats, so the two histories read in the order they were written.
+  const lists = tables.chatStateLists, history = (memberId: string) => "msg-history:" + webThreadId(memberId);
+  await tx.update(lists).set({ listKey: history(to) }).where(and(eq(lists.keyPrefix, "web"), eq(lists.listKey, history(from))));
   for (const { table, key } of WEB_STATE) {
-    const moved = sql`replace(${key}, ${old}, ${next})`, chosen = sql`key_prefix = 'web' AND ${webConversationOf(key, from)} <> 'chat'`;
+    const moved = sql`replace(${key}, ${old}, ${next})`, chosen = sql`key_prefix = 'web' AND ${webConversationOf(key, from)} IS NOT NULL`;
     await tx.execute(sql`UPDATE ${table} SET ${key} = ${moved} WHERE ${chosen} AND ${moved} NOT IN (SELECT ${key} FROM ${table} WHERE key_prefix = 'web')`);
     await tx.execute(sql`DELETE FROM ${table} WHERE ${chosen}`);
   }
@@ -133,6 +179,13 @@ async function moveConversations(tx: Database, from: string, to: string) {
   const kept = tx.select({ id: cache.cacheKey }).from(cache).where(eq(cache.keyPrefix, jobPrefix(to)));
   await tx.update(cache).set({ keyPrefix: jobPrefix(to) }).where(and(eq(cache.keyPrefix, jobPrefix(from)), notInArray(cache.cacheKey, kept)));
   await tx.delete(cache).where(eq(cache.keyPrefix, jobPrefix(from)));
+  // Together the main chats can exceed the limit. Expired messages take no place and are deleted too: nobody can read them, and
+  // they would only wait for the next message in any chat. A message saved between this and the commit comes on top of the limit,
+  // until the next one is saved. That is accepted: it is the person's own message, and a lock on every message is not worth it.
+  const joined = and(eq(lists.keyPrefix, "web"), eq(lists.listKey, history(to)));
+  const newest = tx.select({ seq: lists.seq }).from(lists).where(and(joined, or(isNull(lists.expiresAt), gt(lists.expiresAt, sql`now()`))))
+    .orderBy(desc(lists.seq)).limit(WEB_HISTORY_LIMIT);
+  await tx.delete(lists).where(and(joined, notInArray(lists.seq, newest)));
 }
 
 /**

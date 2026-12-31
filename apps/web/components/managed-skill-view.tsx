@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import useSWR from "swr";
 
 import { PageLoadError } from "@/components/page-header";
+import { SkillAccounts } from "@/components/skill-accounts";
 import { SkillPlaybookBanner } from "@/components/skill-playbook-banner";
 import { CodeViewer, MarkdownArticle } from "@/components/skill-viewers";
 import { useSkillsWorkspace } from "@/components/skills-workspace";
@@ -124,7 +125,7 @@ function ManagedReader({ orgId, skill, path }: { orgId: string; skill: ManagedEn
               files={skill.files}
             />
             {detail.data.ignoredFields?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: detail.data.ignoredFields.join(", ") })}</p> : null}
-            {detail.data.connectors?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsConnectorList", { fields: detail.data.connectors.join(", ") })}</p> : null}
+            {detail.data.connectors?.length ? <SkillAccounts providers={detail.data.connectors} /> : null}
             <MarkdownArticle source={detail.data.instructions} />
           </>
         ) : file.data?.text != null ? (

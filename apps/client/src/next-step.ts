@@ -86,8 +86,8 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
     return data.actionSet ?? null;
   }
 
-  // Restore saved buttons or live schedule status on mount / reopen (persists up to 7 days on the server).
-  void fetchActionState().then((restored) => {
+  // Restore saved buttons or live schedule status on mount / reopen (persists up to 7 days on the server). A new conversation has none.
+  if (chat.begun()) void fetchActionState().then((restored) => {
     if (closed || restored === undefined) return;
     if (restored) {
       actions.set(restored);

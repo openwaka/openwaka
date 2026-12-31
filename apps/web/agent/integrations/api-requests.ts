@@ -1,5 +1,6 @@
 import { customApiOverrides, db, ownApis, readyCustomApis, type CustomApi } from "@waka/db";
 import { defineTool, type DynamicContext, type ToolContext } from "eve/tools";
+import { z } from "zod";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { createCustomApi, draftSchema } from "../../lib/api/custom-api-config";
 import { isOrgAdminRole } from "../../lib/api/org-role";
@@ -8,41 +9,56 @@ import { rememberConnectOrigin } from "../../lib/connect-origin";
 import { defaultApiMode } from "../../lib/custom-api";
 import type { Locale } from "../../lib/locale";
 import { sameMemberResponder } from "../lib/approval-ux";
-import { chatAudience, connectionRoom, teamAudience } from "../lib/chat-audience";
+import { chatAudience, connectionRoom, personalCustomToolsMember, teamAudience } from "../lib/chat-audience";
 import type { ReviewReason } from "../lib/connector-approval-copy";
 import { customToolDecision, judgeCall, withReason, type DecisionContext } from "../lib/connector-judge";
 import { memberLocale } from "../lib/connector-sign-in";
 import { sendApiRequest, targetUrl, type ApiCall } from "../lib/custom-api-request";
 import { externalOutput } from "../lib/external-output";
+import { SETTINGS_LABELS } from "../lib/settings-approval-copy";
 import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 
 const unavailable = "This API action is unavailable. Check the integration settings.";
-export type ApiTarget = Pick<CustomApi, "id" | "organizationId" | "name" | "baseUrl" | "docsUrl" | "slug" | "allowedMethods"> & { version: number };
+export type ApiTarget = Pick<CustomApi, "id" | "organizationId" | "ownerMemberId" | "name" | "baseUrl" | "docsUrl" | "slug" | "allowedMethods"> & {
+  scope?: "team" | "personal";
+  version: number;
+};
 
-async function setupAdmin(auth: MemberAuth) {
+const setupSchema = draftSchema.extend({ scope: z.enum(["team", "personal"]).optional() }).strict();
+
+async function setupActor(auth: MemberAuth) {
   const scope = memberScope(auth);
   if (!scope?.userId || !scope.memberId || auth.current?.attributes.scheduledOccurrenceId) return null;
   const member = await db.query.member.findFirst({
-    where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId }, columns: { role: true },
+    where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId }, columns: { id: true, role: true },
   });
-  return isOrgAdminRole(member?.role) ? { userId: scope.userId, organizationId: scope.orgId } : null;
+  return member ? { userId: scope.userId, organizationId: scope.orgId, memberId: member.id, role: member.role, isAdmin: isOrgAdminRole(member.role) } : null;
 }
 
 const setup = defineTool({
   availableInSubagents: false,
-  description: "Only team admins can use this. When one asks to connect a REST API, create a draft and give them the returned 24-hour setup link. Never ask for, accept or include credentials. Use only public HTTPS URLs without credentials or queries. For api_key_header supply authMeta.headerName, api_key_query queryParam, hmac hmacHeader and hmacAlgorithm (hex signature of raw body).",
-  inputSchema: draftSchema,
+  description: "Connect a REST API by creating a draft and giving the person the returned 24-hour setup link. Team admins can add team APIs in internal chats (scope team, default for admins) or personal APIs in direct chats (scope personal). Regular members can add personal APIs in direct chats (scope personal) when allowed by team settings. Never ask for, accept or include credentials. Use only public HTTPS URLs without credentials or queries. For api_key_header supply authMeta.headerName, api_key_query queryParam, hmac hmacHeader and hmacAlgorithm (hex signature of raw body).",
+  inputSchema: setupSchema,
   async execute(input, ctx) {
     const auth = ctx.session.auth;
     await requireMember(auth);
     const room = await chatAudience(auth);
-    const actor = await setupAdmin(auth);
-    if (!actor || !room.teamAllowed || !teamAudience(room.audience)) throw new Error("Only admins in internal interactive chats can add APIs.");
-    const result = await createCustomApi(actor, parseToolInput(draftSchema, input), "chat");
+    const actor = await setupActor(auth);
+    if (!actor || !room.teamAllowed || !teamAudience(room.audience)) throw new Error("Only verified members in internal interactive chats can add APIs.");
+    const parsed = parseToolInput(setupSchema, input);
+    const targetScope: "team" | "personal" = parsed.scope ?? (actor.isAdmin ? "team" : "personal");
+    if (targetScope === "team" && !actor.isAdmin) {
+      throw new Error("Only admins can add team APIs. Ask an admin, or add a personal API in a direct chat with Waka.");
+    }
+    if (targetScope === "personal") {
+      if (room.audience !== "direct") throw new Error("Personal REST APIs can only be added in a direct chat with Waka.");
+      if (!await personalCustomToolsMember(auth, room)) throw new Error("Personal custom integrations are turned off by a team admin.");
+    }
+    const result = await createCustomApi(actor, { ...parsed, scope: targetScope }, "chat");
     if ("error" in result) return { error: result.error };
     // No turn waits a day for the page, so this chat goes on by itself once the credentials are saved.
     await rememberConnectOrigin(result.token!, ctx.session, { name: result.api.name, then: "continue", locale: await memberLocale(actor.userId) }, new Date(Date.now() + 86_400_000));
-    return { name: result.api.name, url: new URL("/connect-api/" + result.token, authBaseURL()).href, expiresInHours: 24,
+    return { name: result.api.name, scope: targetScope, url: new URL("/connect-api/" + result.token, authBaseURL()).href, expiresInHours: 24,
       note: "You go on in this chat by yourself once the credentials are saved. Do not ask them to come back and say so." };
   },
 });
@@ -52,7 +68,17 @@ async function resolveAction(auth: MemberAuth, target: ApiTarget, method: string
   const room = await connectionRoom(auth);
   if (scope.orgId !== target.organizationId || !room.teamAllowed || room.personalAccountsOnly) throw new Error(unavailable);
   const external = room.audience === "external";
-  const api = await db.query.customApi.findFirst({ where: { ...ownApis, id: target.id, organizationId: scope.orgId, enabled: true } });
+  const personalOwner = target.ownerMemberId ? await personalCustomToolsMember(auth, room) : undefined;
+  if (target.ownerMemberId && (external || personalOwner !== target.ownerMemberId)) throw new Error(unavailable);
+  const api = await db.query.customApi.findFirst({
+    where: {
+      ...ownApis,
+      id: target.id,
+      organizationId: scope.orgId,
+      ownerMemberId: target.ownerMemberId ? target.ownerMemberId : { isNull: true },
+      enabled: true,
+    },
+  });
   if (!api?.credentialsSealed || api.updatedAt.getTime() !== target.version || !api.allowedMethods.includes(method) ||
       (external && !api.allowExternalChannels)) throw new Error(unavailable);
   const chosen = (await customApiOverrides(api.id))[method];
@@ -105,7 +131,10 @@ export function apiRequests(read: (input: unknown) => ApiRequest, { session, fet
         const url = targetUrl(target.baseUrl, call.path);
         for (const [key, value] of Object.entries(call.query ?? {})) url.searchParams.set(key, value);
         const why = reasons.get(callId);
-        return withReason([target.name, method + " " + url.href, call.body].filter(Boolean).join("\n"), why?.reason, why?.locale ?? "en");
+        const locale = why?.locale ?? "en";
+        const targetScope = target.scope ?? (target.ownerMemberId ? "personal" : "team");
+        const label = targetScope === "personal" ? `${target.name} (${SETTINGS_LABELS[locale].onlyMe})` : target.name;
+        return withReason([label, method + " " + url.href, call.body].filter(Boolean).join("\n"), why?.reason, locale);
       },
     },
     async execute(input: unknown, ctx: ToolContext) {
@@ -123,7 +152,7 @@ export function apiRequests(read: (input: unknown) => ApiRequest, { session, fet
       } finally {
         captureProductEvent("waka_connector_action_finished", { userId: scope.userId, orgId: scope.orgId, source: "agent" }, {
           provider_class: "custom_api", operation_class: method === "GET" ? "read" : method === "DELETE" ? "destructive" : "write",
-          scope: "team", outcome, duration_ms: Date.now() - start,
+          scope: target.scope ?? (target.ownerMemberId ? "personal" : "team"), outcome, duration_ms: Date.now() - start,
         });
       }
     },
@@ -138,14 +167,15 @@ export async function customApisForTurn(ctx: DynamicContext) {
   const room = await connectionRoom(auth, ctx);
   if (!room.teamAllowed) return null;
   const internal = teamAudience(room.audience);
+  const ownerMemberId = internal ? await personalCustomToolsMember(auth, room) : undefined;
   // Memoize only public metadata. Re-read membership, destination, credentials and policy immediately before dispatch.
   const read = async (): Promise<ApiTarget[]> => {
     // The tools are registered for the chat and check the speaker themselves.
-    const rows = room.personalAccountsOnly ? [] : await readyCustomApis(scope.orgId, !internal);
-    return rows.map(({ updatedAt, ...row }) => ({ ...row, version: updatedAt.getTime() }));
+    const rows = room.personalAccountsOnly ? [] : await readyCustomApis(scope.orgId, !internal, ownerMemberId ? { ownerMemberId } : undefined);
+    return rows.map(({ updatedAt, ...row }) => ({ ...row, scope: row.ownerMemberId ? "personal" : "team", version: updatedAt.getTime() }));
   };
-  const targets = ctx.memo ? await ctx.memo(["custom-apis", scope.orgId, scope.memberId, ctx.turn?.id ?? null], read) : await read();
-  // Everyone gets the setup tool and only admins can run it. In a shared room, a tool list that depends on the speaker's role breaks the prompt cache.
+  const targets = ctx.memo ? await ctx.memo(["custom-apis", scope.orgId, scope.memberId, ownerMemberId ?? null, ctx.turn?.id ?? null], read) : await read();
+  // Everyone gets the setup tool and it checks role/scope at execution. In a shared room, a tool list that depends on the speaker's role breaks the prompt cache.
   const interactive = internal && scope.userId && scope.memberId && !auth.current?.attributes.scheduledOccurrenceId;
   return { targets, internal, setup: interactive ? setup : null };
 }

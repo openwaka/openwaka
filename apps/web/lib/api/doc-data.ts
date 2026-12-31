@@ -50,7 +50,7 @@ export async function docDataAccess(organizationId: string, source: Target, env:
     return mode === "off" || mode === "ask" ? null : { kind: "connector" as const, account };
   }
   if (customApiId) {
-    const api = await db.query.customApi.findFirst({ where: { ...ownApis, id: customApiId, organizationId, enabled: true, credentialsSealed: { isNotNull: true } } });
+    const api = await db.query.customApi.findFirst({ where: { ...ownApis, id: customApiId, organizationId, ownerMemberId: { isNull: true }, enabled: true, credentialsSealed: { isNotNull: true } } });
     if (!api?.allowedMethods.includes("GET") || isPaidDataUrl(api.baseUrl, env)) return null;
     return ((await customApiOverrides(api.id)).GET ?? defaultApiMode("GET")) === "auto" ? { kind: "custom_api" as const, api } : null;
   }
@@ -59,7 +59,7 @@ export async function docDataAccess(organizationId: string, source: Target, env:
     where: { organizationId, source: "mcp", targetId: mcpServerId, actionId: operation }, columns: { mode: true },
   });
   if (policy && policy.mode !== "auto") return null;
-  const server = await db.query.mcpServer.findFirst({ where: { id: mcpServerId, organizationId, enabled: true } });
+  const server = await db.query.mcpServer.findFirst({ where: { id: mcpServerId, organizationId, ownerMemberId: { isNull: true }, enabled: true } });
   return server && !isPaidDataUrl(server.url, env) ? { kind: "mcp" as const, server } : null;
 }
 export type DocDataAccess = NonNullable<Awaited<ReturnType<typeof docDataAccess>>>;

@@ -17,6 +17,8 @@ overrides:
   'dompurify@3': ^3.5.0
   # Keep domutils on a patched 4.x release (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) in html-to-text's htmlparser2 tree.
   'domutils@3': ^4.1.0
+  # Keep ws on a patched 8.x release (GHSA-rx28-c24h-x234) in Slack Socket Mode and socket.io.
+  'ws@8': ^8.23.2
 
 allowBuilds:
   sharp: false

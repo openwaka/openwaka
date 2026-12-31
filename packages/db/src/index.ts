@@ -95,7 +95,7 @@ export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
 export {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, asyncChargeId, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
+  CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, WEB_HISTORY_LIMIT, asyncChargeId, ensureChat, ensureMainChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
   webThreadId,
 } from "./chat";
 export type { ChatType } from "./chat";
@@ -105,7 +105,7 @@ export type { FileScope } from "./fs/scope";
 export { LocalDirObjectStore, ObjectTooLargeError } from "./object-store";
 export { readListedObject } from "./fs/object-cache";
 export type { ObjectInfo, ObjectStore } from "./object-store";
-export { SKILL_FILE, isSkillName, skillFileName, validateSkillFile } from "./skill-file";
+export { SKILL_FILE, isPluginSkillName, isSkillName, skillFileName, validateSkillFile } from "./skill-file";
 export { BUILTIN_SKILLS, BUILTIN_SKILL_NAMES, isBuiltinSkillName } from "./builtin-skills";
 export { SKILLS_DIR, SKILL_DISABLED_FILE, SKILL_MD_MAX_BYTES, listSkillFolders } from "./skill-folders";
 export { readSkillReads, recordSkillRead } from "./skill-reads";
@@ -117,7 +117,7 @@ export { listWorkspaceFiles } from "./files";
 
 export {
   createMcpServer,
-  deleteMcpServer,
+  deleteMcpServerForActor,
   listEnabledMcpServers,
   listMcpServers,
   normalizeMcpServerName,
@@ -200,6 +200,7 @@ export {
   whatsappMemberOf,
 } from "./whatsapp-binding";
 export type { WhatsappMember } from "./whatsapp-binding";
+export { recordWhatsappCountryStatus, whatsappBlockedCountries } from "./whatsapp-country-block";
 
 export {
   readWhatsappSettings,

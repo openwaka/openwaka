@@ -13,11 +13,11 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Use the sidebar for work and Settings below (on phones, the gear by your name).
+Use the sidebar for work and the gear by your name for Settings.
 
 Main pages:
 
-- Chat: your private web chat with Waka in this team.
+- [Chat](web-chat.md): your private chats with Waka in this team.
 - [Activity](activity.md): your approvals, failed scheduled automations and more.
 - [Goals](slack-goals.md): ongoing work toward a result.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, [email Waka](channel-email.md) and open the team's Slack or Teams.
@@ -25,7 +25,7 @@ Main pages:
 - Integrations: accounts, custom APIs and MCP servers. Admins connect ad and social accounts here or in chat; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 - Docs: search, open, download or share published Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md).
 - [Files](files-and-code.md): download attachments and finished files. **Team files** is for all members; **Only you** is private. Ask Waka for other files.
-- Skills: browse and download skills. Admins see recent usage. My preferences: your memories and profile notes.
+- Skills: browse, download and connect accounts for skills. Admins see recent usage. My preferences: your memories and profile notes.
 
 Settings pages:
 
@@ -52,20 +52,20 @@ Switch or create teams from the top menu, subject to [early access](early-access
 - Chat apps: everyone connects and disconnects only their own accounts. Only admins connect Slack. **Manage** has settings and Disconnect.
 - In Chat apps, a Waka admin who is a Microsoft Teams or Global admin can connect one organization and download the [Teams](channel-teams.md) package. Self-hosting requires bot setup. Install or update asks consent for message access. Install or update the personal app for private files. Admins manage shared files, auto-join (on by default), Teams access and channel models.
 - Automations: everyone manages their own personal ones and can pause a scheduled team one. Other changes to a team automation need its creator or an admin.
-- Integrations: everyone can add accounts, share them with teammates or the team, and manage their own. Only admins manage custom APIs, MCP servers and all team accounts.
+- Integrations: everyone adds, shares and manages their own accounts, plus personal custom APIs and MCP servers when allowed in Members → Settings. Only admins manage team APIs, team MCP servers and team accounts.
 - Docs: creators and admins can rename, delete or change access.
 - Skills: only admins add, edit, delete or turn skills on or off, and publish [submitted ones](skill-submissions.md).
 - In Team, choose a [personal model](model-selection.md) if unlocked. Only admins change shared settings, transfer admin or delete the team.
-- Members: everyone sees the list. Only admins manage members, invites, links, roles, [cover](proactive-updates.md) and [websites](use-websites.md).
+- Members: everyone sees the list. Only admins manage people, invites, links, roles, [cover](proactive-updates.md) and [websites](use-websites.md).
 - Billing: everyone sees balance and plan and can ask admins for credits. Only admins change plans, buy credits, set automatic top-ups and see invoices. Usage shows yours, and for admins the team's.
-- Profile → Personal context: private notes for your requests in this team. Internal channels use their style, not private details; teammates and admins can’t view them. Also [change settings in chat](change-settings-in-chat.md).
+- Profile → Personal context: private notes for your requests in this team (invisible to teammates and admins). Also [change settings in chat](change-settings-in-chat.md).
 
 ## Limits and boundaries
 
 - **Help and feedback**, if shown, opens the official Slack community.
 - Web chat takes text and files up to 100 MB each. Use [chat apps](files-and-code.md) for voice notes.
 - You see this team only.
-- Your operator sets up WhatsApp, Telegram, iMessage and the Slack app outside the console. Unconfigured apps say "Not available yet — ask your admin".
+- Your operator configures WhatsApp, Telegram, iMessage and Slack outside the console. Unconfigured apps say "Not available yet — ask your admin".
 - Deleting a team (in Team) or your account (in Profile) is immediate, permanent and needs verification; see [Data and privacy](data-and-privacy.md).
 
 ## Common misconceptions

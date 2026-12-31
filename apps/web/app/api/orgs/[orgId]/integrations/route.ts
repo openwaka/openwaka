@@ -5,8 +5,9 @@ import { creditPricing } from "@/lib/aisa-price";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { serviceAccounts } from "@/lib/api/service-tools";
+import { isMemberCustomToolsAllowed } from "@/lib/api/team-settings";
 import { asaasConnection } from "@/lib/asaas/connection";
-import { isAsaasPixEnabled } from "@/lib/feature-flags";
+import { isAsaasPixEnabled, pluginPreviewEnabled } from "@/lib/feature-flags";
 import { mcpReady } from "@/lib/mcp-oauth-lock";
 
 /** The page waits for this list, so a slow AIsa counts as unavailable instead of holding it. */
@@ -16,15 +17,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const where = { organizationId: orgId };
+  const viewerMemberId = ctx.actor.memberId;
+  const visible = viewerMemberId
+    ? { organizationId: orgId, OR: [{ ownerMemberId: { isNull: true as const } }, { ownerMemberId: viewerMemberId }] }
+    : { organizationId: orgId, ownerMemberId: { isNull: true as const } };
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(SERVICE_TIMEOUT_MS)]);
-  const [apps, servers, apis, social, ads, asaas, asaasOffered] = await Promise.all([
+  const [apps, servers, apis, social, ads, asaas, asaasOffered, plugins, allowMemberCustomTools] = await Promise.all([
     listConnectionAccounts(orgId, undefined, ctx.actor.userId),
-    db.query.mcpServer.findMany({ where, columns: { id: true, name: true, enabled: true, oauthCiphertext: true } }),
-    db.query.customApi.findMany({ where: { ...ownApis, ...where }, columns: { id: true, name: true, enabled: true, credentialsSealed: true } }),
+    db.query.mcpServer.findMany({ where: visible, columns: { id: true, name: true, ownerMemberId: true, enabled: true, oauthCiphertext: true } }),
+    db.query.customApi.findMany({ where: { ...ownApis, ...visible }, columns: { id: true, name: true, ownerMemberId: true, enabled: true, credentialsSealed: true } }),
     serviceAccounts(orgId, "social", signal).catch(() => null),
     serviceAccounts(orgId, "ads", signal).catch(() => null),
     asaasConnection(orgId), isAsaasPixEnabled(orgId),
+    pluginPreviewEnabled(orgId).catch(() => false),
+    isMemberCustomToolsAllowed(orgId),
   ]);
   const accounts = [
     ...apps.filter(a => a.provider !== "aisa").map(a => ({
@@ -32,14 +38,25 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
       accessScope: a.accessScope, sharedBy: a.sharedBy, connectedBy: a.connectedByUserId,
     })),
     ...social ?? [], ...ads ?? [],
-    ...servers.map(a => ({ source: "mcp", targetId: a.id, label: a.name, scope: "team",
-      status: !a.enabled ? "disabled" : mcpReady(a) ? "active" : "sign_in_required" })),
-    ...apis.map(a => ({ source: "custom_api", targetId: a.id, label: a.name, scope: "team",
-      status: !a.enabled ? "disabled" : a.credentialsSealed ? "active" : "setup_required" })),
+    ...servers.map(a => {
+      const personal = Boolean(a.ownerMemberId);
+      return {
+        source: "mcp", targetId: a.id, label: a.name, scope: personal ? "personal" : "team",
+        status: !a.enabled ? "disabled" : personal && !allowMemberCustomTools ? "paused" : mcpReady(a) ? "active" : "sign_in_required",
+      };
+    }),
+    ...apis.map(a => {
+      const personal = Boolean(a.ownerMemberId);
+      return {
+        source: "custom_api", targetId: a.id, label: a.name, scope: personal ? "personal" : "team",
+        status: !a.enabled ? "disabled" : personal && !allowMemberCustomTools ? "paused" : a.credentialsSealed ? "active" : "setup_required",
+      };
+    }),
     ...(asaas || asaasOffered ? [{ source: "asaas", targetId: "asaas", label: asaas?.account ?? "Asaas", scope: "team", status: asaas ? "active" : "available" }] : []),
     { source: "aisa_data", targetId: "aisa", label: "AIsa", scope: "team", status: aisaApiConfigFromEnv() ? "active" : "disabled" },
   ];
   return json({
+    ...(plugins && { pluginPreview: true }),
     accounts, canManage: isOrgAdminRole(ctx.actor.role), aisaTurnLimitMicros: aisaTurnLimitMicros(), aisaPricing: creditPricing(),
     unavailable: [...(social ? [] : ["social"]), ...(ads ? [] : ["ads"])],
   });

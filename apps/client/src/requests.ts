@@ -55,7 +55,7 @@ function asRequest({ key, platform, run, text, options }: Item): AwayRequest {
   };
 }
 
-/** What waits for the person in their private chats with Waka in Telegram, Slack and the other chat apps. An answer can change how a job stands, so `onAnswer` follows it. */
+/** What waits for the person in their private chats with Setall in Telegram, Slack and the other chat apps. An answer can change how a job stands, so `onAnswer` follows it. */
 export function createRequests(onAnswer: () => void) {
   const items = signal<AwayRequest[]>([]);
   /** The request whose answer is on its way. */

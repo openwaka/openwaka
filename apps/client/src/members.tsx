@@ -25,7 +25,7 @@ const APPS = [
   { domain: "@teams.invalid", name: "Microsoft Teams", logo: teamsLogo },
   { domain: "@whatsapp.invalid", name: "WhatsApp", logo: whatsappLogo },
 ];
-/** The app that a member uses Waka in, as far as their account says. */
+/** The app that a member uses Setall in, as far as their account says. */
 const cameFrom = ({ user }: Member) => APPS.find(({ domain }) => user.email.toLowerCase().endsWith(domain)) ?? null;
 
 /** One request invites one address, and the server takes a limited number a day. */
@@ -49,7 +49,7 @@ async function readInvites(): Promise<EmailInvite[] | null> {
 
 const matches = (query: string, ...words: string[]) => words.join(" ").toLowerCase().includes(query.trim().toLowerCase());
 
-/** Everyone on the team: who they are, what they may do, the app they use Waka in, and since when. */
+/** Everyone on the team: who they are, what they may do, the app they use Setall in, and since when. */
 function MemberTable(props: { members: Member[] }) {
   /** A narrow page keeps the names and the roles. */
   const whole = () => pageWidth() >= 620;
@@ -116,7 +116,7 @@ export function MembersPage(props: { back?: Back | null; people: People; invitin
   /** What went wrong, and with whose invitation. */
   const failed = signal<{ id: string | null; text: string } | null>(null);
   const troubleOf = (id: string | null) => failed()?.id === id ? failed()!.text : null;
-  /** Those whom Waka has reminded from this page. */
+  /** Those whom Setall has reminded from this page. */
   const reminded = signal<string[]>([]);
 
   async function loadEmails() {

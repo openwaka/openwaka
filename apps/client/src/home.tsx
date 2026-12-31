@@ -12,6 +12,7 @@ import type { Left } from "./drafts";
 import { createPictures } from "./files";
 import { JobMenu, type JobActions } from "./job-menu";
 import { agoText, isPrivate, newJob, seenText, stateText, type Jobs, type OpenJob } from "./jobs";
+import { Mark } from "./mark";
 import { moreText, peopleText, type People } from "./people";
 import { createPull } from "./pull";
 import type { Room } from "./room";
@@ -20,7 +21,7 @@ import { ServiceTile } from "./services";
 import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { SetupCard, type Setup } from "./setup";
 import { askedAdmin } from "./slack";
-import { Blank, dense, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, Waiting } from "./ui";
+import { Blank, dense, Face, FLOATS, Icon, IconButton, Idea, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, Waiting } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite" | "tools";
@@ -28,7 +29,7 @@ export type HomePlace = "chat" | "team" | "invite" | "tools";
 /** The team this session works in, and the way to its people. With several teams a press offers the others first. */
 function TeamPill(props: { onOpen: () => void }) {
   const teams = () => me()?.organizations ?? [];
-  const name = () => myTeam()?.name ?? "Waka";
+  const name = () => myTeam()?.name ?? "Setall";
   const move = (id: string) => {
     if (id === me()?.orgId) return;
     switchTeam(id).catch(() => report(t("common.save_failed")));
@@ -66,7 +67,7 @@ function TeamPill(props: { onOpen: () => void }) {
   );
 }
 
-/** What a row says when the member should look: Waka needs an answer, has something new, or did not manage. The console and a computer have the same colors. */
+/** What a row says when the member should look: Setall needs an answer, has something new, or did not manage. The console and a computer have the same colors. */
 const TONES = { needs: "text-warning", news: "text-link", problem: "text-destructive" };
 type Tone = keyof typeof TONES;
 
@@ -208,7 +209,7 @@ function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => voi
 }
 
 /** What the search found, in place of the lists. */
-function Results(props: { finder: Finder; jobs: Jobs; mood: Room["mood"]; onChat: () => void; onJob: (job: OpenJob) => void }) {
+function Results(props: { finder: Finder; jobs: Jobs; room: Room; onChat: () => void; onJob: (job: OpenJob) => void }) {
   const { finder, jobs } = props;
   return (
     <View testID="results" class="pt-3">
@@ -219,7 +220,7 @@ function Results(props: { finder: Finder; jobs: Jobs; mood: Room["mood"]; onChat
           return (
             <Line
               testID={`found-${match().id}`}
-              tile={<If when={chat()} else={<ServiceTile service={job()?.service ?? null} size={TILE} />}><Mark size={TILE} mood={props.mood()} /></If>}
+              tile={<If when={chat()} else={<ServiceTile service={job()?.service ?? null} size={TILE} />}><Mark size={TILE} mood={props.room.mood()} label={props.room.news() || undefined} /></If>}
               title={chat() ? t("home.ask") : match().title}
               about={match().excerpt ? undefined : job()?.archivedAt ? t("nav.archived") : job() ? stateText(job()!).text : undefined}
               excerpt={<If when={match().excerpt}>{(text) => <Excerpt text={text()} words={finder.words()} class="text-[15px] leading-5" />}</If>}
@@ -236,7 +237,7 @@ function Results(props: { finder: Finder; jobs: Jobs; mood: Room["mood"]; onChat
   );
 }
 
-/** Everything Waka does for the member, on a phone's first page. A wide window has the sidebar for it (./sidebar.tsx). */
+/** Everything Setall does for the member, on a phone's first page. A wide window has the sidebar for it (./sidebar.tsx). */
 export function Home(props: {
   room: Room; jobs: Jobs; apps: ChatAppsState; people: People; setup: Setup;
   onOpen: (place: HomePlace) => void; onJob: (job: OpenJob) => void; acts: JobActions; onNew: () => void; onAccount: () => void;
@@ -269,13 +270,15 @@ export function Home(props: {
         pullValue={pull.pulled} refreshIndicator={pull.room}
       >
         <If when={searches()}><View class="px-3 pb-3"><FindField finder={finder} leave={(blur) => { rest = blur; }} /></View></If>
-        <If when={!finder.words()} else={<Results finder={finder} jobs={jobs} mood={room.mood} onChat={() => { rest(); props.onOpen("chat"); }} onJob={(job) => { rest(); props.onJob(job); }} />}>
+        <If when={!finder.words()} else={<Results finder={finder} jobs={jobs} room={room} onChat={() => { rest(); props.onOpen("chat"); }} onJob={(job) => { rest(); props.onJob(job); }} />}>
           <Line
             testID="ask"
             tile={
               <View>
                 <Mark size={57} mood={room.mood()} />
-                <View class={`absolute -bottom-1 -right-1 h-[15px] w-[15px] rounded-full border-[3px] border-background ${room.chat.failed() && !room.chat.loaded() ? "bg-muted-foreground" : "bg-[#4caf6d]"}`} />
+                <View class="absolute bottom-0 right-0 h-[15px] w-[15px] items-center justify-center rounded-full bg-background">
+                  <View class={`h-[9px] w-[9px] rounded-full ${room.chat.failed() && !room.chat.loaded() ? "bg-muted-foreground" : "bg-[#22c777]"}`} />
+                </View>
               </View>
             }
             title={t("home.ask")}
@@ -304,7 +307,7 @@ export function Home(props: {
 /** The connector service of a template's first tool, for the job's logo. */
 const SERVICE: Record<string, string> = { google_calendar: "googlecalendar" };
 
-/** Gives Waka something new: work it knows how to do, or what the member writes. What they wrote for one that did not begin stands first, because no list has it. */
+/** Gives Setall something new: work it knows how to do, or what the member writes. What they wrote for one that did not begin stands first, because no list has it. */
 export function NewJobPanel(props: { open: boolean; left: () => Left[]; onUpdate: () => void; onJob: (job: OpenJob) => void; onClose: () => void }) {
   const templates = signal<TemplateList["items"] | null>(null);
   const text = signal("");

@@ -293,10 +293,10 @@ test("an admin changes the Teams access lists in chat, but opening Waka to every
   assert.match(await card(change("allow", "ana@example.test"), staff).denial(), /Only a team admin/);
   assert.match(await card(change("allow", "nope")).denial(), /valid email/);
   const events = captureProductEvents(t);
-  assert.equal(await run(change("allow", "Ana@example.test", "bo@example.test")), "Change who can use Waka in Teams?\n" +
+  assert.equal(await run(change("allow", "Ana@example.test", "bo@example.test")), "Change who can use Setall in Teams?\n" +
     "• ana@example.test · Not listed → Allowed\n• bo@example.test · Not listed → Allowed\nFrom now on, only allowed people and admins can use Waka in Teams.");
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: w.orgId, channel: "teams", policy_kind: "access_list", enabled: true });
-  assert.equal(await run(change("block", "bo@example.test")), "Change who can use Waka in Teams?\n• bo@example.test · Allowed → Blocked");
+  assert.equal(await run(change("block", "bo@example.test")), "Change who can use Setall in Teams?\n• bo@example.test · Allowed → Blocked");
   assert.deepEqual((await read(admin)).access, { everyoneInTheTeam: false, adminsAlwaysAllowed: true, allowed: ["ana@example.test"], blocked: ["bo@example.test"] });
   assert.match(await card(change("allow", "ana@example.test")).denial(), /already have this setting/);
   for (const access of ["block", null] as const) assert.match(await card(change(access, "ana@example.test")).denial(), /opens Waka in Teams to everyone/);

@@ -10,7 +10,7 @@ import { dense } from "./ui";
 
 /* What the automations that start with an event say about themselves, in the words of the console (apps/web/components/event-handlers.tsx). */
 
-/** What Waka does by itself: at set times, or when something happens. */
+/** What Setall does by itself: at set times, or when something happens. */
 export type Automation = ScheduledTask | EventAutomation;
 export const isEvent = (item: Automation): item is EventAutomation => "source" in item;
 
@@ -61,7 +61,7 @@ function sourceProblem(source: EventSource) {
   return t(error.includes("pause") ? "events.not_paused" : "events.no_access");
 }
 
-/** Why it needs somebody's attention. Waka pauses one after three failures, so this stands beside "Paused" too. */
+/** Why it needs somebody's attention. Setall pauses one after three failures, so this stands beside "Paused" too. */
 export const eventProblem = (item: EventAutomation) => sourceProblem(item.source) ?? (item.lastError ? t("events.failed") : null);
 
 /** What there is to do before it goes on. */
@@ -82,7 +82,7 @@ export function eventRefusal(response: Response | null, { source }: EventAutomat
   return refusalText(response, otherwise);
 }
 
-/** What an open row says: what Waka does each time, what went wrong, and what it was about. The app has no page for one, and no conversation. */
+/** What an open row says: what Setall does each time, what went wrong, and what it was about. The app has no page for one, and no conversation. */
 export function EventDetails(props: { item: EventAutomation }) {
   const size = () => dense() ? "text-[13px] leading-5" : "text-[15px] leading-[22px]";
   const facts = () => {
@@ -92,7 +92,7 @@ export function EventDetails(props: { item: EventAutomation }) {
     return [
       t("events.source", { name: page?.url ?? source.name }),
       source.lastEventAt && (source.kind === "app" || source.kind === "webhook") && !page && t("events.received", { when: momentText(source.lastEventAt, true) }),
-      // The row says when that was, except of a page, where it says when Waka last looked.
+      // The row says when that was, except of a page, where it says when Setall last looked.
       lastRunAt && (page || skipped) && [t("events.ran", { when: momentText(lastRunAt, true) }), skipped && t("events.skipped")].filter(Boolean).join(t("common.comma")),
     ].filter((fact) => typeof fact === "string");
   };

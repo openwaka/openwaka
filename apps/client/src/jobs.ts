@@ -42,7 +42,7 @@ const byTime = (jobs: Job[], more: Job[]) => more.length ? [...jobs, ...more].so
 /** How long the way back from an archived conversation stays. */
 const UNDO_MS = 8_000;
 
-/** What Waka does for the member, and what their teammates share with them. */
+/** What Setall does for the member, and what their teammates share with them. */
 export function createJobs() {
   /** What the server said last: the list, and what the member has archived. */
   const heard = signal<JobList | null>(null);

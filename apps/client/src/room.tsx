@@ -22,12 +22,13 @@ import { Ideas } from "./chat-ideas";
 import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, OwnMenu, rowsOf, sidebarWidth, tap, ToLatest, Words, wordsOf, Working, type ChatRow } from "./chat-parts";
 import { copiedOf, type Copied } from "./copying";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
+import { Mark, type Mood } from "./mark";
 import type { NextStepController } from "./next-step";
 import { Choices, type Choice } from "./page-parts";
 import type { AwayRequest, Requests } from "./requests";
 import { Logo } from "./services";
 import { openLink, serverUrl } from "./session";
-import { android, barItem, barred, dense, Icon, IconButton, Idea, Mark, RIPPLE, RoundBack, TextButton, TOP, topSpace, updateReady, wide, type Mood } from "./ui";
+import { android, barItem, barred, dense, Icon, IconButton, Idea, RIPPLE, RoundBack, TextButton, TOP, topSpace, updateReady, wide } from "./ui";
 import { CodeBlock, Parts, partsOf, prose, proseParts, ReportCard, ReportFoot, roomyCell } from "./update";
 import { createUploads, type Source } from "./uploads";
 import { createVoice } from "./voice";
@@ -125,7 +126,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     before = next;
   });
 
-  /** What the person should know now. Empty when Waka just waits for them. */
+  /** What the person should know now. Empty when Setall just waits for them. */
   const news = () => {
     if (voice.phase() === "recording") return t("face.listening");
     // Words that did not go out say so themselves.
@@ -142,7 +143,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     return chat.stopped() ? t("face.stopped") : "";
   };
 
-  /** What Waka does on the reply, once there is something to say about it. */
+  /** What Setall does on the reply, once there is something to say about it. */
   const work = () => chat.stopping() ? t("chat.stopping") : chat.doing() || (chat.greeting() || now() - chat.since() >= 60_000 ? news() : "");
 
   /** Reads a conversation that did not load once more. */
@@ -258,7 +259,7 @@ const FADE = 20;
 const COLUMN = 720;
 /** How far that column keeps from the sides, and at least `least`. */
 const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? sidebarWidth() : 0) - COLUMN) / 2);
-/** Room for Waka's mark beside its words. A phone has its mark in the bar. */
+/** Room for Setall's mark beside its words. A phone has its mark in the bar. */
 const gutter = () => wide() ? GUTTER : 0;
 
 /** News of the conversation: a hop when it needs the person, a nod otherwise. */
@@ -275,6 +276,11 @@ const NOD: MotionSpec = {
     scaleY: [{ offset: 0.35, value: 0.9 }, { offset: 0.7, value: 1.04 }, { offset: 1, value: 1 }],
     translateY: [{ offset: 1, value: 0 }],
   },
+};
+
+/** The color of news under the name of a conversation: that of the line in the mark beside it, and of its row on the home page. */
+const NEWS: Record<Mood, string> = {
+  needs: "font-medium text-warning", problem: "font-medium text-destructive", done: "font-medium text-link", working: "text-muted-foreground", paused: "text-muted-foreground",
 };
 
 type BarProps = { room: Room; onBack?: () => void; tile: JSX.Element; title: string; about: string; children?: JSX.Element };
@@ -307,7 +313,7 @@ export function Bar(props: BarProps & { opens?: { label: string; onPress: () => 
           <View style={motion.style}>{props.tile}</View>
           <View class="shrink flex-1">
             <Text maxFontSizeMultiplier={1.2} class="truncate text-base font-semibold leading-5 text-foreground">{props.title}</Text>
-            <Text testID="news" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} class={`truncate text-[13px] leading-4 ${news() && props.room.mood() !== "working" ? "font-medium text-link" : "text-muted-foreground"}`}>{news() || props.about}</Text>
+            <Text testID="news" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} class={`truncate text-[13px] leading-4 ${news() ? NEWS[props.room.mood()] : "text-muted-foreground"}`}>{news() || props.about}</Text>
           </View>
           <If when={props.opens}><Icon name="chevronDown" size={18} class="tint-muted-foreground" /></If>
         </Button>
@@ -399,7 +405,7 @@ function Own(props: { message: ChatMessage; room: Room }) {
 /** The logo that belongs to a service's name, as the connectors call it. */
 const logoOf = (name: string) => { const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "_"); return id === "google_ads" || id === "google_calendar" ? id.replace("_", "") : id; };
 
-/** What Waka said, beside its mark. */
+/** What Setall said, beside its mark. */
 function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string | null; repeats?: Repeats | null; foot?: JSX.Element }) {
   const { chat } = props.room;
   const message = () => props.row.message;
@@ -493,7 +499,7 @@ function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string
   return (
     <If when={!bare()}>
       <View class="w-full flex-row">
-        <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={props.row.begins}><Mark round size={MARK} mood={live() ? "working" : "done"} /></If></View>}</If>
+        <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={props.row.begins}><Mark size={MARK} mood={live() ? "working" : "done"} /></If></View>}</If>
         <View class={`shrink flex-1 ${gutter() ? "pt-0.5" : ""}`}>
           <If when={platform.desktop} else={body()}><MessageMenu text={copied} none={!copies()} at={message().at}>{body()}</MessageMenu></If>
         </View>
@@ -565,7 +571,7 @@ export function Conversation(props: { room: Room; testID: string; children: JSX.
   );
 }
 
-/** Clickable follow-up buttons below Waka's latest reply, plus live schedule status feedback. */
+/** Clickable follow-up buttons below Setall's latest reply, plus live schedule status feedback. */
 function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId: string) => void }) {
   const { actionSet, actionError, submittingAction, clickAction } = props.next;
   const locale = () => t("common.language") as Locale;
@@ -691,7 +697,7 @@ export function Stream(props: {
               <If when={asked()} else={<If when={!chat.sending() && !report()}><View class={APART} style={{ paddingLeft: gutter() }}>{props.foot}</View></If>}>
                 {(open) => (
                   <View class={`flex-row pb-2 ${standsUnder(room, open().id) ? "" : APART}`}>
-                    <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={!follows()}><Mark round size={MARK} mood="needs" /></If></View>}</If>
+                    <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={!follows()}><Mark size={MARK} mood="needs" /></If></View>}</If>
                     <View class="shrink flex-1"><Decision room={room} open={open()} /></View>
                   </View>
                 )}
@@ -718,7 +724,7 @@ export function Stream(props: {
 
 /**
  * The foot of a conversation: what went wrong, words to begin with, and the composer. `ideas` says that the conversation has only
- * just begun, and `onSkills` opens everything Waka knows how to do.
+ * just begun, and `onSkills` opens everything Setall knows how to do.
  */
 export function Dock(props: { room: Room; next?: NextStepController; ideas?: string[]; onSkills?: () => void }) {
   const { room } = props;

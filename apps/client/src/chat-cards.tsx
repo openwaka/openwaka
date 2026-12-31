@@ -236,7 +236,7 @@ export function questionOf(body: string) {
 const SHORT = { most: 4, chars: 28 };
 
 /**
- * A question with its answers, and later with the one that the person chose. Waka's proposal comes first: of two answers that is
+ * A question with its answers, and later with the one that the person chose. Setall's proposal comes first: of two answers that is
  * the first one, and of more only one that the server recommends.
  */
 export function Question(props: { asked: { heading: string; details: string[] } | null; options: ChatPromptOption[]; chosen: string | null; onAnswer: (option: ChatPromptOption) => void }) {

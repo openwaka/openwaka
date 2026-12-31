@@ -891,8 +891,8 @@ test("the person who made a task hears why it brought nothing to another app", a
   await sleep(200);
   assert.deepEqual(sent.map(({ token, thread, title, body }) => ({ token, thread, title, body })).sort((a, b) => a.title.localeCompare(b.title)), [
     { token, thread: job, title: "Stock on WhatsApp", body: "The result didn't get to WhatsApp." },
-    { token, thread: unpaid.id, title: "Weekly numbers", body: "Your team has used up its Waka credits." },
-    { token, thread: renamed.id, title: "What we spend", body: "Your team has used up its Waka credits." },
+    { token, thread: unpaid.id, title: "Weekly numbers", body: "Your team has used up its Setall credits." },
+    { token, thread: renamed.id, title: "What we spend", body: "Your team has used up its Setall credits." },
   ]);
 });
 

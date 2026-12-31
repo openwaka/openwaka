@@ -50,7 +50,7 @@ const capNote: Record<Locale, { covers: string; short: string; first: string }> 
     first: "Die Arbeit direkt nach der Freigabe zählt mit. Sie wird immer beendet und kann das Limit deshalb überschreiten." },
 };
 
-/** What a cap is enough for, below it on the card. `first`: Waka starts to work in this conversation as soon as the card is approved. */
+/** What a cap is enough for, below it on the card. `first`: Setall starts to work in this conversation as soon as the card is approved. */
 export function goalCapNote(locale: Locale, credits: number, first: boolean) {
   const { covers, short, first: work } = capNote[locale], count = Math.floor(credits / GOAL_CHECK_CREDITS);
   return (count ? covers.replace("{count}", count.toLocaleString(locale)) : short) + (first ? (locale === "zh" ? "" : " ") + work : "");

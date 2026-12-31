@@ -29,7 +29,7 @@ const MAILBOXES = new Set(["gmail", "outlook", "zoho_mail", "generic_imap", "qq_
 /** Whether the member has an account of this service. */
 export const inUse = ({ accounts }: ConnectorService) => accounts.active + accounts.reconnecting + accounts.expired > 0;
 
-/** The services Waka can work in, and the accounts this member can use. The server says what is connected. */
+/** The services Setall can work in, and the accounts this member can use. The server says what is connected. */
 export function createConnectors() {
   const catalog = signal<ConnectorCatalog | null>(null);
   const failed = signal(false);
@@ -255,7 +255,7 @@ function AccountRow(props: { state: ConnectorsState; account: ConnectorAccount; 
   );
 }
 
-/** What a service asks for before it lets Waka in: what the account is called and who may use it, the way to connect, and its fields. */
+/** What a service asks for before it lets Setall in: what the account is called and who may use it, the way to connect, and its fields. */
 export function ConnectFields(props: { state: ConnectorsState; account: ConnectorAccount | null }) {
   const { open, methods, method, picked, fields, values, scope, label, proposed, busy } = props.state;
   const name = (field: ConnectorField) => field.label ?? (field.key === KEY ? t("connectors.api_key") : field.key);

@@ -26,6 +26,7 @@ import { Home, NewJobPanel } from "./src/home";
 import { AskPage, JobPage } from "./src/job";
 import { RenamePanel, type JobActions } from "./src/job-menu";
 import { createJobs, newsText, type OpenJob } from "./src/jobs";
+import { Mark } from "./src/mark";
 import { MembersPage } from "./src/members";
 import { Notes } from "./src/notes";
 import { tell } from "./src/notify";
@@ -44,7 +45,7 @@ import { SkillsPage } from "./src/skills";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { createTasks, TasksPage } from "./src/tasks";
 import { ToolsPage } from "./src/tools";
-import { Cta, Mark, NoInternet, barred, buttonsOverPage, TOP, topSpace, updateReady, wide, type Back } from "./src/ui";
+import { Cta, NoInternet, barred, buttonsOverPage, TOP, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
 import { createVisit, FilesPage, folderName, PicturePage, type OpenPicture, type Visit } from "./src/workspace-files";
 import { keepWritten, wrote } from "./src/written";
@@ -128,7 +129,7 @@ function Shell() {
   }
   if (platform.os === "macos") {
     effect(() => Menu.setApplicationMenu([
-      { label: "Waka", submenu: [
+      { label: "Setall", submenu: [
         { role: "about" }, { type: "separator" }, { label: t("nav.settings"), shortcut: "mod+,", onSelect: () => { showWindow(); settings(); } }, { type: "separator" },
         { role: "hide" }, { role: "hideOthers" }, { role: "showAll" }, { type: "separator" }, { role: "quit" },
       ] },
@@ -168,7 +169,7 @@ function Shell() {
   const canPost = () => inSlack() && isAdmin();
   const canInvite = () => canPost() && people.at("new").length > 0;
 
-  /** A new member starts with something to see every morning, before Waka introduces itself. The app asks once in each team. */
+  /** A new member starts with something to see every morning, before Setall introduces itself. The app asks once in each team. */
   const greets = signal(false);
   /** They have not chosen that yet. The sidebar may have led them away from the choice. */
   const choosing = signal(false);
@@ -198,7 +199,7 @@ function Shell() {
     const last = chat.items().at(-1);
     if (chat.sending() || last?.role !== "assistant") return [];
     // Windows itself writes the app's name over a notification.
-    const [title, body] = platform.os === "windows" ? [t("job.ready"), ""] : ["Waka", t("job.ready")];
+    const [title, body] = platform.os === "windows" ? [t("job.ready"), ""] : ["Setall", t("job.ready")];
     return [{ id: "chat", title, body, ...newsOf(last.text, title), mark: last.id }];
   });
   /** The conversation whose notification the member pressed, and the jobs that the app knew then. */
@@ -235,7 +236,7 @@ function Shell() {
     openLink(webPage(`/reminders/${taskId}`));
   }
 
-  /** Colleagues come after a first report, as long as none of them has heard from Waka. */
+  /** Colleagues come after a first report, as long as none of them has heard from Setall. */
   const next = () => canInvite() && !people.at("invited").length && !people.at("joined").length ? nav.setRoutes([HOME, { name: "invite", begins: true }]) : home();
 
   /** Deletes a conversation from a list, once the member has said yes. */
@@ -331,7 +332,7 @@ function Shell() {
   /** The first report and the invitations after it come first. */
   const settled = () => greets() && !stranded() && !["updates", "update", "invite"].includes(beside().name);
   hearFromServer({
-    // On the home page, once Waka does something for them.
+    // On the home page, once Setall does something for them.
     ready: () => settled() && nav.routes().length === 1 && !sheet() && Boolean(jobs.list()?.mine.length),
     // A phone shows nothing beside its home page.
     open: () => wide() || nav.routes().length > 1 ? sideOf(beside()) : null,
@@ -373,7 +374,7 @@ function Shell() {
           when={platform.desktop}
           else={
             <View class="flex-1 items-center justify-center gap-5 bg-background px-6">
-              <Mark size={72} mood="paused" round />
+              <Mark size={72} mood="paused" />
               <NoInternet><Cta class="px-8" label={t("common.retry")} onPress={() => void again()} /></NoInternet>
             </View>
           }
@@ -418,7 +419,7 @@ function App() {
       <If when={token() !== undefined && !inside()}>
         <NavStack state={createNavStack([0])} class="flex-1">
           {() => (
-            // The first page is blue.
+            // The first page is dark in either look.
             <NavPage headerVisible={false} statusBar={{ foreground: colorScheme() === "light" && token() ? "dark" : "light" }}>
               <If when={token()} else={<SignIn />}><NoTeam /></If>
             </NavPage>
@@ -436,7 +437,7 @@ function App() {
 }
 
 mount(() => (
-  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 680, height: 520 }} restoreBounds titleBar={{ style: "hidden", height: TOP, ...(platform.os === "macos" && { controlsOffset: { x: 18, y: 17 } }) }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
+  <Window id="main" title="Setall" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 680, height: 520 }} restoreBounds titleBar={{ style: "hidden", height: TOP, ...(platform.os === "macos" && { controlsOffset: { x: 18, y: 17 } }) }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
     {App}
   </Window>
 ));

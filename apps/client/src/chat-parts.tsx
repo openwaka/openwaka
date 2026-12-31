@@ -12,10 +12,11 @@ import arrowUpRight from "../assets/arrow-up-right.svg";
 import type { ChatMessage } from "./chat";
 import type { Copied } from "./copying";
 import { timeText } from "./jobs";
+import { Mark, Wordmark } from "./mark";
 import { note } from "./notes";
 import { HoldMenu } from "./page-parts";
 import { language } from "./session";
-import { android, dense, divided, Icon, Mark, menuBox, menuRow, type IconName } from "./ui";
+import { android, dense, divided, Icon, menuBox, menuRow, type IconName } from "./ui";
 
 const GLYPHS: Record<"arrowDown" | "arrowUpRight", ImageAsset> = { arrowDown, arrowUpRight };
 
@@ -25,9 +26,9 @@ export const Glyph = (props: { name: keyof typeof GLYPHS; size: number; class: s
 
 /** How wide the sidebar is. A narrow window keeps more of its width for the page. */
 export const sidebarWidth = () => windowSize().width < 960 ? 216 : 248;
-/** How wide the column of Waka's mark is, so that everything it says shares one line at the left. */
+/** How wide the column of Setall's mark is, so that everything it says shares one line at the left. */
 export const GUTTER = 42;
-/** Waka's mark beside a message. */
+/** Setall's mark beside a message. */
 export const MARK = 28;
 
 /** The size of a name in a card. */
@@ -64,7 +65,7 @@ const goesOn = (before: ChatMessage, message: ChatMessage) => before.role === me
   answers(message) !== null && answers(before) === answers(message) || !readReport(before.text) && readReport(message.text) !== null);
 
 /**
- * The rows of a conversation. The place of a reply keeps its key while Waka works, while the reply streams and once history has
+ * The rows of a conversation. The place of a reply keeps its key while Setall works, while the reply streams and once history has
  * it, so the row fills up and is never made again. A conversation of today alone names no day.
  */
 export function rowsOf(messages: ChatMessage[]): ChatRow[] {
@@ -160,7 +161,7 @@ export const Pair = (props: { title: string; index?: number; whole?: () => strin
   </View>
 );
 
-/** The dots while Waka works, which take turns, and what it does as far as that is known. They stand still for a person who asked for less motion. */
+/** The dots while Setall works, which take turns, and what it does as far as that is known. They stand still for a person who asked for less motion. */
 export const Working = (props: { text: string }) => (
   <View
     testID="working" accessible role="status" accessibilityLiveRegion="polite" accessibilityLabel={props.text || t("face.working")}
@@ -300,7 +301,7 @@ export function ToLatest(props: { shown: boolean; fresh: boolean; onPress: () =>
   );
 }
 
-/** Where the messages will be, while the server gives the conversation. A quick answer comes before anyone sees it. `marked` leaves room for Waka's mark. */
+/** Where the messages will be, while the server gives the conversation. A quick answer comes before anyone sees it. `marked` leaves room for Setall's mark. */
 export function Loading(props: { marked: boolean }) {
   const shown = signal(false);
   const timer = setTimeout(() => shown.set(true), 200);
@@ -326,7 +327,7 @@ export function Loading(props: { marked: boolean }) {
 /** What stands in the middle of a conversation that has nothing to show. */
 export const Middle = (props: { testID: string; text: string; problem?: boolean; children?: JSX.Element }) => (
   <View testID={props.testID} class="flex-1 items-center justify-center gap-4 px-6">
-    <Mark round size={dense() ? 40 : 48} mood={props.problem ? "problem" : "done"} />
+    <If when={props.problem} else={<Wordmark width={dense() ? 120 : 144} />}><Mark size={dense() ? 40 : 48} mood="problem" /></If>
     <Text role="header" class={`text-pretty text-center text-foreground ${props.problem ? dense() ? "text-sm" : "text-base" : `text-lg font-semibold leading-7`}`}>{props.text}</Text>
     {props.children}
   </View>

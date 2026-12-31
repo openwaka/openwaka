@@ -59,10 +59,10 @@ async function enter(app: App, [account, files] = ["Your account", "Files"]) {
   }
   await app.waitFor("id:files");
 }
-/** Goes into the folder of what Waka made, which has a row of its own at the top. */
+/** Goes into the folder of what Setall made, which has a row of its own at the top. */
 async function made(app: App) {
-  await app.press("role:button[Made by Waka]");
-  await app.waitFor("role:button[Made by Waka]", { state: "gone" });
+  await app.press("role:button[Made by Setall]");
+  await app.waitFor("role:button[Made by Setall]", { state: "gone" });
 }
 const rows = (app: App) => app.texts("id:files >> role:button");
 
@@ -81,24 +81,24 @@ async function device(of: typeof PHONE | typeof COMPUTER, folder: () => Answer, 
 test("leads from the two folders by name to what is in them, and back up over the trail", async () => {
   const app = await start(COMPUTER, folders({ "team/outputs": listing([file("sales.csv"), dir("2026-12")]), "team/outputs/2026-12": listing([file("week 51.pdf", 1_572_864)]) }));
   await app.waitFor("role:button[Received]");
-  expect(app.texts("id:folder-row")).toEqual(["Received  inboxAttachments sent to Waka in chat.", "Made by Waka  outputsReports, sheets and other finished files."]);
+  expect(app.texts("id:folder-row")).toEqual(["Received  inboxAttachments sent to Setall in chat.", "Made by Setall  outputsReports, sheets and other finished files."]);
   expect(app.count("id:crumbs")).toBe(0);
   await made(app);
   // The page answers before the server does.
-  expect(app.texts("id:crumbs")).toEqual(["Team filesMade by Waka"]);
+  expect(app.texts("id:crumbs")).toEqual(["Team filesMade by Setall"]);
   await app.waitFor("id:file-row");
   expect([...app.texts("id:folder-row"), ...app.texts("id:file-row")]).toEqual(["2026-12", "sales.csv2 KBDec 20, 2026"]);
   expect(app.layout("id:folder-row")!.y < app.layout("id:file-row")!.y).toBe(true);
   await app.press("id:folder-row >> role:button");
   await app.waitFor("text:week 51.pdf");
-  expect([app.texts("id:crumbs"), app.count("text:1.5 MB")]).toEqual([["Team filesMade by Waka2026-12"], 1]);
+  expect([app.texts("id:crumbs"), app.count("text:1.5 MB")]).toEqual([["Team filesMade by Setall2026-12"], 1]);
   expect(app.accessibility("id:nav-files")?.selected).toBe(true);
 
   // What was there stands there at once.
   await app.press("id:crumbs >> role:button[Back]");
   expect(app.count("text:sales.csv")).toBe(1);
   await app.press("id:folder-row >> role:button");
-  await app.press("id:crumbs >> role:link[Made by Waka]");
+  await app.press("id:crumbs >> role:link[Made by Setall]");
   expect(app.count("text:sales.csv")).toBe(1);
   await app.press("id:crumbs >> role:link[Team files]");
   expect([app.count("id:folder-row"), app.count("id:crumbs")]).toEqual([2, 0]);
@@ -106,15 +106,15 @@ test("leads from the two folders by name to what is in them, and back up over th
 
 test("puts each folder over the last one on a phone, whose own way back leads up", async () => {
   const app = await start(PHONE, folders({ "team/outputs": listing([dir("2026-12"), file("sales.csv")]), "team/outputs/2026-12": listing([file("week 51.pdf")]) }));
-  await app.waitFor("role:button[Made by Waka]");
-  await app.press("role:button[Made by Waka]");
+  await app.waitFor("role:button[Made by Setall]");
+  await app.press("role:button[Made by Setall]");
   await app.waitFor("text:sales.csv");
-  expect([app.count("role:header[Made by Waka]"), app.count("text:Team files"), app.count("role:radio[Only you]"), app.count("id:crumbs")]).toEqual([1, 1, 0, 0]);
+  expect([app.count("role:header[Made by Setall]"), app.count("text:Team files"), app.count("role:radio[Only you]"), app.count("id:crumbs")]).toEqual([1, 1, 0, 0]);
   await app.press("id:folder-row >> role:button");
   await app.waitFor("text:week 51.pdf");
-  expect([app.count("role:header[2026-12]"), app.count("role:button[Made by Waka]")]).toEqual([1, 1]);
+  expect([app.count("role:header[2026-12]"), app.count("role:button[Made by Setall]")]).toEqual([1, 1]);
   await app.back();
-  await app.waitFor("role:header[Made by Waka]");
+  await app.waitFor("role:header[Made by Setall]");
   await app.press("role:button[Files]");
   await app.waitFor("role:header[Files]");
   await app.back();
@@ -162,7 +162,7 @@ test("keeps what only the member sees apart from the team's files, however late 
   await app.waitFor("id:folder-row");
   await made(app);
   await app.waitFor("text:my salary.csv");
-  expect(app.texts("id:crumbs")).toEqual(["Only youMade by Waka"]);
+  expect(app.texts("id:crumbs")).toEqual(["Only youMade by Setall"]);
   // From within a folder, the other space begins at its top.
   await app.press("role:radio[Team files]");
   expect([app.count("text:my salary.csv"), app.count("id:crumbs"), app.count("id:folder-row")]).toEqual([0, 0, 2]);
@@ -194,8 +194,8 @@ test("leaves nothing of a team behind when the member goes to another", async ()
 
 test("says why there is nothing to see, and what to do about it", async () => {
   const states: { answer: Answer; texts: string[]; retry: boolean; offline?: boolean }[] = [
-    { answer: listing([]), texts: ["No files yet", "Ask Waka in chat to save a file here."], retry: false },
-    { answer: { body: { available: false, entries: [], next: null } }, texts: ["No file storage", "This installation has no workspace storage. Ask your deployment admin to enable it, then ask Waka to save a file."], retry: false },
+    { answer: listing([]), texts: ["No files yet", "Ask Setall in chat to save a file here."], retry: false },
+    { answer: { body: { available: false, entries: [], next: null } }, texts: ["No file storage", "This installation has no workspace storage. Ask your deployment admin to enable it, then ask Setall to save a file."], retry: false },
     // The server says no more to whoever may not see a folder than that it is not there.
     { answer: { status: 404, body: { error: "not_found" } }, texts: ["Files are unavailable. Check your team and access, then retry."], retry: true },
     { answer: { status: 500 }, texts: ["Couldn't load this"], retry: true },
@@ -204,9 +204,9 @@ test("says why there is nothing to see, and what to do about it", async () => {
   for (const of of [COMPUTER, PHONE]) for (const { answer, texts, retry, offline } of states) {
     let now = answer;
     const app = await start(of, folders({ "team/outputs": () => now }));
-    await app.waitFor("role:button[Made by Waka]");
+    await app.waitFor("role:button[Made by Setall]");
     if (offline) await app.setNetworkState({ kind: "none" });
-    await app.press("role:button[Made by Waka]");
+    await app.press("role:button[Made by Setall]");
     for (const text of texts) await app.waitFor(`text:${text}`);
     expect(app.count("role:button[Try again]")).toBe(retry ? 1 : 0);
     if (!retry) continue;
@@ -217,7 +217,7 @@ test("says why there is nothing to see, and what to do about it", async () => {
   }
   const app = await start(COMPUTER, folders({ "team/inbox": listing([]) }));
   await app.press("role:button[Received]");
-  await app.waitFor("text:Attachments sent to Waka in chat.");
+  await app.waitFor("text:Attachments sent to Setall in chat.");
 });
 
 test("saves a file where the person says, and says beside it why that did not work", async () => {
@@ -334,7 +334,7 @@ test("shows a picture as large as the page, and comes back to the same place in 
   answer = { body: "no picture" };
   await app.press("role:button[Try again]");
   await app.waitFor("text:This picture can't be shown here. Download it to open it.");
-  await app.press("role:button[Made by Waka]");
+  await app.press("role:button[Made by Setall]");
   await app.waitFor("id:files");
   expect(app.layout("id:file-row >> nth=20")!.y).toBe(y);
   answer = { body: PICTURE };
@@ -354,8 +354,8 @@ test("fits the rows into a narrow window and a phone, and pulls a phone's folder
   await wide.waitFor("text:2 KB");
   for (const of of [NARROW, PHONE]) {
     const app = await start(of, network);
-    await app.waitFor("role:button[Made by Waka]");
-    await app.press("role:button[Made by Waka]");
+    await app.waitFor("role:button[Made by Setall]");
+    await app.press("role:button[Made by Setall]");
     await app.waitFor("text:2 KB · Dec 20, 2026");
     const [row, name] = [app.layout("id:file-row")!, app.layout("id:file-row >> text:/^Sales/")!];
     expect(name.x + name.width < row.x + row.width - 40).toBe(true);
@@ -381,18 +381,18 @@ test("goes into a folder and back out of it with the keyboard alone", async () =
   await app.waitFor("text:sales.csv");
   // The keyboard is on the way back, and then on the folder that the member comes from.
   await press("enter");
-  await app.waitFor("text:Attachments sent to Waka in chat.");
+  await app.waitFor("text:Attachments sent to Setall in chat.");
   await press("enter");
   await app.waitFor("text:sales.csv");
   await press("tab", "tab", "enter");
   await app.waitFor("text:shop.png");
-  expect(app.texts("id:crumbs")).toEqual(["Team filesMade by Waka2026-12"]);
+  expect(app.texts("id:crumbs")).toEqual(["Team filesMade by Setall2026-12"]);
 });
 
 test("speaks Chinese, and names each folder and button for a screen reader", async () => {
   const app = await start(COMPUTER, folders({ "team/outputs": listing([dir("2026-12"), file("销售.csv")]) }), "zh-CN");
   await app.waitFor("text:仅你可见");
-  expect(app.texts("id:folder-row")).toEqual(["收到的  inbox在聊天里发给 Waka 的附件。", "做好的  outputs报告、表格等做好的文件。"]);
+  expect(app.texts("id:folder-row")).toEqual(["收到的  inbox在聊天里发给 Setall 的附件。", "做好的  outputs报告、表格等做好的文件。"]);
   await app.press("role:button[做好的]");
   await app.waitFor("id:file-row");
   expect([app.texts("id:crumbs"), app.count("id:crumbs >> role:button[返回]"), app.count("role:button[2026-12]")]).toEqual([["团队文件做好的"], 1, 1]);

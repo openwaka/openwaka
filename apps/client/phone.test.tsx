@@ -1,6 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type { ChatHistory, ConnectorCatalog, ConnectorService, CustomApiList, Goal, GoalList, Job, JobDetail, JobList, McpServerList, MemberContext, SignedInSites, SkillList, SlackChannels, SlackPeople, SlackPerson, SlackStatus } from "../../packages/protocol/src/api";
+import { promptAnswers } from "../../packages/protocol/src/web-chat";
 
 // Headless only: what a phone's pages have that a computer's do not.
 const SERVER = "https://waka.test";
@@ -316,6 +317,20 @@ test("leads to the chat app where a job asks, and says who sees the job in its b
   await app.press("role:button[Open Slack]");
   expect(app.openedUrls()).toEqual(["https://slack.com/app_redirect?app=A&team=T"]);
   expect(app.count("id:bar >> text:Only you")).toBe(1);
+});
+
+test("gives what waits for the person the same color in the bar of the conversation as on the home page", async () => {
+  const card = `Lower the price?  \n\n1. Approve\n2. Deny\n\n${promptAnswers("price", ["approve", "deny"])}`;
+  for (const [colorScheme, amber] of [["light", "#8a5300ff"], ["dark", "#fbbf24ff"]] as const) {
+    const app = await start({
+      [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "ask", role: "assistant", parts: [{ type: "text", text: card }] }], pending: [], handled: ["ask"] } satisfies ChatHistory },
+    }, { colorScheme });
+    await app.waitFor("id:ask >> text:1 thing needs your OK");
+    const home = app.spanStyle("id:ask >> text:1 thing needs your OK").color;
+    await app.press("id:ask");
+    await app.waitFor("id:bar >> text:1 thing needs your OK");
+    expect([home, app.spanStyle("id:bar >> text:1 thing needs your OK").color]).toEqual([amber, amber]);
+  }
 });
 
 test("asks for a new name with the keyboard ready", async () => {

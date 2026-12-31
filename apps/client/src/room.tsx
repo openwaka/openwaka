@@ -278,6 +278,11 @@ const NOD: MotionSpec = {
   },
 };
 
+/** The color of news under the name of a conversation: that of the line in the mark beside it, and of its row on the home page. */
+const NEWS: Record<Mood, string> = {
+  needs: "font-medium text-warning", problem: "font-medium text-destructive", done: "font-medium text-link", working: "text-muted-foreground", paused: "text-muted-foreground",
+};
+
 type BarProps = { room: Room; onBack?: () => void; tile: JSX.Element; title: string; about: string; children?: JSX.Element };
 
 /**
@@ -308,7 +313,7 @@ export function Bar(props: BarProps & { opens?: { label: string; onPress: () => 
           <View style={motion.style}>{props.tile}</View>
           <View class="shrink flex-1">
             <Text maxFontSizeMultiplier={1.2} class="truncate text-base font-semibold leading-5 text-foreground">{props.title}</Text>
-            <Text testID="news" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} class={`truncate text-[13px] leading-4 ${news() && props.room.mood() !== "working" ? "font-medium text-link" : "text-muted-foreground"}`}>{news() || props.about}</Text>
+            <Text testID="news" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} class={`truncate text-[13px] leading-4 ${news() ? NEWS[props.room.mood()] : "text-muted-foreground"}`}>{news() || props.about}</Text>
           </View>
           <If when={props.opens}><Icon name="chevronDown" size={18} class="tint-muted-foreground" /></If>
         </Button>

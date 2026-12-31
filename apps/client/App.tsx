@@ -2,6 +2,12 @@ import { cleanup, colorScheme, effect, mount, Notifications, platform, signal, S
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
+import { setTranslator, Toaster } from "nsh-ui";
+
+import "./assets/fonts/Inter-Bold.woff2";
+import "./assets/fonts/Inter-Medium.woff2";
+import "./assets/fonts/Inter-Regular.woff2";
+import "./assets/fonts/Inter-SemiBold.woff2";
 
 import type { JobList } from "../../packages/protocol/src/api";
 import { newsOf } from "../../packages/protocol/src/news";
@@ -239,12 +245,20 @@ function Shell() {
   );
 }
 
+/** The words that the component library says itself, in the member's language. */
+const WORDS: Record<string, () => string> = {
+  loading: () => t("common.loading"), close: () => t("common.close"), back: () => t("common.back"), cancel: () => t("common.cancel"),
+  done: () => t("common.done"), search: () => t("tools.search"), clear: () => t("common.clear"), "select-all": () => t("common.select_all"),
+  "no-items": () => t("common.no_results"), "show-password": () => t("common.show_password"),
+};
+
 /** What the sidebar marks as open. */
 const sideOf = (route: Route) => route.name === "job" ? route.job.id : route.name;
 
 function App() {
   void restoreSession();
   startOnComputer();
+  effect(() => { t("common.language"); setTranslator((key) => WORDS[key]?.() ?? null); });
   /** Signed in, and in a team as far as the app knows. */
   const inside = () => Boolean(token()) && me()?.orgId !== null;
   // On a computer the notifications end with the session, and the window that says so may be closed.
@@ -263,6 +277,7 @@ function App() {
         </NavStack>
       </If>
       <If when={inside()}><Each of={[moves()]}>{() => <Shell />}</Each></If>
+      <Toaster />
       {/* The window has no title bar. What is above the first line of every page moves it. */}
       <If when={titleBar().height && !updateReady()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
     </View>

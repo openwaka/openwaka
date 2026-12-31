@@ -252,7 +252,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 
 | Route | Page |
 | --- | --- |
-| `/chat` | Web chat with Setall. |
+| `/chat` | Web chat with Setall: the member's main chat, one of their [other conversations](channels.md#conversations-in-the-console) at `?job=<id>`, or a new one at `?new=<id>`. |
 | `/activity` | What waits for the member, what was handled, and team document access requests: [approvals, goal questions, task runs and Requests](channels.md#activity-page). |
 | `/approvals/{token}` | One [request from an email chat](channels.md#email-approvals), open to its requester only. |
 | `/goals/new` | A [new goal](scheduled-tasks.md#goal-pages): a private conversation that agrees on the plan. |

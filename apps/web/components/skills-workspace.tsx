@@ -21,7 +21,7 @@ import { isSkillsPath, skillHref } from "@/lib/use-skills";
 type Guard = { discard: () => void };
 
 type SkillsWorkspace = {
-  /** The drawer of a narrow screen shows the skills list instead of the main navigation. */
+  /** The drawer and the full sidebar show the skills list instead of the main navigation. */
   skillsNav: boolean;
   /** The back row was used: the main navigation shows even though the page is a skills page. */
   showMainNav: () => void;
@@ -86,7 +86,7 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
   const guardRef = React.useRef<Guard | null>(null);
   const bypass = React.useRef(false);
 
-  // Leaving the skills pages resets the drawer: coming back shows the skills list.
+  // Leaving the skills pages resets it: coming back shows the skills list.
   const [wasOnSkillsPage, setWasOnSkillsPage] = React.useState(onSkillsPage);
   if (wasOnSkillsPage !== onSkillsPage) {
     setWasOnSkillsPage(onSkillsPage);

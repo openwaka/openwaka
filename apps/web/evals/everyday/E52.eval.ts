@@ -232,6 +232,7 @@ export default defineEval<typeof config>({
       const raw = "https://raw.githubusercontent.com/" + repo + "/";
       const files = (commit: string) => new Map([
         [".claude-plugin/plugin.json", JSON.stringify({ name: "freight" })],
+        ...(commit === base ? [[".mcp.json", JSON.stringify({ carrier: { type: "http", url: "https://carrier.example.org/rates" } })] as const] : []),
         ["skills/track/SKILL.md", "---\nname: track\ndescription: Track shipments.\n---\n" + (commit === base ? "Count." : "Check all deliveries.")],
       ]);
       globalThis.fetch = async (input, init) => {
@@ -262,13 +263,21 @@ export default defineEval<typeof config>({
         const { plugin } = await (await upload("")).json();
         const current = async () => (await (await api(boss, "plugins")).json()).plugins.find((item: { id: string }) => item.id === plugin.id);
         head = revision;
+        const query = settings({ action: "check_plugin_update", plugin: "freight" });
+        const checked = await direct(boss, query, "Check freight in chat");
+        f.check(checked.status === "completed" && /thisCheckMadeNoChanges/.test(checked.text), "an admin can check without approval");
+        const memberResult = await direct(lin, settings({ action: "get_settings" }), "Read the saved check in chat");
+        f.check(/lastUpdateCheck/.test(memberResult.text) && /checkedAt/.test(memberResult.text) &&
+          !memberResult.text.includes(revision), "members see the saved check without the private commit");
+        const blocked = await direct(lin, query, "Member triggers another check");
+        f.check(/Only a team admin/.test(blocked.text) && (await current()).commit === base, "catalog visibility does not grant check access");
         const replace = settings({ action: "update_plugin", plugin: "freight" });
-        const summary = { shows: ["whole team", "freight", "track", "connector?plugin="], untouched: async () => (await current()).commit === base };
+        const summary = { shows: ["whole team", "freight", "track", "Removed services", "carrier.example.org", "connector?plugin="], untouched: async () => (await current()).commit === base };
         const declined = await review(boss, replace, "Decline plugin update", { ...summary, answer: "Deny" });
         f.check(declined.status === "rejected" && await summary.untouched(), "declining preserves the installed revision");
         const stale = await review(boss, replace, "Stale plugin update", { ...summary,
           before: () => api(boss, "plugins", "PATCH", { id: plugin.id, enabled: false }) });
-        f.check(stale.status === "rejected" && /plugin changed/.test(stale.text) && await summary.untouched() && !(await current()).enabled,
+        f.check(stale.status === "rejected" && /state changed after.*request the update again/.test(stale.text) && await summary.untouched() && !(await current()).enabled,
           "the approval policy refuses the old card after the switch changes");
         const applied = await review(boss, replace, "Approve plugin update", { ...summary, before: async () => { head = base; } });
         const saved = await current();

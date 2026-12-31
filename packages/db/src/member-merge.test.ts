@@ -4,9 +4,10 @@ import { after, test } from "node:test";
 import cuid from "cuid";
 import { eq, sql } from "drizzle-orm";
 
+import { webThreadId } from "./chat";
 import { db, transaction } from "./client";
 import { copyMemberFiles, mergeMember } from "./member-merge";
-import { activityItem, chatParticipant, customApi, mcpServer, member } from "./schema";
+import { activityItem, chatParticipant, chatStateCache, chatStateLists, customApi, mcpServer, member } from "./schema";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser, MemoryObjectStore, seedWebConversation, webConversation } from "./testing";
 
 after(async () => { await db.$client.end(); });
@@ -48,6 +49,44 @@ test("merging moves the conversations about jobs and goals, and the target keeps
     await dropTestOrgs([orgId]);
     await dropTestUsers([from.userId, to.userId]);
   }
+});
+
+test("merging takes the main chat along, and joins it to one the target already has", async (t) => {
+  const orgId = await makeTestOrg(), elsewhere = await makeTestOrg();
+  const [from, to, colleague, newcomer] = [await makeTestUser(), await makeTestUser(), await makeTestUser(), await makeTestUser()];
+  t.after(async () => { await dropTestOrgs([orgId, elsewhere]); await dropTestUsers([from, to, colleague, newcomer]); });
+  const memberOf = (userId: string, organizationId = orgId) => ({ userId, memberId: `m-${organizationId}-${userId}` });
+  for (const userId of [from, to, colleague, newcomer]) await makeTestMember(orgId, userId);
+  await makeTestMember(elsewhere, from);
+  const say = async (userId: string, text: string) => {
+    const thread = webThreadId(memberOf(userId).memberId);
+    await db.insert(chatStateLists).values({ keyPrefix: "web", listKey: "msg-history:" + thread, value: text });
+    await db.insert(chatStateCache).values({ keyPrefix: "web", cacheKey: `uploads:${text}:${thread}`, value: text });
+  };
+  const said = async (userId: string) => (await db.query.chatStateLists
+    .findMany({ where: { listKey: "msg-history:" + webThreadId(memberOf(userId).memberId) }, orderBy: { seq: "asc" } })).map(({ value }) => value);
+
+  await seedWebConversation(orgId, memberOf(from).memberId, undefined, "from Teams");
+  await say(from, "one");
+  await seedWebConversation(orgId, memberOf(colleague).memberId);
+  await seedWebConversation(elsewhere, memberOf(from, elsewhere).memberId);
+  const [whole, others, other] = [await webConversation(memberOf(from).memberId), await webConversation(memberOf(colleague).memberId),
+    await webConversation(memberOf(from, elsewhere).memberId)];
+  await transaction(tx => mergeMember(tx, { organizationId: orgId, from: memberOf(from), to: memberOf(to) }));
+  assert.deepEqual([await webConversation(memberOf(to).memberId), await webConversation(memberOf(from).memberId)], [whole, ["chat"]], "the old ID stays findable for team deletion");
+
+  await seedWebConversation(orgId, memberOf(newcomer).memberId, undefined, "from the web");
+  await say(to, "two");
+  await say(newcomer, "three");
+  const [mine, theirs] = [await webConversation(memberOf(newcomer).memberId), await webConversation(memberOf(to).memberId)];
+  await transaction(tx => mergeMember(tx, { organizationId: orgId, from: memberOf(to), to: memberOf(newcomer) }));
+  assert.deepEqual(await said(newcomer), ["from Teams", "one", "from the web", "two", "three"]);
+  // Each message keeps its files. What a chat has only once stays the target's.
+  const joined = theirs.filter(found => found.startsWith("history ") || /^uploads (one|two)$/.test(found));
+  assert.equal(joined.length, 5);
+  assert.deepEqual(await webConversation(memberOf(newcomer).memberId), [...mine, ...joined].sort());
+  assert.deepEqual(await webConversation(memberOf(to).memberId), ["chat"], "only the row with its charges and runs");
+  assert.deepEqual([await webConversation(memberOf(colleague).memberId), await webConversation(memberOf(from, elsewhere).memberId)], [others, other]);
 });
 
 test("copying personal files keeps both versions, can be repeated and leaves later writes", async () => {

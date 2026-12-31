@@ -13,11 +13,11 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Use the sidebar for work and Settings below (on phones, the gear by your name).
+Use the sidebar for work and the gear by your name for Settings.
 
 Main pages:
 
-- Chat: your private web chat with Waka in this team.
+- [Chat](web-chat.md): your private chats with Waka in this team.
 - [Activity](activity.md): your approvals, failed scheduled automations and more.
 - [Goals](slack-goals.md): ongoing work toward a result.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, [email Waka](channel-email.md) and open the team's Slack or Teams.

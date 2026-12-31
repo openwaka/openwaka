@@ -15,7 +15,7 @@ import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Badge } from "./ui/badge";
 import { PageLoadError } from "./page-header";
-import { PluginUpdates } from "./plugin-updates";
+import { PluginStatus, PluginUpdates, type PluginCheck } from "./plugin-updates";
 import { PageSkeleton } from "./connector-accounts";
 
 type PackageInfo = {
@@ -27,7 +27,7 @@ type PackageInfo = {
 type Limitations = ReturnType<typeof pluginLimitations>;
 type Item = PackageInfo & {
   id: string; enabled: boolean; source: "github" | "zip"; installedAt: string; unsupported: Limitations;
-  github?: string; commit?: string; branch?: string | null; directory?: string; removing?: boolean;
+  update?: PluginCheck; github?: string; commit?: string; branch?: string | null; directory?: string; removing?: boolean;
 };
 
 export function usePluginCatalog(orgId: string | null, query: string) {
@@ -66,6 +66,7 @@ export function PluginSummary({ item, compact }: { item: PackageInfo | Item; com
       {compact && "source" in item && <>
         {item.description && <span className="my-1 line-clamp-2 text-2sm">{item.description}</span>}
         <span className="block truncate text-2sm text-muted-foreground">{[publisher(item), item.source === "github" ? "GitHub" : "ZIP"].filter(Boolean).join(" · ")}</span>
+        {item.update && <PluginStatus check={item.update} compact />}
       </>}
       <span className="block text-2sm text-muted-foreground">{t(item.skills.length === 1 ? "pluginOneSkill" : "pluginSkills", { n: item.skills.length })} · {t("pluginServices", { n: item.connections.length })}</span>
     </span>
@@ -227,6 +228,10 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_15rem]">
       <PluginContents item={item} />
       <Source item={item}>
+        {!admin && item.update && <section className="space-y-2 border-t pt-3">
+          <h3 className="font-semibold">{t("pluginUpdates")}</h3>
+          <PluginStatus check={item.update} />
+        </section>}
         {admin && !item.removing && <PluginUpdates key={item.id} item={item} orgId={orgId} reload={catalog.reload} />}
       </Source>
     </div>

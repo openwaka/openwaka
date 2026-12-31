@@ -6,9 +6,9 @@ summary: Um tour pelo console web da Waka: cada página da barra lateral e de "C
 
 ## O que faz
 
-Converse pelo navegador. Use a barra lateral para trabalhar e Ajustes, no fim dela, para abrir as configurações. No celular, toque na engrenagem ao lado do seu nome.
+Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao lado do seu nome para as configurações (na barra estreita, Ajustes, no fim dela).
 
-- Chat: conversa privada na web na equipe atual.
+- [Chat](web-chat.md): seus chats privados com a Waka na equipe atual, listados em "Recentes".
 - [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.
 - [Metas](slack-goals.md): resultados em que a Waka trabalha por vários dias.
 - Apps de mensagens: conecte WhatsApp, Telegram ou iMessage, [escreva à Waka por e-mail](channel-email.md) e abra a conversa da equipe no Slack ou no Teams.

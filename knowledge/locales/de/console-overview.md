@@ -6,9 +6,9 @@ summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste un
 
 ## Überblick
 
-Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, Optionen ganz unten zu den Einstellungen. In der schmalen Leiste am Computer heißen Automatisierungen Abläufe und Integrationen Tools. Am Handy öffnet das Zahnrad neben Ihrem Namen die Einstellungen.
+Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neben Ihrem Namen zu den Einstellungen. In einem schmalen Fenster heißen sie Optionen, Automatisierungen Abläufe und Integrationen Tools.
 
-- Chat: Ihr privater Webchat im aktuellen Team.
+- [Chat](web-chat.md): Ihre privaten Chats mit Waka im aktuellen Team, aufgelistet unter „Zuletzt“.
 - [Aktivität](activity.md): was auf Sie wartet, etwa Freigaben und nicht abgeschlossene geplante Automatisierungen.
 - [Ziele](slack-goals.md): Ergebnisse, an denen Waka über mehrere Tage arbeitet.
 - Chat-Apps: WhatsApp, Telegram oder iMessage verbinden, [Waka per E-Mail schreiben](channel-email.md) und den Slack- oder Teams-Chat des Teams öffnen.

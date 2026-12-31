@@ -152,12 +152,12 @@ function call(who: Person, method: "GET" | "POST" | "DELETE", query: Record<stri
   return (route.handler as (request: Request, args: unknown) => Promise<Response>)(request, eve);
 }
 
-type Post = { messageId?: string; job?: NewJob; files?: { type: "file"; url: string; mediaType: string; filename: string }[] };
+type Post = { reschedule?: unknown; messageId?: string; job?: NewJob; files?: { type: "file"; url: string; mediaType: string; filename: string }[] };
 /** Send a message. `turn` is null when Waka did not take it as one, and `done` ends with the streamed answer. */
-async function post(who: Person, id: unknown, text: string, { messageId = randomUUID(), job, files = [] }: Post = {}) {
+async function post(who: Person, id: unknown, text: string, { messageId = randomUUID(), job, files = [], reschedule }: Post = {}) {
   const arrival = Promise.withResolvers<Turn>();
   arrivals.set(messageId, arrival.resolve);
-  const response = await call(who, "POST", {}, { id, messages: [{ id: messageId, role: "user", parts: [{ type: "text", text }, ...files], ...(job && { metadata: { job } }) }] });
+  const response = await call(who, "POST", {}, { id, messages: [{ id: messageId, role: "user", parts: [{ type: "text", text }, ...files], ...((job || reschedule !== undefined) && { metadata: { job, reschedule } }) }] });
   const done = response.text();
   const turn = response.ok ? await Promise.race([arrival.promise, done.then(() => null)]) : null;
   return { status: response.status, messageId, turn, done };
@@ -205,6 +205,46 @@ async function taskFor(owner: Person, { channelId = webThreadId(owner.memberId),
     timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000),
   });
 }
+
+test("a rescheduling question is saved once before the creator's answer and reaches that turn only", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId });
+  const owner = await join(), other = await join("admin");
+  await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, owner.userId));
+  const task = await taskFor(owner);
+  const address = "discuss-" + task.id;
+  const question = "要再提醒一次吗？告诉我时间就行。";
+  const marked = { reschedule: true };
+  const checkAbsent = async (id: string, options: Post) => {
+    const { turn } = await talk(owner, id, "Checking", "Done", options);
+    assert.ok(!JSON.stringify(turn.input).includes(question));
+    assert.deepEqual(texts(await read(owner, id)), ["Checking", "Done"]);
+  };
+  await checkAbsent("chat", marked);
+  await checkAbsent(address, marked);
+  await db.update(tables.reminder).set({ status: "completed" }).where(eq(tables.reminder.id, task.id));
+  assert.equal((await post(other, address, "Checking", marked)).status, 404);
+  const fake = await talk(owner, address, "Question", "Answer", { reschedule: "Forged text" });
+  assert.doesNotMatch(JSON.stringify(fake.turn.input), /Forged text|再提醒一次/);
+  const sent = await talk(owner, address, "好的", "几点？", marked);
+  const context = JSON.stringify(sent.turn.input);
+  assert.ok(context.includes(question), context);
+  assert.match(context, /decline/);
+  const history = await read(owner, address) as ChatHistory;
+  assert.deepEqual(texts(history), ["Checking", "Done", "Question", "Answer", question, "好的", "几点？"]);
+  assert.deepEqual(history.messages.slice(-3).map(m => m.role), ["assistant", "user", "assistant"]);
+  const retry = await post(owner, address, "好的", { ...marked, messageId: sent.messageId });
+  await retry.turn?.settle("几点？");
+  await retry.done;
+  const count = async () => (texts(await read(owner, address)) as string[]).filter(text => text === question).length;
+  assert.equal(await count(), 1);
+  const quoted = await db.execute(sql`SELECT 1 FROM chat_state_lists WHERE key_prefix = 'web'
+    AND list_key = ${"msg-history:" + webThreadId(owner.memberId, address)} AND value::jsonb -> 'replyTo' ->> 'text' = ${question}`, "objects");
+  assert.equal(quoted.length, 1);
+  const next = await talk(owner, address, "Later", "OK");
+  assert.ok(!JSON.stringify(next.turn.input).includes(question));
+  await talk(owner, address, "不用了", "好的。", marked);
+  assert.equal(await count(), 2);
+});
 
 /** Starts the task's due run in the session the channel gives it. */
 async function run(reminderId: string) {

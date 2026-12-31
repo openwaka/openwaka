@@ -1104,7 +1104,8 @@ function UnifiedGoalsContent() {
           title={discussion.title}
           reload={detail.reload}
           reschedule={searchParams.get("focus") === "reschedule" && discussion.schedule?.kind === "once" &&
-            discussion.status !== "active" && !onceIsUpcoming(discussion)}
+            discussion.status !== "active" && !onceIsUpcoming(discussion)
+            ? () => setUrlParams(params => params.delete("focus"), "replace") : undefined}
           focusWaiting={focusWaiting}
           focusNonce={chatFocusNonce}
           onClose={closeSideChat}

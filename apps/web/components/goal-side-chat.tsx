@@ -30,9 +30,10 @@ import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
+import { reminderQuestion } from "@/lib/reminder-question";
 import { isWebOriginatedGoal } from "@/lib/unified-goals";
 
-type TaskChat = { title: string; reschedule: boolean };
+type TaskChat = { title: string; reschedule?: () => void };
 
 type GoalSideChatContextValue = {
   task?: TaskChat;
@@ -45,7 +46,7 @@ type GoalSideChatContextValue = {
   focusWaiting: boolean;
   focusNonce: number;
   autoFocusComposer: boolean;
-  sendingRef: React.RefObject<((kind: "message" | "answer") => void) | null>;
+  sendingRef: React.RefObject<((kind: "message" | "answer") => "reschedule" | void) | null>;
   onCanStartOverChange?: (canStartOver: boolean) => void;
 };
 
@@ -315,7 +316,7 @@ export function TaskSideChat({ orgId, conversation, reload, title, reschedule, f
   conversation: string;
   reload: () => Promise<unknown>;
   title: string;
-  reschedule: boolean;
+  reschedule?: () => void;
   focusWaiting: boolean;
   focusNonce: number;
   onClose: () => void;
@@ -440,7 +441,7 @@ function GoalSideChatTalk({
     colleague,
     closed,
     onSend: (kind) => {
-      sendingRef.current?.(kind);
+      if (sendingRef.current?.(kind) === "reschedule") return "reschedule";
       if (goalId || task || sentRef.current) return;
       sentRef.current = true;
       trackProductEvent("waka_goal_draft_started", { org_id: orgId });
@@ -457,7 +458,7 @@ function GoalSideChatTalk({
 function GoalSideChatPane({ chat }: { chat: ChatParts }) {
   const ctx = React.useContext(GoalSideChatContext)!;
   const { goal, goalId, conversation, busy, change, focusWaiting, focusNonce, autoFocusComposer, sendingRef, onCanStartOverChange } = ctx;
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const rootRef = React.useRef<HTMLDivElement>(null);
   const [acceptCapOpen, setAcceptCapOpen] = React.useState(false);
@@ -495,9 +496,14 @@ function GoalSideChatPane({ chat }: { chat: ChatParts }) {
     });
   }, [autoFocusComposer, conversation, focusNonce, focusWaiting, goal?.id, highlightedId]);
 
+  const question = ctx.task?.reschedule && answeredNonce !== focusNonce && !working && openPrompt < 0;
   React.useLayoutEffect(() => {
     sendingRef.current = (kind) => {
-      if (ctx.task?.reschedule) setAnsweredNonce(focusNonce);
+      if (kind === "message" && question && ctx.task?.reschedule) {
+        setAnsweredNonce(focusNonce);
+        ctx.task.reschedule();
+        return "reschedule";
+      }
       if (goal && mayAnswer && (openPrompt >= 0 || asked)) {
         const approval = openPrompt >= 0 ? chat.prompts[openPrompt]!.prompt.kind === "approval" : goal.approval;
         trackProductEvent("waka_goal_answered", {
@@ -530,7 +536,6 @@ function GoalSideChatPane({ chat }: { chat: ChatParts }) {
     return code;
   };
 
-  const question = ctx.task?.reschedule && answeredNonce !== focusNonce && !working && openPrompt < 0;
   const isDraftEmpty = !ctx.task && !goal && !goalId && shown.length === 0 && !working;
   const isExistingEmpty = Boolean(goal || ctx.task) && shown.length === 0 && !working && !note && !goal?.offer && !goal?.takeOver && written.length === 0;
   const split = useSideChatSplit();
@@ -574,7 +579,7 @@ function GoalSideChatPane({ chat }: { chat: ChatParts }) {
           column={columnClass}
           label={ctx.task?.title ?? goal?.title ?? t("goalsNewTitle")}
           messages={[...shown.map(({ message }) => message), ...(question ? [{
-            id: "reschedule", role: "assistant" as const, parts: [{ type: "text" as const, text: t("unifiedGoalsReminderTime") }],
+            id: "reschedule", role: "assistant" as const, parts: [{ type: "text" as const, text: reminderQuestion[locale] }],
           }] : [])]}
           prompts={[...shown.map(({ prompt }) => prompt), ...(question ? [null] : [])]}
           waiting={chat.waiting && !behind}

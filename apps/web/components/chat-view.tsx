@@ -48,6 +48,7 @@ import type { ChatAppId } from "@/lib/chat-apps";
 import { momentLabel, pauses, timeLabel } from "@/lib/chat-times";
 import { failedReply, type FailedReply } from "@/lib/failed-reply";
 import { noteStopped, readStopped, stoppedLines } from "@/lib/stopped-replies";
+import { reminderQuestion, reminderQuestionId } from "@/lib/reminder-question";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { jobTitle } from "@/lib/job-title";
 import { keysElsewhere } from "@/lib/keys-elsewhere";
@@ -122,7 +123,7 @@ export type ChatPlace = {
   failed: (retry: () => void) => React.ReactNode;
   historyInterval?: number;
   onHistory?: (history: { goalId?: string }) => void;
-  onSend?: (kind: "message" | "answer") => void;
+  onSend?: (kind: "message" | "answer") => "reschedule" | void;
   /** The server refused a click or a message, or no longer has this conversation for the member. Reads again what the page shows about it. */
   onRefused: (click?: boolean) => Promise<unknown>;
   /** An approval is open, so a message asks for a change to it. */
@@ -815,7 +816,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     if (run) setRunId(null);
     const smart = !answers && tiers && tier === "smart";
     if (smart) setTier("balanced");
-    place?.onSend?.("message");
+    const reschedule = place?.onSend?.("message") === "reschedule";
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
     const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }), ...(smart && { modelTier: "smart" as const }) };
     if (!answers) clearNextStepRef.current?.();
@@ -830,7 +831,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
     // Words can only answer the request this page shows, so the server has to know which one that is.
     const open = place && activePromptId ? promptInteraction(resolvedPrompts[lastIndex]!.prompt) : undefined;
-    submit(queuedUser(item, { ...(choice?.budget ?? choice?.always), ...(open && { open }) }));
+    if (reschedule) {
+      setMessages(current => [...current, {
+        id: reminderQuestionId(item.id), role: "assistant", parts: [{ type: "text", text: reminderQuestion[locale] }],
+      }]);
+    }
+    submit(queuedUser(item, { ...(choice?.budget ?? choice?.always), ...(open && { open }), ...(reschedule && { reschedule }) }));
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {

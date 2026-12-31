@@ -89,6 +89,9 @@ function fakeModelResponse({ prompt, tools }) {
     const offered = tools.map(tool => tool.name);
     const results = JSON.stringify(prompt.slice(userIndex + 1).filter(message => message.role === "tool"));
     const request = text.split("#e2e discuss").at(-1);
+    if (request.includes("好的") && !text.includes("要再提醒一次吗？告诉我时间就行。")) {
+      throw new Error("The answer reached the model without the reminder question");
+    }
     const when = request.match(/\d{4}-\d\d-\d\dT\d\d:\d\d/g)?.at(-1);
     const change = request.includes("每天") ? { title: "每日简报", schedule: { kind: "weekly", time: "10:00", weekdays: [1,2,3,4,5,6,7] } }
       : when ? { schedule: { kind: "once", at: when } } : null;

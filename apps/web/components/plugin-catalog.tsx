@@ -15,6 +15,8 @@ import { sendJson } from "@/lib/api/real-client";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Badge } from "./ui/badge";
+import { RemovalImpact, type RemovalNotice } from "./plugin-removal";
+import type { PluginRemoval } from "@/lib/api/plugin-removal";
 import { PageLoadError } from "./page-header";
 import { PluginStatus, PluginUpdates, type PluginCheck } from "./plugin-updates";
 import { PluginServiceAction, type ServiceAdmin } from "./plugin-service-login";
@@ -228,13 +230,23 @@ export function InstalledPlugins({ catalog }: { catalog: Catalog }) {
   </section>;
 }
 
-export function PluginDetail({ catalog, id, orgId, admin, back }: {
-  catalog: Catalog; id: string; orgId: string; admin: boolean; back: () => void;
+export function PluginDetail({ catalog, id, orgId, admin, back, onRemoved }: {
+  catalog: Catalog; id: string; orgId: string; admin: boolean; back: () => void; onRemoved: (notice: RemovalNotice) => void;
 }) {
   const { t } = useLocale();
   const [open, setOpen] = React.useState(false);
   const [action, setAction] = React.useState<"enable" | "disable" | "remove">("remove");
   const [busy, setBusy] = React.useState(false);
+  const [impact, setImpact] = React.useState<PluginRemoval | null>();
+  const [attempt, retry] = React.useReducer(n => n + 1, 0);
+  React.useEffect(() => {
+    if (!admin || !open || action !== "remove") return;
+    let active = true;
+    void sendJson("/api/orgs/" + orgId + "/plugins/" + id + "/removal", "GET").then(({ status, body }) => {
+      if (active) setImpact(status === 200 && body.revision ? body as PluginRemoval : null);
+    });
+    return () => { active = false; };
+  }, [action, admin, attempt, id, open, orgId]);
   if (!catalog.items) return catalog.items === null ? <PageLoadError message={t("pluginLoadFailed")} onRetry={catalog.reload} /> : <PageSkeleton />;
   const item = catalog.items.find(p => p.id === id);
   const returnLink = <Button variant="ghost" size="sm" onClick={back}><ArrowLeft />{t("connectorTitle")}</Button>;
@@ -243,20 +255,25 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
   const removing = action === "remove", enabling = action === "enable";
   function confirm(next: typeof action) {
     // Keep the same title and action while the dialog animates out.
+    setImpact(undefined);
     setAction(next);
     setOpen(true);
   }
   async function apply() {
-    if (!open || busy) return;
+    if (!open || busy || (removing && !impact)) return;
     setBusy(true);
     const url = "/api/orgs/" + orgId + "/plugins";
-    const { status } = removing ? await sendJson(url, "DELETE", { id }) : await sendJson(url, "PATCH", { id, enabled: enabling });
+    const { status } = removing ? await sendJson(url, "DELETE", { id, revision: impact?.revision }) : await sendJson(url, "PATCH", { id, enabled: enabling });
     setBusy(false);
     setOpen(false);
     catalog.reload();
     if (status !== 200) return toast.error(t("pluginFailed"));
-    if (removing) back();
-    toast.success(t(removing ? "pluginRemoved" : enabling ? "pluginEnabled" : "pluginDisabled", { name: title }));
+    if (removing && impact) {
+      onRemoved({ orgId, title, tasks: impact.tasks, incomplete: impact.incomplete });
+      back();
+      return;
+    }
+    toast.success(t(enabling ? "pluginEnabled" : "pluginDisabled", { name: title }));
   }
   return <div className="space-y-6">
     {returnLink}
@@ -288,10 +305,11 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg" showCloseButton={!busy}>
         <DialogHeader><DialogTitle className="pr-8 [overflow-wrap:anywhere]">{t(removing ? "pluginRemoveTitle" : enabling ? "pluginTurnOnTitle" : "pluginTurnOffTitle", { name: title })}</DialogTitle>
           <DialogDescription>{t(removing ? "pluginRemoveNote" : enabling ? "pluginTurnOnNote" : "pluginTurnOffNote")}</DialogDescription></DialogHeader>
-        <p className="max-h-48 overflow-y-auto rounded-lg bg-muted p-3 [overflow-wrap:anywhere]">{item.skills.map(s => s.name).join(", ") || title}</p>
+        {removing ? <RemovalImpact impact={impact} orgId={orgId} retry={() => { setImpact(undefined); retry(); }} />
+          : <p className="max-h-48 overflow-y-auto rounded-lg bg-muted p-3 [overflow-wrap:anywhere]">{item.skills.map(s => s.name).join(", ") || title}</p>}
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</Button>
-          <Button variant={removing ? "destructive" : "default"} disabled={busy} onClick={apply}>
+          <Button variant={removing ? "destructive" : "default"} disabled={busy || (removing && !impact)} onClick={apply}>
             {t(removing ? "pluginRemove" : enabling ? "pluginTurnOn" : "pluginTurnOff")}
           </Button>
         </DialogFooter>

@@ -264,3 +264,10 @@ test("plugin link intent keeps the destination kind, never the destination or pa
   }
   assert.deepEqual(productProperties("waka_plugin_link_clicked", { ...fields, destination: fields.url }), {});
 });
+
+test("standalone skill imports only identify the plugin preview entry point", () => {
+  const result = { source_kind: "zip", stage: "preview", outcome: "success" };
+  assert.deepEqual(productProperties("waka_skill_import_finished", { ...result, entry_point: "plugin_preview", path: "a/SKILL.md" }),
+    { ...result, entry_point: "plugin_preview" });
+  assert.deepEqual(productProperties("waka_skill_import_finished", { ...result, entry_point: "private.zip" }), result);
+});

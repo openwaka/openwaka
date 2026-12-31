@@ -1,15 +1,15 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { Info, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import type { previewPlugins } from "@/lib/api/plugin-preview";
 import { inspectPluginSource } from "@/lib/api/real-client";
 import { openCatalogItem } from "@/lib/analytics/catalog-interactions";
+import { SkillUploadDialog } from "./skill-upload-dialog";
 import { Markdown } from "./markdown";
-import { Button, buttonVariants } from "./ui/button";
+import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
 import { pluginLimitations } from "@/lib/plugin-limitations";
@@ -146,6 +146,19 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
     reload();
     close();
   }
+  function back() {
+    setResult(undefined);
+    setInstalled([]);
+    setError("");
+  }
+
+  if (!listed && result?.kind === "skills") {
+    // Keep the selected ZIP or the inspected Git revision. Never follow a moving branch here.
+    const source = result.zip ? { zip: result.zip }
+      : result.github && result.commit ? { github: result.github, commit: result.commit } : null;
+    if (source) return <SkillUploadDialog open onOpenChange={open => { if (!open) close(); }} plugin={{ source, back }} />;
+  }
+
   return <Dialog open onOpenChange={open => { if (!open && !busy) close(); }}>
     <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 transition-none sm:max-w-xl" showCloseButton={!busy}
       style={reading ? { visibility: "hidden" } : undefined}>
@@ -178,9 +191,7 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
             }} />
             <Button variant="outline" onClick={() => input.current?.click()} disabled={busy}>{t("skillsChooseZip")}</Button>
           </div>
-        </> : result.kind === "skills" ? <div className="space-y-3">
-          <p>{t("pluginSkillOnly")}</p><Link href="/skills" onClick={close} className={buttonVariants({ variant: "outline" })}>{t("pluginOpenSkills")}</Link>
-        </div> : result.kind === "empty" ? <p>{t("pluginNone")}</p> : <>
+        </> : result.kind !== "plugins" ? <p>{t("pluginNone")}</p> : <>
           <p className="flex gap-2 rounded-xl bg-muted p-3 text-2sm"><Info className="mt-0.5 size-4 shrink-0" />{t("pluginNotice")}</p>
           {result.github && result.branch !== undefined && <p className="text-2sm text-muted-foreground">
             {result.branch ? t("pluginBranch", { name: result.branch }) : t(listed ? "pluginListPinned" : "pluginPinned")}
@@ -214,7 +225,7 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
           {busy && <Loader2 className="size-4 animate-spin self-center" aria-hidden />}
           <Button variant="ghost" disabled={busy} onClick={() => {
             if (!result || listed) return close();
-            setResult(undefined); setInstalled([]); setError("");
+            back();
           }}>{t(result && !listed ? "pluginBack" : "cancel")}</Button>
           {listed && error && <Button variant="outline" disabled={busy} onClick={() => preview({ listed })}>{t("retry")}</Button>}
           {result?.plugins.some(p => p.ok) && <Button disabled={busy || !picked.length} onClick={install}>

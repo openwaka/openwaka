@@ -64,13 +64,14 @@ Admins can ask in chat, “Turn off our weekly-brief team skill.” Specify team
 
 ## Limits and boundaries
 
-- Members who are not admins cannot change team skills. They can [submit one](skill-submissions.md) for an admin to publish.
-- Outside skills need an admin's preview and confirmation. Chat cards mark scripts, replacements, connections, personal data and removed invisible characters. Changed drafts or team skills need fresh approval. Cancel leaves team skills unchanged.
-- The web preview lists every file. Open text as source, including instruction headers. Binary files and text beyond 2 MB show a notice. This is your review, not a safety certification.
-- Import one skill at a time. Limits are 4 MB per ZIP, 100 files, 1 MB per file and 5 MB per skill.
+- Only admins change team skills. Others can [submit one](skill-submissions.md) for publication.
+- Admins review and confirm outside skills. Chat cards flag scripts, replacements, connections, personal data and removed invisible characters. Draft or skill edits require fresh approval. Cancel changes nothing.
+- Web previews list all files. Read source with headers. Binary files and text beyond 2 MB show a notice. Review does not certify safety.
+- In plugin preview, review a standalone skill and choose **Add to Skills**. Replacements need confirmation.
+- Import one skill at a time. Limits are 4 MB per ZIP, 100 files, 1 MB each and 5 MB total.
 - In `SKILL.md`, `allowed-tools` accepts space-separated names or an array of strings.
 - Changes apply from Waka's next reply.
-- A screen recording can be up to 100 MB. Waka may miss what you say, so write important spoken details in your message.
+- Recordings can be up to 100 MB. Waka may miss speech, so write key details in your message.
 
 ## Common misconceptions
 

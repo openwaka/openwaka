@@ -315,8 +315,8 @@ export function mcpToolsUrl(orgId: string, id: string) {
 }
 
 /** Everything connected or built in, across every source. */
-export function fetchIntegrations(orgId: string) {
-  return getJson(`/api/orgs/${orgId}/integrations`);
+export function fetchIntegrations(orgId: string, part?: "local" | "services", signal?: AbortSignal) {
+  return send(`/api/orgs/${orgId}/integrations${part ? "?part=" + part : ""}`, { method: "GET", signal });
 }
 
 function serviceUrl(orgId: string, source: ServiceSource, path: string) {

@@ -24,7 +24,8 @@ test("plugin directory: added accounts and custom connections, no results and fi
       }));
       await route.fulfill({ json: { runtime: "ready", canManage: true, categories: [{ id: "productivity", displayName: "Productivity", count: 2 }], services } });
     });
-    await page.route("**/api/orgs/*/integrations", async route => {
+    await page.route("**/api/orgs/*/integrations?part=services", route => route.fulfill({ json: { accounts: [], unavailable: [] } }));
+    await page.route(/\/api\/orgs\/[^/]+\/integrations(\?part=local)?$/, async route => {
       const accounts = [{ source: "aisa_data", targetId: "aisa", label: "AIsa", status: "active" }];
       if (configured) for (const source of ["custom_api", "mcp"]) accounts.push({ source, label: "Inventory", targetId: "stock", status: "disabled", scope: "team" });
       await route.fulfill({ json: { accounts, unavailable: [], canManage: true, pluginPreview: true } });

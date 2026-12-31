@@ -100,6 +100,8 @@ function publicText(value: unknown, apiKey: string, limit = 500) {
 
 export type AisaApiRequest = {
   service: AisaService;
+  /** Account lists share one profile read. Report a failed request only once, where it runs. */
+  listSource?: "social" | "ads" | "profile";
   method: string;
   path: string;
   query?: URLSearchParams;
@@ -122,7 +124,7 @@ function costMicros(headers: Headers) {
 export type AisaApiAnswer = { httpStatus: number; body: unknown; costMicros: number | null };
 
 export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequest): Promise<AisaApiAnswer> {
-  const { service } = request;
+  const { service, listSource } = request;
   if (!request.path.startsWith("/apis/v1/")) throw new Error(`${service} paths start with /apis/v1/.`);
   request.signal.throwIfAborted();
   const url = new URL(request.path, config.origin);
@@ -132,7 +134,13 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
   if (request.body !== undefined) headers["content-type"] = "application/json";
   const deadline = AbortSignal.timeout(request.change ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS);
   const report = (reason: ReturnType<typeof upstreamStatusReason>, http_status?: number, code?: string) => {
-    if (reason) logEvent("upstream.failed", { provider: "aisa", org_id: request.orgId, reason, http_status, code }, "ERROR");
+    if (request.signal.aborted) {
+      if (!listSource || request.signal.reason?.name !== "TimeoutError") return;
+      reason = "timeout";
+    }
+    if (reason) logEvent("upstream.failed", {
+      provider: "aisa", org_id: request.orgId, source: listSource, reason, http_status, code: listSource ? undefined : code,
+    }, "ERROR");
   };
   let response: Response;
   try {
@@ -144,9 +152,9 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
       signal: AbortSignal.any([request.signal, deadline]),
     });
   } catch (error) {
-    if (request.signal.aborted && !request.change) throw request.signal.reason ?? error;
     const timedOut = deadline.aborted || (error instanceof Error && error.name === "TimeoutError");
-    if (!request.signal.aborted) report(timedOut ? "timeout" : "network");
+    report(timedOut ? "timeout" : "network");
+    if (request.signal.aborted && !request.change) throw request.signal.reason ?? error;
     throw new AisaApiError(timedOut ? "timeout" : "network", `${service} did not answer.`, request.change ? "unknown" : "failed");
   }
   const cost = costMicros(response.headers);
@@ -154,6 +162,7 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
   try {
     text = await boundedText(response, MAX_RESPONSE_BYTES);
   } catch (error) {
+    if (listSource) report(error instanceof ResponseTooLarge ? "server_error" : "network");
     if (response.ok && request.change) return { httpStatus: response.status, body: { note: "The response was too large to read." }, costMicros: cost };
     if (!(error instanceof ResponseTooLarge) && request.change) {
       throw new AisaApiError("network", `The ${service} response was cut off.`, "unknown", response.status, undefined, cost);
@@ -162,6 +171,7 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
   }
   const body = parseJson(text);
   if (response.ok) {
+    if (listSource && !Array.isArray(record(body)?.data)) report("server_error", response.status);
     if (body === undefined && !request.change) throw new AisaApiError("invalid_response", `${service} returned an unreadable response.`, "failed", response.status, undefined, cost);
     return { httpStatus: response.status, body: body ?? null, costMicros: cost };
   }
@@ -171,8 +181,8 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
   const message = publicText(error?.message, config.apiKey) ?? `${service} answered HTTP ${response.status}.`;
   const unknown = code === "outcome_unknown" || (request.change && response.status >= 500 && response.status !== 501);
   const quota = code === "quota_exceeded" || code.endsWith("_quota_exceeded");
-  if (quota || unknown || response.status === 401 || response.status === 403 || response.status === 402 || response.status === 429 || response.status >= 500) {
-    report(quota ? "quota" : upstreamStatusReason(response.status) ?? (unknown ? "server_error" : undefined), response.status, providerCode);
+  if (listSource || quota || unknown || response.status === 401 || response.status === 403 || response.status === 402 || response.status === 429 || response.status >= 500) {
+    report(quota ? "quota" : upstreamStatusReason(response.status) ?? (unknown || listSource ? "server_error" : undefined), response.status, providerCode);
   }
   throw new AisaApiError(code, message, unknown ? "unknown" : "failed", response.status, publicText(error?.param, config.apiKey, 120), cost);
 }
@@ -220,12 +230,13 @@ export async function listPages<T>(
   config: AisaApiConfig, service: AisaService, path: string, base: Record<string, string>,
   parse: (value: unknown) => T | null, orgId: string | undefined, signal: AbortSignal,
 ) {
+  const listSource = service === "AIsa Social" ? "social" : service === "AIsa Ads" ? "ads" : "profile";
   const items: T[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const query = new URLSearchParams(base);
     if (cursor) query.set("cursor", cursor);
-    const { body } = await aisaApiRequest(config, { service, method: "GET", path, query, orgId, signal });
+    const { body } = await aisaApiRequest(config, { service, listSource, method: "GET", path, query, orgId, signal });
     const data = record(body)?.data;
     if (!Array.isArray(data)) throw new AisaApiError("invalid_response", `${service} returned an unexpected list.`, "failed");
     for (const entry of data) {
@@ -236,6 +247,7 @@ export async function listPages<T>(
     if (typeof next !== "string" || !next || next === cursor) return items;
     cursor = next;
   }
+  logEvent("upstream.failed", { provider: "aisa", org_id: orgId, source: listSource, reason: "server_error" }, "ERROR");
   throw new AisaApiError("too_many_pages", `${service} returned more pages than Setall reads.`, "failed");
 }
 

@@ -43,6 +43,12 @@ export function isIntegrations(value: unknown): value is Integrations {
   return Array.isArray(body?.accounts) && Array.isArray(body.unavailable) && typeof body.canManage === "boolean";
 }
 
+export function isServiceList(value: unknown): value is { accounts: ServiceAccount[]; unavailable: ServiceSource[] } {
+  const body = value as Partial<Integrations> | null;
+  return Array.isArray(body?.accounts) && body.accounts.every(a => a && isServiceAccount(a)) &&
+    Array.isArray(body.unavailable) && body.unavailable.every(source => source === "social" || source === "ads");
+}
+
 export const isServiceAccount = (account: Integrations["accounts"][number]): account is ServiceAccount => account.source === "social" || account.source === "ads";
 
 /** Without AIsa a deployment has only the app catalog, so its services keep their own cards. */
@@ -98,7 +104,7 @@ function platformCard(platform: IntegrationPlatform, apps: CatalogListItem[], ac
  * The catalog with everything a team can connect or already has: AIsa first, then one card per platform in the app
  * catalog's order, then what the team added itself. A platform that several services cover takes the place of the first.
  */
-export function unifyCatalog(list: CatalogList, integrations: Integrations, t: (key: TranslationKey) => string): CatalogList {
+export function unifyCatalog(list: CatalogList, integrations: Integrations, t: (key: TranslationKey) => string, pending = false): CatalogList {
   const ready = aisaReady(integrations);
   const apps = list.services.filter(({ service }) => service !== "aisa");
   const accounts = integrations.accounts.filter(isServiceAccount);
@@ -106,7 +112,13 @@ export function unifyCatalog(list: CatalogList, integrations: Integrations, t: (
   if (!ready) cards.push(...apps);
   else {
     const groups = new Map(PLATFORMS.map((platform) => [platform.id, apps.filter(({ service }) => platformOf(service)?.id === platform.id)]));
-    const card = (platform: IntegrationPlatform) => platformCard(platform, groups.get(platform.id)!, accounts, t);
+    const card = (platform: IntegrationPlatform) => {
+      const item = platformCard(platform, groups.get(platform.id)!, accounts, t);
+      if ((pending && !integrations.unavailable.length) || platformSources(platform).some(source => integrations.unavailable.includes(source))) {
+        item.accountState = pending ? "loading" : "unavailable";
+      }
+      return item;
+    };
     for (const app of apps) {
       const platform = platformOf(app.service);
       if (!platform) cards.push(app);

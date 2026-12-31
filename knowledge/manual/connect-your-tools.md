@@ -23,6 +23,8 @@ Any member can connect a private or team account and share a private one later. 
 
 ## How to use it
 
+Browse while social and ad accounts load. If either list fails, choose **Retry**.
+
 Choose **Connect** on a [skill](skills.md). Admins can **Reconnect** expired social accounts, choosing one if several match.
 
 Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.

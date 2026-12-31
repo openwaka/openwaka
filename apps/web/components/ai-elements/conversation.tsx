@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ArrowDownIcon } from "lucide-react";
 import type { ComponentProps } from "react";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 
 export type ConversationProps = ComponentProps<typeof StickToBottom>;
@@ -27,7 +27,13 @@ export const ConversationContent = ({
   className,
   ...props
 }: ConversationContentProps) => {
-  const { scrollRef, state } = useStickToBottomContext();
+  const { scrollRef, state, stopScroll, isAtBottom } = useStickToBottomContext();
+  /** Where someone reads further up, or null while the conversation follows its end. */
+  const reading = useRef<number | null>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el?.clientHeight) reading.current = isAtBottom ? null : el.scrollTop;
+  }, [scrollRef, isAtBottom]);
 
   // The library follows the content only. What grows below the conversation, such as a long draft, would cover its end.
   useEffect(() => {
@@ -36,20 +42,28 @@ export const ConversationContent = ({
     // Removing a file or warning grows the viewport. The browser can clamp scrollTop
     // before ResizeObserver fires. A clamp to the end is not a scroll up to read history.
     const keepFollowing = () => {
+      if (reading.current !== null && el.clientHeight) reading.current = el.scrollTop;
       if (state.isAtBottom && el.scrollHeight - el.clientHeight - el.scrollTop <= 1) {
         state.ignoreScrollToTop = el.scrollTop;
       }
     };
     el.addEventListener("scroll", keepFollowing, true);
+    let hidden = !el.clientHeight;
     const observer = new ResizeObserver(() => {
-      if (state.isAtBottom) state.scrollTop = state.calculatedTargetScrollTop;
+      const shown = hidden && el.clientHeight > 0, at = reading.current;
+      hidden = !el.clientHeight;
+      // The library takes a hidden conversation for one at its end, and would leave the place someone was reading at.
+      if (shown && at !== null) {
+        stopScroll();
+        el.scrollTop = at;
+      } else if (state.isAtBottom) state.scrollTop = state.calculatedTargetScrollTop;
     });
     observer.observe(el);
     return () => {
       observer.disconnect();
       el.removeEventListener("scroll", keepFollowing, true);
     };
-  }, [scrollRef, state]);
+  }, [scrollRef, state, stopScroll]);
 
   return (
     <StickToBottom.Content

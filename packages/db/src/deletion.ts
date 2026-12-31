@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureMainChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
 import { deleteConnections } from "./connector-tool-policy";
 import { conversationFilePrefix } from "./fs/object-fs";
@@ -644,7 +644,8 @@ export async function deleteOrganizationDatabaseRecords(
     }
     const storageCleanupIds = input.storageCleanup ? await queuePrivateStorageCleanup(tx, input.storageCleanup) : [];
     return { deleted: true, storageCleanupIds };
-  }, { timeout: 15_000 });
+    // Each membership, also one that ended, takes a pass over the chat state of all teams.
+  }, { timeout: 60_000 });
 }
 
 /** The content-free rows that anchor the charges of these chats. */
@@ -692,7 +693,7 @@ export async function deleteJobConversations(tx: Database, organizationId: strin
   );
   const ids = (await tx.select({ id: chat.id }).from(chat).where(chats)).map(({ id }) => id);
   if (ids.length) {
-    const own = await ensureChat({ organizationId, platform: "web", channelId: webThreadId(memberId), threadRootId: memberId, chatType: "p2p" }, tx);
+    const own = await ensureMainChat(organizationId, memberId, tx);
     await tx.update(reminder).set({ chatId: own.id }).where(and(eq(reminder.organizationId, organizationId), inArray(reminder.chatId, ids)));
     await tx.update(message).set({ chatId: own.id }).where(chargeAnchors(tx, organizationId, chats));
     await tx.delete(chat).where(chats);

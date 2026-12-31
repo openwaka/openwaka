@@ -47,7 +47,7 @@ async function getJson(url: string) {
 export type { MeOrganization } from "../contracts/me";
 
 export async function fetchMeContext(): Promise<{ status: number; body: Partial<MeContextBody> & { error?: unknown } }> {
-  const { status, body } = await getJson("/api/me/context?goals=1&activity=1");
+  const { status, body } = await getJson("/api/me/context?goals=1&activity=1&unifiedGoals=1");
   if (status !== 200) return { status, body };
   const parsed = MeContextResponseSchema.safeParse(body);
   return { status, body: parsed.success ? parsed.data : {} };
@@ -94,8 +94,8 @@ export function fetchEventDestinations(orgId: string, view: "destinations" | "te
 }
 
 /** What the member gave Waka to do, with their separate conversations. */
-export function fetchOrgJobs(orgId: string) {
-  return getJson(`/api/orgs/${orgId}/jobs`);
+export function fetchOrgJobs(orgId: string, archived: boolean) {
+  return getJson(`/api/orgs/${orgId}/jobs${archived ? "?archived=1" : ""}`);
 }
 
 export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
@@ -124,7 +124,8 @@ export function changeActivity(orgId: string, id: string, change: ActivityChange
   return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { id, change });
 }
 
-export type OrgGoalChange = { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+export type OrgGoalChange = { action: "pause" | "complete" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+  | { action: "reopen"; capCredits?: number }
   /** Everyone who may open the conversation, besides the owner. */
   | { action: "people"; memberIds: string[] }
   /** Offer the goal to one of them. Null ends the offer. */

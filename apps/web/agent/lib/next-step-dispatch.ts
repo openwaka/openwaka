@@ -28,7 +28,7 @@ type AttachSessionFn = RouteHandlerArgs<unknown>["attachSession"];
 /** Strip per-message attributes carried by the original turn so the button turn starts cleanly. */
 const ONE_MESSAGE = new Set([
   "webMessageId", "webDeviceId", "webAudience", "webIntroduction", "webAnswers", "webModelCommand",
-  "slackModelCommand", "slackFollow", "teamsFollow", "continuesRun",
+  "slackModelCommand", "slackPrompt", "slackFollow", "teamsFollow", "continuesRun",
   CONTINUED_RUN, CONTINUED_REQUEST,
   NEXT_STEP_ACTION_TOKEN_ATTR, NEXT_STEP_ACTION_ORG_ATTR, NEXT_STEP_ACTION_MEMBER_ATTR,
 ]);
@@ -97,15 +97,16 @@ export function trackNextStepActionsShown(
   });
 }
 
-function trackNextStepActionClicked(
+export function trackNextStepActionClicked(
   record: Pick<StoredNextStepActionSet, "orgId" | "userId" | "token" | "channel" | "clickedClient">,
   kind: NextStepAction["kind"],
+  clickId = record.token,
 ): void {
   captureProductEvent("waka_next_step_action", {
     orgId: record.orgId,
     userId: record.userId,
     source: "agent",
-    key: `clicked:${record.token}`,
+    key: `clicked:${clickId}`,
   }, {
     action: "clicked",
     channel: record.channel,

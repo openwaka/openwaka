@@ -40,6 +40,22 @@ test("attributes keep only allowlisted, short, scalar values", () => {
   assert.deepEqual(eventAttributes("turn.completed", { duration_ms: 1200, trigger: null }), { event: "turn.completed", duration_ms: 1200 });
 });
 
+test("only upstream failures retain bounded HTTP statuses and provider codes", () => {
+  const code = "A.b_9".repeat(16);
+  for (const http_status of [100, 599]) {
+    assert.deepEqual(eventAttributes("upstream.failed", { code, http_status }), { event: "upstream.failed", code, http_status });
+  }
+  for (const http_status of [99, 600, 403.5, "403"]) {
+    assert.deepEqual(eventAttributes("upstream.failed", { http_status }), { event: "upstream.failed" });
+  }
+  for (const invalid of ["", code + "x", " bad", "bad-code", 403]) {
+    assert.deepEqual(eventAttributes("upstream.failed", { code: invalid }), { event: "upstream.failed" });
+  }
+  for (const event of ["model.failed", "turn.failed"] as const) {
+    assert.deepEqual(eventAttributes(event, { code, http_status: 403 }), { event });
+  }
+});
+
 test("health and HTTP failure attributes keep booleans and longer detail and route values", () => {
   assert.deepEqual(eventAttributes("channel.health", { platform: "telegram", ok: false, reason: "webhook_error", detail: "d".repeat(150) }), {
     event: "channel.health", platform: "telegram", ok: false, reason: "webhook_error", detail: "d".repeat(100),

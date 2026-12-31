@@ -31,7 +31,8 @@ export const events = {
   },
   waka_job_started: { start: ["written", "suggested", "task"] },
   waka_chat_list_used: {
-    action: ["new", "open", "delete"], target: ["main", "other"], indicator: ["none", "working", "asks", "unread"], surface: ["sidebar", "sheet", "header"],
+    action: ["new", "open", "delete", "search"], target: ["main", "other"], indicator: ["none", "working", "asks", "unread"],
+    group: ["pinned", "recent", "archived"], surface: ["sidebar", "sheet", "header", "search", "keyboard"],
   },
   waka_schedule_form_opened: { entry_point: ["task_list", "task_detail"], mode, prefilled: "boolean" },
   waka_schedule_save_failed: { phase: ["validation", "save"], reason: ["title", "instruction", "schedule", "target", "aisaBudget", "save"], mode, schedule_kind },
@@ -45,7 +46,7 @@ export const events = {
   waka_goal_draft_started: {},
   waka_goal_plan_decided: { decision: ["approved", "declined"], cap_changed: "boolean", surface: ["goal", "chat"] },
   waka_goal_answered: { kind: ["question", "approval"], method: ["button", "message"], by: ["owner", "participant"] },
-  waka_goal_changed: { action: ["pause", "resume", "stop", "cap", "visibility", "people", "offer", "take_back", "decline", "accept", "take_over"] },
+  waka_goal_changed: { action: ["pause", "complete", "resume", "reopen", "stop", "cap", "visibility", "people", "offer", "take_back", "decline", "accept", "take_over"] },
   waka_team_goals_opened: { goal_count: "count", private_count: "count", waiting_count: "count" },
   waka_activity_opened: { approval_count: "count", goal_count: "count", run_count: "count" },
   waka_activity_action: { action: ["open", "dismiss", "remove", "undo"], item: ["approval", "goal", "run"] },

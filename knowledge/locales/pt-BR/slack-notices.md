@@ -14,6 +14,7 @@ Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartõ
 
 ## Como usar
 
+- **Faça outra pergunta.** Ao terminar uma tarefa, a Waka pode mostrar até três botões. Em canais internos verificados, cada membro pode usar cada botão de pergunta uma vez. A conversa mostra quem perguntou e o texto do botão. A Waka responde com as permissões de quem clicou. Os botões ficam disponíveis por sete dias ou até que quem fez o pedido envie outra mensagem ou agende a tarefa nesse cartão. Só essa pessoa pode agendar ou usar os botões em mensagens diretas. As regras de aprovação continuam iguais. Admins podem desativar as sugestões em Membros → Configurações.
 - **Abrir um cartão que está na sua DM.** Use o link do aviso que a Waka deixa na conversa em que você fez o pedido. As outras pessoas não veem o aviso nem o cartão.
 - **Publicar em um canal com pessoas de fora.** Peça em um canal interno: “Publique este resumo em #partner-launch.” O cartão com o texto aparece na mesma conversa, e só você pode aprovar. **Ver tudo** mostra o restante de um texto longo. Depois, a Waka responde ali com o link da mensagem.
 - **Saber o que um botão fez.** Uma linha substitui o rascunho na sua DM: publicado, com o link, ou descartado. Se a Waka não conseguiu publicar, ela explica o motivo e o rascunho continua lá. Resolva a causa, por exemplo convidando @Waka para o canal, e clique de novo.

@@ -195,6 +195,16 @@ test("the same message delivered twice at the same time starts one turn", async 
   assert.deepEqual(turnsOf(member), ids(message));
 });
 
+test("the submitted video link goes to the original WhatsApp number", async () => {
+  const member = await linkedMember();
+  const auth = whatsappAuth({ ...member, orgId: organizationId }, { waUserId: member.waUserId });
+  const { postVideoNotice } = await import("./video-notice");
+  const text = "Your video is ready.\n\nhttps://example.com/wave.mp4?part=1&x=2";
+  await postVideoNotice(auth, { platform: "whatsapp", channelId: member.threadId, chatType: "p2p" }, text, randomUUID());
+  assert.equal(posted.at(-1)?.to, member.waUserId);
+  assert.equal(posted.at(-1)?.text?.body, text);
+});
+
 test("links reach WhatsApp as plain addresses", async () => {
   const member = await linkedMember();
   const { deliverWhatsapp } = await import("../channels/whatsapp");

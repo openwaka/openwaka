@@ -10,7 +10,7 @@ import type { ChatAppId } from "@/lib/chat-apps";
 import { chatHref, lastReplyAt, openChat, showPane, type ChatPanes } from "@/lib/conversations";
 import { useLocale } from "@/lib/i18n";
 import { noteMainChatLeft, noteMainChatRead, readMainChat } from "@/lib/main-chat-read";
-import { useOrgResource } from "@/lib/org-data";
+import { useOrgResource, usePlaceJob } from "@/lib/org-data";
 
 /** How many conversations stream at once. A browser opens only six connections to a server without HTTP/2, and the page needs some. */
 const STREAMS = 4;
@@ -30,7 +30,8 @@ function Conversations({ orgId, chatApps }: { orgId: string; chatApps: ChatAppId
   const { t } = useLocale();
   const workspace = useChatWorkspace();
   const { live, gone, draftId, keepDraft, report, retract, show, focus, takeFocus } = workspace;
-  const { open: named, title, jobs, reload, update } = useChats();
+  const place = usePlaceJob();
+  const { open: named, title, jobs, reload } = useChats();
   const open = named ?? { fresh: false };
   const current = open.id ?? MAIN_CHAT;
   const [panes, setPanes] = React.useState<ChatPanes>({ order: [current], recent: [current] });
@@ -46,12 +47,10 @@ function Conversations({ orgId, chatApps }: { orgId: string; chatApps: ChatAppId
   }, [id, fresh, draftId, keepDraft]);
 
   // The server marks a conversation as read when the page reads it. The list learns it at its next read.
-  const unread = [...jobs?.mine ?? [], ...jobs?.team ?? []].some((job) => job.id === id && job.state === "ready");
+  const unread = jobs.find((job) => job.id === id && job.state === "ready");
   React.useEffect(() => {
-    if (!unread) return;
-    const read = (list: NonNullable<typeof jobs>["mine"]) => list.map((job) => job.id === id && job.state === "ready" ? { ...job, state: "idle" as const, news: null } : job);
-    void update((list) => list && { mine: read(list.mine), team: read(list.team) });
-  }, [unread, id, update]);
+    if (unread) place(orgId, unread.id, { ...unread, state: "idle", news: null });
+  }, [unread, orgId, place]);
 
   React.useEffect(() => {
     if (!id || !title) return;
@@ -77,7 +76,7 @@ function Conversations({ orgId, chatApps }: { orgId: string; chatApps: ChatAppId
       },
       onRefused: async () => {
         const list = await reload();
-        if (!list || [...list.mine, ...list.team].some((job) => job.id === chat)) return false;
+        if (!list || list.some((job) => job.id === chat)) return false;
         retract(chat);
         if (openChat(new URLSearchParams(window.location.search)).id === chat) window.history.replaceState(null, "", chatHref({ id: chat, fresh: true }));
         return true;

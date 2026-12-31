@@ -35,7 +35,7 @@ import { RevealMore } from "@/components/reveal-more";
 import { fetchConnectorCatalog, fetchIntegrations } from "@/lib/api/real-client";
 import { DICTIONARY, useLocale, type TranslationKey } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
-import { isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
+import { isCatalogList, isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
 import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 import { PluginImport } from "./plugin-import";
@@ -73,12 +73,6 @@ export type CatalogList = {
   categories: CatalogCategory[];
   services: CatalogListItem[];
 };
-
-function isCatalogList(value: unknown): value is CatalogList {
-  if (!value || typeof value !== "object") return false;
-  const row = value as Record<string, unknown>;
-  return (row.runtime === "ready" || row.runtime === "unconfigured") && Array.isArray(row.services) && Array.isArray(row.categories);
-}
 
 /** Cards rendered at a time. One batch is taller than a large screen; the next is added before its end scrolls into view. */
 const BATCH = 48;
@@ -118,8 +112,17 @@ export function ConnectorView() {
   const pluginCount = plugins.visible?.length ?? 0;
   const pluginTotal = plugins.items?.length ?? 0;
   const pluginId = searchParams.get("plugin");
-  const addCustom = canManageOrg && <AddCustom key={organizationId}
-    install={pluginAdmin && pluginTeam ? () => setImporting(pluginTeam) : undefined} reload={() => { mcp.reload(); rest.reload(); }} />;
+  const canAddPersonal = Boolean(mcp.body?.canAddPersonal ?? rest.canAddPersonal);
+  const canAddCustom = canManageOrg || canAddPersonal;
+  const addCustom = canAddCustom && (
+    <AddCustom
+      key={organizationId}
+      canAddTeam={canManageOrg}
+      canAddPersonal={canAddPersonal}
+      install={pluginAdmin && pluginTeam ? () => setImporting(pluginTeam) : undefined}
+      reload={() => { mcp.reload(); rest.reload(); }}
+    />
+  );
   const installDialog = pluginAdmin && pluginTeam && importing === pluginTeam
     ? <PluginImport key={pluginTeam} orgId={pluginTeam} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
   const catalog = React.useMemo(

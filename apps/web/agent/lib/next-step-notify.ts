@@ -25,6 +25,8 @@ export function nextStepTaskUrl(orgId: string, taskId: string, env: Record<strin
   }
 }
 
+export const slackButtonLabel = (action: NextStepAction) => [...action.label].slice(0, 75).join("");
+
 /** Build Slack Block Kit blocks for an open set of next-step buttons. */
 export function slackNextStepOpenMessage(token: string, actions: readonly NextStepAction[], locale: Locale): { text: string; blocks: Record<string, unknown>[] } {
   const copy = NEXT_STEP_COPY[locale];
@@ -37,7 +39,7 @@ export function slackNextStepOpenMessage(token: string, actions: readonly NextSt
         elements: actions.map((action, index) => ({
           type: "button",
           action_id: `${SLACK_NEXT_STEP_ACTION_PREFIX}${index}`,
-          text: { type: "plain_text", text: [...action.label].slice(0, 75).join(""), emoji: true },
+          text: { type: "plain_text", text: slackButtonLabel(action), emoji: true },
           value: JSON.stringify({ t: token, i: index }),
         })),
       },

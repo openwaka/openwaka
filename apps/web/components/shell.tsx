@@ -11,6 +11,7 @@ import { goalsWaiting, useGoals } from "@/hooks/use-goals";
 import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { ChatBar, ChatNavItem, LIST_END, RecentChats } from "@/components/chat-list";
+import { ChatSearch } from "@/components/chat-search";
 import { ChatWorkspaceProvider, useChatWorkspace } from "@/components/chat-workspace";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
@@ -200,12 +201,14 @@ function isSettingsPath(pathname: string): boolean {
 /** The rows, each with the place of its page: what is set up once stands before the documents and files. */
 const ROW_ORDER = ["chat", "activity", "goals", "channels", "reminders", "connector", "docs", "files", "skills"];
 
+const inRows = (items: NavItemConfig[]) => ROW_ORDER.flatMap((key) => items.filter((item) => item.key === key));
+
 /** The main navigation as rows. The narrow sidebar has two groups with a line between them. */
 function MainNav({ pathname, items }: { pathname: string; items: NavItemConfig[] }) {
   if (useNavRows()) {
     return (
       <SidebarMenu className="gap-0.5">
-        {ROW_ORDER.flatMap((key) => items.filter((item) => item.key === key)).map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
+        {inRows(items).map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
       </SidebarMenu>
     );
   }
@@ -319,9 +322,10 @@ function GoalsCount() {
 }
 
 /** The button that opens the menu on a narrow screen, with a mark while a goal waits. */
-function MenuButton({ goals }: { goals: boolean }) {
+function MenuButton({ goals, unifiedGoals }: { goals: boolean; unifiedGoals: boolean }) {
   const { t } = useLocale();
-  const count = goalsWaiting(useGoals(goals).data);
+  const data = useGoals(goals && !unifiedGoals).data;
+  const count = unifiedGoals ? 0 : goalsWaiting(data);
   return (
     <span className="relative -ml-1 flex">
       <SidebarTrigger />
@@ -336,6 +340,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
   const { follow } = useChatWorkspace();
   const { t } = useLocale();
   const { showSkillsNav } = useSkillsWorkspace();
+  const { unifiedGoals } = useWorkbenchOrg();
   const { locked, href } = useNavTarget(item);
   const warm = useWarmLink(href);
   const Icon = item.icon;
@@ -343,7 +348,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
   if (rows && item.key === "chat" && !locked) return <ChatNavItem icon={<Icon />} name={name} row={ROW} />;
   // From another conversation back to the main chat, on the same page.
   const onNavigate = item.key === "chat" ? (event: { preventDefault(): void }) => follow(event, { fresh: false }) : undefined;
-  const count = locked ? null : item.key === "activity" ? <ActivityCount /> : item.key === "goals" ? <GoalsCount /> : null;
+  const count = locked ? null : item.key === "activity" ? <ActivityCount /> : item.key === "goals" && !unifiedGoals ? <GoalsCount /> : null;
   if (!rows) {
     return (
       <SidebarMenuItem>
@@ -382,7 +387,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
  * `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits.
  * `goalsHint` and `activityHint`: whether the menu showed Goals and Activity the last time.
  */
-export function Shell({ children, billing = null, goalsHint, activityHint, communityUrl = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean; communityUrl?: string | null }) {
+export function Shell({ children, billing = null, goalsHint, activityHint, unifiedGoalsHint, communityUrl = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean; unifiedGoalsHint?: boolean; communityUrl?: string | null }) {
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
@@ -420,7 +425,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, commu
   return (
     <>
       <title>{pageTitle}</title>
-      <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
+      <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint} unifiedGoalsHint={unifiedGoalsHint} billingEnabled={billing !== null}>
         <ChatWorkspaceProvider><SkillsWorkspaceProvider>
           <SidebarProvider style={{ "--sidebar-width": rail.width } as React.CSSProperties}>
             <ShellFrame pathname={pathname} settings={settings} billing={billing} communityUrl={communityUrl}>
@@ -448,9 +453,15 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const skillsPage = isSkillsPath(pathname);
   const chatPage = pathname === "/chat";
   const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
-  const { orgId, setupRequired, goals, activity } = useWorkbenchOrg();
-  const mainNav = <MainNav pathname={pathname} items={NAV_CONFIG.filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity"))} />;
-  const settingsNav = <SettingsNav pathname={pathname} items={billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing")} />;
+  const { orgId, setupRequired, goals, activity, unifiedGoals } = useWorkbenchOrg();
+  const mainItems = NAV_CONFIG
+    .filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity") && (!unifiedGoals || item.key !== "reminders"))
+    .map((item) => unifiedGoals && item.key === "goals"
+      ? { ...item, match: (p: string) => p.startsWith("/goals") || p.startsWith("/reminders") }
+      : item);
+  const settingsItems = billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing");
+  const mainNav = <MainNav pathname={pathname} items={mainItems} />;
+  const settingsNav = <SettingsNav pathname={pathname} items={settingsItems} />;
   // The skills list reads ?file= from the URL and needs a Suspense boundary.
   const skillsList = <React.Suspense fallback={null}><SkillsSidebarContent /></React.Suspense>;
   const setup = useSetupStatus(pathname, billing !== null);
@@ -467,6 +478,9 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
     <>
       {/* While setup holds an admin they go back to it after each step, and it shows what the step brought. */}
       {orgId && setup.rewards && !setupRequired ? <RewardToasts orgId={orgId} rewards={setup.rewards} /> : null}
+      {orgId && !setupRequired ? (
+        <React.Suspense fallback={null}><ChatSearch pages={[...inRows(mainItems), ...settingsItems].map(({ titleKey, href }) => ({ name: t(titleKey), href }))} /></React.Suspense>
+      ) : null}
       <Sidebar collapsible="offcanvas" finalFocus={afterSheet}>
         {rows ? (
           <>
@@ -513,10 +527,10 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
         {/* Narrow screens use a navigation button in the header to open the sidebar. A goal's page has a header of its own. */}
         {goalPage && pathname !== "/goals" ? null : chatPage ? chatBar ? (
           <React.Suspense fallback={<div className="h-12 shrink-0 border-b border-border" />}>
-            <ChatBar menu={isMobile ? <MenuButton goals={goals} /> : null} />
+            <ChatBar menu={isMobile ? <MenuButton goals={goals} unifiedGoals={unifiedGoals} /> : null} />
           </React.Suspense>
         ) : null : <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:hidden">
-          <MenuButton goals={goals} />
+          <MenuButton goals={goals} unifiedGoals={unifiedGoals} />
           <WakaMark className="size-6" />
           <span className="text-[15px] font-semibold">{t("appName")}</span>
         </header>}

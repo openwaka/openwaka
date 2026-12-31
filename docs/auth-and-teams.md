@@ -63,6 +63,7 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
   - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md));
   - about a [request to open a Doc](architecture.md#requests-to-open-a-doc), to whoever decides and, once it is allowed, to the person who asked. Someone whom Setall reaches in Slack, Teams, Telegram or iMessage gets no email.
   - to the team's admins when a team custom MCP server [needs a new sign-in](integrations.md#oauth), or to the owner alone when a personal custom MCP server needs a new sign-in.
+  - to the team's admins when a member asks for a [recommended plugin](skills.md#recommended-plugins). This one is sent before the answer, so the page can say who got it.
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 
@@ -300,6 +301,7 @@ There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). B
 | Edit team name, avatar, agent name, reply language and time zone; transfer admin; delete the team | no | yes |
 | Billing: plan, top-ups, auto top-up, invoices | read balance, plan and runway; ask an admin | yes ([billing.md](billing.md)) |
 | Create, edit, turn off or delete team skills, in the console or through chat | read, and [submit a draft](skills.md#a-members-draft) from chat while the `skill-submissions` flag is on for the team | yes, and publish or return members' drafts ([skills.md](skills.md)) |
+| Install, update, turn off or uninstall plugins, while the `plugin-preview` flag is on for the team | see them; ask an admin for a [recommended one](skills.md#recommended-plugins) | yes ([skills.md](skills.md#installed-plugin-packages)) |
 | Add, edit, delete team REST APIs and MCP servers; team-wide connector accounts and OAuth app settings | no | yes ([integrations.md](integrations.md)) |
 | Connector accounts | own: share with chosen teammates or the whole team, and keep managing them; use those shared with them | the same, and manage every team account ([integrations.md](integrations.md#who-can-use-an-account)) |
 | [Automations](scheduled-tasks.md) | their own; may pause a team task on a schedule | manage every one they can see |

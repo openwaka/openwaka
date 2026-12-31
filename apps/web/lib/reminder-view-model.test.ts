@@ -19,6 +19,7 @@ import {
   otherCreators,
   runHistoryCsv,
   shiftWeek,
+  plannedSlots,
   weekEntries,
   weekStartOf,
 } from "./reminder-view-model";
@@ -58,7 +59,7 @@ function event(input: Partial<Omit<EventItem, "source">> & { id: string; source?
   return {
     title: input.id, instruction: "", filterDescription: null, handlerType: "agent", scriptSource: null,
     deliveryChannel: "web", deliveryPlatform: null, deliverySlackChannel: null, createdBy: null, mine: true,
-    visibility: "org", status: "active", createdAt: "", lastRunAt: null, lastRun: null, lastError: null, canManage: true,
+    visibility: "org", status: "active", createdAt: "", lastRunAt: null, lastRun: null, lastError: null, consecutiveFailures: 0, canManage: true,
     ...input,
     source: {
       id: "source", name: "Store", kind: "webhook", appTriggerId: null, appTriggerConfig: null, lastCheckAt: null, connectionId: null, missingSubscription: false,
@@ -235,6 +236,16 @@ describe("calendar week", () => {
     const task = item({ id: "daily", weeklyFrom: "2026-11-06T02:00:00Z", nextRunAt: "2026-11-05T01:00:00Z" });
     assert.deepEqual(weekEntries([task], start, SH, now).map(entry => entry.day), [3, 4]);
     assert.deepEqual(weekEntries([task], shiftWeek(start, 1, SH), SH, now).map(entry => entry.day), [4]);
+  });
+
+  it("plans an active task's slots inside a window, and none that are past", () => {
+    const start = weekStartOf(now, SH), end = shiftWeek(start, 1, SH);
+    const slots = (task: Parameters<typeof plannedSlots>[0], from = start, to = end) => plannedSlots(task, from, to, now).map((at) => at.toISOString());
+    assert.deepEqual(slots(item({ id: "daily" })), ["2026-11-05T01:00:00.000Z", "2026-11-06T01:00:00.000Z", "2026-11-07T01:00:00.000Z", "2026-11-08T01:00:00.000Z"]);
+    // The end itself belongs to the next window.
+    assert.deepEqual(slots(item({ id: "daily" }), start, new Date("2026-11-05T01:00:00Z")), []);
+    assert.deepEqual(slots(item({ id: "daily" }), shiftWeek(start, -1, SH), start), []);
+    assert.deepEqual(slots(item({ id: "daily", status: "paused" })), []);
   });
 
   it("collapses an interval task into one cell a day, and skips paused tasks' future", () => {

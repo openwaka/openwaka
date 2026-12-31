@@ -104,7 +104,7 @@ import { NEXT_STEP_ACTION_AUTH_ATTRS } from "../lib/next-step-dispatch";
 import { answerScheduledBudget, hasOpenCard, hasScheduledCard, messageScheduledBudget, scheduledOutcome, showScheduledBudget, stepReview } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalReplyAuth, goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
-import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
+import { sharedSlackThread, slackMemberAuth, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
 import { slackEventMessage } from "../lib/slack-event-access";
 import {
@@ -184,17 +184,6 @@ import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
 import { audioFile } from "../lib/audio-file";
 import { SLACK_FILE_LIMIT } from "../lib/whatsapp-files";
-
-function slackMemberAuth(connection: SlackWebhookConnection, member: NonNullable<Awaited<ReturnType<typeof resolveSlackMember>>>,
-  slackUserId: string, slackThreadId: string, extra?: Record<string, string>) {
-  const auth = memberAuth("waka-slack", member, {
-    slackTeamId: connection.slackTeamId, slackUserId, slackThreadId, ...extra,
-  });
-  // Eve persists the principal (including issuer), but not its attributes, on delivery.admitted.
-  // Bind a shared caller to the exact Slack account and membership even after relinking.
-  if (sharedSlackThread(slackThreadId, connection)) auth.issuer = `slack:${connection.id}:${member.memberId}:${slackUserId}`;
-  return auth;
-}
 
 function externalAuth(orgId: string, slackTeamId: string, slackUserId: string, slackThreadId: string) {
   const store = slackWebhookContext.getStore();
@@ -544,6 +533,9 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
         await colleagueWaiting(session!.id, state.blocked, channelId, await slackTeamLocale(member.orgId)));
     }
     return null;
+  }
+  if (!ctx.edit && !topLevel) {
+    void retireSlackNextStepActions(member.orgId, member.memberId, connection.slackTeamId, channelId, threadTs);
   }
   // Evaluate the original mrkdwn before Eve wraps the text in thread context and guidance.
   store.keepInteractionOpen = shouldKeepSlackInteractionOpen(message.text, connection.botUserId);

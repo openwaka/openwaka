@@ -30,11 +30,24 @@ test("single email attachments and recipient receive fresh review in web chat", 
     `SELECT m.id AS "memberId", u.id AS "userId" FROM member m JOIN "user" u ON u.id = m."userId" WHERE m."organizationId" = $1 AND u.email = $2`,
     [team.id, admin.email]);
   const connector = await startFakeConnector({ memberData: true });
-  const { providerConfigId, connectedAccountId } = connector.seedAccount("gmail", memberId);
-  await t.query(
-    `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId", "remoteProjectId", "providerConfigId", "ownerMemberId", "remoteUserId", "updatedAt")
-     VALUES ($1, $2, 'gmail', 'Tom', 'active', $3, $4, $5, $6, $7, $7, now())`,
-    [randomUUID(), team.id, userId, connectedAccountId, connector.env.OOMOL_PROJECT_ID, providerConfigId, memberId]);
+  connector.addServices([["googlecalendar", "Google Calendar"]]);
+  connector.addActions([
+    { service: "gmail", actionId: "gmail.reply", operationType: "write", description: "Reply to an email thread.",
+      inputSchema: { type: "object", properties: { threadId: { type: "string" }, to: { type: "string" }, body: { type: "string" } } } },
+    { service: "googlecalendar", actionId: "googlecalendar.create_event", operationType: "write", description: "Create a calendar event.",
+      inputSchema: { type: "object", properties: { calendarId: { type: "string" }, sendUpdates: { type: "string" }, event: { type: "object" } } } },
+  ]);
+  for (const service of ["gmail", "googlecalendar"]) {
+    const { providerConfigId, connectedAccountId } = connector.seedAccount(service, memberId);
+    await t.query(
+      `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId", "remoteProjectId", "providerConfigId", "ownerMemberId", "remoteUserId", "updatedAt")
+       VALUES ($1, $2, $8, 'Tom', 'active', $3, $4, $5, $6, $7, $7, now())`,
+      [randomUUID(), team.id, userId, connectedAccountId, connector.env.OOMOL_PROJECT_ID, providerConfigId, memberId, service]);
+  }
+  const followUp = { threadId: "conversation-173", to: "reader@example.test", body: "Does Tuesday still work for you?" };
+  const meeting = { calendarId: "primary", sendUpdates: "all", event: { summary: "Demo", attendees: [{ email: followUp.to }],
+    start: { dateTime: "2027-01-05T10:00:00+08:00", timeZone: "Asia/Shanghai" },
+    end: { dateTime: "2027-01-05T10:30:00+08:00", timeZone: "Asia/Shanghai" } } };
 
   let serial = 0;
   const gateway = createServer(async (req, res) => {
@@ -47,14 +60,16 @@ test("single email attachments and recipient receive fresh review in web chat", 
     if (req.method !== "POST" || !req.url.endsWith("/language-model")) return void res.writeHead(404).end();
     const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
     const lastUser = JSON.stringify(prompt.findLast((m) => m.role === "user"));
-    const input = lastUser.includes("QA180-RECIPIENT") ? newRecipient
+    const input = lastUser.includes("REVIEW-MEETING") ? meeting : lastUser.includes("REVIEW-REPLY") ? followUp
+      : lastUser.includes("QA180-RECIPIENT") ? newRecipient
       : lastUser.includes("QA180-REVISED") ? revised
       : lastUser.includes("QA180-ORIGINAL") ? original : null;
     res.setHeader("content-type", "text/event-stream");
     if (!input) return void res.end(reply(INTRO));
     if (prompt.at(-1).role === "tool") return void res.end(reply("The selected mail action is settled."));
     res.end(sse({ type: "tool-call", toolCallId: "mail-" + ++serial, toolName: "integration_execute",
-      input: JSON.stringify({ actionId: "gmail.send_email", scope: "personal", account: "Tom", language: "en", askFirst: true, input }) }) + finish("tool-calls"));
+      input: JSON.stringify({ actionId: input === meeting ? "googlecalendar.create_event" : input === followUp ? "gmail.reply" : "gmail.send_email",
+        scope: "personal", account: "Tom", language: "en", askFirst: true, input }) }) + finish("tool-calls"));
   }).listen(0, "127.0.0.1");
   await once(gateway, "listening");
   let web;
@@ -105,6 +120,30 @@ test("single email attachments and recipient receive fresh review in web chat", 
     await replies.filter({ hasText: "The selected mail action is settled." }).nth(1).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(connector.attempts.map(call => call.input), [revised, newRecipient]);
     t.assert.deepEqual(connector.executions.map(call => call.status), [200, 200]);
+
+    for (const [message, lines, caption] of [
+      ["REVIEW-REPLY Reply in the same conversation.", ["Reply in the original email thread", followUp.body],
+        "Check the recipient and reply without a technical thread number."],
+      ["REVIEW-MEETING Schedule the demo.", ["Default calendar", "Notify all guests", "Title: Demo", "Asia/Shanghai", "10:30"],
+        "Check the calendar, guest notifications, event title and local times before approving."],
+    ]) {
+      const settled = replies.filter({ hasText: "The selected mail action is settled." });
+      const completed = await settled.count();
+      await send(message);
+      for (const reload of [false, true]) {
+        if (reload) await page.reload();
+        await approve().waitFor({ timeout: 60_000 });
+        const card = replies.filter({ has: approve() });
+        const text = await card.innerText();
+        for (const line of [followUp.to, ...lines]) t.assert.ok(text.includes(line), text);
+        t.assert.doesNotMatch(text, /conversation-173|thread id|calendar id|send updates|primary/);
+      }
+      await t.screenshot(page, message.split(" ")[0].toLowerCase(), { caption });
+      await page.getByRole("button", { name: "Deny", exact: true }).click();
+      await approve().waitFor({ state: "detached" });
+      await settled.nth(completed).waitFor({ timeout: 60_000 });
+    }
+    t.assert.deepEqual(connector.attempts.map(call => call.input), [revised, newRecipient], "denied requests were never sent");
   } finally {
     await web?.stop();
     await new Promise(resolve => gateway.close(resolve));

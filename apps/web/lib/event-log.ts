@@ -11,7 +11,7 @@ export type EventName =
   | "turn.completed" | "turn.failed" | "agent.report" | "channel.send_failed" | "webhook.failed" | "channel.health" | "http.failed"
   | "slack.inbound" | "slack.history_read"
   | "billing.failed" | "email.inbound_rejected" | "email.send_failed" | "sandbox.failed" | "storage.failed" | "upstream.failed" | "model.failed" | "trace.export_failed";
-export type EventAttributes = Partial<Record<(typeof KEYS)[number], string | number | boolean | null | undefined>>;
+export type EventAttributes = Partial<Record<(typeof KEYS)[number] | "http_status" | "code", string | number | boolean | null | undefined>>;
 type Severity = "INFO" | "WARN" | "ERROR";
 type EventRecord = {
   eventName: EventName; body: EventName; severityNumber: number; severityText: Severity;
@@ -51,6 +51,10 @@ export function eventLogsEnabled(env: Record<string, string | undefined>): boole
   return Boolean(env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim() || env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT?.trim());
 }
 
+export function upstreamErrorCode(value: unknown): string | undefined {
+  return typeof value === "string" && /^[A-Za-z0-9_.]{1,80}$/.test(value) ? value : undefined;
+}
+
 export function eventAttributes(name: EventName, attributes: EventAttributes): Record<string, string | number | boolean> {
   const fields: Record<string, string | number | boolean> = { event: name };
   const reasons = FAILURE_REASONS[name];
@@ -59,7 +63,13 @@ export function eventAttributes(name: EventName, attributes: EventAttributes): R
     const httpReason = name === "email.send_failed" || name === "trace.export_failed";
     if (typeof reason === "string" && (reasons.includes(reason) || (httpReason && /^http_[1-5]\d{2}$/.test(reason)))) fields.reason = reason;
     if (!httpReason && typeof org_id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(org_id)) fields.org_id = org_id;
-    if (name === "upstream.failed" && (provider === "oomol" || provider === "aisa" || provider === "plaid")) fields.provider = provider;
+    if (name === "upstream.failed") {
+      if (provider === "oomol" || provider === "aisa" || provider === "plaid") fields.provider = provider;
+      const status = attributes.http_status;
+      if (typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599) fields.http_status = status;
+      const code = upstreamErrorCode(attributes.code);
+      if (code) fields.code = code;
+    }
     if (name === "model.failed") {
       if (typeof platform === "string" && ["web", "whatsapp", "slack", "telegram", "imessage", "email", "teams"].includes(platform)) fields.platform = platform;
       if (trigger === "scheduled" || trigger === "message") fields.trigger = trigger;

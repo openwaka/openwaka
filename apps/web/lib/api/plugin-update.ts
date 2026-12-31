@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { captureProductEvent } from "../analytics/product-server";
 import { pluginPreviewEnabled } from "../feature-flags";
+import { listedSource, reviewedUpdate } from "../plugin-list";
 import { workspaceBlobStore } from "./blob-runtime";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 import { forgetPluginChecks, registerPluginChecks, savePluginCheck } from "./plugin-checks";
 import { comparePlugin } from "./plugin-diff";
 import { selectPlugin } from "./plugin-preview";
-import { installedPlugins, packageKey, pluginRevision, rememberPluginBranch, replacePlugin, type Installed } from "./plugin-store";
+import { installedPlugins, packageKey, pluginRevision, rememberPluginBranch, rememberReviewedSource, replacePlugin, type Installed } from "./plugin-store";
 import { GitHubRateLimit, pluginBranchFiles, validBranch, type GitHubCheckBatch } from "./skill-github";
 import { SKILL_UPLOAD_LIMITS, zipUploadFiles } from "./skill-upload";
 
@@ -17,7 +18,7 @@ export type { PluginComparison } from "./plugin-diff";
 // Stored only on the server. The browser gets a one-time review id. Chat uses its native approval pin.
 export const pluginUpdatePin = z.strictObject({
   id: z.uuid(), name: z.string(), revision: z.string(), enabled: z.boolean(),
-  branch: z.string().optional(), commit: z.string().regex(/^[0-9a-f]{40}$/).optional(),
+  branch: z.string().nullish(), commit: z.string().regex(/^[0-9a-f]{40}$/).optional(),
   digest: z.string().regex(/^[0-9a-f]{64}$/),
 });
 type Pin = z.infer<typeof pluginUpdatePin>;
@@ -37,8 +38,8 @@ async function installation(actor: OrgActor, id: string) {
   return item ? { ok: true, objects, item } as const : missing;
 }
 
-export async function githubCandidate(item: Installed, ref: string, pinned?: string, batch?: GitHubCheckBatch) {
-  const repo = await pluginBranchFiles(item.github!, ref, pinned, batch);
+export async function githubCandidate(item: Installed, ref: string | null, pinned?: string, batch?: GitHubCheckBatch) {
+  const repo = await pluginBranchFiles(item.github!, ref ?? "", pinned, batch);
   const files = item.directory ? repo.files.filter(f => f.path.normalize("NFC").startsWith(item.directory + "/")) : repo.files;
   const candidate = await selectPlugin(files, item.directory);
   if (!candidate || candidate.plugin.name !== item.name) throw new Error("Plugin unavailable.");
@@ -50,11 +51,15 @@ async function candidateFor(item: Installed, zip: Input, choice: Input, pinned?:
   let candidate, github, commit, branch;
   if (item.github) {
     const ref = item.branch === undefined ? choice : item.branch;
-    if (zip !== null || (choice !== null && item.branch !== undefined) || !validBranch(ref)) return invalid;
+    // A plugin from our list has no branch. Its only possible update is the commit that the list names now.
+    const listed = ref === null ? reviewedUpdate(item) : undefined;
+    if (zip !== null || (choice !== null && item.branch !== undefined)) return invalid;
+    if ((ref !== null || !listed) && !validBranch(ref)) return invalid;
     branch = ref;
-    if (pinned && (!pinned.commit || pinned.branch !== ref)) return conflict;
+    if (pinned && (!pinned.commit || pinned.branch !== ref || (listed && pinned.commit !== listed.commit))) return conflict;
     try {
-      ({ candidate, github, commit } = await githubCandidate(item, ref, pinned?.commit));
+      ({ candidate, github, commit } = await githubCandidate(
+        listed ? { ...item, github: listedSource(listed) } : item, ref, listed?.commit ?? pinned?.commit));
       hash.update(JSON.stringify([github, branch, item.directory]));
       for (const file of candidate?.contents ?? []) {
         hash.update(JSON.stringify([file.path, !!file.executable, file.bytes.length])).update(file.bytes);
@@ -76,7 +81,7 @@ async function candidateFor(item: Installed, zip: Input, choice: Input, pinned?:
   const digest = hash.digest("hex");
   if (pinned && pinned.digest !== digest) return conflict;
   const pin: Pin = { id: item.id, name: item.name, revision: pluginRevision(item), enabled: item.enabled, branch, commit, digest };
-  return { ok: true, candidate, origin: { github, commit, branch }, pin } as const;
+  return { ok: true, candidate, origin: { github, commit, branch, listed: item.listed }, pin } as const;
 }
 
 function matches(pin: Pin, item: Installed) {
@@ -118,6 +123,10 @@ export async function checkPluginUpdate(actor: OrgActor, id: string, zip: Input 
     record("conflict");
     return conflict;
   }
+  if (item.listed && !diff.changed && !await rememberReviewedSource(objects, orgId, item, result.origin)) {
+    record("conflict");
+    return conflict;
+  }
   if (result.pin.commit) await save({ commit: result.pin.commit, changed: diff.changed, version: diff.version });
   record(diff.changed ? "changed" : "same");
   return { ok: true, diff, pin: diff.changed ? result.pin : undefined, installedVersion: item.version,
@@ -139,7 +148,7 @@ export async function applyPluginUpdate(actor: OrgActor, pin: Pin, zip: Input = 
   if (saved.ok) {
     await forgetPluginChecks(orgId, item.id, item);
     await registerPluginChecks(orgId, [saved.plugin]);
-    captureProductEvent("waka_plugin_changed", { orgId, userId, source }, { action: "update" });
+    captureProductEvent("waka_plugin_changed", { orgId, userId, source }, { action: "update", from_list: !!item.listed });
   }
   return saved.ok ? { ok: true, plugin: item.name, enabled: item.enabled } as const : saved;
 }

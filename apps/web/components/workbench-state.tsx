@@ -17,7 +17,7 @@ import { useLocale } from "@/lib/i18n";
 import { LiveWorkbenchProvider } from "@/lib/live-workbench";
 import { OrgDataScope, useWarmRoute } from "@/lib/org-data";
 import { ACTIVITY_NAV_COOKIE } from "@/lib/activity";
-import { GOALS_NAV_COOKIE } from "@/lib/goals";
+import { GOALS_NAV_COOKIE, UNIFIED_GOALS_NAV_COOKIE } from "@/lib/goals";
 import { rememberSetupDestination } from "@/lib/setup-destination";
 import { openDuringSetup } from "@/lib/setup-progress";
 import { PageLoadError } from "@/components/page-header";
@@ -37,6 +37,10 @@ type WorkbenchOrgValue = {
   goals: boolean;
   /** Whether the menu shows Activity, remembered the same way. */
   activity: boolean;
+  /** Whether the unified Goals page and Automations overview are enabled for this team. */
+  unifiedGoals: boolean;
+  /** Whether billing is enabled on this deployment. */
+  billingEnabled: boolean;
   refresh: () => void;
   phase: "loading" | "ready" | "unavailable";
   unavailableReason: string | null;
@@ -50,6 +54,8 @@ export const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
   setupRequired: false,
   goals: false,
   activity: false,
+  unifiedGoals: false,
+  billingEnabled: false,
   refresh: () => {},
   phase: "loading",
   unavailableReason: null,
@@ -87,20 +93,21 @@ export function useWarmLink(href: string) {
  * edit. Navigating between pages reuses it.
  * OrgDataScope partitions page data by account and team and clears it when either changes.
  */
-export function WorkbenchOrgProvider({ goalsHint = false, activityHint = false, children }: { goalsHint?: boolean; activityHint?: boolean; children: React.ReactNode }) {
+export function WorkbenchOrgProvider({ goalsHint = false, activityHint = false, unifiedGoalsHint = false, billingEnabled = false, children }: { goalsHint?: boolean; activityHint?: boolean; unifiedGoalsHint?: boolean; billingEnabled?: boolean; children: React.ReactNode }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const refresh = useCallback(() => setRefreshKey((value) => value + 1), []);
   const me = useMeOrg(true, String(refreshKey));
   const ready = me.state === "ready";
   const goals = ready ? me.goals : goalsHint;
   const activity = ready ? me.activity : activityHint;
+  const unifiedGoals = ready ? me.unifiedGoals : unifiedGoalsHint;
   useEffect(() => {
     // The app layout reads this on the next page load, so the menu does not move when the answer arrives.
     if (!ready) return;
-    for (const [cookie, shown] of [[GOALS_NAV_COOKIE, goals], [ACTIVITY_NAV_COOKIE, activity]] as const) {
+    for (const [cookie, shown] of [[GOALS_NAV_COOKIE, goals], [ACTIVITY_NAV_COOKIE, activity], [UNIFIED_GOALS_NAV_COOKIE, unifiedGoals]] as const) {
       document.cookie = `${cookie}=${shown ? "1" : ""}; path=/; max-age=${shown ? 31536000 : 0}; samesite=lax`;
     }
-  }, [ready, goals, activity]);
+  }, [ready, goals, activity, unifiedGoals]);
   const value: WorkbenchOrgValue = {
     orgId: ready ? me.orgId : null,
     role: ready ? me.role : null,
@@ -109,6 +116,8 @@ export function WorkbenchOrgProvider({ goalsHint = false, activityHint = false, 
     setupRequired: ready && me.setupRequired,
     goals,
     activity,
+    unifiedGoals,
+    billingEnabled,
     refresh,
     phase: me.state,
     unavailableReason: me.state === "unavailable" ? me.reason : null,
@@ -147,7 +156,7 @@ export function WorkbenchState({ children }: { children: React.ReactNode }) {
   }, [orgId, path, heldForSetup]);
   const role = gate === "ready" ? org.role : null;
   return (
-    <LiveWorkbenchProvider key={orgId ?? "none"} orgId={orgId} role={role} loading={gate === "loading"}>
+    <LiveWorkbenchProvider key={orgId ?? "none"} orgId={orgId} role={role} loading={gate === "loading"} unifiedGoals={org.unifiedGoals}>
       {gate === "ready" ? <AccountDefaultsReporter /> : null}
       {body}
     </LiveWorkbenchProvider>

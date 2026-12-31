@@ -44,6 +44,19 @@ export function numbers_match(actual: string | readonly string[], reference: str
   return found.length === expected.length && found.every((number, i) => number === expected[i]);
 }
 
+/**
+ * The figures of 100 or more in a reply that are none of the known values, rounded as the reply rounds them. A right ratio
+ * can come from two wrong totals, so a case with a calculation also checks the figures around its result. Years, dates,
+ * times, links, code and IDs are left out.
+ */
+export function unknownFigures(text: string, known: readonly number[]) {
+  const prose = text.replace(/```[\s\S]*?```|`[^`]*`|https?:\/\/\S+|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}:\d{2}\b/g, " ")
+    .replace(/\b(?=\w*[a-z_])(?=\w*\d)\w+\b/gi, " ");
+  const stated = (figure: number) => known.some(value => Number(value.toFixed(String(figure).split(".")[1]?.length ?? 0)) === figure);
+  return numericTokens(prose).map(Math.abs)
+    .filter(figure => figure >= 100 && !(Number.isInteger(figure) && figure >= 2000 && figure < 2100) && !stated(figure));
+}
+
 function tableCells(line: string) {
   return line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(cell => cell.trim());
 }

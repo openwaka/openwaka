@@ -5,7 +5,8 @@ import { selectPlugin } from "./plugin-preview";
 import { zipUploadFiles } from "./skill-upload";
 
 type Selection = NonNullable<Awaited<ReturnType<typeof selectPlugin>>>;
-type Origin = { github?: string; commit?: string; branch?: string | null };
+/** `listed` is the entry of our list (lib/plugin-list.ts) that named the repository, directory and commit. */
+type Origin = { github?: string; commit?: string; branch?: string | null; listed?: string };
 export type Installed = Selection["plugin"] & Origin & {
   id: string;
   fingerprint: string;
@@ -156,6 +157,14 @@ export async function rememberPluginBranch(objects: ObjectStore, orgId: string, 
   const item = items.find(p => p.id === id);
   if (!item?.github || item.removing || item.branch !== undefined) return false;
   return save(items.map(p => p.id === id ? { ...p, branch } : p));
+}
+
+/** Another reviewed commit holds the same files. Only the recorded source moves, never the archive or the switch. */
+export async function rememberReviewedSource(objects: ObjectStore, orgId: string, expected: Installed, origin: Origin) {
+  const { items, save } = await index(objects, orgId);
+  const current = items.find(p => p.id === expected.id);
+  if (!current || current.removing || current.fingerprint !== expected.fingerprint) return false;
+  return save(items.map(p => p === current ? { ...p, ...origin } : p));
 }
 
 export async function changePlugin(objects: ObjectStore, orgId: string, id: string, enabled: boolean | null, expectedRevision?: string) {

@@ -112,8 +112,9 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await t.screenshot(other, "member-mobile", { fullPage: false, caption: "A member can read plugin details on a phone without admin controls." });
     await other.goto(web.url + "/connector");
     await other.getByRole("link", { name: /inventory.*1 skill/i }).first().waitFor();
-    // Members can add personal services here. Installing a team plugin remains admin-only.
+    // A member can add personal tools, but no plugin.
     await button(other, "Add Custom").click();
+    await other.getByRole("menuitem", { name: "API", exact: true }).waitFor();
     await other.getByRole("menuitem", { name: "MCP Server", exact: true }).waitFor();
     t.assert.equal(await menu(other).count(), 0);
     await other.keyboard.press("Escape");
@@ -265,12 +266,14 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.deepEqual((await list()).map(p => p.name), ["shipping"]);
     t.assert.deepEqual(await services(), []);
     await page.getByRole("link", { name: /Shipping desk.*1 skill/i }).waitFor();
-    t.assert.equal(await page.getByRole("link", { name: /inventory.*1 skill/i }).count(), 0);
+    // The dialog closes before the list has loaded again.
+    await t.waitFor(async () => await page.getByRole("link", { name: /inventory.*1 skill/i }).count() === 0, { message: "uninstalled plugin leaves the list" });
     const changes = () => t.posthog.events.filter(e => e.event === "waka_plugin_changed" && e.properties.org_id === team.id);
     await t.waitFor(() => changes().length === 7, { message: "two installs, two updates, two state changes and one uninstall" });
     t.assert.deepEqual(changes().map(e => e.properties.action).sort(), ["disable", "enable", "install", "install", "uninstall", "update", "update"]);
     t.assert.doesNotMatch(JSON.stringify(changes()), /inventory|catalog\.example|SKILL\.md|shipping/);
-    t.assert.equal(t.posthog.events.filter(e => e.event === "waka_catalog_item_opened" && e.properties.catalog === "plugins").length, 1);
+    t.assert.equal(t.posthog.events.filter(e => e.event === "waka_catalog_item_opened" && e.properties.catalog === "plugins"
+      && e.properties.org_id === team.id).length, 1);
     t.assert.equal(clicks().length, 2);
 
     // Old confirmation clients sent only the pinned URL and commit, without a tracking source.

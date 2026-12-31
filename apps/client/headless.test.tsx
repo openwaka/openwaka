@@ -611,9 +611,10 @@ test("keeps paragraph breaks and indentation on multiline email approvals from a
   await chat(app);
   await app.waitFor("id:approval >> text:Send an email to nina@example.test from the Sales mailbox?");
   const texts = app.texts();
-  expect(texts).toContain("Subject: Balance notice");
+  // What the server names stands over its value, so nothing in the body can pass for it.
+  expect(texts.join("\n")).toContain("Subject\nBalance notice");
   expect(texts).toContain(expectedBody);
-  expect(texts).toContain("Cc: boss@example.test");
+  expect(texts.join("\n")).toContain("Cc\nboss@example.test");
   expect(texts).not.toContain("To: fake@example.test");
   expect(texts).not.toContain("Subject: Forged subject");
 
@@ -655,8 +656,8 @@ test("asks a team only for what is missing and for what the member can do, and n
       [`GET ${SERVER}/eve/v1/web*`]: hello(),
       [`GET ${org}/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
       [`GET ${org}/setup`]: () => { reads++; return { body: { tools, teammates: false, rewards: null } satisfies SetupState }; },
-      [`GET ${org}/members`]: { body: { members: [{ id: "ann", role, user: { name: "Ann Lee" } }] } satisfies MemberList },
-      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
+      [`GET ${org}/members`]: { body: { members: [{ id: "ann", userId: "ann", role, createdAt: "2026-12-24T09:00:00Z", user: { name: "Ann Lee", email: "ann@green.test", image: null } }] } satisfies MemberList },
+      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", connectedAt: null, canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
       [`GET ${org}/channels/slack/people`]: { body: { people: people.map((state, index) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state })), message: null } satisfies SlackPeople },
     },
   });
@@ -951,7 +952,7 @@ test("starts a job with Enter from the panel of a narrow window on a computer", 
 });
 
 test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {
-  const buttons = { height: 44, left: 0, right: 138 };
+  const buttons = { height: 48, left: 0, right: 138 };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform: "windows", width: 1000, storage: { token: TOKEN },
     network: {
@@ -962,15 +963,19 @@ test("keeps what a page has at its top right clear of the window's buttons on Wi
   });
   const top = (control: string) => app.layout(`role:button[${control}]`)!.y;
   await app.waitFor("text:Hi, I'm Waka.");
-  expect(app.layout("id:under-buttons")!.height).toBe(buttons.height);
+  const { x, width } = app.layout("id:bar-new")!;
+  expect(x + width).toBeLessThanOrEqual(1000 - buttons.right);
+  expect(app.count("id:under-buttons")).toBe(0);
   await app.press("id:nav-docs");
+  await app.waitFor("id:under-buttons");
+  expect(app.layout("id:under-buttons")!.height).toBe(buttons.height);
   await app.press("text:Q3 plan");
   await app.waitFor("role:button[Ask about this doc]");
   expect(top("Ask about this doc")).toBeGreaterThanOrEqual(buttons.height);
 });
 
 test("has no title bar in a wide window: the sidebar begins under the buttons of macOS, and the page at the top", async () => {
-  const buttons = { height: 40, left: 80, right: 0 };
+  const buttons = { height: 48, left: 80, right: 0 };
   const app = await open("./App.tsx", {
     ...COMPUTER, storage: { token: TOKEN },
     network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(), [`GET ${SERVER}/api/orgs/org/docs*`]: { body: { items: [] } } },

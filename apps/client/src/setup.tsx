@@ -7,7 +7,7 @@ import type { SetupState } from "../../../packages/protocol/src/api";
 import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
 import { peopleText, type People } from "./people";
-import { get, isAdmin, language, me, myTeam, serverUrl, teamPath } from "./session";
+import { get, isAdmin, language, me, myTeam, serverUrl, teamPath, webPage } from "./session";
 import { createCopy } from "./slack";
 import { Card, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
 
@@ -152,7 +152,7 @@ function Step(props: { icon: IconName; title: string; detail?: string; credits?:
 /** Says on the home page what the team still has to do, until it is done or the member closes it. */
 export function SetupCard(props: { setup: Setup; need: Need; onTools: () => void; onInvite: () => void }) {
   const { setup } = props;
-  const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(TOOLS_PAGE)}`);
+  const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(webPage(TOOLS_PAGE))}`);
   const bonus = () => props.need === "tool" ? null : setup.bonus();
   const title = () => props.need === "people" ? setup.fresh() === 1 ? t("setup.people_one") : t("setup.people", { count: setup.fresh() }) : t(`setup.${props.need}`);
   const about = () => [
@@ -168,7 +168,7 @@ export function SetupCard(props: { setup: Setup; need: Need; onTools: () => void
       <View class="absolute right-1 top-1.5"><IconButton icon="x" size={20} tint="tint-muted-foreground" label={t("common.close")} onPress={setup.close} /></View>
       <If when={props.need === "done"}>
         <Step icon="check" title={setup.tool() ? t("setup.connected", { name: setup.tool()! }) : t("setup.connected_any")} />
-        <Step icon="check" title={t("setup.everyone")} />
+        <Step icon="check" title={t("setup.everyone")} detail={setup.earned() ? t("setup.added", { credits: setup.earned()! }) : undefined} />
       </If>
       <If when={props.need === "both" || props.need === "tool"}><Step icon="plug" title={t("setup.connect")} detail={t("setup.connect_about")} onPress={props.onTools} /></If>
       <If when={setup.invites()}><Step icon="userPlus" title={setup.invited() + setup.joined() ? t("setup.more", { count: setup.fresh() }) : t("people.first")} detail={invitedText(setup)} credits={bonus()} onPress={props.onInvite} /></If>
@@ -232,38 +232,35 @@ const Part = (props: { icon: IconName; title: string; detail?: string | null; do
 /** What Waka says at the end of the member's chat about what the team still has to do, until it is done or they close it. */
 export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: () => void }) {
   const { setup } = props;
-  const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(TOOLS_PAGE)}`);
+  const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(webPage(TOOLS_PAGE))}`);
   const title = (need: Need) => need === "people" ? setup.fresh() === 1 ? t("setup.people_one") : t("setup.people", { count: setup.fresh() }) : t(need === "both" ? "setup.page" : `setup.${need}`);
   const said = (need: Need) => need === "done" ? t("setup.done_say", { team: myTeam()?.name ?? "" }) : t(`setup.${need}_say`);
   return (
     <If when={setup.need()}>
       {(need) => (
-        <View testID="setup" class="flex-row items-start gap-3.5 pt-1.5">
-          <Mark size={28} round />
-          <View class="shrink flex-1 gap-3">
-            <Text class="text-pretty text-[15px] leading-[28px] text-foreground">{said(need())}</Text>
-            <View class="overflow-hidden rounded-xl border border-border bg-card">
-              <View class="h-12 flex-row items-center gap-2 border-b border-divider pl-4 pr-2">
-                <Text role="header" class="shrink flex-1 truncate text-sm font-semibold text-foreground">{title(need())}</Text>
-                <Button variant="ghost" size="sm" iconOnly icon="x" accessibilityLabel={t("common.close")} onPress={setup.close} />
-              </View>
-              <If when={need() === "done"}>
-                <Part first done icon="check" title={setup.tool() ? t("setup.connected", { name: setup.tool()! }) : t("setup.connected_any")} />
-                <Part done icon="check" title={t("setup.everyone")} detail={setup.earned() && t("setup.added", { credits: setup.earned()! })} />
-              </If>
-              <If when={need() === "both" || need() === "tool"}>
-                <Part first icon="plug" title={t("setup.connect")} detail={t("setup.connect_about")}>
-                  <If when={need() === "tool"}><Act quiet label={t(message.copied() ? "common.copied" : "setup.ask_short")} about={t(message.copied() ? "setup.asked" : "setup.ask")} onPress={message.copy} /></If>
-                  <Act label={t("setup.connect_act")} about={t("setup.connect")} onPress={props.onTools} />
-                </Part>
-              </If>
-              <If when={setup.invites()}>
-                <Part first={need() === "people"} icon="userPlus" title={setup.invited() + setup.joined() ? t("setup.more", { count: setup.fresh() }) : t("people.first")} detail={invitedText(setup)}>
-                  <Reward credits={setup.bonus()} />
-                  <Act label={t("people.invite_action")} about={t("people.first")} onPress={props.onInvite} />
-                </Part>
-              </If>
+        <View testID="setup" class="gap-3 pt-1.5">
+          <Text class="text-pretty text-[15px] leading-[28px] text-foreground">{said(need())}</Text>
+          <View class="overflow-hidden rounded-xl border border-border bg-card">
+            <View class="h-12 flex-row items-center gap-2 border-b border-divider pl-4 pr-2">
+              <Text role="header" class="shrink flex-1 truncate text-sm font-semibold text-foreground">{title(need())}</Text>
+              <Button variant="ghost" size="sm" iconOnly icon="x" accessibilityLabel={t("common.close")} onPress={setup.close} />
             </View>
+            <If when={need() === "done"}>
+              <Part first done icon="check" title={setup.tool() ? t("setup.connected", { name: setup.tool()! }) : t("setup.connected_any")} />
+              <Part done icon="check" title={t("setup.everyone")} detail={setup.earned() && t("setup.added", { credits: setup.earned()! })} />
+            </If>
+            <If when={need() === "both" || need() === "tool"}>
+              <Part first icon="plug" title={t("setup.connect")} detail={t("setup.connect_about")}>
+                <If when={need() === "tool"}><Act quiet label={t(message.copied() ? "common.copied" : "setup.ask_short")} about={t(message.copied() ? "setup.asked" : "setup.ask")} onPress={message.copy} /></If>
+                <Act label={t("setup.connect_act")} about={t("setup.connect")} onPress={props.onTools} />
+              </Part>
+            </If>
+            <If when={setup.invites()}>
+              <Part first={need() === "people"} icon="userPlus" title={setup.invited() + setup.joined() ? t("setup.more", { count: setup.fresh() }) : t("people.first")} detail={invitedText(setup)}>
+                <Reward credits={setup.bonus()} />
+                <Act label={t("people.invite_action")} about={t("people.first")} onPress={props.onInvite} />
+              </Part>
+            </If>
           </View>
         </View>
       )}
@@ -294,3 +291,15 @@ export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () =
     </Page>
   );
 }
+
+/** Over the tools, for a member who left the choice of their first update to connect some. It leads back to that choice. */
+export const FirstUpdateRow = (props: { tools: number; onPress: () => void }) => (
+  <View testID="first-update-row" class="min-h-16 flex-row items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+    <Mark size={28} round />
+    <View class="shrink flex-1">
+      <Text class="text-sm font-medium leading-5 text-foreground">{t("setup.running")}</Text>
+      <If when={props.tools}><Text class="text-[13px] leading-5 text-muted-foreground">{props.tools === 1 ? t("setup.tools_one") : t("setup.tools", { count: props.tools })}</Text></If>
+    </View>
+    <Button onPress={() => props.onPress()}>{t("setup.first_update")}</Button>
+  </View>
+);

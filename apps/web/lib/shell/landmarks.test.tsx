@@ -66,6 +66,22 @@ describe("app shell landmarks", () => {
     assert.equal(count(html, /href="\/reminders"/g), 1);
   });
 
+  it("hides Automations from the sidebar and highlights Goals on /reminders when unifiedGoals is on", () => {
+    const html = renderToStaticMarkup(
+      <AppRouterContext.Provider value={{} as AppRouterInstance}>
+        <PathnameContext.Provider value="/reminders">
+          <LocaleProvider initialLocale="en">
+            <Shell goalsHint unifiedGoalsHint>
+              <p>page</p>
+            </Shell>
+          </LocaleProvider>
+        </PathnameContext.Provider>
+      </AppRouterContext.Provider>,
+    );
+    assert.equal(count(html, /href="\/reminders"/g), 0);
+    assert.match(html, /<a\b[^>]*aria-current="page"[^>]*href="\/goals"/);
+  });
+
   /** The sidebar's links on this page: where each leads, and which one is open. */
   function sidebar(pathname: string, sidebar: Appearance["sidebar"] = "names") {
     const html = renderToStaticMarkup(

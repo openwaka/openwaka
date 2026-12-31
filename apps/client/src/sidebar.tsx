@@ -3,12 +3,12 @@ import { Button as Press } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
-  Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
+  Badge, Button, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
 } from "nsh-ui";
 
 import type { Job } from "../../../packages/protocol/src/api";
 import arrowLeft from "../assets/nav/arrow-left.svg";
-import arrowUpRight from "../assets/nav/arrow-up-right.svg";
+import arrowUpRight from "../assets/arrow-up-right.svg";
 import building from "../assets/nav/building-2.svg";
 import calendar from "../assets/nav/calendar-days.svg";
 import chevrons from "../assets/nav/chevrons-up-down.svg";
@@ -26,22 +26,21 @@ import users from "../assets/nav/users.svg";
 import wallet from "../assets/nav/wallet.svg";
 import { report } from "./confirm";
 import { createPictures } from "./files";
+import { jobChoices, JobMenu, type JobActions } from "./job-menu";
 import { stateText, type Jobs, type OpenJob } from "./jobs";
+import { Choices } from "./page-parts";
 import type { Room } from "./room";
-import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
+import { isAdmin, me, myTeam, openLink, signOut, switchTeam, webPage } from "./session";
 import { SetupMeter, type Setup } from "./setup";
-import { Face, Mark, TextButton, updateReady } from "./ui";
+import { Face, Icon, Mark, TextButton, updateReady } from "./ui";
 
 /** A window lower than this has no room for a list of its own, so the navigation scrolls with it. */
 const LOW = 720;
+/** The room after the last conversation. */
+const END = 12;
 
-/** Pages that only the web console has so far. */
-const WEB = { activity: "/activity", goals: "/goals", tasks: "/reminders", skills: "/skills" };
-type WebPlace = keyof typeof WEB;
-/** Pages of the client itself. */
-export type AppPlace = "chat" | "apps" | "tools" | "docs";
 /** The pages that the sidebar leads to, in its order. */
-export type Place = AppPlace | WebPlace;
+export type Place = "chat" | "activity" | "goals" | "apps" | "tasks" | "tools" | "docs" | "skills";
 export const PLACES: { name: Place; icon: ImageAsset }[] = [
   { name: "chat", icon: message }, { name: "activity", icon: inbox }, { name: "goals", icon: target }, { name: "apps", icon: phone },
   { name: "tasks", icon: calendar }, { name: "tools", icon: plug }, { name: "docs", icon: file }, { name: "skills", icon: cap },
@@ -49,11 +48,6 @@ export const PLACES: { name: Place; icon: ImageAsset }[] = [
 /** Whether the member's team has a page. The server says so for the two that not every team has. */
 export const has = (name: Place) => name === "activity" ? Boolean(me()?.activity) : name === "goals" ? Boolean(me()?.goals) : true;
 export const placeName = (name: Place) => t(`nav.${name}`);
-export const onWeb = (name: Place): name is WebPlace => name in WEB;
-/** Goes to a page: with `open` when the client has it, and otherwise in the browser. */
-export const visit = (name: Place, open: (name: AppPlace) => void) => onWeb(name) ? openLink(webPage(WEB[name])) : open(name);
-/** Marks what opens in the browser. */
-export const Leaves = () => <Glyph src={arrowUpRight} size={14} class="tint-muted-foreground" />;
 
 /** The settings, behind the gear. `web` ones are pages of the web console. */
 export type SettingsPlace = "team" | "account" | "computer";
@@ -63,6 +57,11 @@ const SETTINGS: { name: SettingsPlace | "group" | "billing"; icon: ImageAsset; w
 ];
 
 const FOCUS = "focus-visible:ring-2 focus-visible:ring-link";
+/** The block behind a row. It stays while the pointer is on a button within the row, which is beside the row and not in it. */
+const ground = (selected: boolean | undefined, held = false) =>
+  selected ? "bg-sidebar-accent" : held ? "bg-sidebar-accent/60" : "hover:bg-sidebar-accent/60 group-hover:bg-sidebar-accent/60 active:bg-sidebar-accent";
+/** A button within a row: smaller than the row, with the same room on every side, and with no ground of its own until the pointer is on it. */
+const WITHIN = "absolute right-1.5 h-6 w-6 rounded-sm hover:bg-foreground/10 active:bg-foreground/15 aria-expanded:bg-foreground/10";
 const Glyph = (props: { src: ImageAsset; size?: number; class?: string }) => (
   <Image src={props.src} class={props.class ?? "tint-foreground"} style={{ width: props.size ?? 18, height: props.size ?? 18 }} />
 );
@@ -77,7 +76,7 @@ function NavRow(props: { testID?: string; icon: ImageAsset; title: string; about
       selected={props.selected}
       accessibilityLabel={props.about ? `${props.title}, ${props.about}` : props.title}
       onPress={props.onPress}
-      class={`h-9 flex-row items-center gap-3 rounded-md px-2.5 hover:bg-sidebar-accent/60 active:bg-sidebar-accent selected:bg-sidebar-accent ${FOCUS}`}
+      class={`h-9 flex-row items-center gap-3 rounded-md pl-2.5 pr-2 ${ground(props.selected)} ${FOCUS}`}
     >
       <Glyph src={props.icon} />
       <Text maxFontSizeMultiplier={1.3} class={`shrink flex-1 truncate text-sm text-foreground ${props.selected ? "font-medium" : ""}`}>{props.title}</Text>
@@ -103,7 +102,7 @@ function TeamMenu(props: { onMembers: () => void }) {
     <DropdownMenu
       contentStyle={MENU}
       trigger={
-        <View testID="team-pill" role="button" accessibilityLabel={`${t("nav.switch_team")}, ${myTeam()?.name ?? "Waka"}`} class={`h-[54px] flex-row items-center gap-2.5 rounded-md px-1.5 hover:bg-sidebar-accent/60 aria-expanded:bg-sidebar-accent/60 ${FOCUS}`}>
+        <View testID="team-pill" role="button" accessibilityLabel={`${t("nav.switch_team")}, ${myTeam()?.name ?? "Waka"}`} class={`mb-1.5 h-12 flex-row items-center gap-2.5 rounded-md px-1.5 hover:bg-sidebar-accent/60 aria-expanded:bg-sidebar-accent/60 ${FOCUS}`}>
           <Mark size={28} round />
           <View class="shrink flex-1">
             <Text maxFontSizeMultiplier={1.2} class="text-[15px] font-semibold leading-[18px] text-foreground">Waka</Text>
@@ -178,33 +177,34 @@ function Dot(props: { job: Job }) {
   );
 }
 
-/** What the member can do with a conversation of theirs without opening it. A right click opens it on a computer, and a held finger elsewhere. */
-export const JobMenu = (props: { job: Job; onDelete: () => void; children: JSX.Element }) => (
-  <ContextMenu disabled={Boolean(props.job.from)} trigger={props.children}><DeleteItem onDelete={props.onDelete} /></ContextMenu>
-);
-const DeleteItem = (props: { onDelete: () => void }) => <DropdownMenuItem variant="destructive" icon="trash-2" onSelect={props.onDelete}>{t("job.delete")}</DropdownMenuItem>;
-
 /** A conversation in one line. */
-function JobRow(props: { job: Job; selected: boolean; onPress: () => void; onDelete: () => void }) {
+function JobRow(props: { job: Job; selected: boolean; acts: JobActions; onPress: () => void }) {
   const from = () => props.job.from?.name.split(/\s+/)[0];
+  const choices = () => platform.desktop ? jobChoices(props.job, props.acts) : [];
+  const open = signal(false);
+  /** The button takes the place of what else stands at the end. */
+  const end = () => !choices().length ? "" : open() ? "hidden" : "group-hover:hidden";
   return (
-    <JobMenu job={props.job} onDelete={props.onDelete}>
+    <JobMenu job={props.job} acts={props.acts}>
       <View class="group">
         <Press
           testID={`job-${props.job.id}`}
           selected={props.selected}
           accessibilityLabel={[props.job.title, from(), stateText(props.job).text].filter(Boolean).join(", ")}
           onPress={props.onPress}
-          class={`h-8 flex-row items-center gap-2 rounded-md px-2.5 hover:bg-sidebar-accent/60 active:bg-sidebar-accent selected:bg-sidebar-accent ${FOCUS}`}
+          class={`h-8 flex-row items-center gap-2 rounded-md px-2.5 ${choices().length ? open() ? "pr-9" : "group-hover:pr-9" : ""} ${ground(props.selected, open())} ${FOCUS}`}
         >
           <Text maxFontSizeMultiplier={1.3} class={`shrink flex-1 truncate text-[13px] text-foreground ${props.selected ? "font-medium" : ""}`}>{props.job.title}</Text>
-          <If when={from()}><Text maxFontSizeMultiplier={1.2} class="text-xs text-muted-foreground">{from()}</Text></If>
-          <Dot job={props.job} />
+          <If when={from()}><Text maxFontSizeMultiplier={1.2} class={`text-xs text-muted-foreground ${end()}`}>{from()}</Text></If>
+          <View class={end()}><Dot job={props.job} /></View>
         </Press>
-        <If when={platform.desktop && !props.job.from}>
-          <View class="absolute right-1 top-1 rounded-sm bg-sidebar-accent opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-            <DropdownMenu align="end" trigger={<Button variant="ghost" size="xs" iconOnly icon="ellipsis" accessibilityLabel={t("nav.row_menu", { title: props.job.title })} />}>
-              <DeleteItem onDelete={props.onDelete} />
+        <If when={choices().length}>
+          <View class={`absolute inset-y-0 right-0 w-9 ${open() ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"}`} style={{ pointerEvents: "box-none" }}>
+            <DropdownMenu
+              align="end" contentClass="min-w-44" onOpenChange={(event) => open.set(event.open)}
+              trigger={<Button variant="ghost" size="xs" iconOnly icon="ellipsis" iconClass="size-4 text-muted-foreground" class={`${WITHIN} top-1`} accessibilityLabel={t("nav.row_menu", { title: props.job.title })} />}
+            >
+              <Choices of={choices()} />
             </DropdownMenu>
           </View>
         </If>
@@ -213,54 +213,97 @@ function JobRow(props: { job: Job; selected: boolean; onPress: () => void; onDel
   );
 }
 
-const Label = (props: { text: string }) => <Text role="header" maxFontSizeMultiplier={1.3} class="px-2.5 pb-1 pt-4 text-xs font-medium leading-5 text-muted-foreground">{props.text}</Text>;
+const Label = (props: { text: string; children?: JSX.Element }) => (
+  <View>
+    <Text role="header" maxFontSizeMultiplier={1.3} class="px-2.5 pb-1 pt-4 text-xs font-medium leading-5 text-muted-foreground">{props.text}</Text>
+    {props.children}
+  </View>
+);
 
-/** The conversations, the latest first, and under them what teammates share. */
-function Recent(props: { jobs: Jobs; at: string; onJob: (job: OpenJob) => void; onDelete: (job: Job) => void }) {
+/** The conversations: those the member pinned, the others from the latest on, what teammates share, and out of the way at the end what the member archived. */
+function Recent(props: { jobs: Jobs; at: string; acts: JobActions; onJob: (job: OpenJob) => void; onSearch: () => void }) {
   const { jobs } = props;
-  /** Takes a function, or each reading of the list would make every row again: a press or a menu that is open on one would be lost. */
+  const aside = signal(false);
+  /** Takes a function, or each reading of the list would make every row again and close a menu that is open on one. */
   const rows = (of: () => Job[]) => (
     <Each of={of()} key={(job) => job.id}>
-      {(job) => <JobRow job={job()} selected={props.at === job().id} onPress={() => props.onJob(job())} onDelete={() => props.onDelete(job())} />}
+      {(job) => <JobRow job={job()} selected={props.at === job().id} acts={props.acts} onPress={() => props.onJob(job())} />}
     </Each>
+  );
+  /** Beside the first name of the list, whichever that is. */
+  const find = () => (
+    <Button
+      testID="find" variant="ghost" size="xs" iconOnly icon="search" iconClass="size-3.5 text-muted-foreground" class={`${WITHIN} top-3.5`}
+      accessibilityLabel={t("menu.search")} onPress={props.onSearch} tooltip={<Hint text={t("menu.search")} keys={platform.desktop ? "mod+k" : undefined} />}
+    />
   );
   return (
     <>
-      <Label text={t("nav.recent")} />
+      <If when={jobs.groups().pinned.length}><Label text={t("nav.pinned")}>{find()}</Label>{rows(() => jobs.groups().pinned)}</If>
       <If
         when={jobs.list()}
         else={
-          <If when={jobs.failed()} else={<View accessibilityElementsHidden testID="recent-waiting" class="gap-5 px-2.5 py-2.5"><Each of={[150, 180, 120]}>{(width) => <Skeleton class="h-3 rounded-full" style={{ width: width() }} />}</Each></View>}>
-            <View class="items-start gap-1 px-2.5 py-1">
-              <Text class="text-[13px] leading-5 text-muted-foreground">{t("common.load_failed")}</Text>
-              <TextButton label={t("common.retry")} onPress={() => void jobs.load()} />
-            </View>
-          </If>
+          <>
+            <Label text={t("nav.recent")}>{find()}</Label>
+            <If when={jobs.failed()} else={<View accessibilityElementsHidden testID="recent-waiting" class="gap-5 px-2.5 py-2.5"><Each of={[150, 180, 120]}>{(width) => <Skeleton class="h-3 rounded-full" style={{ width: width() }} />}</Each></View>}>
+              <View class="items-start gap-1 px-2.5 py-1">
+                <Text class="text-[13px] leading-5 text-muted-foreground">{t("common.load_failed")}</Text>
+                <TextButton label={t("common.retry")} onPress={() => void jobs.load()} />
+              </View>
+            </If>
+          </>
         }
       >
-        {(list) => (
-          <>
-            <If when={list().mine.length} else={<Text class="px-2.5 py-1 text-[13px] leading-5 text-muted-foreground">{t("nav.recent_none")}</Text>}>{rows(() => list().mine)}</If>
-            <If when={list().team.length}><Label text={t("nav.shared")} />{rows(() => list().team)}</If>
-          </>
-        )}
+        <If when={jobs.groups().mine.length || !jobs.groups().pinned.length}>
+          <Label text={t("nav.recent")}><If when={!jobs.groups().pinned.length}>{find()}</If></Label>
+          <If when={jobs.groups().mine.length} else={<Text class="px-2.5 py-1 text-[13px] leading-5 text-muted-foreground">{t("nav.recent_none")}</Text>}>{rows(() => jobs.groups().mine)}</If>
+        </If>
+        <If when={jobs.groups().team.length}><Label text={t("nav.shared")} />{rows(() => jobs.groups().team)}</If>
+        <If when={jobs.archived().length}>
+          <Press
+            testID="archived"
+            expanded={aside()}
+            onPress={() => { aside.update((open) => !open); if (aside()) void jobs.loadArchived(); }}
+            class={`mt-3 h-8 flex-row items-center gap-1.5 rounded-md px-2.5 hover:bg-sidebar-accent/60 active:bg-sidebar-accent ${FOCUS}`}
+          >
+            <Text maxFontSizeMultiplier={1.3} class="text-xs font-medium text-muted-foreground">{t("nav.archived")}</Text>
+            <Icon name={aside() ? "chevronDown" : "chevronRight"} size={14} class="tint-muted-foreground" />
+          </Press>
+          <If when={aside()}>{rows(() => jobs.archived())}</If>
+        </If>
       </If>
     </>
+  );
+}
+
+/** A list that scrolls between the pages and the foot of the sidebar. A line shows at each end behind which it goes on. */
+function Edged(props: { children: JSX.Element }) {
+  const [at, height, content] = [signal(0), signal(0), signal(0)];
+  const edge = (testID: string, shown: () => boolean) => <View class="h-px"><If when={shown()}><View testID={testID} class="h-px bg-border" /></If></View>;
+  return (
+    <View class="mt-2 flex-1">
+      {edge("recent-over", () => at() > 0)}
+      <Scroll
+        testID="recent" class="-mx-3 flex-1" contentClass="px-3" contentStyle={{ paddingBottom: END }}
+        onScroll={({ offset }) => at.set(offset.y)} onLayout={({ bounds }) => height.set(bounds.size.height)}
+      >
+        <View onLayout={({ bounds }) => content.set(bounds.size.height)}>{props.children}</View>
+      </Scroll>
+      {edge("recent-under", () => content() - height() - at() > 0)}
+    </View>
   );
 }
 
 /** What stands beside every page of a wide window: the team, the way to each page, the conversations, and the member. `at` is the open page or conversation. */
 export function Sidebar(props: {
   room: Room; jobs: Jobs; setup: Setup; at: string; counts: Partial<Record<Place, number>>; settings: boolean;
-  onOpen: (place: AppPlace) => void; onSettings: (place: SettingsPlace) => void; onBack: () => void; onJob: (job: OpenJob) => void; onNew: () => void; onDelete: (job: Job) => void; onSetup: () => void;
+  onOpen: (place: Place) => void; onSettings: (place: SettingsPlace) => void; onBack: () => void; onJob: (job: OpenJob) => void; onNew: () => void; onSearch: () => void; acts: JobActions; onSetup: () => void;
 }) {
   const { room, jobs, setup } = props;
   const over = signal(false);
   const talks = () => props.at === "chat" || !PLACES.some(({ name }) => name === props.at);
   /** The member's main chat waits for them, or has something new, while they look at something else. */
   const calls = () => props.at !== "chat" && Boolean(room.news()) && room.mood() !== "working";
-  /** What a screen reader says after the name of a page: how much waits there, and that it is not in the app. */
-  const about = (name: Place) => [props.counts[name] ? t("nav.waiting", { count: props.counts[name]! }) : "", onWeb(name) ? t("nav.on_web") : ""].filter(Boolean).join(", ");
   const nav = () => (
     <View accessibilityLabel="Waka" role="navigation" class="gap-0.5 pt-2.5">
       <Each of={PLACES.filter(({ name }) => has(name))} key={({ name }) => name}>
@@ -268,20 +311,19 @@ export function Sidebar(props: {
           <If
             when={place().name === "chat"}
             else={
-              <NavRow testID={`nav-${place().name}`} icon={place().icon} title={placeName(place().name)} about={about(place().name)} selected={props.at === place().name} onPress={() => visit(place().name, props.onOpen)}>
+              <NavRow testID={`nav-${place().name}`} icon={place().icon} title={placeName(place().name)} about={props.counts[place().name] ? t("nav.waiting", { count: props.counts[place().name]! }) : undefined} selected={props.at === place().name} onPress={() => props.onOpen(place().name)}>
                 <Count count={props.counts[place().name] ?? 0} />
-                <If when={onWeb(place().name)}><Leaves /></If>
               </NavRow>
             }
           >
-            <View onMouseEnter={() => over.set(true)} onMouseLeave={() => over.set(false)}>
+            <View class="group" onMouseEnter={() => over.set(true)} onMouseLeave={() => over.set(false)}>
               <NavRow testID="ask" icon={place().icon} title={placeName("chat")} about={calls() ? room.news() ?? undefined : undefined} selected={props.at === "chat"} onPress={() => props.onOpen("chat")}>
                 <If when={calls()}><View accessibilityElementsHidden class="mr-7 h-1.5 w-1.5 rounded-full bg-link" /></If>
               </NavRow>
               {/* A finger cannot hover. */}
               <If when={over() || talks() || !platform.desktop}>
                 <Button
-                  testID="new-chat" variant="ghost" size="xs" iconOnly icon="plus" iconClass="size-4 text-foreground" class="absolute right-1.5 top-1.5 hover:bg-foreground/10 active:bg-foreground/10"
+                  testID="new-chat" variant="ghost" size="xs" iconOnly icon="plus" iconClass="size-4 text-foreground" class={`${WITHIN} top-1.5`}
                   accessibilityLabel={t("chat.new")} onPress={props.onNew} tooltip={<Hint text={t("chat.new")} keys={platform.desktop ? "mod+n" : undefined} />}
                 />
               </If>
@@ -291,7 +333,7 @@ export function Sidebar(props: {
       </Each>
     </View>
   );
-  const recent = () => <Recent jobs={jobs} at={props.at} onJob={props.onJob} onDelete={props.onDelete} />;
+  const recent = () => <Recent jobs={jobs} at={props.at} acts={props.acts} onJob={props.onJob} onSearch={props.onSearch} />;
   return (
     <View testID="sidebar" class="flex-1 bg-sidebar px-3 pb-2.5">
       {/* The buttons of macOS stand here, unless a newer version waits: its bar is over the sidebar then. */}
@@ -302,7 +344,12 @@ export function Sidebar(props: {
           <>
             <TeamMenu onMembers={() => props.onSettings("team")} />
             <View class="h-px bg-border" />
-            <If when={windowSize().height < LOW} else={<>{nav()}<Scroll class="-mx-3 flex-1" contentClass="px-3 pb-3">{recent()}</Scroll></>}>
+            <If when={windowSize().height < LOW} else={
+              <>
+                {nav()}
+                <Edged>{recent()}</Edged>
+              </>
+            }>
               <Scroll class="-mx-3 flex-1" contentClass="px-3 pb-3">{nav()}{recent()}</Scroll>
             </If>
             <View class="pt-2.5">{/* A low window keeps its room for the conversations. */}<If when={windowSize().height >= LOW}><SetupMeter setup={setup} onPress={props.onSetup} /></If></View>
@@ -315,7 +362,7 @@ export function Sidebar(props: {
           <Each of={SETTINGS} key={({ name }) => name}>
             {(place) => (
               <NavRow testID={`settings-${place().name}`} icon={place().icon} title={t(`nav.${place().name}`)} about={place().web && t("nav.on_web")} selected={props.at === place().name} onPress={() => { const { name, web } = place(); if (web) openLink(webPage(web)); else props.onSettings(name as SettingsPlace); }}>
-                <If when={place().web}><Leaves /></If>
+                <If when={place().web}><Glyph src={arrowUpRight} size={14} class="tint-muted-foreground" /></If>
               </NavRow>
             )}
           </Each>
@@ -325,6 +372,3 @@ export function Sidebar(props: {
     </View>
   );
 }
-
-/** A page of the web console, in the team this session works in. */
-const webPage = (path: string) => { const orgId = me()?.orgId; return orgId ? `${path}?org=${encodeURIComponent(orgId)}` : path; };

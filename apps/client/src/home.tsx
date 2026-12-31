@@ -1,4 +1,4 @@
-import { Image, platform, safeArea, Scroll, signal, Text, View, type InputRef, type JSX, type Signal } from "nsh";
+import { Image, keyboardFrame, platform, safeArea, Scroll, signal, Text, View, type InputRef, type JSX, type Signal } from "nsh";
 import { Button, Input, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 
@@ -6,17 +6,19 @@ import type { Job, TemplateList } from "../../../packages/protocol/src/api";
 import lock from "../assets/lock-filled.svg";
 import slackLogo from "../assets/slack.svg";
 import type { ChatAppsState } from "./chat-apps";
+import { Round } from "./chat-parts";
 import { report } from "./confirm";
 import { createPictures } from "./files";
+import { JobMenu, type JobActions } from "./job-menu";
 import { agoText, isPrivate, newJob, stateText, type Jobs, type OpenJob } from "./jobs";
 import { moreText, peopleText, type People } from "./people";
 import type { Room } from "./room";
+import { createFinder, Excerpt, FindField, SearchFailed, type Finder } from "./search";
 import { ServiceTile } from "./services";
 import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { SetupCard, type Setup } from "./setup";
-import { JobMenu } from "./sidebar";
 import { askedAdmin } from "./slack";
-import { Blank, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, Waiting } from "./ui";
+import { Blank, dense, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, Waiting } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite" | "tools";
@@ -63,7 +65,7 @@ function TeamPill(props: { onOpen: () => void }) {
 }
 
 /** A row of the home page: what it is about, how it stands, and since when. `lock` marks what only the member sees. */
-function Line(props: { testID?: string; tile: JSX.Element; title: string; about?: string; at?: string; lock?: boolean; calls?: boolean; link?: boolean; onPress: () => void }) {
+function Line(props: { testID?: string; tile: JSX.Element; title: string; about?: string; excerpt?: JSX.Element; at?: string; lock?: boolean; calls?: boolean; link?: boolean; onPress: () => void }) {
   return (
     <Button
       testID={props.testID}
@@ -75,6 +77,7 @@ function Line(props: { testID?: string; tile: JSX.Element; title: string; about?
       <View class="shrink flex-1">
         <Text class={`truncate text-[17px] font-medium leading-[22px] ${props.link ? "text-link" : "text-foreground"}`}>{props.title}</Text>
         <If when={props.about}><Text class={`truncate text-[15px] leading-5 ${props.calls ? "font-semibold text-link" : "text-muted-foreground"}`}>{props.about}</Text></If>
+        {props.excerpt}
       </View>
       <If when={props.at}>
         {(at) => (
@@ -93,11 +96,11 @@ const TILE = 40;
 const COLORS = ["#f0703f", "#3f9a69", "#111111", "#e7b53c", "#6fa9e6"];
 const colorOf = (name: string) => COLORS[Array.from(name).reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % COLORS.length]!;
 
-function JobLine(props: { job: Job; onPress: () => void; onDelete: () => void }) {
+function JobLine(props: { job: Job; acts: JobActions; onPress: () => void }) {
   const state = () => stateText(props.job);
   const from = () => props.job.from?.name.split(/\s+/)[0];
   return (
-    <JobMenu job={props.job} onDelete={props.onDelete}>
+    <JobMenu job={props.job} acts={props.acts}>
       <Line
         testID={`job-${props.job.id}`}
         tile={<If when={props.job.from && !props.job.service} else={<ServiceTile service={props.job.service} size={TILE} />}><Mark size={TILE} color={colorOf(props.job.from?.name ?? "")} /></If>}
@@ -112,13 +115,14 @@ function JobLine(props: { job: Job; onPress: () => void; onDelete: () => void })
   );
 }
 
-function Section(props: { title: string; count: number; action?: JSX.Element; children: JSX.Element }) {
-  const open = signal(true);
+/** `quiet` is for what the member has put away: closed at first, and `onOpen` may read it again. */
+function Section(props: { testID?: string; title: string; count: number; quiet?: boolean; action?: JSX.Element; onOpen?: () => void; children: JSX.Element }) {
+  const open = signal(!props.quiet);
   return (
     <View class="pt-5">
       <View class="min-h-11 flex-row items-center justify-between pl-3 pr-1">
-        <Button expanded={open()} onPress={() => open.update((now) => !now)} android={RIPPLE} class="min-h-11 shrink flex-row items-center gap-2.5 rounded-lg pr-2 active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
-          <Text role="header" class="shrink text-lg font-semibold text-foreground">{props.title}</Text>
+        <Button testID={props.testID} expanded={open()} onPress={() => { open.update((now) => !now); if (open()) props.onOpen?.(); }} android={RIPPLE} class="min-h-11 shrink flex-row items-center gap-2.5 rounded-lg pr-2 active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
+          <Text role="header" class={`shrink ${props.quiet ? "text-[15px] font-medium text-muted-foreground" : "text-lg font-semibold text-foreground"}`}>{props.title}</Text>
           <If when={props.count}><Text maxFontSizeMultiplier={1.2} class="min-w-6 overflow-hidden rounded-full bg-accent px-1.5 text-center text-[13px] font-medium leading-6 text-muted-foreground">{String(props.count)}</Text></If>
           <If when={props.count}><Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" /></If>
         </Button>
@@ -173,7 +177,7 @@ function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => voi
     props.onJob(newJob({ text: words }));
   };
   return (
-    <View class="mx-4 mt-4 min-h-[56px] flex-row items-end rounded-[28px] border border-border bg-card p-[5px] pl-5">
+    <View class={`mt-4 flex-row items-end border bg-card ${dense() ? "mx-5 rounded-2xl border-input p-2 pl-3.5" : "mx-4 min-h-[56px] rounded-[28px] border-border p-[5px] pl-5"}`}>
       <Input
         ref={(ref) => { input = ref; }}
         testID="new-job"
@@ -184,9 +188,38 @@ function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => voi
         onSubmit={send}
         value={text()}
         onChange={({ value }) => text.set(value)}
-        class="max-h-28 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
+        class={`max-h-28 flex-1 text-foreground caret-link placeholder:text-muted-foreground ${dense() ? "min-h-9 py-2 text-[15px] leading-5" : "min-h-[46px] py-3 text-base"}`}
       />
-      <IconButton icon="arrowUp" label={t("job.give")} disabled={!text().trim()} onPress={send} tint="tint-white" fill={text().trim() ? "primary" : "off"} class="h-[46px] w-[46px]" />
+      <Round icon="arrowUp" label={t("job.give")} disabled={!text().trim()} look={text().trim() ? "solid" : "quiet"} onPress={send} />
+    </View>
+  );
+}
+
+/** What the search found, in place of the lists. */
+function Results(props: { finder: Finder; jobs: Jobs; mood: Room["mood"]; onChat: () => void; onJob: (job: OpenJob) => void }) {
+  const { finder, jobs } = props;
+  return (
+    <View testID="results" class="pt-3">
+      <Each of={finder.items()} key={({ id }) => id}>
+        {(match) => {
+          const job = () => jobs.find(match().id);
+          const chat = () => match().id === "chat";
+          return (
+            <Line
+              testID={`found-${match().id}`}
+              tile={<If when={chat()} else={<ServiceTile service={job()?.service ?? null} size={TILE} />}><Mark size={TILE} mood={props.mood()} /></If>}
+              title={chat() ? t("home.ask") : match().title}
+              about={match().excerpt ? undefined : job()?.archivedAt ? t("nav.archived") : job() ? stateText(job()!).text : undefined}
+              excerpt={<If when={match().excerpt}>{(text) => <Excerpt text={text()} words={finder.words()} class="text-[15px] leading-5" />}</If>}
+              at={match().at && agoText(match().at)}
+              onPress={() => chat() ? props.onChat() : props.onJob(job() ?? { id: match().id, title: match().title, service: null })}
+            />
+          );
+        }}
+      </Each>
+      <If when={finder.busy()}><Waiting class="px-3 py-3" /></If>
+      <If when={finder.failed()}><SearchFailed finder={finder} class="px-3 py-2" /></If>
+      <If when={!finder.items().length && !finder.busy() && !finder.failed()}><Blank text={t("nav.search_none")} /></If>
     </View>
   );
 }
@@ -194,43 +227,51 @@ function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => voi
 /** Everything Waka does for the member, on a phone's first page. A wide window has the sidebar for it (./sidebar.tsx). */
 export function Home(props: {
   room: Room; jobs: Jobs; apps: ChatAppsState; people: People; setup: Setup;
-  onOpen: (place: HomePlace) => void; onJob: (job: OpenJob) => void; onDelete: (job: Job) => void; onNew: () => void; onAccount: () => void;
+  onOpen: (place: HomePlace) => void; onJob: (job: OpenJob) => void; acts: JobActions; onNew: () => void; onAccount: () => void;
 }) {
   const { room, jobs, setup } = props;
-  const mine = () => jobs.list()?.mine ?? [];
+  const finder = createFinder(jobs);
+  /** Puts the keyboard of the search away. */
+  let rest = () => {};
+  const mine = () => jobs.groups().mine;
   const pictures = createPictures();
   const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
-  const row = (job: () => Job) => <JobLine job={job()} onPress={() => props.onJob(job())} onDelete={() => props.onDelete(job())} />;
+  const row = (job: () => Job) => <JobLine job={job()} acts={props.acts} onPress={() => props.onJob(job())} />;
   return (
     <View testID="home" class="flex-1 bg-background" desktop={{ windowDrag: true }} style={{ paddingTop: topSpace() }}>
       <View class="flex-row items-center justify-between gap-3 px-4 pb-1">
         <TeamPill onOpen={() => props.onOpen("team")} />
         <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={face()} size={46} /></Button>
       </View>
-      <Scroll class="flex-1" contentClass="px-2 pt-3" contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) }}>
-        <Line
-          testID="ask"
-          tile={
-            <View>
-              <Mark size={57} mood={room.mood()} />
-              <View class={`absolute -bottom-1 -right-1 h-[15px] w-[15px] rounded-full border-[3px] border-background ${room.chat.failed() && !room.chat.loaded() ? "bg-muted-foreground" : "bg-[#4caf6d]"}`} />
-            </View>
-          }
-          title={t("home.ask")}
-          about={room.news() || undefined}
-          calls={room.mood() !== "working"}
-          onPress={() => props.onOpen("chat")}
-        />
-        <If when={setup.need()}>
-          {(need) => <SetupCard setup={setup} need={need()} onTools={() => props.onOpen("tools")} onInvite={() => props.onOpen(setup.fresh() ? "invite" : "team")} />}
-        </If>
-        <Section title={t("home.mine")} count={mine().length} action={<IconButton icon="plus" size={24} label={t("job.new")} onPress={props.onNew} />}>
-          <If when={jobs.list()} else={<If when={jobs.failed()} else={<Waiting class="px-3 py-3" />}><Blank text={t("common.load_failed")} onRetry={() => void jobs.load()} /></If>}>
-            <Each of={mine()} key={(job) => job.id}>{row}</Each>
-            <If when={!mine().length}><View class="flex-row pl-3"><Idea text={t("job.idea")} onPress={() => props.onJob(newJob({ title: t("job.idea"), quiet: true, text: t("job.idea_ask") }))} /></View></If>
+      <Scroll class="flex-1" contentClass="px-2 pt-3" contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) + (finder.words() ? keyboardFrame().height : 0) }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <If when={jobs.keeps()}><View class="px-3 pb-3"><FindField finder={finder} leave={(blur) => { rest = blur; }} /></View></If>
+        <If when={!finder.words()} else={<Results finder={finder} jobs={jobs} mood={room.mood} onChat={() => { rest(); props.onOpen("chat"); }} onJob={(job) => { rest(); props.onJob(job); }} />}>
+          <Line
+            testID="ask"
+            tile={
+              <View>
+                <Mark size={57} mood={room.mood()} />
+                <View class={`absolute -bottom-1 -right-1 h-[15px] w-[15px] rounded-full border-[3px] border-background ${room.chat.failed() && !room.chat.loaded() ? "bg-muted-foreground" : "bg-[#4caf6d]"}`} />
+              </View>
+            }
+            title={t("home.ask")}
+            about={room.news() || undefined}
+            calls={room.mood() !== "working"}
+            onPress={() => props.onOpen("chat")}
+          />
+          <If when={setup.need()}>
+            {(need) => <SetupCard setup={setup} need={need()} onTools={() => props.onOpen("tools")} onInvite={() => props.onOpen(setup.fresh() ? "invite" : "team")} />}
           </If>
-        </Section>
-        <TeamSection jobs={jobs.list()?.team ?? []} row={row} apps={props.apps} people={props.people} setup={setup} onInvite={() => props.onOpen("invite")} onTeam={() => props.onOpen("team")} />
+          <If when={jobs.groups().pinned.length}><Section title={t("nav.pinned")} count={jobs.groups().pinned.length}><Each of={jobs.groups().pinned} key={(job) => job.id}>{row}</Each></Section></If>
+          <Section title={t("home.mine")} count={mine().length} action={<IconButton icon="plus" size={24} label={t("job.new")} onPress={props.onNew} />}>
+            <If when={jobs.list()} else={<If when={jobs.failed()} else={<Waiting class="px-3 py-3" />}><Blank text={t("common.load_failed")} onRetry={() => void jobs.load()} /></If>}>
+              <Each of={mine()} key={(job) => job.id}>{row}</Each>
+              <If when={!mine().length && !jobs.groups().pinned.length && !jobs.archived().length}><View class="flex-row pl-3"><Idea text={t("job.idea")} onPress={() => props.onJob(newJob({ title: t("job.idea"), quiet: true, text: t("job.idea_ask") }))} /></View></If>
+            </If>
+          </Section>
+          <TeamSection jobs={jobs.groups().team} row={row} apps={props.apps} people={props.people} setup={setup} onInvite={() => props.onOpen("invite")} onTeam={() => props.onOpen("team")} />
+          <If when={jobs.archived().length}><Section quiet testID="archived" title={t("nav.archived")} count={jobs.archived().length} onOpen={() => void jobs.loadArchived()}><Each of={jobs.archived()} key={(job) => job.id}>{row}</Each></Section></If>
+        </If>
       </Scroll>
     </View>
   );

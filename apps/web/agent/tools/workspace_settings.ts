@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { localizedMemberTemplates } from "../../lib/api/automation-templates-api";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
-import { creditRequestCoolingDown, requestCredits } from "../../lib/api/credit-request";
+import { creditRequestCoolingDown, requestCredits } from "../../lib/api/admin-request";
 import { draftSchema, editCustomApi } from "../../lib/api/custom-api-config";
 import { changeMethods, methodPermission } from "../../lib/api/custom-api-permissions";
 import { defaultApiMode } from "../../lib/custom-api";

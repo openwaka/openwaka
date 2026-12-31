@@ -1,6 +1,6 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, Job, JobList, MemberContext, SetupState } from "../../packages/protocol/src/api";
+import type { ChatHistory, DocRequests, Goal, GoalList, Job, JobList, JobSearch, MemberContext, SetupState, Waiting } from "../../packages/protocol/src/api";
 
 // Headless only: the platforms' test hosts have no size of their own to change.
 const SERVER = "https://waka.test";
@@ -13,17 +13,18 @@ const job = (id: string, title: string, changes: Partial<Job> = {}): Job =>
   ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null, ...changes });
 const context = (changes: object = {}, role: "admin" | "member" = "admin") =>
   ({ body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role }], user: { name: "Ann Lee", image: null }, ...changes } satisfies MemberContext });
+const goal = (id: string, mine: boolean, state: Goal["state"]): Goal => ({ id, title: id, state, mine, owner: { name: "Ann Lee" }, steps: { done: 0, total: 0 }, nextCheckAt: null, endedAt: null });
 const BEN = { from: { name: "Ben Ode", image: null } };
 
 /** A wide window of a member who has jobs. A route of `network` answers before the usual one. */
-async function start(network: Routes = {}, options: { platform?: "macos" | "ios"; width?: number; height?: number } = COMPUTER) {
+async function start(network: Routes = {}, options: { platform?: "macos" | "ios"; width?: number; height?: number } = COMPUTER, storage: Record<string, string> = { "welcomed:org": "1" }) {
   const app = await open("./App.tsx", {
-    ...options, storage: { server: SERVER, token: "session.signature", "welcomed:org": "1" }, localeSettings: { languages: ["en"] },
+    ...options, storage: { server: SERVER, token: "session.signature", ...storage }, localeSettings: { languages: ["en"] },
     network: {
       ...network,
       [`GET ${SERVER}/api/me/context*`]: network[`GET ${SERVER}/api/me/context*`] ?? context(),
       [`GET ${ORG}/jobs`]: network[`GET ${ORG}/jobs`] ?? { body: { mine: [job("plan", "Weekly plan"), job("stock", "Stock check", { state: "asks" })], team: [job("ads", "Ad spend", BEN)] } satisfies JobList },
-      [`GET ${SERVER}/eve/v1/web*`]: network[`GET ${SERVER}/eve/v1/web*`] ?? (({ url }: { url: string }) => {
+      [`GET ${SERVER}/eve/v1/web*`]: network[`GET ${SERVER}/eve/v1/web*`] ?? (({ url }) => {
         const id = new URL(url).searchParams.get("conversation") ?? "chat";
         return { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: `This is ${id}.` }] }], pending: [], handled: ["hello"] } satisfies ChatHistory };
       }),
@@ -38,15 +39,16 @@ const selected = (app: App, selector: string) => app.accessibility(selector)?.se
 test("shows the pages that the team has beside every page of a wide window, and how much waits on them", async () => {
   const app = await start({
     [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }),
-    [`GET ${ORG}/activity`]: { body: { waiting: [{ unread: true }, { unread: false }], openRequests: 2 } },
-    [`GET ${ORG}/goals`]: { body: { goals: [{ mine: true, state: "waiting" }, { mine: false, state: "waiting" }, { mine: true, state: "active" }] } },
+    [`GET ${ORG}/activity`]: { body: { waiting: [{ id: "a", kind: "approval", source: "web", title: "Reorder it?", at: "2026-12-20T08:00:00Z", url: null, href: null, room: null, question: null, run: null }], openRequests: 2 } satisfies Waiting },
+    [`GET ${ORG}/activity/requests`]: { body: { received: ["plan", "sales"].map((docId) => ({ docId, memberId: "ben", title: docId, name: "Ben", state: "open", at: "2026-12-20T08:00:00Z" })) } satisfies DocRequests },
+    [`GET ${ORG}/goals`]: { body: { goals: [goal("a", true, "waiting"), goal("b", false, "waiting"), goal("c", true, "active")] } satisfies GoalList },
   });
-  await app.waitUntil(() => app.accessibility("id:nav-activity")?.name === "Activity, 3 waiting, opens in your browser");
-  expect(app.accessibility("id:nav-goals")?.name).toBe("Goals, 1 waiting, opens in your browser");
+  await app.waitUntil(() => app.accessibility("id:nav-activity")?.name === "Activity, 3 waiting");
+  expect(app.accessibility("id:nav-goals")?.name).toBe("Goals, 1 waiting");
   const order = ["ask", "nav-activity", "nav-goals", "nav-apps", "nav-tasks", "nav-tools", "nav-docs", "nav-skills"].map((id) => top(app, `id:${id}`));
   expect(order).toEqual([...order].sort((one, other) => one - other));
   expect(selected(app, "id:ask")).toBe(true);
-  for (const place of ["apps", "tools", "docs"]) {
+  for (const place of ["activity", "goals", "apps", "tasks", "tools", "docs", "skills"]) {
     await app.press(`id:nav-${place}`);
     await app.waitUntil(() => selected(app, `id:nav-${place}`) && !selected(app, "id:ask"));
   }
@@ -54,51 +56,81 @@ test("shows the pages that the team has beside every page of a wide window, and 
   await app.waitFor("text:This is chat.");
 });
 
-test("opens the pages that only the web console has in the browser, from the sidebar and from the search, and stays where it was", async () => {
-  const app = await start({
-    [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }),
-    [`GET ${ORG}/activity`]: { body: { waiting: [], openRequests: 0 } }, [`GET ${ORG}/goals`]: { body: { goals: [] } },
-  });
-  await app.waitFor("id:nav-goals");
-  const pages = [["activity", "Activity", "/activity"], ["goals", "Goals", "/goals"], ["tasks", "Scheduled tasks", "/reminders"], ["skills", "Skills", "/skills"]] as const;
-  for (const [place, name, path] of pages) {
-    const before = app.openedUrls().length;
-    await app.press(`id:nav-${place}`);
-    await app.waitUntil(() => app.openedUrls().length === before + 1);
-    await app.keyboard.press("mod+k");
-    await app.type("label:Search chats and pages", name);
-    await app.keyboard.press("enter");
-    await app.waitUntil(() => app.openedUrls().length === before + 2);
-    await app.waitFor("id:search", { state: "gone" });
-    expect(app.openedUrls().slice(before)).toEqual([`${SERVER}${path}?org=org`, `${SERVER}${path}?org=org`]);
-    expect([selected(app, `id:nav-${place}`), selected(app, "id:ask"), app.count("text:This is chat.")]).toEqual([false, true, 1]);
+/** The pages by their names in the sidebar. */
+const PAGES = [["Activity", "activity"], ["Goals", "goals"], ["Chat apps", "chat-apps"], ["Scheduled tasks", "tasks"], ["Integrations", "tools"], ["Docs", "docs"], ["Skills", "skills"]] as const;
+const EVERYTHING: Routes = {
+  [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }), [`GET ${ORG}/activity`]: { body: { waiting: [] } }, [`GET ${ORG}/goals`]: { body: { goals: [] } },
+};
+
+test("opens every page of the sidebar by its name", async () => {
+  const app = await start(EVERYTHING);
+  for (const [name, page] of PAGES) {
+    await app.press(`id:sidebar >> role:button[${name}]`);
+    await app.waitFor(`id:${page} >> role:header[${name}]`);
   }
 });
 
-test("asks how much waits only while a sidebar shows it, and at once when the window becomes wide", async () => {
-  const asked: string[] = [];
-  const answer = (body: object) => ({ url }: { url: string }) => { asked.push(new URL(url).pathname.split("/").at(-1)!); return { body }; };
-  const app = await start({
-    [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }),
-    [`GET ${ORG}/activity`]: answer({ waiting: [{ unread: true }], openRequests: 0 }), [`GET ${ORG}/goals`]: answer({ goals: [] }),
-  }, { platform: "ios", width: 390, height: 844 });
-  await app.press("id:job-plan");
-  await app.waitFor("text:This is plan.");
-  await app.wake();
-  await app.wait(300);
-  expect(asked).toEqual([]);
-  await app.setViewport(1180, 820);
-  await app.waitUntil(() => app.accessibility("id:nav-activity")?.name === "Activity, 1 waiting, opens in your browser");
-  expect(asked.toSorted()).toEqual(["activity", "goals"]);
+test("opens every page on a phone from the member's picture, and goes back home", async () => {
+  const app = await start(EVERYTHING, { platform: "ios" });
+  for (const [name, page] of PAGES) {
+    await app.press("role:button[Your account]");
+    await app.press(`text:${page === "tools" ? "Your tools" : name}`);
+    await app.waitFor("text:Sign out", { state: "gone" });
+    await app.waitFor(`id:${page}`);
+    await app.press(`role:button[${page === "tools" ? "Back" : "Home"}]`);
+    await app.waitFor(`id:${page}`, { state: "gone" });
+  }
 });
 
-test("gives a conversation beside the sidebar one column of 680 points, in the middle of what the sidebar leaves", async () => {
+test("leads a new member who looks at the tools first back to the choice of their first update", async () => {
+  const none = { active: 0, reconnecting: 0, expired: 0 }, one = { ...none, active: 1 };
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+    [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [], pending: [], handled: [] } satisfies ChatHistory },
+    [`GET ${ORG}/connectors`]: { body: { runtime: "ready", canManage: true, categories: [], services: [{ service: "gmail", displayName: "Gmail", iconUrl: null, description: "Mail", searchAliases: [], categoryIds: [], accounts: { ...one, personal: one, shared: none, team: none } }] } },
+  }, COMPUTER, {});
+  await app.waitFor("id:updates");
+  await app.press("role:button[Integrations]");
+  await app.waitFor("id:first-update-row >> text:1 tool connected so far");
+  await app.press("role:button[Show my first update]");
+  await app.press("role:button[Skip for now]");
+  await app.waitFor("id:updates", { state: "gone" });
+  await app.press("role:button[Integrations]");
+  await app.waitFor("id:tools");
+  expect(app.count("id:first-update-row")).toBe(0);
+});
+
+test("says under a report when the next one comes, and changes that from there", async () => {
+  const sales = job("sales", "Store sales", { task: { id: "t", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5, 6, 7] }, channel: "slack", room: null } });
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [sales], team: [] } satisfies JobList },
+    [`GET ${ORG}/jobs/sales`]: { body: { ...sales, results: [] } },
+    [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: "Yesterday\n\n# $4,120\n\nUp 6% on last week\n\n- **Orders** 31\n- **Returns** 2" }] }], pending: [], handled: ["hello"] } satisfies ChatHistory },
+  });
+  await app.press("id:job-sales");
+  await app.waitFor("text:$4,120");
+  // The card of the report says it, so nothing under the conversation does.
+  expect(app.count("id:schedule")).toBe(0);
+  await app.press("role:button[Change When it runs]");
+  await app.waitFor("role:dialog >> text:Save, 8:30 AM");
+});
+
+test("leads from the ideas for a new chat to all skills", async () => {
+  const app = await start();
+  await app.keyboard.press("mod+n");
+  await app.press("role:button[Browse all skills]");
+  await app.waitFor("id:skills");
+  expect(selected(app, "id:nav-skills")).toBe(true);
+});
+
+test("gives a conversation beside the sidebar one column of 720 points, in the middle of what the sidebar leaves", async () => {
   const words = "Words that need more than one line. ".repeat(12).trim();
   const app = await start({ [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: words }] }], pending: [], handled: ["hello"] } satisfies ChatHistory } });
   await app.waitFor(`text:${words}`);
   const { x, width } = app.layout(`text:${words}`)!;
-  // The sidebar takes 248 of the 1280, and the same room is left on both sides.
-  expect([x, width]).toEqual([248 + (1280 - 248 - 680) / 2, 680]);
+  // The sidebar takes 248 of the 1280, and the same room is left on both sides. Waka's mark takes 42 of the column.
+  const left = 248 + (1280 - 248 - 720) / 2;
+  expect([x, x + width]).toEqual([left + 42, left + 720]);
 });
 
 test("leaves out the pages that the team does not have, and asks the server nothing about them", async () => {
@@ -146,42 +178,42 @@ test("deletes a conversation from its row's menu once the member has said yes, a
   await app.press("id:job-stock");
   await app.waitFor("text:This is stock.");
   await app.rightClick("id:job-stock");
-  await app.press("role:menuitem[Delete job]");
+  await app.press("role:menuitem[Delete]");
   await app.press("role:alertdialog >> role:button[Cancel]");
   await app.waitFor("role:alertdialog", { state: "gone" });
   // The same menu stands behind a button, for whoever has no right button or only the keyboard.
   await app.press("role:button[More for “Stock check”]");
-  await app.press("role:menuitem[Delete job]");
-  await app.press("role:alertdialog >> role:button[Delete job]");
+  await app.press("role:menuitem[Delete]");
+  await app.press("role:alertdialog >> role:button[Delete]");
   await app.waitFor("role:alert");
   expect(app.count("id:job-stock")).toBe(1);
   refuse = false;
   await app.rightClick("id:job-stock");
-  await app.press("role:menuitem[Delete job]");
-  await app.press("role:alertdialog >> role:button[Delete job]");
+  await app.press("role:menuitem[Delete]");
+  await app.press("role:alertdialog >> role:button[Delete]");
   await app.waitFor("id:job-stock", { state: "gone" });
   // Its page goes with it.
   await app.waitFor("text:This is chat.");
   // A teammate's is not the member's to delete here.
   await app.rightClick("id:job-ads");
   await app.wait(300);
-  expect([app.count("role:menuitem[Delete job]"), app.count("role:button[More for “Ad spend”]")]).toEqual([0, 0]);
+  expect([app.count("role:menuitem[Delete]"), app.count("role:button[More for “Ad spend”]")]).toEqual([0, 0]);
 });
 
 test("keeps the menu of a conversation open while the list is read again", async () => {
   let state: Job["state"] = "working";
   const app = await start({ [`GET ${ORG}/jobs`]: () => ({ body: { mine: [job("plan", "Weekly plan"), job("stock", "Stock check", { state }), ...(state === "ready" ? [job("new", "Another")] : [])], team: [] } satisfies JobList }) });
   await app.press("role:button[More for “Stock check”]");
-  await app.waitFor("role:menuitem[Delete job]");
+  await app.waitFor("role:menuitem[Delete]");
   state = "ready";
   await app.wake();
   await app.waitFor("id:job-new");
   expect(app.accessibility("id:job-stock")?.name).toBe("Stock check, Ready for you to check");
-  expect(app.count("role:menuitem[Delete job]")).toBe(1);
+  expect(app.count("role:menuitem[Delete]")).toBe(1);
 });
 
 test("finds a conversation, a page and the settings with the keyboard alone", async () => {
-  const app = await start();
+  const app = await start({ [`GET ${ORG}/jobs?q=*`]: { body: { items: [] } satisfies JobSearch } });
   const search = async (words: string) => {
     await app.keyboard.press("mod+k");
     await app.waitFor("id:search");
@@ -242,11 +274,57 @@ test("keeps the sidebar's setup away from members, who can do none of its steps"
   expect(app.count("id:setup-meter")).toBe(0);
 });
 
+test("draws a line at each end of the conversations behind which there are more", async () => {
+  const many = Array.from({ length: 40 }, (_, index) => job(`j${index}`, `Conversation ${index}`));
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } });
+  await app.waitFor("id:job-j0");
+  const lines = () => [app.count("id:recent-over"), app.count("id:recent-under")].join();
+  await app.waitUntil(() => lines() === "0,1");
+  await app.scroll("id:recent", 300);
+  await app.waitUntil(() => lines() === "1,1");
+  await app.scroll("id:recent", 5000);
+  await app.waitUntil(() => lines() === "1,0");
+  const few = await start({});
+  await few.waitFor("id:job-stock");
+  await few.wait(300);
+  expect([few.count("id:recent-over"), few.count("id:recent-under")]).toEqual([0, 0]);
+});
+
 test("has one page over the other on a phone, whose home page takes a new job only in the panel for it", async () => {
   const app = await start({}, { platform: "ios", width: 390, height: 844 });
   await app.waitFor("id:job-stock >> text:Needs your answer");
   expect([app.count("id:sidebar"), app.count("role:textbox"), app.count("role:button[New job]")]).toEqual([0, 0, 1]);
   expect(app.layout("id:job-stock")!.height).toBeGreaterThanOrEqual(44);
   await app.longPress("id:job-stock");
-  await app.waitFor("role:menuitem[Delete job]");
+  await app.waitFor("role:button[Delete]");
+});
+
+test("names the open conversation at the top of a computer's window, with what can be done with it and the way to a new one", async () => {
+  const plan = job("plan", "Weekly plan", { conversation: true });
+  const saved: unknown[] = [];
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [plan], team: [] } satisfies JobList },
+    [`PATCH ${ORG}/jobs/plan`]: ({ body }: { body?: string | null }) => { saved.push(JSON.parse(body!)); return { body: { ...plan, pinnedAt: "2026-12-21T08:00:00Z" } }; },
+  });
+  // The member's main chat can be neither renamed nor put away.
+  await app.waitFor("text:This is chat.");
+  expect(app.texts("id:top-bar")).toEqual(["Chat"]);
+  expect(app.count("id:bar")).toBe(0);
+  expect(top(app, "id:messages")).toBeGreaterThanOrEqual(app.layout("id:top-bar")!.height);
+  await app.press("id:job-plan");
+  await app.waitFor("text:This is plan.");
+  await app.press("id:bar");
+  await app.press("role:menuitem[Pin]");
+  await app.waitUntil(() => saved.length > 0);
+  expect(saved).toEqual([{ pinned: true }]);
+  await app.press("id:bar-new");
+  await app.waitFor("id:top-bar >> text:New chat");
+  // It is new already, and the server knows nothing about it that could be changed.
+  expect([app.count("id:bar-new"), app.count("id:bar")]).toEqual([0, 0]);
+});
+
+test("opens the search from the button beside the conversations", async () => {
+  const app = await start();
+  await app.press("id:find");
+  await app.waitFor("id:search");
 });

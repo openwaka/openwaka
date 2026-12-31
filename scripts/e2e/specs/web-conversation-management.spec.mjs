@@ -363,7 +363,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     }, { message: "the note to stand above the list of commands" });
     await box.fill("");
     await commands.waitFor({ state: "detached" });
-    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await nav.getByRole("button", { name: /^Recent/ }).click();
     await dialog.locator("a[data-chat]").first().hover();
     await dialog.getByRole("button", { name: /^Options for / }).first().click();
     await item("Rename").waitFor();

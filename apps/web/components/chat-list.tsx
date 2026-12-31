@@ -7,6 +7,7 @@ import { cn } from "cn";
 
 import { UNDO_MS, useChatActions } from "@/components/chat-actions";
 import { useChats, useChatWorkspace, MAIN_CHAT, type PutAway } from "@/components/chat-workspace";
+import { RailButton } from "@/components/sidebar-rail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
@@ -17,7 +18,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import { chatHref, inOrder, waitingMark, type ChatGroups, type ChatMark, type ChatRow } from "@/lib/conversations";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
-/** Where the member did it: the sidebar or its drawer, the sheet beside a narrow sidebar, the bar over the chat, the search or a key. */
+/** Where the member did it: the sidebar or its drawer, the sheet that the narrow sidebar or the bar opens, the bar over the chat, the search or a key. */
 type Surface = "sidebar" | "sheet" | "header" | "search" | "keyboard";
 
 const MARK = { working: "chatMarkWorking", asks: "chatMarkAsks", failed: "chatMarkFailed", unread: "chatMarkUnread" } as const satisfies Record<ChatMark, TranslationKey>;
@@ -35,6 +36,27 @@ export function Mark({ mark, className }: { mark: ChatMark; className?: string }
 function useMainMark(open: boolean) {
   const { live, mainMark } = useChatWorkspace();
   return live.get(MAIN_CHAT)?.running ? "working" : open ? null : mainMark;
+}
+
+/**
+ * The dot on what opens the list: something in it waits for the member. `besides` is a conversation that does not count, such
+ * as the one in front of them.
+ */
+function useWaiting(besides?: string) {
+  const { open, groups: { pinned, recent } } = useChats();
+  return waitingMark([useMainMark(!!open && !open.id), ...[...pinned, ...recent].filter(({ id }) => id !== besides).map(({ mark }) => mark)]);
+}
+
+/** One that left the list was archived in its own conversation or on another device, or it is gone. Not `on` where the open list looks after it. */
+function useArchiveNews(on = true) {
+  const { gone } = useChatWorkspace();
+  const { jobs, reloadArchive } = useChats();
+  const known = React.useRef<string[]>([]);
+  React.useEffect(() => {
+    const ids = jobs.map(({ id }) => id);
+    if (on && known.current.some((id) => !ids.includes(id) && !gone.has(id))) void reloadArchive();
+    known.current = ids;
+  }, [on, jobs, gone, reloadArchive]);
 }
 
 const groupOf = ({ archivedAt, pinnedAt }: ChatRow): keyof ChatGroups => archivedAt ? "archived" : pinnedAt ? "pinned" : "recent";
@@ -111,11 +133,17 @@ const LABEL = "text-2sm font-medium text-muted-foreground";
  * The member's other conversations: the pinned ones, the others from the latest on, and closed at the end those they archived.
  * Reads the address, so it must sit inside a Suspense boundary.
  */
-export function RecentChats({ surface, className, onNavigate }: { surface: "sidebar" | "sheet"; className?: string; onNavigate?: () => void }) {
+export function RecentChats({ surface, archive, className, onNavigate }: {
+  surface: "sidebar" | "sheet";
+  /** Begins with the archived ones, open and in view. It gets their heading, for the focus. */
+  archive?: React.RefObject<HTMLButtonElement | null>;
+  className?: string; onNavigate?: () => void;
+}) {
   const { t } = useLocale();
   const { isMobile, setOpenMobile } = useSidebar();
   const workspace = useChatWorkspace();
-  const { open, groups: { pinned, recent, archived }, jobs, loaded, failed, reload, reloadArchive } = useChats();
+  const { open, groups: { pinned, recent, archived }, loaded, failed, reload, reloadArchive } = useChats();
+  useArchiveNews();
   const track = useChatEvents(surface);
   const shortcut = useShortcut("K");
   const list = React.useRef<HTMLDivElement>(null);
@@ -127,7 +155,7 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
     },
   });
   // Closed, unless the conversation that is open is in there.
-  const [aside, setAside] = React.useState<boolean | null>(null);
+  const [aside, setAside] = React.useState<boolean | null>(archive ? true : null);
   // One that was just archived still counts as open until the page has moved on. It stays where its Undo stands.
   const here = open?.id && !workspace.away.has(open.id) ? open.id : undefined;
   const showArchived = aside ?? archived.some(({ id }) => id === here);
@@ -148,13 +176,8 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
   });
   React.useEffect(() => () => handOver(), []);
 
-  // One that left the list was archived in its own conversation or on another device, or it is gone.
-  const known = React.useRef<string[]>([]);
-  React.useEffect(() => {
-    const ids = jobs.map(({ id }) => id);
-    if (known.current.some((id) => !ids.includes(id) && !workspace.gone.has(id))) void reloadArchive();
-    known.current = ids;
-  }, [jobs, workspace.gone, reloadArchive]);
+  // Again once the others are there, which push the archived ones down. In braces: newer browsers return a promise, which is no clean-up.
+  React.useEffect(() => { archive?.current?.scrollIntoView({ block: "start" }); }, [archive, loaded]);
 
   function onKeyDown(event: React.KeyboardEvent) {
     const links = [...list.current?.querySelectorAll<HTMLElement>("a[data-chat]") ?? []], at = links.indexOf(event.target as HTMLElement);
@@ -218,7 +241,7 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
         {archived.length ? (
           <section>
             <h2>
-              <button type="button" aria-expanded={showArchived} onClick={() => {
+              <button ref={archive} type="button" aria-expanded={showArchived} onClick={() => {
                 setAside(!showArchived);
                 if (!showArchived) void reloadArchive();
               }}
@@ -320,14 +343,61 @@ function Row({ row, current, stop, onFocus, onOpen, actions }: {
   );
 }
 
+/** The list over the page, where nothing beside it has room for the titles. `opener` finds what gets the focus back, if not what had it before. */
+function ChatsSheet({ open, onOpenChange, archive = false, opener }: { open: boolean; onOpenChange: (open: boolean) => void; archive?: boolean; opener?: () => HTMLElement | null }) {
+  const { t } = useLocale();
+  const { afterSheet } = useChatWorkspace();
+  const heading = React.useRef<HTMLButtonElement>(null);
+  const close = () => onOpenChange(false);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="left" showCloseButton={false} initialFocus={archive ? heading : undefined}
+        finalFocus={() => { const next = afterSheet(); return next === true && opener?.() || next; }}
+        className="w-72 gap-0 bg-sidebar px-3 pt-3 pb-0 text-sidebar-foreground data-[side=left]:w-72">
+        <SheetTitle className="flex h-10 shrink-0 items-center px-2 text-md font-semibold">{t("chatListTitle")}</SheetTitle>
+        <SidebarMenu><ChatNavItem icon={<MessageCircle />} name={t("chatMain")} row="h-9 px-2" surface="sheet" onNavigate={close} /></SidebarMenu>
+        <RecentChats key={String(archive)} surface="sheet" archive={archive ? heading : undefined} className="mt-4 flex-1" onNavigate={close} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/**
+ * The conversations in the narrow sidebar: two items that open the list, one of them at the archived ones. Reads the address,
+ * so it must sit inside a Suspense boundary.
+ */
+export function RailChats() {
+  const { t } = useLocale();
+  const { open, groups: { archived } } = useChats();
+  const waiting = useWaiting(open?.id);
+  const [list, setList] = React.useState({ open: false, archive: false });
+  useArchiveNews(!list.open);
+  const recentItem = React.useRef<HTMLButtonElement>(null), archiveItem = React.useRef<HTMLButtonElement>(null);
+  const opens = (archive: boolean) => ({ "aria-haspopup": "dialog", "aria-expanded": list.open && list.archive === archive, onClick: () => setList({ open: true, archive }) }) as const;
+  return (
+    <>
+      <SidebarMenu className="gap-0.5">
+        <SidebarMenuItem>
+          <RailButton ref={recentItem} icon={MessagesSquare} name={t("chatRecent")} {...opens(false)}>
+            {waiting ? <Mark mark={waiting} className="absolute top-1 left-[calc(50%+6px)] mx-0 ring-2 ring-sidebar" /> : null}
+          </RailButton>
+        </SidebarMenuItem>
+        {archived.length ? <SidebarMenuItem><RailButton ref={archiveItem} icon={Archive} name={t("chatArchived")} {...opens(true)} /></SidebarMenuItem> : null}
+      </SidebarMenu>
+      {/* The last archived one can leave the archive in the list, and its item with it. */}
+      <ChatsSheet open={list.open} archive={list.archive} onOpenChange={(open) => setList((now) => ({ ...now, open }))} opener={() => list.archive && archiveItem.current || recentItem.current} />
+    </>
+  );
+}
+
 /**
  * Over the chat: what is open, what to do with it, and a new chat. The conversation fades out below it. `menu` opens the drawer on a phone.
- * Where neither the sidebar nor the drawer has the conversations (`listed`), they get a button and a sheet of their own.
+ * While the sidebar is closed, nothing else leads to the conversations (`listed`), so they get a button here.
  */
 export function ChatBar({ menu, listed }: { menu: React.ReactNode; listed: boolean }) {
   const { t } = useLocale();
-  const { follow, newChat, afterSheet } = useChatWorkspace();
-  const { open, title, row, groups } = useChats();
+  const { follow, newChat } = useChatWorkspace();
+  const { open, title, row } = useChats();
   const track = useChatEvents("header");
   const [listing, setListing] = React.useState(false);
   const bar = React.useRef<HTMLElement>(null);
@@ -336,9 +406,9 @@ export function ChatBar({ menu, listed }: { menu: React.ReactNode; listed: boole
     focus: (id) => document.querySelector<HTMLElement>(`[data-undo="${id}"]`) ?? bar.current?.querySelector<HTMLElement>("[data-slot=dropdown-menu-trigger]")
       ?? document.querySelector<HTMLElement>(`[data-chat-list] a[data-chat="${id}"]`) ?? bar.current?.querySelector<HTMLElement>("a"),
   });
-  const waiting = waitingMark([useMainMark(!open?.id), ...[...groups.pinned, ...groups.recent].map(({ mark }) => mark)]);
+  // On a phone a question in the open conversation counts too.
+  const waiting = useWaiting(menu ? undefined : open?.id);
   const icon = cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-foreground/80 max-md:size-11 md:size-8 [&_svg]:size-[18px]! [&_svg]:stroke-[1.7] max-md:[&_svg]:size-5!");
-  const close = () => setListing(false);
   const dot = <span role="img" aria-label={waiting ? t(MARK[waiting]) : undefined} className={cn("pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-background", waiting && DOT[waiting])} />;
   return (
     <header ref={bar} className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-1 bg-background px-4 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-5 after:bg-linear-to-b after:from-background after:to-transparent">
@@ -356,13 +426,7 @@ export function ChatBar({ menu, listed }: { menu: React.ReactNode; listed: boole
         <SquarePen aria-hidden />
       </Link>
       {actions.dialogs}
-      <Sheet open={listing} onOpenChange={setListing}>
-        <SheetContent side="left" showCloseButton={false} finalFocus={afterSheet} className="w-72 gap-0 bg-sidebar px-3 pt-3 pb-0 text-sidebar-foreground data-[side=left]:w-72">
-          <SheetTitle className="flex h-10 shrink-0 items-center px-2 text-md font-semibold">{t("chatListTitle")}</SheetTitle>
-          <SidebarMenu><ChatNavItem icon={<MessageCircle />} name={t("chatMain")} row="h-9 px-2" surface="sheet" onNavigate={close} /></SidebarMenu>
-          <RecentChats surface="sheet" className="mt-4 flex-1" onNavigate={close} />
-        </SheetContent>
-      </Sheet>
+      <ChatsSheet open={listing} onOpenChange={setListing} />
     </header>
   );
 }

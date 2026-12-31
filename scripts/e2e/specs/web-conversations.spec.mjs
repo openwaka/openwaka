@@ -1,4 +1,4 @@
-// Several conversations in the web console: a new one, switching while Waka works, reload and Back, deleting, a phone and a narrow window.
+// Several conversations in the web console: a new one, switching while Waka works, reload and Back, deleting, a phone, a narrow window and the narrow sidebar.
 import { visitorPage } from "../analytics-page.mjs";
 import { startGateway } from "../fake-gateway.mjs";
 import { test } from "../harness.mjs";
@@ -18,6 +18,10 @@ const ANSWERS = {
 const asks = (said) => said.includes("region") ? { name: "ask_question", input: {
   question: "Which region do you mean?", options: [{ label: "Europe", description: "European sales." }, { label: "Asia", description: "Asian sales." }],
 } } : null;
+
+/** What the navigation holds from top to bottom: the pages, the lines between them (—) and the items that open the conversations. */
+const sidebarParts = (page) => page.locator('[data-sidebar="content"]').locator('[data-sidebar="separator"], [data-sidebar="menu"] :is(a, button)').evaluateAll((all) =>
+  all.filter((part) => !part.getAttribute("href")?.includes("?new")).map((part) => part.dataset.sidebar === "separator" ? "—" : part.getAttribute("href") ?? part.textContent));
 
 test("web chat keeps several conversations apart, on a wide screen, a narrow one and a phone", async (t) => {
   const ada = await t.user("Ada Reed");
@@ -271,22 +275,23 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await chat.click();
     await at(page, "");
 
-    // Beside the narrow sidebar, which is the default, a button in the bar opens the list. The pages keep their order there.
+    // The narrow sidebar, which is the default, has the pages in the same order and an item that opens the list.
     const pages = () => nav.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href")).filter((href) => /^\/(?:chat|activity|goals|channels|reminders|connector|pages|files|skills)$/.test(href)));
     const order = await pages();
     t.assert.deepEqual(order.filter((href) => !/activity|goals/.test(href)), ["/chat", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"]);
     await page.context().clearCookies({ name: "waka_appearance" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
-    await page.getByRole("button", { name: "Chats" }).waitFor();
+    const recent = nav.getByRole("button", { name: /^Recent/ });
+    await recent.waitFor();
     await replies.last().waitFor();
     await t.screenshot(page, "default", { caption: "By default the sidebar is narrow, with the names under the icons.", fullPage: false });
     t.assert.deepEqual(await pages(), order);
-    await page.getByRole("button", { name: "Chats" }).click();
+    await recent.click();
     const sheet = page.getByRole("dialog", { name: "Chats" });
     await sheet.locator("a[data-chat]").filter({ hasText: WEEKLY }).waitFor();
     await sheet.and(page.locator(":not([data-starting-style])")).waitFor();
-    await t.screenshot(page, "narrow", { caption: "The narrow sidebar stays the same, and the conversations open from the bar.", fullPage: false });
+    await t.screenshot(page, "narrow", { caption: "The narrow sidebar stays the same, and the conversations open from Recent.", fullPage: false });
     await sheet.locator("a[data-chat]").filter({ hasText: WEEKLY }).click();
     await sheet.waitFor({ state: "detached" });
     await replies.filter({ hasText: "Four orders are open" }).waitFor();
@@ -306,3 +311,170 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await web?.stop();
   }
 }, { timeout: 150_000 });
+
+test("web chat: the narrow sidebar opens the conversations over every page", async (t) => {
+  const ada = await t.user("Ada Reed"), team = await t.team(ada, "Northshore");
+  const gateway = await startGateway(ANSWERS, asks);
+  let web;
+  try {
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
+    web = await t.stack.startWeb("web-conversations", { ...stackEnv, ...gateway.env, WAKA_FLAG_WEB_GOALS: "1", WAKA_FLAG_ACTIVITY: "1" }, { cleanEnv: true });
+    const api = async (path, method = "GET", body) => {
+      const response = await fetch(web.url + path, { method, headers: { cookie: ada.cookie, "content-type": "application/json" }, body: body && JSON.stringify(body) });
+      t.assert.equal(response.status, 200, `${method} ${path}`);
+      return response.text();
+    };
+    const REGION = "How were sales in the region?", OLD = "Notes from the trade fair";
+    // More than a short window has room for, so that the archived ones begin below the fold.
+    const titles = [OLD, REGION, ...Array.from({ length: 9 }, (_, index) => `Question ${index + 1} about the catalog`), LAUNCH];
+    const ids = Object.fromEntries(titles.map((title, index) => [title, String.fromCharCode(97 + index).repeat(32)]));
+    for (const [title, id] of Object.entries(ids)) await api("/eve/v1/web", "POST", { id, messages: [{ id: `m-${id}`, role: "user", parts: [{ type: "text", text: title }], metadata: { job: {} } }] });
+    await t.waitFor(async () => JSON.parse(await api(`/api/orgs/${team.id}/jobs`)).mine.every(({ state }) => state !== "working"), { message: "all replies to be there", timeout: 90_000 });
+
+    const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 } });
+    // Behind an open dialog the sidebar is hidden from roles, so its items are found by what they are.
+    const item = (name) => page.locator('[data-slot="sidebar-container"] button[aria-haspopup="dialog"]').filter({ hasText: name });
+    const recent = item("Recent"), archived = item("Archived"), sheet = page.getByRole("dialog", { name: "Chats" });
+    const dot = (name) => recent.locator(`[role=img][aria-label="${name}"]`), row = (title) => sheet.locator("a[data-chat]").filter({ hasText: title });
+    const has = (locator, why) => t.waitFor(() => locator.evaluate((element) => element === document.activeElement), { message: why });
+    const close = async () => { await page.keyboard.press("Escape"); await sheet.waitFor({ state: "detached" }); };
+
+    // The same order and lines as in the wide sidebar, with two items at the end.
+    await page.goto(web.url + "/files");
+    await dot("Waiting for you").waitFor({ timeout: 90_000 });
+    const pages = ["/chat", "/activity", "/goals", "—", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"];
+    t.assert.deepEqual(await sidebarParts(page), [...pages, "—", "Recent"], "nothing is archived yet");
+    t.assert.deepEqual(await recent.evaluate((button) => ["aria-expanded", "aria-current", "href"].map((name) => button.getAttribute(name))), ["false", null, null], "a button that opens something, not a page");
+    await t.screenshot(page, "narrow-recent", { caption: "Below the pages, the narrow sidebar has Recent, here on Files. The dot tells that a conversation waits for an answer.", fullPage: false });
+
+    // With the mouse and with the keyboard. The focus goes back to the item.
+    await recent.click();
+    await row(LAUNCH).waitFor();
+    t.assert.equal(await recent.getAttribute("aria-expanded"), "true");
+    t.assert.equal(await sheet.getByRole("button", { name: "Archived", exact: true }).count(), 0);
+    await close();
+    await has(recent, "the focus to go back to Recent");
+    t.assert.equal(await recent.getAttribute("aria-expanded"), "false");
+    await page.keyboard.press("Enter");
+    await row(LAUNCH).waitFor();
+    await row(LAUNCH).click();
+    await page.waitForURL(`**/chat?job=${ids[LAUNCH]}`);
+    await sheet.waitFor({ state: "detached" });
+    await has(page.locator("[data-chat-pane]:not([hidden]) textarea[name=message]"), "a conversation opened from another page to be ready to write in");
+    t.assert.equal(await page.getByRole("button", { name: "Chats", exact: true }).count(), 0, "one way to the list, not two beside each other");
+
+    // The question in the conversation that is open is in front of the member. The others have unread replies.
+    await dot("Waiting for you").waitFor();
+    await recent.click();
+    await row(REGION).click();
+    await page.locator(`[data-chat-pane="${ids[REGION]}"]:not([hidden])`).getByRole("button", { name: /Europe/ }).waitFor({ timeout: 60_000 });
+    await dot("New reply").waitFor();
+    t.assert.equal(await dot("Waiting for you").count(), 0, "the open conversation does not count");
+
+    // Archived comes with the first archived conversation, and opens the list there, also where that is below the fold.
+    await page.goto(web.url + "/connector");
+    await dot("Waiting for you").waitFor({ timeout: 60_000 });
+    t.assert.equal(await archived.count(), 0);
+    await recent.click();
+    await row(OLD).hover();
+    await sheet.getByRole("button", { name: `Options for ${OLD}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+    await sheet.getByRole("button", { name: "Undo", exact: true }).waitFor();
+    await page.getByRole("menu").waitFor({ state: "detached" });
+    await close();
+    await archived.waitFor();
+    await page.setViewportSize({ width: 1280, height: 480 });
+    const account = page.getByRole("button", { name: "Account menu" }), foot = await account.boundingBox();
+    await archived.scrollIntoViewIfNeeded();
+    const last = await archived.boundingBox(), settings = await page.locator('[data-slot="sidebar-container"] [data-sidebar="footer"]').boundingBox();
+    t.assert.ok(last.y + last.height <= settings.y, "in a short window the items scroll above the footer");
+    t.assert.deepEqual(await account.boundingBox(), foot, "the footer stays in place");
+    await t.screenshot(page, "narrow-short", { caption: "In a short window Recent and Archived scroll with the pages. The settings and the account stay in place.", fullPage: false });
+    await archived.click();
+    const heading = sheet.getByRole("button", { name: "Archived", exact: true });
+    await heading.waitFor();
+    t.assert.equal(await heading.getAttribute("aria-expanded"), "true");
+    await t.waitFor(() => row(OLD).evaluate((link) => {
+      const { top, bottom } = link.getBoundingClientRect(), list = link.closest("[data-chat-list]").getBoundingClientRect();
+      return top >= list.top && bottom <= list.bottom;
+    }), { message: "the archived conversation to be in view" });
+    await has(heading, "the focus to be at the archived ones");
+    t.assert.deepEqual([await recent.getAttribute("aria-expanded"), await archived.getAttribute("aria-expanded")], ["false", "true"]);
+    await t.screenshot(page, "archived-sheet", { caption: "Archived opens the same list with that part open and in view.", fullPage: false });
+    await close();
+    await has(archived, "the focus to go back to Archived");
+    // From Recent the list opens as always.
+    await recent.click();
+    await row(LAUNCH).waitFor();
+    t.assert.equal(await heading.getAttribute("aria-expanded"), "false");
+    await close();
+
+    // An archived one opens from there. With the last one back in the list, Archived goes, and the focus has Recent to go to.
+    await archived.click();
+    await row(OLD).click();
+    await page.waitForURL(`**/chat?job=${ids[OLD]}`);
+    await page.locator(`[data-chat-pane="${ids[OLD]}"]:not([hidden])`).waitFor({ timeout: 60_000 });
+    await archived.click();
+    await row(OLD).hover();
+    await sheet.getByRole("button", { name: `Options for ${OLD}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Unarchive", exact: true }).click();
+    await heading.waitFor({ state: "detached" });
+    t.assert.equal(await sheet.count(), 1, "the list stays open");
+    await page.getByRole("menu").waitFor({ state: "detached" });
+    await close();
+    t.assert.equal(await archived.count(), 0);
+    await has(recent, "the focus to go to Recent, because Archived is gone");
+
+    // While the sidebar is closed, the bar over the chat has the way to the list.
+    const chats = page.getByRole("button", { name: "Chats", exact: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.keyboard.press("Control+b");
+    await chats.waitFor();
+    await chats.locator('[role=img][aria-label="Waiting for you"]').waitFor();
+    await t.screenshot(page, "sidebar-closed", { caption: "With the sidebar closed, a button in the bar over the chat opens the list.", fullPage: false });
+    await chats.click();
+    await row(LAUNCH).waitFor();
+    await close();
+    await has(chats, "the focus to go back to the button in the bar");
+    await page.keyboard.press("Control+b");
+    await chats.waitFor({ state: "detached" });
+
+    // With icons only the names are in tooltips.
+    await api(`/api/orgs/${team.id}/jobs/${ids[OLD]}`, "PATCH", { archived: true });
+    await page.context().addCookies([{ name: "waka_appearance", value: "sidebar=icons", url: web.url }]);
+    await page.goto(web.url + "/files");
+    for (const [button, name] of [[recent, "Recent"], [archived, "Archived"]]) {
+      await button.hover();
+      await page.locator('[data-slot="tooltip-content"]').filter({ hasText: new RegExp(`^${name}$`) }).waitFor();
+      t.assert.equal((await button.boundingBox()).height, 40);
+    }
+    await t.screenshot(page, "icons-only", { caption: "Icons only: the same two items, with their names in tooltips.", fullPage: false });
+    await page.context().clearCookies({ name: "waka_appearance" });
+
+    // Every name fits on one line, in all languages.
+    for (const [locale, names] of [["zh", ["最近", "已归档"]], ["pt-BR", ["Recentes", "Arquivados"]], ["de", ["Zuletzt", "Archiviert"]], ["en", ["Recent", "Archived"]]]) {
+      await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', [locale, ada.userId]);
+      await page.context().addCookies([{ name: "waka_locale", value: locale, url: web.url }]);
+      await page.goto(web.url + "/files");
+      await item(names[1]).waitFor();
+      t.assert.deepEqual((await sidebarParts(page)).slice(-3), ["—", ...names]);
+      for (const name of names) {
+        const [text, box] = await item(name).evaluate((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button.querySelector("span"));
+          return [range.getBoundingClientRect(), button.getBoundingClientRect()].map(({ left, right, height }) => ({ left, right, height }));
+        });
+        t.assert.ok(text.left >= box.left && text.right <= box.right && text.height < 24, `${name} fits: ${JSON.stringify([text, box])}`);
+      }
+    }
+
+    // What the member does in the list is counted as before, under the same names.
+    const events = () => t.posthog.events.filter(({ event, properties }) => event === "waka_chat_list_used" && properties.distinct_id === ada.userId).map(({ properties }) => properties);
+    await t.waitFor(() => events().some(({ group }) => group === "archived"), { message: "the opened conversations to be counted", timeout: 20_000 });
+    t.assert.deepEqual(events().map(({ action, surface, group }) => [action, surface, group]), [["open", "sheet", "recent"], ["open", "sheet", "recent"], ["open", "sheet", "archived"]], "opening the list alone is not counted");
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await gateway.stop();
+    await web?.stop();
+  }
+}, { timeout: 240_000 });

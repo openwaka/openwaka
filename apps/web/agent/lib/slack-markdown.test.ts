@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { buildSlackMentionLookup, buildSlackReplyPayload, linkifySlackMarkdown, slackMarkdownChunks } from "./slack-markdown";
+import { buildSlackMentionLookup, buildSlackReplyPayload, linkifySlackMarkdown, localSlackSources, slackMarkdownChunks } from "./slack-markdown";
 
 describe("Slack workspace mentions", () => {
   const mentions = buildSlackMentionLookup([
@@ -34,6 +34,15 @@ describe("Slack workspace mentions", () => {
     ].join("\n");
     assert.equal(linkifySlackMarkdown(text, { mentions }), text);
   });
+});
+
+it("keeps clickable local and web sources while removing other rooms' Slack citations", () => {
+  const url = "https://example.slack.com/archives/CSALES/p1699999990000002?thread_ts=1699999990.000001&cid=CSALES";
+  const text = `Confirmed [#sales · Oct 24](${url}). See [guide](https://example.test/guide).`;
+  assert.equal(linkifySlackMarkdown(text), text);
+  assert.equal(localSlackSources(text, "CSALES"), text);
+  assert.equal(localSlackSources(text, "CGUEST"), "Confirmed. See [guide](https://example.test/guide).");
+  assert.equal(localSlackSources(`Confirmed <${url}|#sales> ${url}。`, "CGUEST"), "Confirmed。");
 });
 
 describe("linkifySlackMarkdown", () => {

@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 DM or @mention Waka, or reply in a followed thread. Threads start shared. Send [voice notes](files-and-code.md) in DMs or verified internal rooms. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
 
-Top-level mentions see up to 20 [posts](data-and-privacy.md) (some 15/min). Verified internal channels go back days, others 24h. Ask for older posts, threads or files (100 MB).
+Top-level mentions see up to 20 [posts](data-and-privacy.md) (some 15/min). Verified internal channels go back days, others 24h. Ask for older posts, threads or files (100 MB). Internal summaries can link key points to the original post or reply.
 
 Waka greets channels, listing internal team tools, and welcomes installers and members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
 
@@ -32,7 +32,7 @@ Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder afte
 
 Internal channels need no @Waka by default. Admins opt out in **Chat apps → Slack → Manage → Edit** or chat. Use @Waka in guest/external rooms. Posts cost credits.
 
-In verified internal chats, DMs and @mentions get 👀 at once. Other posts and replies get 👀 on tool use, with no opening line. A progress card appears in-thread as tools start or resume and hides on pause. Both disappear when work ends.
+In verified internal chats, DMs and @mentions get 👀 at once. Others get 👀 on tool use with no opening line. A thread card shows tool progress and hides on pause. Both clear when work ends.
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 

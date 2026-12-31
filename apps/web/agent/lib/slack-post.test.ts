@@ -390,6 +390,16 @@ test("a draft for a private channel that Waka was removed from says to invite it
   assert.equal(f.all().length, sent + 1);
 });
 
+test("a post to Slack Connect leaves out internal citations and keeps the destination's own links", async t => {
+  const f = await setup(t);
+  await f.policy("auto");
+  const text = `Confirmed [#sales](${link("CROOM")}) [details](${link("CSHARED")})`;
+  assert.equal((await f.send("CSHARED", text)).status, "posted");
+  const posted = f.all()[0].markdown_text;
+  assert.doesNotMatch(posted, /#sales|CROOM/);
+  assert.ok(posted.includes(link("CSHARED")));
+});
+
 test("a post that needs no review or is refused shows no card", async t => {
   const f = await setup(t);
   await f.policy("auto");

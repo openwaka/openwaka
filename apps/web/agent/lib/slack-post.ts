@@ -11,7 +11,7 @@ import { slackAttribution, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember, slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verificationDeadline, verifiedSlackAudience } from "./slack-channel-meta";
 import { directPostingOffer, postSlackChannelMessage, reviewSlackPost } from "./slack-external-review";
-import { linkifySlackMarkdown } from "./slack-markdown";
+import { linkifySlackMarkdown, localSlackSources } from "./slack-markdown";
 import { scheduledSlackMember } from "./slack-member";
 import { slackPermalink } from "./slack-webhook";
 import { slackChannelMentionLookup, slackMentionLookup } from "./team-directory";
@@ -176,6 +176,10 @@ async function resolvePost(auth: MemberAuth, { text, channel, threadTs }: SlackP
   if (thread.channelId && thread.channelId !== channelId) {
     return isExternalSlackSender(auth) ? currentOnly
       : denied("thread_channel_mismatch", "The Slack link belongs to a different channel than the requested channel.");
+  }
+  if (!target.internal) {
+    text = localSlackSources(text, channelId);
+    if (!text.trim()) return denied("no_shareable_text", "Leave out links to other Slack channels in this room.");
   }
   const scope = memberScope(auth);
   const slackThreadId = auth.current?.attributes.slackThreadId;

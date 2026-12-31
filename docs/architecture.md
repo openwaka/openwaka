@@ -160,6 +160,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `openwaka:usage-alert` | The balance that [usage alerts](billing.md#emails) measure against and the alerts already sent. |
 | `openwaka:waiting-approval` | Open approval cards of the [Activity page](channels.md#activity-page). |
 | `private-chat:{memberId}` | The session behind [a member's private chat](channels.md#continuing-from-another-chat-app): the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. |
+| `whatsapp:{phoneNumberId}` | Under `country-block:{country}`, a [country Meta refuses messages to](channels.md#replies-files-and-approvals), for seven days after the last refusal. |
 
 The Drizzle schema includes CHECK constraints and partial unique indexes. PostgreSQL trigger functions and triggers live in the baseline SQL.
 

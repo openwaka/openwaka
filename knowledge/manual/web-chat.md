@@ -19,7 +19,7 @@ Chats are private to you and your team’s Waka. They share skills, files and co
 
 - Runs, Activity cards and emails link to the chat where the work happened. Other members, including admins, cannot read your chats.
 - Team members open Chat after sign-in, subject to [setup](getting-started.md). Creating a team may need [early-access approval](early-access.md).
-- Each team has its own chats. A chat shows the latest 100 messages, which expire after seven days without a new one.
+- Each team has its own chats. A chat shows the latest 500 messages, which expire after 90 days without a new one.
 
 ## How to use it
 

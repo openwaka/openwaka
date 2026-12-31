@@ -5,7 +5,7 @@ import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-inter
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Code, Plus, Server, X } from "lucide-react";
+import { ChevronDown, Code, PackagePlus, Plus, Server, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { CustomApiDialog } from "./custom-api-form";
@@ -74,7 +74,7 @@ export function useMcpServers() {
   return { body, error, reload: () => setRevision((value) => value + 1) };
 }
 
-export function AddCustom({ reload }: { reload: () => void }) {
+export function AddCustom({ reload, install }: { reload: () => void; install?: () => void }) {
   const { t } = useLocale();
   const router = useRouter();
   const [adding, setAdding] = React.useState<"api" | "mcp" | null>(null);
@@ -83,8 +83,8 @@ export function AddCustom({ reload }: { reload: () => void }) {
     reload();
     router.push(path);
   }
-  const item = (kind: "api" | "mcp", Icon: typeof Code, label: string, hint: string) => (
-    <DropdownMenuItem className="items-start gap-3 py-2" aria-label={label} aria-description={hint} onClick={() => setAdding(kind)}>
+  const item = (open: () => void, Icon: typeof Code, label: string, hint: string) => (
+    <DropdownMenuItem className="items-start gap-3 py-2" aria-label={label} aria-description={hint} onClick={open}>
       <Icon aria-hidden className="mt-0.5" />
       <span className="min-w-0">
         <span className="block font-medium">{label}</span>
@@ -96,8 +96,9 @@ export function AddCustom({ reload }: { reload: () => void }) {
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button />}><Plus aria-hidden />{t("customAdd")}<ChevronDown aria-hidden data-icon="inline-end" /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72 max-w-(--available-width)">
-        {item("api", Code, "API", t("customApiHint"))}
-        {item("mcp", Server, t("customServer"), t("customServerHint"))}
+        {install && item(install, PackagePlus, t("pluginImport"), t("pluginReadOnly"))}
+        {item(() => setAdding("api"), Code, "API", t("customApiHint"))}
+        {item(() => setAdding("mcp"), Server, t("customServer"), t("customServerHint"))}
       </DropdownMenuContent>
     </DropdownMenu>
     {adding === "api" && <CustomApiDialog onClose={() => setAdding(null)} onSaved={api => done("/connector/api/" + api.id)} />}
@@ -129,8 +130,8 @@ export function matchCustom(query: string, servers: readonly McpServerView[], ap
   };
 }
 
-export function CustomList({ query, state, rest, onClear }: {
-  onClear?: () => void;
+export function CustomList({ query, state, rest, pluginCount = 0, onClear }: {
+  pluginCount?: number; onClear?: () => void;
   query: string; state: ReturnType<typeof useMcpServers>; rest: ReturnType<typeof useCustomApis>;
 }) {
   const { t } = useLocale();
@@ -138,11 +139,11 @@ export function CustomList({ query, state, rest, onClear }: {
   const { organizationId } = useDemo();
   const needle = query.trim().toLowerCase();
   const { servers, apis } = matchCustom(query, body?.servers ?? [], rest.apis ?? []);
-  useCatalogSearch("custom", organizationId, needle, null, body && rest.apis && !error ? servers.length + apis.length : null);
+  useCatalogSearch("custom", organizationId, needle, null, body && rest.apis && !error ? servers.length + apis.length + pluginCount : null);
   if (error) return <PageLoadError error={error} onRetry={reload} />;
   if (rest.apis === null) return <PageLoadError message={t("connectorLoadError")} onRetry={rest.reload} />;
   if (!body || !rest.apis) return <ListSkeleton />;
-  if (!servers.length && !apis.length) return (
+  if (!servers.length && !apis.length) return pluginCount ? null : (
     <EmptyState title={t(needle ? "connectorNoResults" : "customEmpty")}
       action={needle && onClear ? <Button type="button" variant="outline" onClick={onClear}>{t("clear")}</Button> : undefined} />
   );

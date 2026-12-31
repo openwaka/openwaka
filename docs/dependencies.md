@@ -1877,7 +1877,7 @@ Each package and version appears once, even when different peer combinations use
 | [word-wrap](https://www.npmjs.com/package/word-wrap/v/1.2.5) | 1.2.5 | Wrap words to a specified length | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:word-wrap+sort:updated-desc) | — |
 | [wrap-ansi](https://www.npmjs.com/package/wrap-ansi/v/6.2.0) | 6.2.0 | Wordwrap a string with ANSI escape codes | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:wrap-ansi+sort:updated-desc) | — |
 | [wrappy](https://www.npmjs.com/package/wrappy/v/1.0.2) | 1.0.2 | Callback wrapping utility | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:wrappy+sort:updated-desc) | — |
-| [ws](https://www.npmjs.com/package/ws/v/8.23.1) | 8.23.1 | Provides WebSocket client and server support in Node.js | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ws+sort:updated-desc) | — |
+| [ws](https://www.npmjs.com/package/ws/v/8.23.4) | 8.23.4 | Provides WebSocket client and server support in Node.js | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ws+sort:updated-desc) | — |
 
 [Back to transitive index](#transitive-dependencies)
 

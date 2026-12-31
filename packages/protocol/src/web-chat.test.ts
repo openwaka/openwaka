@@ -165,14 +165,20 @@ describe("splitLeadingSkillCommand", () => {
     }
   });
 
+  it("matches only known namespaced plugin commands", () => {
+    assert.deepEqual(splitLeadingSkillCommand("/shop_co--count today", ["shop_co--count"]),
+      { command: "/shop_co--count", name: "shop_co--count", rest: " today" });
+    assert.equal(splitLeadingSkillCommand("/shop_co--count", ["count"]), null);
+  });
+
   it("enforces lowercase skill-name syntax and rejects uppercase or malformed hyphens", () => {
-    const looseList = ["ad-library-spy", "AD-LIBRARY-SPY", "-bad", "bad-", "bad--name"];
+    const looseList = ["ad-library-spy", "AD-LIBRARY-SPY", "-bad", "bad-", "bad---name"];
     for (const text of [
       "/AD-LIBRARY-SPY Audit",
       "/Ad-Library-Spy Audit",
       "/-bad test",
       "/bad- test",
-      "/bad--name test",
+      "/bad---name test",
     ]) {
       assert.equal(splitLeadingSkillCommand(text, looseList), null, text);
     }

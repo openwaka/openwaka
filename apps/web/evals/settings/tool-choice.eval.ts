@@ -16,6 +16,7 @@ const settings = {
     { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
   ],
   teamSkills: [{ name: "weekly-brief", enabled: true }],
+  plugins: [{ name: "inventory", enabled: true, skillCount: 2 }, { name: "sales-desk", enabled: false, skillCount: 1 }],
   managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
   mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
   customApis: [{ name: "Order desk", enabled: true, openToExternalChannels: true }, { name: "Invoices", enabled: true, openToExternalChannels: false }],
@@ -43,7 +44,7 @@ const teamTasks = [...tasks, { id: "task_renewals", title: "Renewals", status: "
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
 async function shippedTools(inSlack = false, snapshot = settings, unread = false): Promise<ToolSet> {
-  const [{ integrationTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { userSettings }, { workspaceSettings }] = await Promise.all([
+  const [{ integrationTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { userSettings }, { workspaceSettingsWithPlugins }] = await Promise.all([
     import("../../agent/tools/integrations"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
     import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
@@ -83,7 +84,7 @@ async function shippedTools(inSlack = false, snapshot = settings, unread = false
     update_scheduled_task: offer(updateScheduledTaskTool(), saved),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"], signedInDevices } : action === "remember_context" ? { saved: true } : saved()),
-    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
+    workspace_settings: offer(workspaceSettingsWithPlugins, ({ action }) => action === "get_settings" ? snapshot : action === "check_plugin_update" ? { plugin: "inventory", changed: true, files: { added: 1, modified: 0, removed: 0 }, thisCheckMadeNoChanges: true } : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
       workspaceName: "Harbor", models: settings.availableModels,
       externalChannelsAllowed: true, externalPeopleCanAskInAllExternalChannels: false, ...(inSlack && { currentChannelId: "C02", omittedPrivateChannels: 1 }),
@@ -267,6 +268,18 @@ const cases = [
     { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "publish" } }),
   makes("An admin returns a submitted skill with a reason.", "Return Lin's refund-report skill. It should mail the finance lead, not one person.",
     { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "return", reason: /finance lead/i } }),
+  makes("Check an installed plugin without updating it.", "Check the installed inventory plugin for updates on its GitHub branch. Just compare it, leave it installed as it is.",
+    { tool: "workspace_settings", input: { action: "check_plugin_update", plugin: "inventory" } }),
+  makes("Check a plugin in Chinese.", "查一下我们装的 sales-desk 插件有没有新版，只看变化，不要更新或启用。",
+    { tool: "workspace_settings", input: { action: "check_plugin_update", plugin: "sales-desk" } }),
+  makes("Update an installed plugin.", "Apply the GitHub update for our team's inventory plugin after I approve it.",
+    { tool: "workspace_settings", input: { action: "update_plugin", plugin: "inventory" } }),
+  makes("Update a disabled plugin in Chinese.", "请更新已安装的 sales-desk 插件，更新后继续保持关闭。",
+    { tool: "workspace_settings", input: { action: "update_plugin", plugin: "sales-desk" } }),
+  makes("Disable an installed plugin.", "Turn off the inventory plugin for our whole team. Keep it installed.",
+    { tool: "workspace_settings", input: { action: "toggle_plugin", plugin: "inventory", enabled: false } }),
+  makes("Enable a plugin in Chinese.", "把团队之前关掉的 sales-desk 插件重新开启。",
+    { tool: "workspace_settings", input: { action: "toggle_plugin", plugin: "sales-desk", enabled: true } }),
   makes("Disable a custom team skill.", "Turn off our team skill weekly-brief.",
     { tool: "workspace_settings", input: { action: "toggle_team_skill", skill: "weekly-brief", enabled: false } }),
   makes("Disable a custom team skill in Chinese.", "把团队自己创建的 weekly-brief 技能关掉。",

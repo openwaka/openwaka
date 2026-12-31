@@ -33,7 +33,7 @@ Neben Ihrem Hauptchat können Sie weitere private Chats mit dem Waka Ihres Teams
 - Der Hauptchat lässt sich nicht umbenennen, anheften, archivieren oder löschen.
 - Ein archivierter Chat behält seine Nachrichten so lange wie jeder andere, und seine Automatisierungen laufen weiter. Er kehrt von selbst in die Liste zurück, wenn Waka darin schreibt. Ein Chat, der auf Ihre Antwort wartet, lässt sich nicht archivieren.
 - Die Suche listet bis zu 30 Chats mit einer passenden Nachricht auf. Verfallene Nachrichten findet sie nicht.
-- Jeder Chat zeigt die letzten 100 Nachrichten. Nach sieben Tagen ohne neue Nachricht verfallen sie. Der Chat selbst bleibt in der Liste.
+- Jeder Chat zeigt die letzten 500 Nachrichten. Nach 90 Tagen ohne neue Nachricht verfallen sie. Der Chat selbst bleibt in der Liste.
 - Waka liest keinen Chat, während er in einem anderen antwortet. Ihre Dateien, Verbindungen und was Waka sich über Sie merkt, gelten in allen.
 - Nicht gesendeter Text und Dateien bleiben beim Wechsel in ihrem Chat. Beim Verlassen der Seite Chat gehen sie verloren.
 - [Ziele](slack-goals.md) haben eigene Seiten und stehen nicht in der Liste. Automatisierungen finden Sie auf der Seite Automatisierungen.

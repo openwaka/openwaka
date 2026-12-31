@@ -12,6 +12,7 @@ import { useDemo } from "@/lib/state";
 
 type Status = {
   aiChatAvailable: boolean | null;
+  blockedCountries: string[];
   linked: boolean;
   available: boolean;
   pendingUntil: string | null;
@@ -22,6 +23,13 @@ type PreparedLink = {
   qrImage: string;
   expiresAt: string;
 };
+
+/** Which numbers WhatsApp delivers no replies to at the moment, and what to use instead. */
+export function CountriesBlocked({ countries }: { countries: string[] }) {
+  const { locale, t } = useLocale();
+  const names = new Intl.DisplayNames(locale, { type: "region" });
+  return t("whatsappCountriesBlocked", { countries: new Intl.ListFormat(locale).format(countries.map((country) => names.of(country) ?? country)) });
+}
 
 /** `linked`: the row already shows WhatsApp as connected, so the dialog does too while it reads the details. */
 export function WhatsappLinkDialog({ orgId, linked, onClose, showRegions, configured }: {
@@ -61,6 +69,7 @@ export function WhatsappLinkDialog({ orgId, linked, onClose, showRegions, config
         const body = result.body;
         const next: Status = {
           aiChatAvailable: typeof body.aiChatAvailable === "boolean" ? body.aiChatAvailable : null,
+          blockedCountries: Array.isArray(body.blockedCountries) ? body.blockedCountries : [],
           linked: body.linked === true,
           available: body.available === true,
           pendingUntil: typeof body.pendingUntil === "string" ? body.pendingUntil : null,
@@ -117,24 +126,31 @@ export function WhatsappLinkDialog({ orgId, linked, onClose, showRegions, config
   const activeError = issueError ?? readError;
   const preparing = !prepared && !activeError;
   const unavailable = !configured || status?.available === false;
+  const connected = !unavailable && (status?.linked ?? linked);
+  const blocked = status?.blockedCountries.length ? <CountriesBlocked countries={status.blockedCountries} /> : null;
 
   return (
     <ChatAppDialog
       id="whatsapp"
       orgId={orgId}
       error={unavailable ? null : activeError}
-      connected={!unavailable && (status?.linked ?? linked)
-        ? { hint: t(status?.aiChatAvailable === false ? "whatsappMarketUnavailable" : "whatsappLinkedHint") }
+      connected={connected
+        ? { hint: status?.aiChatAvailable === false ? t("whatsappMarketUnavailable") : blocked ?? t("whatsappLinkedHint") }
         : null}
       disconnectHint={t("whatsappUnlinkHint")}
-      note={showRegions && !unavailable ? (
-        <details>
-          <summary className="w-fit cursor-pointer text-2sm text-muted-foreground hover:text-foreground">
-            {t("whatsappRegionsSummary")}
-          </summary>
-          <p className="mt-1 text-2sm leading-relaxed text-muted-foreground">{t("whatsappEntryRegions")}</p>
-        </details>
-      ) : null}
+      note={unavailable ? null : (
+        <>
+          {blocked && !connected ? <p role="status" className="text-sm">{blocked}</p> : null}
+          {showRegions ? (
+            <details>
+              <summary className="w-fit cursor-pointer text-2sm text-muted-foreground hover:text-foreground">
+                {t("whatsappRegionsSummary")}
+              </summary>
+              <p className="mt-1 text-2sm leading-relaxed text-muted-foreground">{t("whatsappEntryRegions")}</p>
+            </details>
+          ) : null}
+        </>
+      )}
       onDisconnected={() => {
         refreshChannels();
         onClose();

@@ -178,6 +178,12 @@ test("skills: only admins can install and manage a previewed plugin in an opted-
       method, headers: { cookie: user.cookie, origin: web.url }, body,
     });
     const list = async () => (await (await request(admin, "GET")).json()).plugins;
+    const hasCommand = async () => {
+      const response = await fetch(web.url + "/api/orgs/" + team.id + "/skill-commands", { headers: { cookie: member.cookie } });
+      t.assert.equal(response.status, 200);
+      return (await response.json()).names.includes("shop--stock");
+    };
+    t.assert.equal(await hasCommand(), false);
     t.assert.equal((await request(member, "GET")).status, 403);
     const form = new FormData();
     form.set("zip", new Blob([zip], { type: "application/zip" }), "shop.zip");
@@ -193,15 +199,19 @@ test("skills: only admins can install and manage a previewed plugin in an opted-
     t.assert.equal(saved.status, 201);
     const { id } = (await saved.json()).plugin;
     t.assert.deepEqual((await list()).map(p => [p.id, p.name, p.enabled]), [[id, "shop", true]]);
+    t.assert.equal((await list())[0].skills[0].command, "shop--stock");
+    t.assert.equal(await hasCommand(), true);
     for (const enabled of [false, true]) {
       const body = JSON.stringify({ id, enabled });
       t.assert.equal((await request(member, "PATCH", body)).status, 403);
       t.assert.equal((await request(admin, "PATCH", body)).status, 200);
       t.assert.equal((await list())[0].enabled, enabled);
+      t.assert.equal(await hasCommand(), enabled);
     }
     t.assert.equal((await request(member, "DELETE", JSON.stringify({ id }))).status, 403);
     t.assert.equal((await request(admin, "DELETE", JSON.stringify({ id }))).status, 200);
     t.assert.deepEqual(await list(), []);
+    t.assert.equal(await hasCommand(), false);
   } finally {
     await web.stop();
   }

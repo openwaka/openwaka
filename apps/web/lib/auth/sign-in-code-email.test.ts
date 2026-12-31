@@ -22,7 +22,7 @@ describe("sign-in code email", () => {
   it("is in English only for en, puts the code first in the subject, and escapes the HTML", () => {
     const message = signInCodeEmail(input);
     assert.equal(message.to, input.email);
-    assert.equal(message.subject, "042917 is your Waka sign-in code");
+    assert.equal(message.subject, "042917 is your Setall sign-in code");
     assert.match(message.text, /sign-in code is 042917/);
     assert.match(message.text, /expires in 10 minutes/);
     assert.ok(message.html.includes(">042917<"));
@@ -32,7 +32,7 @@ describe("sign-in code email", () => {
 
   it("is in Chinese only for zh, with the code still first in the subject", () => {
     const message = signInCodeEmail({ ...input, locale: "zh" });
-    assert.equal(message.subject, "042917 是你的 Waka 验证码");
+    assert.equal(message.subject, "042917 是你的 Setall 验证码");
     assert.match(message.text, /验证码是 042917，10 分钟内有效/);
     assert.ok(message.html.includes(">042917<"));
     assert.doesNotMatch(`${message.subject}${message.text}${message.html}`, /sign-in code|expires|ignore/i);
@@ -107,7 +107,7 @@ describe("sign-in code email", () => {
 describe("Portuguese sign-in email", () => {
   it("keeps the code prominent and translates the expiry and ignore instructions", () => {
     const message = signInCodeEmail({ ...input, locale: "pt-BR" });
-    assert.equal(message.subject, "042917 é seu código de acesso à Waka");
+    assert.equal(message.subject, "042917 é seu código de acesso à Setall");
     assert.match(message.text, /expira em 10 minutos/);
     assert.match(message.html, /ignorar este e-mail/);
     assert.doesNotMatch(message.text, /sign-in code|验证码/);

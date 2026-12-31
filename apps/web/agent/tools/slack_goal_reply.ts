@@ -54,7 +54,7 @@ async function plan(auth: MemberAuth, input: unknown, signal: AbortSignal) {
   const target = await resolveJoinedChannel(connection, slackUserId, channel, { action: "post", scheduled: true, requireMembership: true }, signal);
   if (!target.ok) {
     if (target.error === "channel_archived") throw new Error("The watched Slack channel is archived. Nothing was posted.");
-    if (target.error === "not_in_channel") throw new Error("The goal creator and Waka must both be in the watched Slack channel.");
+    if (target.error === "not_in_channel") throw new Error("The goal creator and Setall must both be in the watched Slack channel.");
     throw new Error(target.message);
   }
   const { text } = parseToolInput(inputSchema, input);
@@ -66,7 +66,7 @@ async function plan(auth: MemberAuth, input: unknown, signal: AbortSignal) {
 
 const replyTool = defineTool({
   availableInSubagents: false,
-  description: "When the approved goal calls for it, reply once in the Slack thread that triggered this check. Supply plain text only. Waka mentions just the goal creator. You know only that a new message arrived, not what it says, so never describe or guess its content.",
+  description: "When the approved goal calls for it, reply once in the Slack thread that triggered this check. Supply plain text only. Setall mentions just the goal creator. You know only that a new message arrived, not what it says, so never describe or guess its content.",
   inputSchema,
   approval: reviewedApproval("goal-slack-reply-target", async (raw, { session, abortSignal }) => {
     const { actor, target, pin, channel, reply, threadTs } = await plan(session.auth, raw, abortSignal);

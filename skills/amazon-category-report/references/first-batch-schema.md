@@ -1,6 +1,6 @@
-# First-Batch Schema, Merchant Report Contract, and Waka Docs Constraints
+# First-Batch Schema, Merchant Report Contract, and Setall Docs Constraints
 
-This reference defines the deterministic outputs of `scripts/build_first_batch.py`, data-hygiene contracts, merchant-first report structure, and verified Waka Docs rendering constraints.
+This reference defines the deterministic outputs of `scripts/build_first_batch.py`, data-hygiene contracts, merchant-first report structure, and verified Setall Docs rendering constraints.
 
 ## 1. Input Modes & Anti-Stale Guard
 
@@ -67,7 +67,7 @@ All three CSV outputs are written with **UTF-8 BOM (`utf-8-sig`)** so Windows Ex
    - `## 十一、社媒用户讨论证据（Reddit / TikTok / YouTube）、营销建议与样本边界` — Platform-by-platform status table (`collected` / `empty` / `unavailable` / `uncollected`) distinguishing `live` vs `archive_replay` with clickable `https://` source links and raw → deduped → filtered discussion counts; prioritizes verified `evidence_cards` (suppressing unsubstantiated regex statistics when cards exist), traceable Listing/marketing angles (linked to exact `record.id` + username-redacted excerpts), compact quarantine/filtering audit without dumping irrelevant raw quotes, optional `user_authorized: true` historical summaries (without fabricating individual records), and explicit unverified-purchaser & non-sales limitations. Also weaves verified social discussion signals into Chapter 1 selection advice and Chapter `8.4` QC cross-checks.
 8. `## 附录、方法说明、审计留痕与数据口径边界` — Candidate cleaning audit table with the separate CSV filenames `candidate-audit.csv` and `supplemental-candidates.csv`, conflict-parent child sales (displaying `未取得匹配观测` whenever no matched `variant30DayUnits` exists, never `0 件`) & sensitivity bounds, anomaly list, detail verification conflict trace, scope boundary, and Stage-1 + Stage-2 provenance.
 
-## 5. Verified Waka Docs Rendering Contract
+## 5. Verified Setall Docs Rendering Contract
 
-- OpenWaka’s `publish_doc()` accepts a title, `markdown` or `markdownPath`, and optional `attachments` (workspace files stored as downloadable snapshots on the Doc page, each with a `path` and the `name` readers see). It renders GitHub Flavored Markdown to a static HTML snapshot. Use native Markdown tables for the report’s distributions and HTTPS image URLs for product photos (or local static images under `assets/` for offline reports).
+- Setall’s `publish_doc()` accepts a title, `markdown` or `markdownPath`, and optional `attachments` (workspace files stored as downloadable snapshots on the Doc page, each with a `path` and the `name` readers see). It renders GitHub Flavored Markdown to a static HTML snapshot. Use native Markdown tables for the report’s distributions and HTTPS image URLs for product photos (or local static images under `assets/` for offline reports).
 - When including CSVs, pass all three in the `attachments` of `publish_doc()` for download from the Doc or shared link, and name them in inline code by their attachment names in the published copy. If `publish_doc()` returns `requesterCannotOpenTeamDoc: true`, also send the CSVs in chat. See the [delivery rules](../SKILL.md#delivering-the-report) for other exceptions.

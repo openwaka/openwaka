@@ -59,8 +59,8 @@ function fixture(t: TestContext, env: Record<string, string>) {
     type: "installationUpdate", action: "add", conversation: conversation(room, type), channelData: { tenant: { id: tenant } }, ...extra,
   });
   const say = (room: string, extra: Record<string, unknown> = {}, type = "personal") => send({
-    type: "message", text: type === "personal" ? "hello" : "<at>Waka</at> hello", conversation: conversation(room, type),
-    entities: type === "personal" ? [] : [{ type: "mention", mentioned: bot, text: "<at>Waka</at>" }],
+    type: "message", text: type === "personal" ? "hello" : "<at>Setall</at> hello", conversation: conversation(room, type),
+    entities: type === "personal" ? [] : [{ type: "mention", mentioned: bot, text: "<at>Setall</at>" }],
     channelData: { tenant: { id: tenant }, ...(type === "channel" && { team: { aadGroupId: randomUUID() } }) }, ...extra,
   });
   return { tenant, appId, bot, alice, guest, state, posts, install, say };
@@ -101,7 +101,7 @@ test("A personal install is welcomed once, in the team's language, without a mem
   assert.equal(f.posts.length, 1);
   assert.match(f.posts[0]!.path, /\/dm\/activities$/);
   const { text } = f.posts[0]!;
-  assert.match(text, /^Hallo, ich bin Waka/);
+  assert.match(text, /^Hallo, ich bin Setall/);
   assert.deepEqual(text.match(/^\d\. /gm), ["1. ", "2. ", "3. "]);
   assert.ok(text.includes(SUPPORT_EMAIL), "the AI notice comes with the first message");
   assert.equal(await installed(), true);
@@ -116,7 +116,7 @@ test("A personal install is welcomed once, in the team's language, without a mem
   assert.equal(f.state.turns, 0);
   await events.none();
 
-  for (const [locale, greeting] of [["en", /Hi, I’m Waka/], ["zh", /我是 Waka/], ["pt-BR", /sou a Waka/]] as const) {
+  for (const [locale, greeting] of [["en", /Hi, I’m Setall/], ["zh", /我是 Setall/], ["pt-BR", /sou a Setall/]] as const) {
     await db.update(tables.organization).set({ replyLanguage: locale }).where(eq(tables.organization.id, orgId));
     await f.install("dm-" + locale);
     assert.match(f.posts.at(-1)!.text, greeting);
@@ -141,7 +141,7 @@ test("A personal install is welcomed once, in the team's language, without a mem
   await events.none();
 });
 
-test("Someone who may not use Waka is not welcomed until they can, but their install is confirmed", async t => {
+test("Someone who may not use Setall is not welcomed until they can, but their install is confirmed", async t => {
   const orgId = randomUUID();
   const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: orgId });
   await linkedTeam(t, orgId, f.tenant, "en");
@@ -154,7 +154,7 @@ test("Someone who may not use Waka is not welcomed until they can, but their ins
 
   await autoJoin(true);
   await f.install();
-  assert.match(f.posts[0]!.text, /Hi, I’m Waka/);
+  assert.match(f.posts[0]!.text, /Hi, I’m Setall/);
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, orgId)), 1, "the welcome adds nobody");
   await f.say("dm");
   assert.equal(f.state.turns, 1);
@@ -162,7 +162,7 @@ test("Someone who may not use Waka is not welcomed until they can, but their ins
   // A member keeps the welcome with automatic joining off. A removed one does not.
   await autoJoin(false);
   await f.install("dm-member");
-  assert.match(f.posts.at(-1)!.text, /Hi, I’m Waka/);
+  assert.match(f.posts.at(-1)!.text, /Hi, I’m Setall/);
   const sent = f.posts.length;
   const joined = await db.query.member.findFirst({ where: { organizationId: orgId, role: "member" }, with: { user: true } });
   await db.insert(tables.slackAutoJoinBlock).values({ organizationId: orgId, email: joined!.user.email });
@@ -198,7 +198,7 @@ test("The Teams access lists decide who is welcomed", async t => {
   await list(email, "allow");
   await f.install();
   assert.equal(f.posts.length, 1);
-  assert.match(f.posts[0]!.text, /Hi, I’m Waka/);
+  assert.match(f.posts[0]!.text, /Hi, I’m Setall/);
 });
 
 test("A background install confirms the installation silently and leaves the first answer's AI notice in place", async t => {
@@ -219,7 +219,7 @@ test("A background install confirms the installation silently and leaves the fir
   await f.install("group", {}, "groupChat");
   assert.equal(f.posts.length, 0);
   await f.install("group", { type: "conversationUpdate", membersAdded: [f.bot] }, "groupChat");
-  assert.match(f.posts.at(-1)!.text, /Mention @Waka here/);
+  assert.match(f.posts.at(-1)!.text, /Mention @Setall here/);
   assert.equal(f.posts.length, 1);
 
   process.env.WAKA_FLAG_TEAMS_CHANNEL = "0";
@@ -227,7 +227,7 @@ test("A background install confirms the installation silently and leaves the fir
   assert.equal(f.posts.length, 1);
 });
 
-test("An organization nobody connected is welcomed on install, with the way to set Waka up", async t => {
+test("An organization nobody connected is welcomed on install, with the way to set Setall up", async t => {
   const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: "1" });
   t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, UNLINKED)));
   const id = randomUUID();
@@ -237,7 +237,7 @@ test("An organization nobody connected is welcomed on install, with the way to s
   assert.equal(f.posts.length, 1);
   assert.match(f.posts[0]!.path, /\/dm\/activities$/);
   const { text } = f.posts[0]!;
-  assert.match(text, /^Hi, I’m Waka/);
+  assert.match(text, /^Hi, I’m Setall/);
   assert.equal(text.match(/^\d\. /gm)?.length, 3);
   assert.ok(text.includes("https://waka.example.test/setup?app=teams"));
   assert.ok(text.includes(SUPPORT_EMAIL));
@@ -281,7 +281,7 @@ test("An unlinked organization gets an answer to every message, within limits, a
   const id = randomUUID();
   await Promise.all([f.say("dm", { id }), f.say("dm", { id })]);
   assert.equal(f.posts.length, 1, "a webhook retry is answered once");
-  assert.match(f.posts[0]!.text, /isn’t connected to Waka yet/);
+  assert.match(f.posts[0]!.text, /isn’t connected to Setall yet/);
   assert.ok(f.posts[0]!.text.includes("https://waka.example.test/setup?app=teams"));
   await f.say("dm", { text: "Hi" });
   assert.equal(f.posts[1]!.text, f.posts[0]!.text);
@@ -289,7 +289,7 @@ test("An unlinked organization gets an answer to every message, within limits, a
   assert.match(f.posts[2]!.text, /I can:\n1\. /);
   assert.equal(JSON.stringify(await rows()).includes("hello"), false);
   assert.equal(JSON.stringify(await rows()).includes(f.tenant), false);
-  for (const [locale, copy] of [["zh-CN", /还没有连接/], ["pt-PT", /ainda não está conectada/], ["de-AT", /noch nicht mit Waka verbunden/], ["fr-FR", /isn’t connected/]] as const) {
+  for (const [locale, copy] of [["zh-CN", /还没有连接/], ["pt-PT", /ainda não está conectada/], ["de-AT", /noch nicht mit Setall verbunden/], ["fr-FR", /isn’t connected/]] as const) {
     await f.say("dm-" + locale, { locale });
     assert.match(f.posts.at(-1)!.text, copy);
   }

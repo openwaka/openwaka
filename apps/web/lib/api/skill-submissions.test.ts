@@ -155,7 +155,7 @@ describe("skill submissions", () => {
     assert.match(await team.readFile("/skills/onboarding/SKILL.md"), /New step/);
   });
 
-  it("says that a draft takes the place of a skill Waka provides, and what blocks publishing", async t => {
+  it("says that a draft takes the place of a skill Setall provides, and what blocks publishing", async t => {
     const { id } = await submit("xlsx", "Our sheets.");
     const content = (await skillSubmissionDetail(admin(), id, blobs))!.content!;
     assert.deepEqual([content.overridesManaged, content.changes, replacedSkill(content, "xlsx", "en")], [true, null, SKILL_REVIEW_COPY.en.overrides("xlsx")]);

@@ -70,7 +70,7 @@ test("a typed yes runs the action on the card, a change asks again and a questio
   try {
     const page = await t.page(member);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     const cards = (title) => replies.filter({ hasText: `安排「${title}」吗？` });
     const saved = () => t.query('SELECT title FROM reminder WHERE "organizationId" = $1 ORDER BY title', [team.id]);
@@ -86,7 +86,7 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     await send("每30分钟提醒我休息");
     const deny = cards("休息提醒").getByRole("button", { name: "拒绝", exact: true });
     await deny.waitFor({ timeout: 60_000 });
-    t.assert.match(await cards("休息提醒").innerText(), /发送位置：Waka 网页私聊/);
+    t.assert.match(await cards("休息提醒").innerText(), /发送位置：Setall 网页私聊/);
     for (const choice of ["批准", "deny", "1.", "01", ""]) {
       await input.fill(choice);
       t.assert.equal(await warning.count(), 0);
@@ -113,7 +113,7 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     t.assert.equal(await warning.count(), 0);
     await send("每30分钟提醒我喝水");
     await cards("喝水提醒").getByRole("button", { name: "批准", exact: true }).waitFor({ timeout: 60_000 });
-    await t.screenshot(page, "card", { caption: "Waka 要新建定时任务，先出一张确认卡。" });
+    await t.screenshot(page, "card", { caption: "Setall 要新建定时任务，先出一张确认卡。" });
     await send("行，就这样");
     await replies.filter({ hasText: "喝水提醒已保存。" }).waitFor({ timeout: 60_000 });
     t.assert.equal((await saved()).length, 1);
@@ -127,12 +127,12 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     const changed = cards("站立提醒").last().getByRole("button", { name: "批准", exact: true });
     await changed.waitFor({ timeout: 60_000 });
     t.assert.equal((await saved()).length, 1, "a changed action waits for its own approval");
-    await t.screenshot(page, "typed-change", { caption: "说「可以，不过改成每小时一次」，内容变了，Waka 改好后重新出一张卡。" });
+    await t.screenshot(page, "typed-change", { caption: "说「可以，不过改成每小时一次」，内容变了，Setall 改好后重新出一张卡。" });
 
     await send("这个提醒会发到哪里？");
     await replies.filter({ hasText: "会发到这个聊天里。" }).waitFor({ timeout: 60_000 });
     t.assert.equal((await saved()).length, 1, "a question approves nothing");
-    await t.screenshot(page, "typed-question", { caption: "只是提问，Waka 正常回答，不执行。" });
+    await t.screenshot(page, "typed-question", { caption: "只是提问，Setall 正常回答，不执行。" });
 
     await waitFor(async () => await cards("站立提醒").count() === 3, { timeout: 5_000, message: "renewed approval" });
     t.assert.equal(await cards("站立提醒").getByRole("button", { name: "批准", exact: true }).count(), 1);

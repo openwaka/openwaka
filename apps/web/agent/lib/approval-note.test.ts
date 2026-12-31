@@ -23,7 +23,7 @@ function viewOf(outcome?: string, { callId = "send", kind = "approval" } = {}) {
 const result = async (view: ReturnType<typeof viewOf>, output: ToolModelOutput, outcome = "ok") =>
   stage({ view, callId: "send", outcome } as never, async () => output);
 
-test("Waka mounts the approval note", () => {
+test("Setall mounts the approval note", () => {
   const { harness } = waka.experimental ?? {};
   assert.ok(typeof harness === "object" && "layers" in harness);
   assert.equal(harness.layers[0], approvalNote.layers[0]);

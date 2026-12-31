@@ -86,7 +86,7 @@ export async function teamsRoutineChat(team: RoutineTeam, link: TeamsLink, place
       const [page, first] = await Promise.all(threadTs
         ? [graph([...messages, threadTs, "replies"], { $top: String(THREAD_REPLIES) }), graph([...messages, threadTs])]
         : [graph(messages, { $top: String(POSTS), $expand: "replies" })]);
-      if (page.status === 403) return { error: "Waka has no access to the messages of this Teams team." };
+      if (page.status === 403) return { error: "Setall has no access to the messages of this Teams team." };
       const data = page.status === 200 ? teamsMessageList.safeParse(page.body).data : undefined;
       const root = first?.status === 200 ? teamsMessage.safeParse(first.body).data : undefined;
       if (!data || (threadTs && !root)) return { error: "Teams did not return the messages." };

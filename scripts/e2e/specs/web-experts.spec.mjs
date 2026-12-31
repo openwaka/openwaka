@@ -76,7 +76,7 @@ test("web: the top-level partner link follows Pricing and keeps the active langu
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
-test("web: all application links lead to the OpenWaka channel in all four languages", async (t) => {
+test("web: all application links lead to the Setall channel in all four languages", async (t) => {
   const page = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
   await page.goto("/zh");
   await page.locator('header button[aria-haspopup="dialog"]').click({ timeout: 60_000 });
@@ -105,7 +105,7 @@ test("web: all application links lead to the OpenWaka channel in all four langua
       (prefix || "/") + "#demo-slack", prefix + "/solutions/b2b-lead-finder",
     ]);
     if (prefix === "/zh") {
-      await t.screenshot(page, "partner-mobile", { caption: "The mobile application link opens the OpenWaka program on Dub.", fullPage: false });
+      await t.screenshot(page, "partner-mobile", { caption: "The mobile application link opens the Setall program on Dub.", fullPage: false });
     }
     t.assert.equal(await page.locator("footer a[href$='/experts']").first().getAttribute("href"), prefix + "/experts");
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), prefix);

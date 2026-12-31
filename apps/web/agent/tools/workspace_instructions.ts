@@ -119,8 +119,8 @@ export function workspaceInstructionTools() {
           prompt: prompt(current, next, locale),
           // A change too long for the check to read in full asks.
           check: {
-            action: "update_workspace_instructions", locale, reaches: "only how Waka works for this team", input: { changes: prompt(current, next, "en").split("\n").slice(1) },
-            description: "Changes the team's communication style or the standing instructions Waka follows for everyone in the team. Lines with - go away, lines with + are new, and all other instructions stay. The replaced text is kept in the chat, so an admin can put it back.",
+            action: "update_workspace_instructions", locale, reaches: "only how Setall works for this team", input: { changes: prompt(current, next, "en").split("\n").slice(1) },
+            description: "Changes the team's communication style or the standing instructions Setall follows for everyone in the team. Lines with - go away, lines with + are new, and all other instructions stay. The replaced text is kept in the chat, so an admin can put it back.",
           },
         };
       }),

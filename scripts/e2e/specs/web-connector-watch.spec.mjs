@@ -29,12 +29,12 @@ async function addAccount(page, label) {
   await page.getByRole("link", { name: label, exact: true }).waitFor({ timeout: 45_000 });
 }
 
-test("connect in a popup: the page offers what Waka can watch once, and a request opens in chat", async (t) => {
+test("connect in a popup: the page offers what Setall can watch once, and a request opens in chat", async (t) => {
   const ada = await t.user("Ada");
   const team = await t.team(ada, "Northwind");
   const page = await t.page(ada);
   await authorizes(t, page);
-  const card = page.getByRole("region", { name: "Let Waka watch Gmail for you" });
+  const card = page.getByRole("region", { name: "Let Setall watch Gmail for you" });
 
   await page.goto("/connector/gmail");
   await page.getByRole("button", { name: "Add account", exact: true }).waitFor({ timeout: 60_000 });
@@ -81,7 +81,7 @@ test("connect in the whole page: the offer appears on return, in Chinese, on a p
   await authorizes(t, page);
   // A blocked popup sends the whole page to the provider.
   await page.addInitScript(() => { window.open = () => null; });
-  const card = page.getByRole("region", { name: "让 Waka 帮你留意 Gmail" });
+  const card = page.getByRole("region", { name: "让 Setall 帮你留意 Gmail" });
   const dialog = page.getByRole("dialog");
   const add = async (label) => {
     await page.getByRole("button", { name: "添加账号", exact: true }).click({ timeout: 60_000 });
@@ -122,12 +122,12 @@ test("connect in the whole page: the offer appears on return, in Chinese, on a p
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });
 
-test("nothing is offered for a service Waka cannot watch, or where events are unavailable", async (t) => {
+test("nothing is offered for a service Setall cannot watch, or where events are unavailable", async (t) => {
   const ada = await t.user("Ada");
   const team = await t.team(ada, "Northwind");
   const page = await t.page(ada, { viewport: MOBILE });
   await authorizes(t, page);
-  const offer = page.getByText(/^Let Waka watch/);
+  const offer = page.getByText(/^Let Setall watch/);
 
   await page.goto("/connector/linear");
   await addAccount(page, "Roadmap");

@@ -6,7 +6,7 @@ import { visibleText } from "./assertions";
 import { bounded, until } from "./observe";
 
 export default defineEval<typeof config>({
-  description: "An unmentioned detail reaches the requester before Waka's first post.",
+  description: "An unmentioned detail reaches the requester before Setall's first post.",
   tags: ["slack-live"],
   timeoutMs: 180_000,
   async test(t) {

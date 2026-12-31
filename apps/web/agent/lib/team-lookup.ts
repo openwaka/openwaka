@@ -121,7 +121,7 @@ export function teamLookup(organizationId: string, chat: ChatReader) {
       },
     }),
     list_channels: tool({
-      description: "List the public channels Waka has joined.",
+      description: "List the public channels Setall has joined.",
       inputSchema: z.object({}),
       async execute() {
         const list = await chat.list().catch(() => null);

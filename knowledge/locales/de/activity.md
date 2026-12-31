@@ -10,8 +10,8 @@ summary: Sehen Sie auf einer Seite, welche Freigaben, Fragen zu Zielen und gepla
 
 Unter **Wartet auf Sie** stehen:
 
-- Karten zur Freigabe, die Waka Ihnen im Webchat, in Slack, Teams, WhatsApp, Telegram, iMessage oder per [E-Mail](channel-email.md) geschickt hat.
-- Fragen, die Waka stellt, während es an einem von Ihnen gestarteten Ziel arbeitet.
+- Karten zur Freigabe, die Setall Ihnen im Webchat, in Slack, Teams, WhatsApp, Telegram, iMessage oder per [E-Mail](channel-email.md) geschickt hat.
+- Fragen, die Setall stellt, während es an einem von Ihnen gestarteten Ziel arbeitet.
 - Ihre eigenen geplanten Automatisierungen, deren letzter Durchlauf fehlgeschlagen ist, verpasst wurde, blockiert ist oder fragt, ob es weitergehen soll.
 - Dokument-Zugriffsanfragen von Teammitgliedern für eingeschränkte Dokumente, die Sie erstellt haben (oder deren Ersteller das Team verlassen hat, wenn Sie Admin sind). Sie können dort direkt **Ansehen erlauben** oder **Nicht erlauben** wählen. Nur wer Zugriff erhält, wird benachrichtigt.
 

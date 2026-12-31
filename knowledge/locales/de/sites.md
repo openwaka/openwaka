@@ -6,7 +6,7 @@ summary: Bitten Sie um eine Website oder ein Dashboard mit Live-Daten aus einem 
 
 ## Überblick
 
-Eine Website mit Live-Daten ist ein [Online-Doc](online-docs.md), dessen aktuelle Version Daten aus einem verbundenen Konto zeigt. Bitten Sie Waka um eine Website, ein Dashboard oder eine Übersicht, zum Beispiel mit Bestellungen aus Ihrem Shop oder offenen Abschlüssen aus Ihrem CRM. Die Seite aktualisiert ihre Daten, während sie jemand ansieht.
+Eine Website mit Live-Daten ist ein [Online-Doc](online-docs.md), dessen aktuelle Version Daten aus einem verbundenen Konto zeigt. Bitten Sie Setall um eine Website, ein Dashboard oder eine Übersicht, zum Beispiel mit Bestellungen aus Ihrem Shop oder offenen Abschlüssen aus Ihrem CRM. Die Seite aktualisiert ihre Daten, während sie jemand ansieht.
 
 Wer eine Website öffnet, braucht kein Konto bei diesem Dienst. Zu sehen sind nur die Felder, die Sie freigegeben haben, nie das Konto selbst oder seine Anmeldedaten.
 
@@ -22,9 +22,9 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 
 ## Verwendung
 
-- „Erstelle eine Website mit den neuesten Bestellungen aus unserem Shop.“ „Baue ein Dashboard mit Live-Daten aus unserem CRM.“ Waka liest das Konto einmal und zeigt eine Karte mit dem Konto, den gelesenen Daten, den Feldern und den Personen mit Zugriff. Ohne Ihre Freigabe wird nichts veröffentlicht. Wenn die Daten aus einem Tabellenblatt stammen, wählen Sie jeweils einen Bereich mit Daten in Zeilen und Spaltennamen in der ersten Zeile. Jede angezeigte oder zur Kundenzuordnung verwendete Spalte braucht einen nicht leeren Textnamen ohne Punkt, der nur einmal vorkommt.
+- „Erstelle eine Website mit den neuesten Bestellungen aus unserem Shop.“ „Baue ein Dashboard mit Live-Daten aus unserem CRM.“ Setall liest das Konto einmal und zeigt eine Karte mit dem Konto, den gelesenen Daten, den Feldern und den Personen mit Zugriff. Ohne Ihre Freigabe wird nichts veröffentlicht. Wenn die Daten aus einem Tabellenblatt stammen, wählen Sie jeweils einen Bereich mit Daten in Zeilen und Spaltennamen in der ersten Zeile. Jede angezeigte oder zur Kundenzuordnung verwendete Spalte braucht einen nicht leeren Textnamen ohne Punkt, der nur einmal vorkommt.
 - „Aktualisiere die Daten alle 30 Minuten.“ Standard ist stündlich. Möglich sind 5 Minuten bis ein Tag.
-- „Mach das Diagramm größer“ ändert nur die Seite. „Ergänze die Stadt des Kunden“ ändert, was andere sehen. Deshalb fragt Waka erneut.
+- „Mach das Diagramm größer“ ändert nur die Seite. „Ergänze die Stadt des Kunden“ ändert, was andere sehen. Deshalb fragt Setall erneut.
 - Sie finden Ihre Website auf der Seite Docs mit der Kennzeichnung **Website**. Die Zeile unter dem Titel zeigt, wann die Daten zuletzt aktualisiert wurden.
 - Mit **Teilen** geben Sie mehr Personen Zugriff. Sie sehen vorher die Felder und bis zu drei Zeilen der sichtbaren Daten und wählen dann **Live-Daten teilen**. Im Direktchat können Sie einzelne Teammitglieder hinzufügen. Die Karte zeigt vorher die Felder.
 - Laden Sie die Website als PDF herunter, um die Daten dieses Zeitpunkts zu behalten.
@@ -34,12 +34,12 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 - Websites mit Live-Daten lesen nur. Sie können keine Formulare senden und im verbundenen Dienst nichts ändern. Werkzeuge mit der Einstellung „Fragen“ oder „Aus“ und kostenpflichtige Abfragen sind ausgeschlossen.
 - Die Daten werden aktualisiert, wenn jemand die Seite öffnet oder geöffnet hat, nicht im Hintergrund. Jede Aktualisierung wiederholt dieselbe Abfrage, ein Zeitraum mit festen Daten wandert also nicht mit. Mehr Besucher führen nicht zu mehr Anfragen an den Dienst.
 - Antwortet der Dienst nicht, bleiben die letzten Daten stehen und die Seite weist darauf hin, dass sie veraltet sind. Nach sieben Tagen ohne Aktualisierung werden die Daten gelöscht.
-- Die Daten verschwinden, wenn das Werkzeug auf „Fragen“ oder „Aus“ gestellt oder die API oder der Server deaktiviert wird. Sie kehren zurück, sobald das rückgängig gemacht ist. Wird das Konto getrennt, verbindet es jemand anderes neu, gibt ein Admin neue Zugangsdaten für die API oder den Server ein oder verlässt die Person, die die Daten freigegeben hat, das Team, bitten Sie Waka, die Daten neu einzurichten. Bis dahin meldet die Seite, dass Live-Daten nicht verfügbar sind.
+- Die Daten verschwinden, wenn das Werkzeug auf „Fragen“ oder „Aus“ gestellt oder die API oder der Server deaktiviert wird. Sie kehren zurück, sobald das rückgängig gemacht ist. Wird das Konto getrennt, verbindet es jemand anderes neu, gibt ein Admin neue Zugangsdaten für die API oder den Server ein oder verlässt die Person, die die Daten freigegeben hat, das Team, bitten Sie Setall, die Daten neu einzurichten. Bis dahin meldet die Seite, dass Live-Daten nicht verfügbar sind.
 - Wenn Sie ein Konto selbst neu verbinden, werden seine Sites weiter aktualisiert. Melden Sie sich beim selben externen Konto an, sonst zeigen die Sites die Daten des anderen.
 - Nutzt eine Website ein persönliches Konto, kann nur dessen Eigentümer sie mit mehr Personen teilen.
 - Wer eine Website öffnen kann, kann alle freigegebenen Felder erhalten, auch solche, die die Seite nicht zeigt. Lassen Sie alles weg, was diese Personen nicht haben sollen.
 - Ein Link auf einer Website öffnet sich erst, nachdem Sie die vollständige Adresse bestätigt haben. Eine heruntergeladene PDF-Datei behält ihre Daten, auch wenn Sie das Teilen beenden.
-- Frühere Versionen zeigen die Seite ohne Daten. Beim Wiederherstellen bestätigen Sie die Daten, dann liest Waka sie neu.
+- Frühere Versionen zeigen die Seite ohne Daten. Beim Wiederherstellen bestätigen Sie die Daten, dann liest Setall sie neu.
 - Eine Website kann bis zu 10 Datenlisten mit jeweils bis zu 40 Feldern verbinden. Öffnen Sie Websites in einem aktuellen Browser. Chrome, Edge und andere Chromium-Browser benötigen Version 152 oder neuer.
 
 ## Häufige Irrtümer

@@ -10,7 +10,7 @@ type Time = { n: string; unit: "hour" | "day" };
 
 const copy = {
   en: {
-    heading: (percent: string) => `Waka credits: ${percent} left`,
+    heading: (percent: string) => `Setall credits: ${percent} left`,
     work: (done: string) => `Since credits were last added, I’ve ${done}.`,
     requests: (n: string, people: string | null) => `handled ${plural(n, "request", "requests")}${people ? ` for ${people} people` : ""}`,
     docs: (n: string) => `written ${plural(n, "doc", "docs")}`,
@@ -19,7 +19,7 @@ const copy = {
     pause: "At zero credits, I’ll pause replies and scheduled automations for the whole team.",
   },
   zh: {
-    heading: (percent: string) => `Waka 积分还剩 ${percent}`,
+    heading: (percent: string) => `Setall 积分还剩 ${percent}`,
     work: (done: string) => `上次补充积分后，我${done}。`,
     requests: (n: string, people: string | null) => `${people ? `为 ${people} 位同事` : ""}处理了 ${n} 次请求`,
     docs: (n: string) => `写了 ${n} 份文档`,
@@ -28,7 +28,7 @@ const copy = {
     pause: "积分用完后，我会暂停回复，全队按时间运行的自动任务也会暂停。",
   },
   "pt-BR": {
-    heading: (percent: string) => `Créditos Waka: restam ${percent}`,
+    heading: (percent: string) => `Créditos Setall: restam ${percent}`,
     work: (done: string) => `Desde a última adição de créditos, ${done}.`,
     requests: (n: string, people: string | null) => `atendi ${plural(n, "solicitação", "solicitações")}${people ? ` de ${people} pessoas` : ""}`,
     docs: (n: string) => `escrevi ${plural(n, "documento", "documentos")}`,
@@ -37,7 +37,7 @@ const copy = {
     pause: "Quando os créditos acabarem, vou pausar as respostas e as automações por horário de toda a equipe.",
   },
   de: {
-    heading: (percent: string) => `Waka-Guthaben: noch ${percent}`,
+    heading: (percent: string) => `Setall-Guthaben: noch ${percent}`,
     work: (done: string) => `Seit dem letzten Aufladen habe ich ${done}.`,
     requests: (n: string, people: string | null) => `${plural(n, "Anfrage", "Anfragen")}${people ? ` von ${people} Personen` : ""} bearbeitet`,
     docs: (n: string) => `${plural(n, "Dokument", "Dokumente")} geschrieben`,

@@ -16,7 +16,7 @@ test("native app: the browser page signs the app in, but only for a team that ha
   };
   try {
     const refused = await confirm(jon);
-    await refused.getByText("The Waka app isn't available for your team yet.").waitFor();
+    await refused.getByText("The Setall app isn't available for your team yet.").waitFor();
     await t.screenshot(refused, "not-open", { caption: "Jon's team does not have the app yet, and the page says so." });
 
     const page = await confirm(maya);

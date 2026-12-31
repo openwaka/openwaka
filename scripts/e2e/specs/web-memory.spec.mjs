@@ -86,7 +86,7 @@ test("memory follows a bound member across four chat channels and only reaches t
     }
     receipts.push(JSON.stringify(input));
     if (req.url.startsWith("/bot")) {
-      const result = req.url.endsWith("/getMe") ? { id: 123456, is_bot: true, first_name: "Waka", username: "WakaTestBot" } :
+      const result = req.url.endsWith("/getMe") ? { id: 123456, is_bot: true, first_name: "Setall", username: "WakaTestBot" } :
         { message_id: receipts.length, date: 1780000000, chat: { id: sender, type: "private" }, text: input.text };
       return json({ ok: true, result });
     }
@@ -133,7 +133,7 @@ test("memory follows a bound member across four chat channels and only reaches t
     await page.goto(web.url + "/chat");
     await page.locator(".is-assistant").filter({ hasText: "Received welcome" }).waitFor({ timeout: 90000 });
     async function chat(tag, memberPage = page) {
-      const input = memberPage.getByRole("textbox", { name: "Message Waka" });
+      const input = memberPage.getByRole("textbox", { name: "Message Setall" });
       await memberPage.getByRole("button", { name: "Send", exact: true }).waitFor();
       await input.fill("memory-case-" + tag);
       await input.press("Enter");
@@ -209,7 +209,7 @@ test("memory follows a bound member across four chat channels and only reaches t
       check(tag, tools, notes);
     }
     for (const [room, user, tag] of [["CPUBLIC", "UGUEST", "guest"], ["DGUEST", "USINGLE", "singleGuest"]]) {
-      await slack(room, user, tag, "Slack guests can use Waka once a team admin invites them with the email address they use in Slack. Your admins: " + owner.name);
+      await slack(room, user, tag, "Slack guests can use Setall once a team admin invites them with the email address they use in Slack. Your admins: " + owner.name);
       t.assert.equal(first.has(tag), false, "unmatched guests never reach the model or its memory");
     }
     const invitation = await t.api(owner, "/api/auth/organization/invite-member", {

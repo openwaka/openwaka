@@ -58,7 +58,7 @@ export function nativeAppPlugin() {
         use: [sessionMiddleware],
         body: z.strictObject({ challenge: token }),
       }, async (ctx) => {
-        if (!await appIsOpen(ctx.context.session.user.id)) throw new APIError("FORBIDDEN", { code: "NATIVE_APP_NOT_OPEN", message: "The Waka app is not open to this team" });
+        if (!await appIsOpen(ctx.context.session.user.id)) throw new APIError("FORBIDDEN", { code: "NATIVE_APP_NOT_OPEN", message: "The Setall app is not open to this team" });
         const code = randomBytes(32).toString("base64url");
         const digits = String(randomInt(1_000_000)).padStart(6, "0");
         await ctx.context.internalAdapter.createVerificationValue({

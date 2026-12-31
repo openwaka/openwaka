@@ -237,7 +237,7 @@ test("out of credits: Teams names who can help, and never links to Billing or as
   assert.deepEqual([room.length, sent.map(post => post.text)], [0, [member]]);
 
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.id.memberId));
-  const admin = "你的团队积分已用完。你可以在 Waka 网页控制台管理积分。";
+  const admin = "你的团队积分已用完。你可以在 Setall 网页控制台管理积分。";
   ({ room, direct: sent } = await stopped());
   assert.deepEqual([room.map(post => post.text), sent.length], [[admin], 0]);
   ({ room, direct: sent } = await stopped(direct));
@@ -670,16 +670,16 @@ test("a Teams card in a conversation with earlier turns stays on Activity until 
 test("Teams opens the browser page with a button, not with a bare address", async t => {
   const f = await fixture(t);
   const url = "https://example.test/browser/session_1";
-  const prompt = `Waka needs you on shop.example\n\n[Open the browser](${url}) and do it there yourself.`;
+  const prompt = `Setall needs you on shop.example\n\n[Open the browser](${url}) and do it there yourself.`;
   await f.open("browser", { kind: "question", prompt, options: [{ id: "done", label: "Done" }] });
   assert.equal(f.hints.length, 1);
   assert.doesNotMatch(JSON.stringify(f.hints), /browser|shop/, "a live link never reaches the room");
   const { body, actions } = f.card();
-  assert.deepEqual(texts(body), ["Waka needs you on shop.example", "Open the browser and do it there yourself."]);
+  assert.deepEqual(texts(body), ["Setall needs you on shop.example", "Open the browser and do it there yourself."]);
   assert.deepEqual(actions[0], { type: "Action.OpenUrl", title: "Open the browser", url });
   assert.equal(actions[1].title, "Done");
   // The link is dead once the card is settled.
-  assert.deepEqual(texts(settledCard(prompt, "Approved by Ana", "en").body), ["Waka needs you on shop.example", "Approved by Ana"]);
+  assert.deepEqual(texts(settledCard(prompt, "Approved by Ana", "en").body), ["Setall needs you on shop.example", "Approved by Ana"]);
 });
 
 test("Teams deduplicates retries of one click without suppressing another answer on an open card", async t => {
@@ -995,7 +995,7 @@ test("an approval card Teams did not take in the room comes back with a private 
   f.failRoom();
   await f.open("lost", { kind: "budget", prompt: "Continue?", options });
   assert.deepEqual([f.posts.length, f.hints.length], [0, 2]);
-  assert.match((f.hints[1] as { text: string }).text, /^请打开和 Waka 的私聊/);
+  assert.match((f.hints[1] as { text: string }).text, /^请打开和 Setall 的私聊/);
   assert.ok(await f.incoming({ text: "hello" }));
   assert.match(f.posts[0]!.body, /Continue\?/);
   await f.incoming({ replyToId: "message-1", value: f.card().actions[0].data });

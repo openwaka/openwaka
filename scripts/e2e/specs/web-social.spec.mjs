@@ -76,7 +76,7 @@ const openapi = {
   },
 };
 
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const SCHEDULE = {
   content: "Holiday sale starts Friday", mediaItems: [{ url: "https://cdn.example.test/holiday_front.png", type: "image" }, { url: "https://cdn.example.test/holiday_back.png", type: "image" }],
   scheduledFor: "2026-12-24T09:00:00", timezone: "America/New_York",
@@ -189,7 +189,7 @@ test("web: social posts stay inside the team's accounts and wait for the request
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const postCalls = () => socialCalls.filter((call) => call.method === "POST" && call.path === "/apis/v1/social/posts" && !call.headers["x-aisa-cost-mode"]);
     const showAtBottom = (locator) => locator.evaluate((element) => element.scrollIntoView({ block: "end", behavior: "instant" }));
 
@@ -220,7 +220,7 @@ test("web: social posts stay inside the team's accounts and wait for the request
     const scheduled = replies.filter({ hasText: "Scheduled for Dec 24, 9:00 New York time on X and LinkedIn." });
     await scheduled.waitFor({ timeout: 60_000 });
     await showAtBottom(scheduled);
-    await t.screenshot(page, "social-scheduled", { caption: "After Approve, the post is scheduled under the team's profile and Waka confirms it in chat." });
+    await t.screenshot(page, "social-scheduled", { caption: "After Approve, the post is scheduled under the team's profile and Setall confirms it in chat." });
 
     const posts = postCalls();
     t.assert.equal(posts.length, 1);

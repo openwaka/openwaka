@@ -7,7 +7,7 @@ license: Complete terms in LICENSE.txt
 
 # PPTX creation, editing, and analysis
 
-**OpenWaka workspace.** Keep the initial bash working directory throughout. It may be a team or private workspace. Never switch to an assumed workspace path. Resolve scripts and references against the loaded skill directory, keeping inputs, `drafts/` and `outputs/` relative to the original chat directory. Work on a copy of any supplied deck. Use the installed Python 3 and Node.js tools.
+**Setall workspace.** Keep the initial bash working directory throughout. It may be a team or private workspace. Never switch to an assumed workspace path. Resolve scripts and references against the loaded skill directory, keeping inputs, `drafts/` and `outputs/` relative to the original chat directory. Work on a copy of any supplied deck. Use the installed Python 3 and Node.js tools.
 
 ## Workflow for new decks
 

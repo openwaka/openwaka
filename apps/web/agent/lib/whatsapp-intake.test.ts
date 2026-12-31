@@ -38,13 +38,13 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.deepEqual(await whatsappIntake({ waUserId: PT, text: "hello", env: ENV }), {
       kind: "reply",
       reason: "not_linked",
-      text: "To chat with Waka, sign in or create an account and link your WhatsApp:\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dwhatsapp",
+      text: "To chat with Setall, sign in or create an account and link your WhatsApp:\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dwhatsapp",
     });
     const oldCode = await whatsappIntake({ waUserId: PT, text: "LOGIN-7K2M-Q9XD", env: ENV });
     assert.equal(oldCode.kind === "reply" && oldCode.reason, "not_linked");
     const br = await whatsappIntake({ waUserId: BR, text: "oi", env: ENV });
     assert.deepEqual(await takeFirstQuestion("whatsapp", BR), { text: "oi" });
-    assert.equal(br.kind === "reply" && br.text.split("\n")[0], "Para conversar com o Waka, entre ou crie sua conta e vincule seu WhatsApp:");
+    assert.equal(br.kind === "reply" && br.text.split("\n")[0], "Para conversar com o Setall, entre ou crie sua conta e vincule seu WhatsApp:");
     assert.deepEqual(await whatsappIntake({ waUserId: PT, text: "hello", env: { NODE_ENV: "test", WHATSAPP_DISPLAY_NUMBER: "15550001111" } }), { kind: "ignore" });
   });
 
@@ -52,7 +52,16 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.deepEqual(await whatsappIntake({ waUserId: US, text: "hello", env: ENV }), {
       kind: "reply",
       reason: "region_unavailable",
-      text: "WhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.\nhttps://waka.example/channels",
+      text: "WhatsApp AI chat is unavailable for this number. Visit Setall to choose another chat app.\nhttps://waka.example/channels",
+    });
+  });
+
+  it("names Setall in the Chinese availability notice and links to the public app without a configured origin", async () => {
+    const waUserId = `86138${Date.now().toString().slice(-8)}`;
+    assert.deepEqual(await whatsappIntake({ waUserId, text: "你好", env: { NODE_ENV: "test" } }), {
+      kind: "reply",
+      reason: "region_unavailable",
+      text: "这个号码暂不支持 WhatsApp AI 对话。前往 Setall 官网选择其他聊天应用。\nhttps://setall.com/channels",
     });
   });
 
@@ -69,7 +78,7 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.equal((await db.query.whatsappBinding.findFirst({ where: { memberId } }).then(requireRow)).teamNumber, "15550001111");
 
     const again = await whatsappIntake({ waUserId: BR, text: code, env: ENV });
-    assert.deepEqual(again, { kind: "reply", reason: "link_invalid", text: "Este código expirou ou é inválido. Gere outro no Waka.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dwhatsapp" });
+    assert.deepEqual(again, { kind: "reply", reason: "link_invalid", text: "Este código expirou ou é inválido. Gere outro no Setall.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dwhatsapp" });
 
     assert.deepEqual(await whatsappIntake({ waUserId: BR, text: "quanto vendi ontem?", env: ENV }), {
       kind: "turn",
@@ -132,7 +141,7 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.deepEqual(await whatsappIntake({ waUserId: US, text: code, env: ENV }), {
       kind: "reply",
       reason: "linked",
-      text: "Your Waka account is linked.\nWhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.\nhttps://waka.example/channels?org=" + orgId,
+      text: "Your Setall account is linked.\nWhatsApp AI chat is unavailable for this number. Visit Setall to choose another chat app.\nhttps://waka.example/channels?org=" + orgId,
     });
     assert.deepEqual(await takeFirstQuestion("whatsapp", US), { text: "Pending" });
     assert.deepEqual(await whatsappMemberOf(US), { memberId, organizationId: orgId, userId });

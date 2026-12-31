@@ -1175,7 +1175,7 @@ test("a channel with people from outside hears neither who can fix the source ac
   }
 });
 
-test("a same-channel listener ignores Waka and redelivery, and a changed or deleted destination cannot redirect a run", async t => {
+test("a same-channel listener ignores Setall and redelivery, and a changed or deleted destination cannot redirect a run", async t => {
   const w = await workspace(t);
   w.room.members.push("USENDER");
   const connection = (await db.query.slackConnection.findFirst({ where: { organizationId: w.orgId } }))!;
@@ -1632,7 +1632,7 @@ test("a webhook's setup link goes to the person's Slack DM, and to web chat only
     assert.doesNotMatch(JSON.stringify(created), /webhook-setup/, "the model and the room never get the link");
     return created;
   };
-  for (const [channel, said, openUrl] of [["DCREATOR", /in this chat/, false], ["CPUBLIC", /own Slack chat with Waka/, true]] as const) {
+  for (const [channel, said, openUrl] of [["DCREATOR", /in this chat/, false], ["CPUBLIC", /own Slack chat with Setall/, true]] as const) {
     dms.length = 0;
     const created = await create(channel);
     assert.match(String(created.setupLink), said);
@@ -1682,7 +1682,7 @@ test("a channel listener is refused in a room before any card, with the link to 
   const ctx = w.makeContext("CPUBLIC");
   const { create_event_trigger: tool } = await evaluate(ctx);
   assert.match(await approvalCard(tool, { ...instruction, kind: "slack_channel", slackChannel: "CPUBLIC" }, ctx).denial(),
-    /own chat with Waka\. Nothing changed\. Give the person this link .*https:\/\/slack\.com\/app_redirect\?app=AAPP&team=/);
+    /own chat with Setall\. Nothing changed\. Give the person this link .*https:\/\/slack\.com\/app_redirect\?app=AAPP&team=/);
 });
 
 test("an unlinked private destination is rejected and changing the link invalidates approval", async t => {

@@ -56,7 +56,7 @@ for (const [locale, width] of [["en", 1440], ["zh", 375]]) {
       }
       await page.goto(web.url + "/chat");
       await page.locator(".is-assistant").first().waitFor();
-      const box = page.getByRole("textbox", { name: locale === "zh" ? "给 Waka 发消息" : "Message Waka" });
+      const box = page.getByRole("textbox", { name: locale === "zh" ? "给 Setall 发消息" : "Message Setall" });
       for (const action of ["set", "clear"]) {
         await box.fill(`#e2e department-${action}`);
         await box.press("Enter");

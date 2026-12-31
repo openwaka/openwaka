@@ -215,7 +215,7 @@ export function mcpClientMetadata(origin = appBaseURL()): Record<string, unknown
   if (!base?.startsWith("https://")) return null;
   return {
     client_id: `${base}${CLIENT_METADATA_PATH}`,
-    client_name: "Waka",
+    client_name: "Setall",
     client_uri: base,
     logo_uri: `${base}${LOGO_PATH}`,
     redirect_uris: [`${base}${CALLBACK_PATH}`],

@@ -106,7 +106,7 @@ Every JSON object below is **one entry inside the `calls` array**, with only `to
 Instagram post comments and Trustpilot were not verified with a real call. If asked, use `aisa_search()` once, quote, and mark the result as from an unpinned tool.
 
 ## Output Handling
-Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass the paths to `scripts/voc.py items`, which accepts both Waka's saved `aisa_run` files and `aisa call --json` output, and sums the actual spend from them.
+Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass the paths to `scripts/voc.py items`, which accepts both Setall's saved `aisa_run` files and `aisa call --json` output, and sums the actual spend from them.
 
 ## Fallback Rule
 If a pinned tool returns `invalid_arguments`, call `aisa_get_schema()` on that exact name once, re-quote and re-run. If a source has no working tool, mark it **Not checked**.

@@ -38,7 +38,7 @@ export default defineEval<typeof config>({
           doneWhen: "Report the confirmed quantity", plan: ["Read the count"], capCredits: 500, connectionIds: [mail.row] })], "Start order review");
         f.check(request.prompt.includes("Read the count"), "plan on the start card");
         const draft = (prompt = "") => prompt.split("opened this conversation to start one goal").length - 1;
-        f.check(draft(f.models.at(-1)), "Waka knows that the conversation is for a new goal", 1);
+        f.check(draft(f.models.at(-1)), "Setall knows that the conversation is for a new goal", 1);
         f.check((await web.history()).goalId, "no goal before approval", null);
         const approval = f.models.length;
         const tomorrow = new Date((Math.floor(Date.now() / 60_000) + 1440) * 60_000).toISOString();

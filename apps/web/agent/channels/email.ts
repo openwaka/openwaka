@@ -29,7 +29,7 @@ const state = createPostgresState({ client: db.$client, autoCreateSchema: false,
 const resend = settings && new WakaEmailAdapter(settings, state);
 const path = "/eve/v1/email";
 const bridge = chatSdkChannel({
-  userName: "Waka", adapters: resend ? { resend } : {}, state, routes: { resend: path },
+  userName: "Setall", adapters: resend ? { resend } : {}, state, routes: { resend: path },
   concurrency: "concurrent", turnPolicy: "steer", streaming: false,
   events: {
     async "content.completed"({ data }, { channel, session }) {
@@ -74,8 +74,8 @@ async function receive(thread: Thread, message: Message) {
     if (base && await shouldSendUnknownSenderNotice(raw.from)) {
       const disabled = await hasVerifiedEmailMember(raw.from);
       await thread.post(disabled
-        ? "Email is not turned on for your team yet. Ask your team admin or check Chat apps in OpenWaka.\n" + new URL("/channels", base).href
-        : "Please write from the verified email address on your OpenWaka account.\n" + new URL("/login", base).href);
+        ? "Email is not turned on for your team yet. Ask your team admin or check Chat apps in Setall.\n" + new URL("/channels", base).href
+        : "Please write from the verified email address on your Setall account.\n" + new URL("/login", base).href);
     }
     return;
   }

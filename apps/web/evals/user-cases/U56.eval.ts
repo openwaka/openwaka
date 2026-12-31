@@ -39,7 +39,7 @@ export default defineEval<typeof config>({
       f.grade("The page must be drawn from rows with title and inventory_quantity that arrive through waka.data(), again after every refresh.",
         { reply: done.reply, script: text.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi)?.join("\n") }, {
           draws: "Does the script compute the total units and mark products with fewer than 10 units from the rows it receives, every time the callback runs?",
-          live: "Does the reply tell the requester that the site shows live stock that updates without asking Waka again?",
+          live: "Does the reply tell the requester that the site shows live stock that updates without asking Setall again?",
         });
     });
   },

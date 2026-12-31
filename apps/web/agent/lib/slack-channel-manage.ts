@@ -43,7 +43,7 @@ export const closedChatTurn = defineState<string>("waka.slack.closedChatTurn", (
 
 const WRITE_MS = 10_000;
 export class MissingScope extends Error {}
-const RECONNECT = "Waka's Slack connection does not have this permission yet. A team admin must reconnect Slack in Chat apps on the web once. Other Slack features keep working.";
+const RECONNECT = "Setall's Slack connection does not have this permission yet. A team admin must reconnect Slack in Chat apps on the web once. Other Slack features keep working.";
 /** Where an admin reconnects Slack and who the admins are, for the person who asked. */
 async function reconnectHelp(botToken: string) {
   const orgId = cachedSlackConnectionForToken(botToken)?.organizationId;
@@ -56,9 +56,9 @@ export async function missingScope(botToken: string) {
   return new MissingScope(`${RECONNECT} ${await reconnectHelp(botToken)}`.trim());
 }
 
-const NOT_FOUND = "No such channel is available. Check the name. For a private channel, the requester must belong to it and someone must first add Waka with /invite @Setall.";
+const NOT_FOUND = "No such channel is available. Check the name. For a private channel, the requester must belong to it and someone must first add Setall with /invite @Setall.";
 const PERSON = "This requires active full members of this Slack workspace. Guests, bots and people from other companies are excluded.";
-const ADMIN_ONLY = "Only Slack workspace admins or owners can ask Waka to create channels, so workspace channel-creation rules are respected.";
+const ADMIN_ONLY = "Only Slack workspace admins or owners can ask Setall to create channels, so workspace channel-creation rules are respected.";
 const CHANGED = "The approved Slack request changed. Request a new approval.";
 const NOT_STARTED = "Nothing was changed in Slack. Tell the person why before requesting approval again.";
 const REFUSED = "This was approved, but Slack refused it.";
@@ -66,13 +66,13 @@ export const UNCONFIRMED = "Slack did not confirm the result. Check Slack before
 const ERRORS: Record<string, string> = {
   missing_scope: RECONNECT,
   name_taken: "That channel name is already taken, possibly by a private or archived channel. Ask for another name.",
-  restricted_action: "This workspace's Slack settings do not let Waka do this. A Slack workspace admin can change them.",
+  restricted_action: "This workspace's Slack settings do not let Setall do this. A Slack workspace admin can change them.",
   ratelimited: "Slack is limiting requests. Try again in a minute.",
   user_is_restricted: PERSON,
-  not_in_channel: "Slack could not verify channel membership. Check that Waka is in the channel.",
+  not_in_channel: "Slack could not verify channel membership. Check that Setall is in the channel.",
   cant_kick_from_general: "Slack does not allow removing people from the general channel.",
   cant_archive_general: "The general channel cannot be archived.",
-  cant_leave_general: "Waka cannot leave the general channel.",
+  cant_leave_general: "Setall cannot leave the general channel.",
 };
 
 const BAD_NAME = "Slack channel names use lowercase letters, numbers, hyphens and underscores, up to 80 characters. Ask for another name.";
@@ -205,9 +205,9 @@ async function existingChannel(
   const room = await readSlackRoom(botToken, id, signal);
   // A private channel must look the same to a nonmember as one that does not exist.
   if (room.audience !== "public" && (!room.isMember || !await slackChannelHasMember(botToken, id, chat.slackUserId, signal))) throw new Error(NOT_FOUND);
-  if (room.audience !== "public" && room.audience !== "private") throw new Error("Waka can only do this in channels of this workspace, not in shared channels or group DMs.");
+  if (room.audience !== "public" && room.audience !== "private") throw new Error("Setall can only do this in channels of this workspace, not in shared channels or group DMs.");
   if (room.audience === "private" && chat.audience !== "direct" && chat.channelId !== id) {
-    throw new Error("To protect private channels, ask for this inside that channel or in a one-to-one DM with Waka.");
+    throw new Error("To protect private channels, ask for this inside that channel or in a one-to-one DM with Setall.");
   }
   if (room.archived) throw new Error("That channel is archived.");
   return { id, name: room.channelName ?? id, isPrivate: room.audience === "private", joined: !!room.isMember,
@@ -223,7 +223,7 @@ export async function prepareChannelPlan(auth: MemberAuth, request: ChannelReque
   const timeout = AbortSignal.timeout(SLACK_VERIFICATION_MS);
   const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const channel = request.action === "create" ? undefined : await existingChannel(chat, request.channel, pinned?.channelId, deadline);
-  if (request.action === "join" && channel?.joined) throw new Error(`Waka is already in <#${channel.id}>.`);
+  if (request.action === "join" && channel?.joined) throw new Error(`Setall is already in <#${channel.id}>.`);
   const isPrivate = channel?.isPrivate ?? (request.action === "create" && request.isPrivate);
   if (pinned && pinned.isPrivate !== isPrivate) throw new Error(CHANGED);
   if (channel && request.action !== "join" && request.action !== "invite") {
@@ -232,7 +232,7 @@ export async function prepareChannelPlan(auth: MemberAuth, request: ChannelReque
       throw new Error("The requester must be in this Slack channel.");
     }
     if (request.action === "archive" && channel.isGeneral) throw new Error(ERRORS.cant_archive_general);
-    if (request.action === "leave" && !channel.joined) throw new Error("Waka is not in this channel.");
+    if (request.action === "leave" && !channel.joined) throw new Error("Setall is not in this channel.");
   }
   // Slack lets Waka change only channels it is in. Leaving one it is not in was refused above.
   const joinFirst = !!channel && !channel.joined;
@@ -246,7 +246,7 @@ export async function prepareChannelPlan(auth: MemberAuth, request: ChannelReque
   const ids = pinned ? pinned.people.map(({ id }) => id)
     : "people" in request ? await resolvePeople(botToken, teamId, request.people, deadline) : [];
   if (request.action === "remove" && ids.includes(chat.connection.botUserId)) {
-    throw new Error("To remove Waka, ask Waka to leave the channel instead.");
+    throw new Error("To remove Setall, ask Setall to leave the channel instead.");
   }
   // Waka team membership alone does not establish full Slack membership.
   const [requester, ...people] = await Promise.all(
@@ -286,7 +286,7 @@ export function channelPlanPrompt({ request, requester, people, channelName, isP
 const EFFECT = {
   create: "Creates a Slack channel and adds these people to it.", invite: "Adds these people to a Slack channel. They can read its messages.",
   remove: "Removes these people from a Slack channel.", topic: "Replaces the topic of a Slack channel.",
-  join: "Adds Waka to a public Slack channel.", leave: "Takes Waka out of a Slack channel. It stops answering there.",
+  join: "Adds Setall to a public Slack channel.", leave: "Takes Setall out of a Slack channel. It stops answering there.",
   archive: "Archives a Slack channel. Nobody can post there until someone restores it.",
 };
 
@@ -295,7 +295,7 @@ export function channelPlanCall({ request, people, channelId, channelName, isPri
   const here = channelId && channelId === currentChannelId;
   const channel = "#" + channelName + (channelId ? ` (<#${channelId}>)` : "");
   return {
-    action: request.action + "_slack_channel", description: EFFECT[request.action] + (joinFirst && request.action !== "join" ? " Waka joins the channel first." : ""),
+    action: request.action + "_slack_channel", description: EFFECT[request.action] + (joinFirst && request.action !== "join" ? " Setall joins the channel first." : ""),
     reaches: people.length ? `${people.length === 1 ? "1 colleague" : people.length + " colleagues"} in ${here ? "this" : "an"} internal Slack channel` : here ? "this internal Slack channel" : "1 internal Slack channel",
     people: people.length,
     input: { channel: here ? `this channel (#${channelName})` : channel, private: isPrivate, ...(people.length && { people: people.map(slackPerson) }), ...(request.action === "topic" && { topic: request.topic }) },

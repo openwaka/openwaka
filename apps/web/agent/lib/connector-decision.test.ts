@@ -14,11 +14,11 @@ test("a decision needs the person's words or a complete approved plan", () => {
   const goal = { title: "Count", plan: ["Check the count", "Send it to the desk"], doneWhen: "Delivered" };
   const state = connectorDecisionState(call, [owner, reply, { ...owner, text: "Just once" }], goal)!;
   assert.match(state, /^The goal the owner approved:\nTitle: Count\nPlan:\n1. Check the count\n2. Send it to the desk\nDone when: Delivered/);
-  assert.match(state, /Waka: x+\nOwner: Just once\n\nWaka is working/);
+  assert.match(state, /Setall: x+\nOwner: Just once\n\nSetall is working/);
   assert.equal(state.includes(owner.text), false);
-  assert.ok(state.split("\n\nWaka is working")[0].length <= 4000);
+  assert.ok(state.split("\n\nSetall is working")[0].length <= 4000);
   assert.equal(connectorDecisionState(call, [], { ...goal, plan: ["x".repeat(4000)] }), null);
-  assert.match(connectorDecisionState(call, [], goal)!, /\n\(none\)\n\nWaka is working/);
+  assert.match(connectorDecisionState(call, [], goal)!, /\n\(none\)\n\nSetall is working/);
 });
 
 test("shorten only oversized prose, keeping the complete target and an explicit count", () => {

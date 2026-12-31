@@ -13,23 +13,23 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka turns tasks into a Slack List and replies with a link. Everyone in the channel or group DM gets edit access. In a one-to-one DM or a canvas comment, only you get access to the new list.
+Setall turns tasks into a Slack List and replies with a link. Everyone in the channel or group DM gets edit access. In a one-to-one DM or a canvas comment, only you get access to the new list.
 
 ## Availability and prerequisites
 
-Ask in an internal [Slack](channel-slack.md) chat with verified full members. Lists need a paid Slack plan. On a free plan, ask for a Waka Doc or a table. If your team connected Slack before Lists support, a team admin needs to reconnect once in **Chat apps**.
+Ask in an internal [Slack](channel-slack.md) chat with verified full members. Lists need a paid Slack plan. On a free plan, ask for a Setall Doc or a table. If your team connected Slack before Lists support, a team admin needs to reconnect once in **Chat apps**.
 
 ## How to use it
 
-1. Share your meeting notes and ask “@Waka, make a Slack List of these tasks with owners, due dates and a Done checkbox.”
+1. Share your meeting notes and ask “@Setall, make a Slack List of these tasks with owners, due dates and a Done checkbox.”
 2. Paste the list link and ask “Add Dana’s request” or “Mark the first two tasks done.” Mention the owner if two people share a name.
-3. Ask “Which tasks are still open and overdue?” You can also ask Waka to remove a row.
+3. Ask “Which tasks are still open and overdue?” You can also ask Setall to remove a row.
 
 ## Limits and boundaries
 
-- You and Waka both need access. In channels and group DMs, the list must also be visible there. Waka can edit only if you can and the list has no external or unverified shares.
+- You and Setall both need access. In channels and group DMs, the list must also be visible there. Setall can edit only if you can and the list has no external or unverified shares.
 - Lists are unavailable in Slack Connect, chats with guests and automations.
-- Waka adds up to 50 rows at a time. It can write text, numbers, dates, checkboxes, choices, full workspace members and links. Other columns are read-only. Long values may be cut short.
+- Setall adds up to 50 rows at a time. It can write text, numbers, dates, checkboxes, choices, full workspace members and links. Other columns are read-only. Long values may be cut short.
 
 ## Common misconceptions
 

@@ -70,11 +70,11 @@ test("a task that cannot run tells its creator why, once for each cause until a 
   await db.update(tables.slackConnection).set({ allowExternalChannels: false }).where(eq(tables.slackConnection.organizationId, f.orgId));
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
   Object.assign(f.room, { archived: false, external: true, members: ["UBOT", "ULISTENER", "USENDER"] });
-  assert.match((await f.tick()).dms.join(), /couldn’t run because an admin paused Waka in channels with people from outside\./);
+  assert.match((await f.tick()).dms.join(), /couldn’t run because an admin paused Setall in channels with people from outside\./);
   Object.assign(f.room, { external: false });
   assert.deepEqual(await f.tick(), { started: true, dms: [] });
   f.room.joined = false;
-  assert.match((await f.tick()).dms.join(), /because Waka is not in <#CROOM> any more\./);
+  assert.match((await f.tick()).dms.join(), /because Setall is not in <#CROOM> any more\./);
 });
 
 test("a run its creator asked for always says why it failed, and later slots stay quiet about it", async t => {
@@ -107,7 +107,7 @@ test("only a notice that arrived counts as told, and each cause gets its own", a
   await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, RUN_NOTICE_PREFIX));
   assert.equal((await f.tick()).dms.length, 1, "a task that failed before notices existed");
   Object.assign(f.room, { archived: false, joined: false });
-  assert.match((await f.tick()).dms.join(), /Waka is not in <#CROOM> any more\./);
+  assert.match((await f.tick()).dms.join(), /Setall is not in <#CROOM> any more\./);
   f.room.archived = true;
   assert.deepEqual((await f.tick()).dms, [], "both causes were told");
 });
@@ -121,7 +121,7 @@ test("a Slack that does not answer is not reported as a guest in the channel", a
   const run = await db.query.message.findFirst({ where: { organizationId: f.orgId, status: "failed" } });
   assert.equal(run?.error, "slack_unavailable");
   f.room.unavailable = "channel_not_found";
-  assert.match((await f.tick()).dms.join(), /Waka is not in <#CROOM> any more\./, "Slack hides a private channel from an app that was removed");
+  assert.match((await f.tick()).dms.join(), /Setall is not in <#CROOM> any more\./, "Slack hides a private channel from an app that was removed");
 });
 
 test("a one-time task that could not run is not offered a new place for its results", async t => {

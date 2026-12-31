@@ -109,7 +109,7 @@ test("web chat offers the reminder tools and creates, lists, updates and cancels
     title: "Stock check", instruction: "Check inventory.", kind: "interval", everyMinutes: 60,
   }, approvedCtx);
   assert.ok("task" in created);
-  assert.equal(created.task.destination, "Private Web chat with Waka");
+  assert.equal(created.task.destination, "Private Web chat with Setall");
   assert.equal(created.task.visibility, "personal");
   const list = async () => {
     const listed = await tools.list_scheduled_tasks.execute({}, toolCtx);
@@ -125,7 +125,7 @@ test("web chat offers the reminder tools and creates, lists, updates and cancels
   assert.equal(await update.request({ toolInput: input, session, callId: "resume" } as never), "user-approval");
   const resume = update.prompt({ input, callId: "resume", toolName: "update_scheduled_task" });
   assert.match(resume, /Próxima execução: .*\d\d:\d\d.*UTC/);
-  assert.match(resume, /Destino: .*Waka.*web/);
+  assert.match(resume, /Destino: .*Setall.*web/);
   await tools.cancel_scheduled_task.execute({ id: created.task.id }, toolCtx);
   assert.deepEqual(await list(), []);
 });

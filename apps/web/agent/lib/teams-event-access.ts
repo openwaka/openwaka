@@ -99,7 +99,7 @@ export async function findTeamsEventChannel(organizationId: string, memberId: st
     throw new TeamsReachError(`Several channels match: ${readable.map(channel => channel.name).sort().join("; ")}. Ask which one, then pass that full name.`);
   }
   if (!readable[0]) {
-    throw new TeamsReachError("Waka could not confirm a Teams channel with that name for this person. Waka must be added to its team, they must belong to it with the email or Microsoft account they use in Waka, " +
+    throw new TeamsReachError("Setall could not confirm a Teams channel with that name for this person. Setall must be added to its team, they must belong to it with the email or Microsoft account they use in Setall, " +
       "and it must be a standard channel without outside participants. Nothing was created.");
   }
   return { teamsChannelId: readable[0].id, name: readable[0].name };

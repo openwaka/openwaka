@@ -936,8 +936,10 @@ test("unified goals side chat narrow (<1100px): title-to-detail, Esc stack, Tab/
 
       const liA = rowA.locator("xpath=ancestor::li[1]");
       if (!touch) await liA.hover();
-      await liA.getByRole("button", { name: "更多操作" }).click();
-      await page.getByRole("menuitem", { name: "讨论", exact: true }).click();
+      // A mouse click has no pointerdown in Firefox's touch emulation, and the menu needs one to stay open.
+      const press = (target) => (touch ? target.tap() : target.click());
+      await press(liA.getByRole("button", { name: "更多操作" }));
+      await press(page.getByRole("menuitem", { name: "讨论", exact: true }));
 
       await sideChat.waitFor({ timeout: 30_000 });
       await sideChat.getByText("已发出首轮报价跟进邮件").waitFor({ timeout: 30_000 });
@@ -981,7 +983,7 @@ test("unified goals side chat narrow (<1100px): title-to-detail, Esc stack, Tab/
       await textarea.fill("补充一句");
       const sendWhenBtn = sideChat.locator('button[aria-haspopup="menu"]');
       await sendWhenBtn.waitFor({ timeout: 15_000 });
-      await sendWhenBtn.click();
+      await press(sendWhenBtn);
       const openMenu = page.locator('[data-slot="dropdown-menu-content"][data-open]');
       await openMenu.waitFor({ timeout: 15_000 });
       await saveFix1Proof(page, `${label}-02-fullscreen-menu.png`);
@@ -1068,8 +1070,8 @@ test("unified goals side chat narrow (<1100px): title-to-detail, Esc stack, Tab/
       // Also verify ④ resize from 390 -> 1440 -> 390 when chat is open directly from list
       if (label === "390") {
         const liB = rowB.locator("xpath=ancestor::li[1]");
-        await liB.getByRole("button", { name: "更多操作" }).click();
-        await page.getByRole("menuitem", { name: "讨论", exact: true }).click();
+        await press(liB.getByRole("button", { name: "更多操作" }));
+        await press(page.getByRole("menuitem", { name: "讨论", exact: true }));
         await sideChat.waitFor({ timeout: 15_000 });
         await sideChat.locator('textarea[name="message"]').fill("窄宽切换草稿");
         await page.setViewportSize(DESKTOP);

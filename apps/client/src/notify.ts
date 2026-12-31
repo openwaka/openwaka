@@ -1,6 +1,7 @@
 import { effect, lifecycle, Notifications, openUrl, platform, signal, Storage, untracked, type NotificationPermission } from "nsh";
 
 import type { News } from "../../../packages/protocol/src/news";
+import { keep } from "./session";
 
 const ANSWER = "notify";
 /** Where the person lets an app notify them again after they have said no. */
@@ -33,7 +34,7 @@ export function loadNotifications() {
 export async function setNotifies(on: boolean) {
   if (on && permission() === "denied") return void await openUrl(SYSTEM_SETTINGS);
   answer.set(on);
-  await Storage.setItem(ANSWER, on ? "yes" : "no");
+  await keep(ANSWER, on ? "yes" : "no");
   if (on) permission.set(await Notifications.requestPermission());
 }
 

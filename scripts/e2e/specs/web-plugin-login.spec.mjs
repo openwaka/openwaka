@@ -135,11 +135,18 @@ test("plugin login: consent, tool approval, sharing and a separate token on mobi
     t.assert.equal(await badges.count(), 0);
     await search.fill(" WAREHOUSE ");
     await dialog.getByText(/Tools marked New/).waitFor();
-    await t.screenshot(page, "new-tools", { caption: "The service added two tools. Both start off and remain new after canceling." });
+    await t.screenshot(page, "new-tools", { caption: "The service added two tools. Both start off." });
+    await button(dialog, "Cancel").click();
+    const refreshes = t.mcp.oauth.refreshes;
+    t.mcp.oauth.access.clear(); // The test service expires this access token.
+    await choose();
+    t.assert.equal(t.mcp.oauth.refreshes, refreshes + 1);
     await button(dialog, "Cancel").click();
     await choose();
     t.assert.equal(await badges.count(), 2);
+    t.assert.deepEqual(await modes(), baseline);
     await search.fill(" WAREHOUSE ");
+    await t.screenshot(page, "new-after-refresh", { caption: "Reopening after automatic sign-in renewal keeps both tools marked New and off." });
     await button(dialog, "Set to Ask (2)").click();
     await dialog.getByText(/Total tools available after saving.*· 5/).waitFor();
     t.assert.equal(await dialog.getByRole("checkbox").isChecked(), false);

@@ -308,6 +308,24 @@ test("a plugin login is bound to this admin, installation and grant, then requir
   assert.equal(await ready(), true);
   assert.equal((await f.row()).allowExternalChannels, true);
   assert.deepEqual((await review()).tools.map((tool: { mode: string }) => tool.mode), ["auto", "off", "off"]);
+  // Automatic renewal keeps the same account and the team's saved tool list.
+  tools.push({ name: "added_later", annotations: {} });
+  const additions = (view: typeof first) => view.tools.filter((tool: { isNew?: boolean }) => tool.isNew)
+    .map((tool: { actionId: string; mode: string }) => [tool.actionId, tool.mode]);
+  assert.deepEqual(additions(await review()), [["added_later", "off"]]);
+  const beforeRefresh = await f.row();
+  const later = Date.now() + 3_600_000;
+  const forward = t.mock.method(Date, "now", () => later);
+  try {
+    assert.deepEqual(additions(await review()), [["added_later", "off"]]);
+  } finally { forward.mock.restore(); }
+  assert.equal(fake.oauth!.refreshes, 1);
+  const renewed = await review();
+  assert.deepEqual(additions(renewed), [["added_later", "off"]]);
+  assert.equal((await f.row()).updatedAt.getTime(), beforeRefresh.updatedAt.getTime());
+  assert.equal((await f.send({ ...allow, review: renewed.review })).status, 200);
+  assert.deepEqual(additions(await review()), []);
+  assert.equal(fake.calls.length, 0);
   await withMcpServer(team, await f.row(), { source: "agent", timeoutMs: 5_000, signal: AbortSignal.timeout(5_000) },
     session => session.callTool("today", {}));
   assert.equal(fake.calls[0].name, "today");

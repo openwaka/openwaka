@@ -216,7 +216,7 @@ export async function updateMcpServer(
 export async function withMcpOAuthLock<T>(
   organizationId: string,
   id: string,
-  fn: (state: Record<string, unknown> | null, server: { url: string; pluginInstallationId: string | null; pluginServerName: string | null; enabled: boolean; allowExternalChannels: boolean; ownerMemberId: string | null }) => Promise<{ value: T; next?: object }>,
+  fn: (state: Record<string, unknown> | null, server: { url: string; pluginInstallationId: string | null; pluginServerName: string | null; enabled: boolean; allowExternalChannels: boolean; ownerMemberId: string | null }) => Promise<{ value: T; next?: object; tokenRefresh?: true }>,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ value: T } | null> {
   // fn makes outbound OAuth requests while this transaction holds a pool connection; cap how many do so at once.
@@ -227,16 +227,22 @@ export async function withMcpOAuthLock<T>(
       if (rows.length === 0) return null;
       const current = rows[0]!.oauthCiphertext;
       const state = current ? openMcpOAuth(current, env) : null, signedInBy = state?.signedInBy;
-      const { value, next } = await fn(state, rows[0]!);
+      const { value, next, tokenRefresh } = await fn(state, rows[0]!);
       if (next !== undefined) {
+        const changedOwner = (next as { signedInBy?: unknown }).signedInBy !== signedInBy;
+        // A plugin uses updatedAt as its settings version. Renewing tokens alone preserves the team's tool review.
+        const keepVersion = rows[0]!.pluginInstallationId && tokenRefresh && !changedOwner;
         await tx
           .update(tables.mcpServer)
-          .set({ oauthCiphertext: sealMcpOAuth(next, env) })
+          .set({
+            oauthCiphertext: sealMcpOAuth(next, env),
+            ...(keepVersion ? { updatedAt: sql`${tables.mcpServer.updatedAt}` } : {}),
+          })
           .where(and(eq(tables.mcpServer.id, id), eq(tables.mcpServer.organizationId, organizationId)))
           .returning()
           .then(([row]) => requireRow(row));
         // Someone else signed in, as with a connected account.
-        if ((next as { signedInBy?: unknown }).signedInBy !== signedInBy) await stopServiceDocData(tx, { mcpServerId: id }, true);
+        if (changedOwner) await stopServiceDocData(tx, { mcpServerId: id }, true);
       }
       return { value };
     },

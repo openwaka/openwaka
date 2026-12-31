@@ -25,6 +25,12 @@ export function registeredOrigin(request: Request, env: Env = process.env): stri
   return host && previousAppHosts(env).has(host) ? `https://${host}` : appBaseURL(env);
 }
 
+/** A link saved before a domain change, on the current host. Any other link stays as it is. */
+export function currentLink(link: string, env: Env = process.env): string {
+  const url = URL.parse(link);
+  return url && previousAppHosts(env).has(url.host) ? new URL(authBaseURL(env)).origin + url.pathname + url.search + url.hash : link;
+}
+
 /** Where a page opened on a previous app host lives now, or null when the request is answered where it arrived. */
 export function previousHostTarget(request: Request, env: Env = process.env): string | null {
   const { pathname, search } = new URL(request.url);

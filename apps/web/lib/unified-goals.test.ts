@@ -20,6 +20,7 @@ import {
   resolveCreditsPauseKind,
   resolveGoalLegacyRedirect,
   resolveModalReturnRowKeys,
+  resolveNewGoalLegacyRedirect,
   resolveRecurringTaskModalState,
   resolveTaskPauseState,
   resolveTeamBalanceState,
@@ -1222,5 +1223,41 @@ describe("findWaitingMessageId", () => {
       }),
       null,
     );
+  });
+});
+
+describe("resolveNewGoalLegacyRedirect and pinnedGoalId", () => {
+  it("redirects legacy /goals/new and /goals/new?talk= links while preserving other query params and hash", () => {
+    assert.equal(resolveNewGoalLegacyRedirect("", ""), "/goals?chat=new");
+    const validTalk = "goal-abcdefghijklmnopqrstuvwxyz1234";
+    assert.equal(
+      resolveNewGoalLegacyRedirect(`?talk=${validTalk}&from=activity&org=acme`, "#plan"),
+      `/goals?talk=${validTalk}&from=activity&org=acme&chat=new#plan`,
+    );
+    assert.equal(
+      resolveNewGoalLegacyRedirect("?talk=not-valid&from=email&goal=old", ""),
+      "/goals?from=email&chat=new",
+    );
+  });
+
+  it("pins a newly created goal to row 1 of mine.active even when waiting goals exist (L8)", () => {
+    const waitingGoal = makeGoal({
+      id: "g-wait",
+      title: "Waiting goal",
+      state: "waiting",
+      waitingFor: "Confirm time",
+      waitingSince: "2026-12-28T00:00:00.000Z",
+      createdAt: "2026-12-28T00:00:00.000Z",
+    });
+    const freshGoal = makeGoal({
+      id: "g-new",
+      title: "Fresh goal",
+      state: "active",
+      createdAt: "2026-12-31T00:00:00.000Z",
+    });
+    const normal = buildUnifiedGoals({ goals: [waitingGoal, freshGoal], reminders: [], events: [] });
+    assert.equal(normal.mine.active[0]?.id, "g-wait");
+    const pinned = buildUnifiedGoals({ goals: [waitingGoal, freshGoal], reminders: [], events: [], pinnedGoalId: "g-new" });
+    assert.equal(pinned.mine.active[0]?.id, "g-new");
   });
 });

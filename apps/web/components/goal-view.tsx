@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 
 import { ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
-import { useGoalChange, useGoalChatPolicy } from "@/components/goal-conversation";
+import { useGoalChange, useGoalChatPolicy, useNewGoalDraft } from "@/components/goal-conversation";
 import { GoalHeader, GoalPageContext, GoalPane, type GoalPageValue } from "@/components/goal-pane";
 import { PageLoadError } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
@@ -15,11 +15,11 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { GoalPaneSkeleton } from "@/components/workbench-loading";
 import { goalRefreshInterval, useGoals, WATCH_GOAL } from "@/hooks/use-goals";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { endGoalDraft, goalDraft, isGoalConversation, keepDraft, startOver } from "@/lib/goal-draft";
+import { isGoalConversation } from "@/lib/goal-draft";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
-import { resolveGoalLegacyRedirect } from "@/lib/unified-goals";
+import { resolveGoalLegacyRedirect, resolveNewGoalLegacyRedirect } from "@/lib/unified-goals";
 
 const GoalConversation = (chat: ChatParts) => <GoalPane chat={chat} />;
 
@@ -67,75 +67,57 @@ function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
 
 /** The talk about a new goal. When it starts, the address becomes the goal's and the conversation stays where it is. */
 export function NewGoalView({ inline = false }: { inline?: boolean }) {
-  const { orgId } = useWorkbenchOrg();
+  const { orgId, unifiedGoals } = useWorkbenchOrg();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   // Going back to a goal that started here brings back this page, under the address of the goal.
   const [startedId] = React.useState(() => /^\/goals\/(?!new$)([^/]+)$/.exec(pathname)?.[1]);
   // Activity links to the talk whose plan waits, also when it began on another device.
-  const talk = useSearchParams().get("talk");
+  const talk = searchParams.get("talk");
+  const searchKey = searchParams.toString();
   const { data } = useGoals();
   // Teams without goals in web chat have nothing to begin here.
   const off = !startedId && !inline && data?.webGoals === false;
+  const redirectToSideChat = !startedId && !inline && unifiedGoals && data?.webGoals === true;
+  const hash = typeof window !== "undefined" ? window.location.hash : "";
+  const sideChatTarget = redirectToSideChat ? resolveNewGoalLegacyRedirect(searchKey, hash) : null;
   React.useEffect(() => {
     if (off) router.replace("/goals");
-  }, [off, router]);
+    else if (sideChatTarget) router.replace(sideChatTarget);
+  }, [off, router, sideChatTarget]);
   if (startedId) return <GoalView goalId={startedId} />;
-  if (!orgId || off) return <GoalPaneSkeleton draft />;
+  // When unified-goals is enabled, wait until webGoals settles so /goals/new redirects cleanly without flashing the legacy form.
+  if (!orgId || off || sideChatTarget || (!inline && unifiedGoals && !data)) return <GoalPaneSkeleton draft />;
   return <NewGoal key={orgId} orgId={orgId} inline={inline} linked={isGoalConversation(talk) ? talk : null} />;
 }
 
 function NewGoal({ orgId, inline, linked }: { orgId: string; inline: boolean; linked: string | null }) {
-  const { t } = useLocale();
   const router = useRouter();
   const { unifiedGoals } = useWorkbenchOrg();
   const { reload: reloadList } = useGoals();
-  const [conversation, setConversation] = React.useState(() => linked ?? goalDraft(orgId));
-  const [goalId, setGoalId] = React.useState<string | null>(null);
-  const opened = React.useRef(false);
-  const again = () => {
-    opened.current = false;
-    if (linked) window.history.replaceState(null, "", "/goals/new");
-    setConversation(startOver(orgId));
-  };
-  const startAgain = () => {
-    again();
-    // Nobody finds the dropped talk again, so nothing goes on waiting there.
-    const drop = () => void fetch(historyUrl(conversation), { method: "DELETE" }).catch(() => undefined);
-    toast(t("goalsStartedOver"), {
-      action: { label: t("skillsUndo"), onClick: () => {
-        keepDraft(orgId, conversation);
-        setConversation(conversation);
-      } },
-      onAutoClose: drop,
-      onDismiss: drop,
-    });
-  };
+  const { conversation, startedGoalId, startAgain, onHistory } = useNewGoalDraft({
+    orgId,
+    linked,
+    onClearLinked: () => window.history.replaceState(null, "", "/goals/new"),
+    onStarted: (newGoalId) => {
+      if (unifiedGoals) {
+        void reloadList().catch(() => undefined);
+        router.replace(`/goals?chat=${encodeURIComponent(newGoalId)}`);
+        return;
+      }
+      window.history.replaceState(null, "", `/goals/${newGoalId}`);
+    },
+  });
   return (
     <GoalTalk
       key={conversation}
       orgId={orgId}
       conversation={conversation}
-      goalId={goalId}
+      goalId={startedGoalId}
       inline={inline}
       onStartOver={startAgain}
-      onHistory={(history, messages) => {
-        const first = !opened.current;
-        opened.current = true;
-        // The goal started in another tab or as this page was left, so a new goal is another talk. A link leads to the goal instead.
-        if (first && history.goalId && conversation !== linked) return again();
-        if (first && !history.goalId) trackProductEvent("waka_goal_draft_opened", { org_id: orgId, resumed: messages > 0 });
-        if (!history.goalId || goalId) return;
-        endGoalDraft(orgId, conversation);
-        if (unifiedGoals) {
-          setGoalId(history.goalId);
-          void reloadList().catch(() => undefined);
-          router.replace(`/goals?new=${encodeURIComponent(history.goalId)}`);
-          return;
-        }
-        window.history.replaceState(null, "", `/goals/${history.goalId}`);
-        setGoalId(history.goalId);
-      }}
+      onHistory={onHistory}
     />
   );
 }

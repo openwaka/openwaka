@@ -35,8 +35,14 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
   const [approve, decline] = resolved.prompt.options;
   const chosen = fixed ? null : typedCap(cap);
   const [reached, ...terms] = plan.doneWhen.split("\n");
+  const decidedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!resolved.disabled) decidedRef.current = false;
+  }, [resolved.disabled, resolved.prompt]);
 
   function decide(decision: "approved" | "declined", option: ChatPromptOption, capChanged = false) {
+    if (decidedRef.current || resolved.disabled) return;
+    if (typeof navigator === "undefined" || navigator.onLine) decidedRef.current = true;
     trackProductEvent("waka_goal_plan_decided", { org_id: orgId, decision, cap_changed: capChanged, surface });
     onSelect(option);
   }

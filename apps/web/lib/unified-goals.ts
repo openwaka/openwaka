@@ -4,6 +4,7 @@ import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
 import { reasonParts } from "@/lib/channel-view";
 import { sourceState, type EventItem } from "@/lib/event-view-model";
 import { dateLabel, dayKey, headline, plain } from "@/lib/goal-days";
+import { isGoalConversation } from "@/lib/goal-draft";
 import type { GoalDetail, GoalSummary } from "@/lib/goals";
 import type { Locale } from "@/lib/locale";
 import { isChannelProblem, isFailing, latestRunProblem } from "@/lib/reminder-view-model";
@@ -592,6 +593,8 @@ export function buildUnifiedGoals(input: {
   events: readonly EventItem[];
   teamBalance?: TeamBalanceState;
   now?: Date;
+  /** Newly started goal ID pinned to row 1 of `mine.active` (L8). */
+  pinnedGoalId?: string | null;
 }): UnifiedGoalLists {
   const seenGoals = new Set<string>();
   const all: UnifiedGoalItem[] = [];
@@ -626,9 +629,18 @@ export function buildUnifiedGoals(input: {
     }
   }
 
+  const sortedMineActive = sortActiveUnifiedGoals(mineActive);
+  if (input.pinnedGoalId) {
+    const pinnedIdx = sortedMineActive.findIndex((item) => item.kind === "goal" && item.id === input.pinnedGoalId);
+    if (pinnedIdx > 0) {
+      const [pinned] = sortedMineActive.splice(pinnedIdx, 1);
+      sortedMineActive.unshift(pinned!);
+    }
+  }
+
   return {
     mine: {
-      active: sortActiveUnifiedGoals(mineActive),
+      active: sortedMineActive,
       completed: sortCompletedUnifiedGoals(mineCompleted),
     },
     team: {
@@ -861,6 +873,28 @@ export function isWebOriginatedGoal(
 ): boolean {
   if (!goal) return false;
   return goal.app === "web" && !goal.source;
+}
+
+/**
+ * Redirect legacy `/goals/new` and `/goals/new?talk={conversation}` links to `/goals?chat=new[&talk={conversation}]`
+ * when `unified-goals` is enabled, preserving unrelated query params (org, attribution, locale) and hash.
+ */
+export function resolveNewGoalLegacyRedirect(
+  search?: string | URLSearchParams | null,
+  hash = "",
+): string {
+  const params = new URLSearchParams(search ? (typeof search === "string" ? search : search.toString()) : "");
+  const suffix = hash && !hash.startsWith("#") ? `#${hash}` : hash;
+  const talk = params.get("talk");
+  params.delete("goal");
+  params.delete("task");
+  params.delete("run");
+  params.delete("focus");
+  params.set("chat", "new");
+  if (talk && !isGoalConversation(talk)) {
+    params.delete("talk");
+  }
+  return `/goals?${params.toString()}${suffix}`;
 }
 
 /**

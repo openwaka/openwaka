@@ -155,6 +155,8 @@ export const APPROVAL_COPY: Record<Locale, {
   continued: string;
   stoppedHere: string;
   waitingStatus: string;
+  /** The same to the one person who can answer, on a page that only they read. */
+  waitingForYou: string;
   replyWithNumberHint: string;
   multiplePendingHint: string;
   earlyAnswerHint: string;
@@ -174,6 +176,7 @@ export const APPROVAL_COPY: Record<Locale, {
     continued: "You chose to continue, so I'll do the rest.",
     stoppedHere: "Stopping here. I'll send what's done.",
     waitingStatus: "Waiting for the requester to approve or deny.",
+    waitingForYou: "Waiting for you",
     replyWithNumberHint: "Reply with a number to choose.",
     multiplePendingHint: "There are multiple pending approvals. Tap the button on the one you want to confirm.",
     earlyAnswerHint: "You answered before I had sent everything, so I didn't count it. Please check the messages above, then answer again.",
@@ -193,6 +196,7 @@ export const APPROVAL_COPY: Record<Locale, {
     continued: "你选了继续，我接着做剩下的部分。",
     stoppedHere: "到此为止，我先交付已完成的部分。",
     waitingStatus: "已暂停，等待发起人确认。",
+    waitingForYou: "等你确认",
     replyWithNumberHint: "回复序号即可选择。",
     multiplePendingHint: "当前有多个待确认的操作，请直接点击对应卡片上的按钮。",
     earlyAnswerHint: "你回复时我还没发完，这次不算。请看完上面的消息，再回复一次。",
@@ -212,6 +216,7 @@ export const APPROVAL_COPY: Record<Locale, {
     continued: "Você escolheu continuar, então vou fazer o restante.",
     stoppedHere: "Parando por aqui. Vou enviar o que está pronto.",
     waitingStatus: "Aguardando quem fez a solicitação aprovar ou recusar.",
+    waitingForYou: "Aguardando você",
     replyWithNumberHint: "Responda com um número para escolher.",
     multiplePendingHint: "Há várias aprovações pendentes. Toque no botão do cartão que deseja confirmar.",
     earlyAnswerHint: "Você respondeu antes de eu enviar tudo, então não contei a resposta. Confira as mensagens acima e responda de novo.",
@@ -231,6 +236,7 @@ export const APPROVAL_COPY: Record<Locale, {
     continued: "Sie haben „Fortsetzen“ gewählt. Ich erledige den Rest.",
     stoppedHere: "Hier ist Schluss. Ich sende die bisherigen Ergebnisse.",
     waitingStatus: "Wartet auf Freigabe oder Ablehnung durch die anfragende Person.",
+    waitingForYou: "Wartet auf Sie",
     replyWithNumberHint: "Antworten Sie mit einer Nummer, um auszuwählen.",
     multiplePendingHint: "Es warten mehrere Freigaben. Tippen Sie auf die Schaltfläche der Karte, die Sie bestätigen möchten.",
     earlyAnswerHint: "Sie haben geantwortet, bevor ich alles gesendet hatte. Diese Antwort zählt nicht. Bitte prüfen Sie die Nachrichten oben und antworten Sie noch einmal.",

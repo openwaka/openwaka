@@ -120,10 +120,9 @@ test("model settings survive reload and commands route only the requested Web re
       else {
         await input.fill("#e2e " + marker + " !");
         await menu.waitFor();
-        if (marker === "fast") {
-          await input.press("ArrowDown");
-          await input.press("Tab");
-        } else await menu.getByText("!deep").click();
+        // The first one is chosen from the start.
+        if (marker === "fast") await input.press("Tab");
+        else await menu.getByText("!deep").click();
         t.assert.equal(await input.inputValue(), `#e2e ${marker} !${marker} `);
         await page.locator(`[data-slot="composer-skill-mirror"] [data-model-command="${marker}"]`).waitFor();
         if (marker === "fast") await t.screenshot(page, "composer", { caption: "A command can follow the request in the composer." });
@@ -283,27 +282,33 @@ test("a refused or queued message keeps the model picked for it, and the picker 
     await input.fill("#e2e slow");
     await input.press("Enter");
     await modelOf("slow");
-    // A steered message joins the running reply, so the tooltip of Smart says that the choice needs Queue.
-    const joins = tooltip.getByText("Joins the current reply on its model. Switch to Queue to use Smart.");
+    // A steered message joins the running reply, so the tooltip of Smart says that the choice needs a message of its own.
+    const joins = tooltip.getByText("Joins the current reply on its model. To use Smart, choose “Send after this reply”.");
     await page.mouse.move(0, 0);
     await segment("Smart").hover();
     await joins.waitFor();
-    await t.screenshot(page, "composer-steer-tooltip", { caption: "While Steer is on, the tooltip of Smart says that a message joins the current reply." });
-    // The tooltip stands over the switch, and leaves it free.
-    await page.getByRole("button", { name: "Queue", exact: true }).click();
-    await joins.waitFor({ state: "hidden" });
+    await t.screenshot(page, "composer-steer-tooltip", { caption: "While a message is added to the reply, the tooltip of Smart says that a message joins the current reply." });
+    // The arrow beside Send has the other way. Choosing it sends the message so, and the next one goes the same way.
+    const when = page.getByRole("button", { name: "Choose when to send" });
+    t.assert.equal(await when.count(), 0, "nothing to choose without a message");
+    await segment("Smart").click();
+    await input.fill("#e2e queued");
+    await when.click();
+    t.assert.deepEqual(await page.getByRole("menuitemradio").evaluateAll((items) => items.map((item) => [item.querySelector("span.flex-1").textContent, item.getAttribute("aria-checked")])),
+      [["Add now", "true"], ["Send after this reply", "false"]]);
+    await t.screenshot(page, "composer-when", { caption: "While Waka answers, the arrow beside Send offers to send the message after the reply." });
+    await page.getByRole("menuitemradio", { name: /Send after this reply/ }).click();
+    const queue = page.getByRole("region", { name: "Messages to send after this reply" });
+    await queue.getByText("#e2e queued").waitFor();
+    await chosen("Balanced");
+    await page.mouse.move(0, 0);
     await segment("Smart").hover();
     await tooltip.getByText("Claude Opus 5.6 · $$$", { exact: true }).waitFor();
     t.assert.equal(await joins.count(), 0);
-    await segment("Smart").click();
-    await input.fill("#e2e queued");
-    await input.press("Enter");
-    const queue = page.getByRole("region", { name: "Queued messages" });
-    await queue.getByText("#e2e queued").waitFor();
-    await chosen("Balanced");
     await queue.getByRole("button", { name: "Edit" }).click();
     await chosen("Smart");
     t.assert.equal(await input.inputValue(), "#e2e queued");
+    await page.getByRole("button", { name: "Send · Send after this reply", exact: true }).waitFor();
     await input.press("Enter");
     await queue.getByText("#e2e queued").waitFor();
     t.assert.deepEqual((await sent(async () => release())).metadata, { modelTier: "smart" });

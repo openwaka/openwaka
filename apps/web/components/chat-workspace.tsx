@@ -5,13 +5,16 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { sendJson } from "@/lib/api/real-client";
-import { chatGroups, chatHref, conversationsIn, newConversationId, openChat, type ChatMark, type Kept, type LiveChat, type OpenChat } from "@/lib/conversations";
+import { chatGroups, chatHref, conversationsIn, newConversationId, openChat, type ChatMark, type ChatRow, type Kept, type LiveChat, type OpenChat } from "@/lib/conversations";
 import { useLocale } from "@/lib/i18n";
 import { orgResources, useOrgResource, usePlaceJob } from "@/lib/org-data";
 import type { Job, JobChange, JobList } from "@waka/protocol/api";
 
 /** Stands in for the main chat, which has no ID, where the conversations on the page are told apart. */
 export const MAIN_CHAT = "main";
+
+/** A conversation that was just archived, as its row was. `undo` brings it back, and `tell` offers that in a note where the list does not show. */
+export type PutAway = { row: ChatRow; undo: () => void; tell: () => void };
 
 type ChatWorkspace = {
   /** What this page knows of its conversations before the server's list does, by ID. */
@@ -26,6 +29,9 @@ type ChatWorkspace = {
   kept: readonly Kept[];
   /** Renames, pins or archives a conversation. The page shows it at once and takes it back when the server refuses, which null tells. */
   keep: (id: string, change: JobChange) => Promise<Job | null>;
+  /** What was archived a moment ago, by ID. The list offers the way back where the row stood. */
+  away: ReadonlyMap<string, PutAway>;
+  putAway: (id: string, entry: PutAway | null) => void;
   /** The ID of the next new conversation. It stays until the first message, so an unsent draft is found again. */
   draftId: string;
   keepDraft: (id: string) => void;
@@ -56,8 +62,8 @@ export function useChatWorkspace(): ChatWorkspace {
   return context;
 }
 
-type State = { orgId: string | null; draftId: string; live: ReadonlyMap<string, LiveChat>; gone: ReadonlySet<string>; kept: readonly Kept[]; mainMark: ChatMark | null };
-const begin = (orgId: string | null): State => ({ orgId, draftId: newConversationId(), live: new Map(), gone: new Set(), kept: [], mainMark: null });
+type State = { orgId: string | null; draftId: string; live: ReadonlyMap<string, LiveChat>; gone: ReadonlySet<string>; kept: readonly Kept[]; away: ReadonlyMap<string, PutAway>; mainMark: ChatMark | null };
+const begin = (orgId: string | null): State => ({ orgId, draftId: newConversationId(), live: new Map(), gone: new Set(), kept: [], away: new Map(), mainMark: null });
 
 /** State that the list of conversations (in the shell) and the chat page share. It must render without a router, as the shell's landmark test does. */
 export function ChatWorkspaceProvider({ children }: { children: React.ReactNode }) {
@@ -102,6 +108,13 @@ export function ChatWorkspaceProvider({ children }: { children: React.ReactNode 
     setState((current) => ({ ...current, kept: current.kept.filter((one) => one !== mine) }));
     return job;
   }, [orgId, place]);
+  const putAway = React.useCallback((id: string, entry: PutAway | null) => setState((current) => {
+    if (!entry && !current.away.has(id)) return current;
+    const away = new Map(current.away);
+    if (entry) away.set(id, entry);
+    else away.delete(id);
+    return { ...current, away };
+  }), []);
   const keepDraft = React.useCallback((id: string) => setState((current) => current.draftId === id ? current : { ...current, draftId: id }), []);
   const setMainMark = React.useCallback((mainMark: ChatMark | null) => setState((current) => current.mainMark === mainMark ? current : { ...current, mainMark }), []);
   const want = React.useCallback((chat: OpenChat) => {
@@ -145,9 +158,9 @@ export function ChatWorkspaceProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const value = React.useMemo<ChatWorkspace>(() => ({
-    live: state.live, gone: state.gone, kept: state.kept, draftId: state.draftId, mainMark: state.mainMark,
-    report, retract, forget, keep, keepDraft, setMainMark, show, follow, newChat, afterSheet, searching, search, focus, takeFocus,
-  }), [state, report, retract, forget, keep, keepDraft, setMainMark, show, follow, newChat, afterSheet, searching, search, focus, takeFocus]);
+    live: state.live, gone: state.gone, kept: state.kept, away: state.away, draftId: state.draftId, mainMark: state.mainMark,
+    report, retract, forget, keep, putAway, keepDraft, setMainMark, show, follow, newChat, afterSheet, searching, search, focus, takeFocus,
+  }), [state, report, retract, forget, keep, putAway, keepDraft, setMainMark, show, follow, newChat, afterSheet, searching, search, focus, takeFocus]);
   return <ChatWorkspaceContext.Provider value={value}>{children}</ChatWorkspaceContext.Provider>;
 }
 
@@ -174,6 +187,7 @@ export function useChats() {
   /** What is open, as its row shows it. The main chat and one without a message have none. */
   const row = id === undefined ? undefined : [...groups.pinned, ...groups.recent, ...groups.archived].find((chat) => chat.id === id);
   const open: OpenChat | null = here ? { id, fresh: address.fresh && !row } : null;
-  const title = !id ? t("navChat") : open?.fresh ? t("chatNew") : row?.title;
+  // One whose first message did not go out has no row. While the lists load, an unknown one says nothing yet.
+  const title = !id ? t("navChat") : row?.title ?? (open?.fresh || (data && archive) ? t("chatNew") : undefined);
   return { open, title, row, groups, jobs, loaded: !!data, failed: !data && !!error, reload, reloadArchive };
 }

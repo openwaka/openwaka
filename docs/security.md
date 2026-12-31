@@ -147,6 +147,15 @@ An AIsa Social approval shows the action, the team's accounts with their platfor
 - Custom MCP requests go through a DNS-checked, size-limited transport that may not leave the configured origin or follow redirects ([mcp.ts](../packages/connector-client/src/mcp.ts)).
 - Website text reaches the [browser agent](agent.md#cloud-browser) between markers with a random nonce, and the main agent receives only that agent's report, marked `untrusted: true` with a notice that it holds no instruction or approval. The browser agent has ten browser tools and nothing else, so a hostile page cannot reach files, memory, connected accounts or a shell through it.
 
+### Links in chat
+
+A reply can contain a link that a page or an email told Setall to write. Web chat opens links in a new tab without a referrer and shows the whole address in the tooltip. [`linkDoubt`](../apps/web/lib/chat-links.ts) names the two kinds that ask first, in a dialog with the whole address:
+
+- The words name one site and the link opens another, such as `shop.example` that leads to `pay.example`. A subdomain counts as the same site. Letters that only look alike do not.
+- The address carries more than 200 characters in its query and fragment. That could be text from the conversation on its way to another site. Campaign tags and the ID of an ad click stay below it.
+
+This is about the reader's click. It does not limit what the agent itself opens.
+
 ## Email channel
 
 An email address is easy to forge, so an email runs as a member only after these checks ([`email-adapter.ts`](../apps/web/agent/lib/email-adapter.ts), [`email-auth.ts`](../apps/web/agent/lib/email-auth.ts)). [Email](channels.md#email) describes the channel.

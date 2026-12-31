@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 
-import { test } from "../harness.mjs";
+import { test, waitFor } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
@@ -100,8 +100,18 @@ test("web: connecting from chat lets the member name the account, add another, o
         const card = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
         await card.waitFor({ timeout: 60_000 });
         await beforeOpen?.();
+        // The conversation slides down to the card. Pressing a target that moves makes Playwright scroll by itself, which the
+        // page takes for a member who scrolls up to read, and it stops following.
+        const link = card.getByRole("link");
+        let place;
+        await waitFor(async () => {
+          const before = place;
+          place = await link.boundingBox();
+          return before?.y === place.y;
+        }, { timeout: 5_000, interval: 200, message: "the conversation to stop at the card" });
+        t.assert.ok(place.y + place.height < (await input.boundingBox()).y, "the whole button is in view without scrolling");
         const opened = page.context().waitForEvent("page");
-        await card.getByRole("link").click();
+        await link.click();
         return opened;
       };
       return { page, replies, ask };

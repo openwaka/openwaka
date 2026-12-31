@@ -63,7 +63,7 @@ export function SkillsSidebarContent() {
         <button
           type="button"
           onClick={() => workspace.confirmLeave(workspace.showMainNav)}
-          className="flex min-h-10 items-center gap-2 rounded-md px-2 text-left text-md font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11"
+          className="flex min-h-10 items-center gap-2 rounded-md px-2 text-left text-md font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11"
         >
           <ChevronLeft className="size-[18px] shrink-0 text-foreground/80" aria-hidden />
           {t("skillsTitle")}
@@ -167,7 +167,7 @@ function SubmissionList({ submissions, current, onNavigate }: { submissions: Ski
               aria-current={submission.id === current ? "page" : undefined}
               onClick={onNavigate}
               className={cn(
-                "flex min-h-9 items-center rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+                "flex min-h-9 items-center rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
                 submission.id === current && "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent",
               )}
             >
@@ -329,7 +329,7 @@ function SkillTree({
                   else openSkill(entry.name, index);
                 }}
                 className={cn(
-                  "flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+                  "flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
                   current && "font-medium",
                 )}
               >
@@ -365,7 +365,7 @@ function SkillTree({
                             }
                           }}
                           className={cn(
-                            "flex min-h-[34px] items-center rounded-md py-1 pr-2 pl-8 text-2sm text-foreground/80 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+                            "flex min-h-[34px] items-center rounded-md py-1 pr-2 pl-8 text-2sm text-foreground/80 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
                             selected && "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent",
                           )}
                         >

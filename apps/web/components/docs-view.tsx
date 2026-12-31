@@ -339,7 +339,7 @@ function DocListRow({
       <a
         href={docReaderPath(doc.id)}
         onClick={onOpen}
-        className="group col-start-1 row-start-1 flex min-w-0 items-center gap-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="group col-start-1 row-start-1 flex min-w-0 items-center gap-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <span aria-hidden className="flex size-[34px] shrink-0 items-center justify-center bg-muted text-muted-foreground">
           <WakaDocLineIcon className="size-4" />

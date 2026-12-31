@@ -135,14 +135,14 @@ async function pinDestination(auth: MemberAuth, requested: string, turnId: strin
 }
 
 const scheduleQuestion = {
-  en: (title: string) => `Schedule ${title}?`,
+  en: (title: string) => `Schedule “${title}”?`,
   zh: (title: string) => `安排「${title}」吗？`,
   "pt-BR": (title: string) => `Agendar “${title}”?`,
   de: (title: string) => `„${title}“ planen?`,
 };
 
 const updateQuestion = {
-  en: (title: string) => `Update ${title}?`,
+  en: (title: string) => `Update “${title}”?`,
   zh: (title: string) => `更新「${title}」吗？`,
   "pt-BR": (title: string) => `Atualizar “${title}”?`,
   de: (title: string) => `„${title}“ aktualisieren?`,
@@ -235,12 +235,12 @@ const firstRunPrefix = {
   de: "Erste Ausführung: ",
 };
 
-const span = (minutes: number, hour: string, minute: string) => minutes % 60 ? `${minutes} ${minute}` : `${minutes / 60} ${hour}`;
-const afterApproval = {
-  en: (minutes: number) => `${span(minutes, "h", "min")} after approval`,
-  zh: (minutes: number) => `批准后 ${span(minutes, "小时", "分钟")}`,
-  "pt-BR": (minutes: number) => `${span(minutes, "h", "min")} após a aprovação`,
-  de: (minutes: number) => `${span(minutes, "Std.", "Min.")} nach der Freigabe`,
+/** Without a start time the first run comes one interval after the approval. */
+const fromApproval = {
+  en: ", counted from your approval",
+  zh: "，从批准时算起",
+  "pt-BR": ", a partir da aprovação",
+  de: ", ab der Freigabe",
 };
 
 const weekdayLabels = {
@@ -263,7 +263,7 @@ export function formatScheduleSummary(schedule: Schedule, locale: "en" | "zh" | 
       if (every === 60) return "Stündlich";
       return every % 60 === 0 ? `Alle ${every / 60} Std.` : `Alle ${every} Min.`;
     }
-    const span = every % 60 === 0 ? (zh ? `${every / 60} 小时` : `${every / 60}h`) : zh ? `${every} 分钟` : `${every} min`;
+    const span = every % 60 === 0 ? (zh ? `${every / 60} 小时` : `${every / 60} h`) : zh ? `${every} 分钟` : `${every} min`;
     return zh ? `每 ${span}` : locale === "pt-BR" ? `A cada ${span}` : `Every ${span}`;
   }
   const hhmm = `${String(Math.floor(schedule.minuteOfDay / 60)).padStart(2, "0")}:${String(schedule.minuteOfDay % 60).padStart(2, "0")}`;
@@ -298,7 +298,7 @@ function formatScheduleTiming(
   if (!nextRunAt) return formatScheduleSummary(schedule, promptLocale);
   // Without a start time the first run counts from the approval, so a clock time here would be wrong by then.
   if (schedule.kind === "interval" && !startAt) {
-    return `${formatScheduleSummary(schedule, promptLocale)} · ${firstRunPrefix[promptLocale]}${afterApproval[promptLocale](schedule.everyMinutes)} (${timeZone})`;
+    return `${formatScheduleSummary(schedule, promptLocale)}${fromApproval[promptLocale]}`;
   }
   const when = formatRun(nextRunAt, timeZone, promptLocale);
   return schedule.kind === "once"

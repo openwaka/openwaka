@@ -358,7 +358,7 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     t.assert.deepEqual(sent("waka_starter_reward_shown").map(({ stage, surface }) => ({ stage, surface })), [{ stage: "slack", surface: "setup" }, { stage: "team", surface: "toast" }]);
     t.assert.deepEqual(sent("waka_starter_reward_next_clicked").map(({ stage }) => stage), ["team"]);
 
-    // In chat the message box is at the bottom, so there the announcement goes to the top.
+    // In chat the announcement comes up from below and stops right above the message box.
     for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 800]]) {
       const chat = await t.page(admin, { viewport: { width, height } });
       await chat.goto(web.url + "/chat");
@@ -366,10 +366,15 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
       await box.waitFor({ timeout: 60_000 });
       const announced = chat.locator("[data-sonner-toast]").first();
       await announced.waitFor({ timeout: 30_000 });
-      await waitFor(async () => (await announced.boundingBox()).y >= 0, { timeout: 5_000, message: "the announcement to slide in" });
-      const shown = await announced.boundingBox();
+      let shown;
+      await waitFor(async () => {
+        const before = shown;
+        shown = await announced.boundingBox();
+        return before?.y === shown.y;
+      }, { timeout: 5_000, interval: 200, message: "the announcement to slide in" });
       t.assert.ok(shown.y + shown.height < (await box.boundingBox()).y, `the ${name} announcement leaves the message box free`);
-      await t.screenshot(chat, `chat-toast-${name}`, { fullPage: false, caption: `In chat, credits are announced at the top (${name}).` });
+      t.assert.ok(shown.y > height / 2, `the ${name} announcement leaves the conversation free`);
+      await t.screenshot(chat, `chat-toast-${name}`, { fullPage: false, caption: `In chat, credits are announced above the message box (${name}).` });
       await chat.close();
     }
 

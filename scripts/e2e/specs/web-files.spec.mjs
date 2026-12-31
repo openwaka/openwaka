@@ -128,7 +128,8 @@ test("files: team and private downloads, pagination and Chinese phone layout", a
     await optedOut.waitForLoadState("networkidle");
     t.assert.deepEqual(await optedOut.locator("main [role=alert]").allTextContents(), [], path);
   }
-  await optedOut.goto("/pages"); // The skills have a sidebar of their own.
+  // The Skills page has its own list in the sidebar, whose title leads back to the pages.
+  await optedOut.getByRole("button", { name: "Skills", exact: true }).click();
   await optedOut.getByRole("link", { name: "Files", exact: true }).click();
   await optedOut.getByRole("link", { name: "Received", exact: true }).waitFor();
   await capture(optedOut, "files-root", "The Files entry sits beside Docs and says what the two folders hold.");

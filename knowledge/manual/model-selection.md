@@ -36,7 +36,7 @@ In a verified internal Slack conversation, a temporary 👀 reaction on your DM 
 
 An active command comes first, then the Slack or Teams channel model, your personal model and the workspace model. Automations use the channel or workspace model, unless a scheduled one has a command in its instruction. Those that run a [script](event-triggers.md) use none. In Slack Connect, guest or unverified rooms, personal defaults and `!deep` do not apply to messages. You can still use `!fast`. A member’s scheduled automation can use `!deep` even where nobody can type it, such as a Slack Connect channel. [Goals](slack-goals.md), automations that start on an event and those of external participants keep the usual model. In Teams, drafts for external rooms use the channel or workspace model unless you request `!fast`. Teams group chats have no model of their own.
 
-In web chat, **Balanced** and **Smart** are hidden on Free teams, with a single model, when `!deep` is set to **Use default model**, and when your usual model is already the one behind `!deep`. A message added with **Steer** joins the running reply and keeps its model. Use **Queue** to give it its own.
+In web chat, **Balanced** and **Smart** are hidden on Free teams, with a single model, when `!deep` is set to **Use default model**, and when your usual model is already the one behind `!deep`. A message added to a running reply keeps the model of that reply. Choose **Send after this reply** beside Send to give it its own.
 
 Waka ignores commands in code or quoted lines. If you include both commands, Waka keeps the usual model.
 

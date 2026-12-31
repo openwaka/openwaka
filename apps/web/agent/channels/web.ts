@@ -86,6 +86,7 @@ import {
   parseChatSignIn,
   commentCardForPage,
   docAccessMarker,
+  choiceDetails,
   promptAnswers,
   readPromptAnswers,
   skillReviewMarker,
@@ -1449,7 +1450,8 @@ function promptMarkdown(
   }
   // Markdown would run the lines of a question together.
   const asks = isBatch ? `<!--waka-batch:${interactionId}-->\n${request.prompt}` : request.prompt.replace(/ *\n(?=\S)/g, "  \n");
-  return [request.title, asks, ...options, link].filter(Boolean).join("\n");
+  const details = interactionId && !isBatch && request.kind !== "approval" ? choices.map(({ description }) => description?.trim() ?? "") : [];
+  return (details.some(Boolean) ? choiceDetails(details) + "\n\n" : "") + [request.title, asks, ...options, link].filter(Boolean).join("\n");
 }
 
 /**

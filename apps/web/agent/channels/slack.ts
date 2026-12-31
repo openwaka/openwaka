@@ -12,7 +12,7 @@ import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudi
 import { slackGuestPublisher } from "../lib/slack-doc-owner";
 import { db, DocError, sharedThreadHasGoal, teamDocReader } from "@waka/db";
 import {
-  answerFromSlackAction, loadThreadContextMessages, postCompletedSlackReply, slackChannel, slackContinuationToken, slackModelTurn, type SlackUserInfo,
+  answerFromSlackAction, postCompletedSlackReply, slackChannel, slackContinuationToken, slackModelTurn, type SlackUserInfo,
   type SlackChannelState, type SlackEventContext, type SlackHandle, type SlackThread, type SlackInboundMessageContext, type SlackMentionResult, type SlackMessage, type SlackRenderHandler,
 } from "eve/channels/slack";
 import type { ChannelEventContext, RouteHandlerArgs } from "eve/channels";
@@ -259,14 +259,8 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
     if (isDirectMessage && !ctx.edit && !message.threadTs && sender && "member" in sender) {
       await welcomeSlackUser(connection, userId, sender.member.userId, "first_dm", { channelId, beforeTs: message.ts });
     }
-    if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId) return result;
-    if (message.threadTs && message.threadTs !== message.ts) {
-      // Eve loads the thread after authentication. Reuse its exact window at send time,
-      // whether Eve seeds a new session with history or wraps the messages in the input.
-      if (sender && "member" in sender) store.threadMessages = async () => ctx.thread.recentMessages.length
-        ? (await loadThreadContextMessages(ctx.thread, message)).map(item => item.ts) : [];
-      return result;
-    }
+    if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId ||
+        (message.threadTs && message.threadTs !== message.ts)) return result;
     // A team member may be speaking in a shared channel or one with guests.
     const room = sender && "member" in sender ? await chatAudience({ current: result.auth }) : null;
     const channelContext = await loadTopLevelSlackChannelContext({
@@ -2059,15 +2053,12 @@ const routes = slack.routes.map((route) => {
                   }
                   const extClaim = store?.externalFollowClaim;
                   if (store) store.externalFollowClaim = undefined;
-                  const slackThreadMessages = await store?.threadMessages?.().catch(() => undefined);
                   const send = (chosen: typeof options) => args.from(destination).send(input, {
                     ...chosen,
                     // A run is continued as its creator, never inside a turn that a colleague started.
                     ...(retain && !chosen.auth?.attributes[CONTINUED_RUN] && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
-                    ...((voiceSources.length || slackThreadMessages?.length) && { metadata: {
-                      ...chosen.metadata,
-                      ...(voiceSources.length && (files && files.length ? { voiceSources } : { slackHistoryFiles: true })),
-                      ...(slackThreadMessages?.length && { slackThreadMessages }),
+                    ...(voiceSources.length && { metadata: {
+                      ...chosen.metadata, ...(files && files.length ? { voiceSources } : { slackHistoryFiles: true }),
                     } }),
                     ...(inputState && { state: { ...options.state, ...inputState } }),
                   });

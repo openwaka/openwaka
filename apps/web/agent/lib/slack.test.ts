@@ -9,8 +9,6 @@ import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
 import type { RouteHandlerArgs } from "eve/channels";
-import { emptySessionView, foldEvents } from "eve/events";
-import threadSources from "../instructions/slack-thread-sources";
 import type { SessionAuthContext } from "eve/context";
 import { slackContinuationToken, type SlackChannelState } from "eve/channels/slack";
 
@@ -2564,7 +2562,6 @@ test("signed Slack mentions name thread participants, limit channel context to r
   t.mock.method(globalThis, "fetch", async (input: Request | string | URL, init?: RequestInit) => {
     const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
-    if (operation === "auth.test") return Response.json({ ok: true, team_id: teamId, url: "https://example.slack.com/" });
     if (operation === "users.info") {
       profileReads++;
       // Eve's optional name lookup runs before Waka verifies this new DM sender.
@@ -2596,7 +2593,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
     return Response.json({ ok: true, messages: [], channel, ts: root });
   });
   const pending: Promise<unknown>[] = [];
-  const sends: { message: string; metadata?: object; context?: string[]; turnPolicy?: unknown; auth: NonNullable<MemberAuth["current"]> }[] = [];
+  const sends: { message: string; context?: string[]; turnPolicy?: unknown; auth: NonNullable<MemberAuth["current"]> }[] = [];
   const routes = {
     resolveSession: async () => ({ async *stream() {} }),
     from: () => ({
@@ -2621,30 +2618,10 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.equal(reads[0].oldest, undefined);
   const sender = "<sender>\ntype: user\nid: UASK\ndisplay_name: Amber\nreal_name: Amber Reviewer\n</sender>";
   assert.ok(sends[0].message.includes(sender));
-  const earlier = slackTs(Date.now() - 2_000);
   await deliver({ type: "message", channel, channel_type: "channel", user: "ULIMITED", text: "Check the notes",
-    ts: earlier, thread_ts: root });
+    ts: slackTs(Date.now() - 2_000), thread_ts: root });
   await deliver({ ...mention, user: "UFOLLOWUP", text: "<@UBOT> What did Amber ask?", ts: slackTs(Date.now(), 2), thread_ts: root });
   const [history, current] = sends[1].message.split("</slack_thread_context>");
-  const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
-  const sourcesFor = async (send: typeof sends[number]) => {
-    const turnId = randomUUID(), deliveryId = randomUUID();
-    const view = foldEvents(emptySessionView(), [
-      { type: "delivery.admitted", data: { deliveryId, metadata: send.metadata } },
-      { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId } } },
-      { type: "delivery.consumed", data: { deliveryId, turnId, parts: [] } },
-    ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })) as never);
-    return dynamicEvaluate(threadSources)({
-      view, turn: { id: turnId }, session: { auth: { current: send.auth } },
-      memo: async () => ({ room: [teamId, channel], audience: room === "internal" ? "public" : room }),
-    });
-  };
-  const note = await sourcesFor(sends[1]);
-  assert.equal(note?.role, "user");
-  const sources = note.content;
-  const prefix = "https://example.slack.com/archives/CHISTORY/p";
-  assert.ok(sources.includes(prefix + root.replace(".", "")));
-  assert.ok(sources.includes(prefix + earlier.replace(".", "") + "?thread_ts=" + root + "&cid=CHISTORY"));
   assert.ok(history.includes(sender));
   assert.ok(history.includes("<sender>\ntype: user\nid: ULIMITED\n</sender>"));
   assert.equal(limitedReads, 2, "first-post membership verification is separate from thread profile lookup");
@@ -2711,7 +2688,6 @@ test("signed Slack mentions name thread participants, limit channel context to r
     const [history, current] = sends.at(-1)!.message.split("</slack_thread_context>");
     assert.ok(history.includes("display_name: Blue\nreal_name: Blue Author\n</sender>"), room);
     assert.ok(current.includes(sender), room);
-    assert.equal(await sourcesFor(sends.at(-1)!), null);
   }
   const dm = { type: "message", channel_type: "im", channel: "DASK", user, text: "Hello", ts: slackTs(Date.now(), 25) };
   await deliver(dm);

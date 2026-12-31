@@ -14,13 +14,10 @@ export default defineEval<typeof config>({
         f.messages.push({ channel, ts: root, text: "Earlier planning question", user: f.users.alice });
         // Bob only appears in history. Sender authorization uses Alice and
         // the room roster uses users.list, so only enrichment fetches Bob.
-        const reply = f.ts(30_000);
-        f.messages.push({ channel, ts: reply, thread_ts: root, text: "Earlier response", user: f.users.bob });
+        f.messages.push({ channel, ts: f.ts(30_000), thread_ts: root, text: "Earlier response", user: f.users.bob });
         const { call } = await f.turn("Who asked the earlier question?", { channel, thread: root });
         const sender = call.input.split("<sender>").slice(1).map(block => block.split("</sender>")[0]);
-        const link = `https://example.slack.com/archives/${channel}/p${reply.replace(".", "")}?thread_ts=${root}&cid=${channel}`;
-        f.check(sender.length >= 3 && call.input.includes(link) === (channel === internal),
-          "thread participants are visible, reply links only in verified internal rooms");
+        f.check(sender.length >= 3, "observed both current and historical senders");
         f.check(sender.some(block => block.includes("Bob")) && sender.some(block => block.includes("Alice")) &&
           sender.every(block => !block.includes(f.email(block.includes("Bob") ? "bob" : "alice"))),
           "name retained and sender email omitted in every audience");

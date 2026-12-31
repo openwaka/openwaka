@@ -22,7 +22,6 @@ export const slackWebhookContext = new AsyncLocalStorage<{
   retry?: boolean;
   covering?: Promise<boolean>;
   typedText?: string;
-  threadMessages?: () => Promise<string[]>;
   keepInteractionOpen?: boolean;
   approvalChoice?: { alwaysApprove: string } | { budgetInteraction: string; budgetMicros: string };
   batch?: { batchInteraction: string; batchSelection: string };

@@ -177,9 +177,8 @@ async function resolvePost(auth: MemberAuth, { text, channel, threadTs }: SlackP
     return isExternalSlackSender(auth) ? currentOnly
       : denied("thread_channel_mismatch", "The Slack link belongs to a different channel than the requested channel.");
   }
-  if (!target.internal) {
-    text = localSlackSources(text, channelId);
-    if (!text.trim()) return denied("no_shareable_text", "Leave out links to other Slack channels in this room.");
+  if (!target.internal && localSlackSources(text, channelId) !== text) {
+    return denied("cross_channel_link", "Links to other Slack channels cannot be posted where people outside the team may see them. Leave them out. If the member asked for the link, tell them why it cannot be shared.");
   }
   const scope = memberScope(auth);
   const slackThreadId = auth.current?.attributes.slackThreadId;

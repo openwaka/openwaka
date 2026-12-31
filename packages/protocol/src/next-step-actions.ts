@@ -233,6 +233,8 @@ export const NEXT_STEP_COPY: Record<Locale, {
   requesterOnly: (name: string) => string;
   asked: (name: string, label: string) => string;
   alreadyAsked: string;
+  /** The person who clicked must first finish an approval, a question or a sign-in in this thread. */
+  openRequest: string;
   scheduleOnly: (name: string) => string;
   chose: (name: string, label: string) => string;
   expired: string;
@@ -256,6 +258,7 @@ export const NEXT_STEP_COPY: Record<Locale, {
     requesterOnly: (name) => `Only ${name} can use these buttons. You can reply to me directly.`,
     asked: (name, label) => `${name} asked “${label}”`,
     alreadyAsked: "You already asked this question.",
+    openRequest: "I'm still waiting for you in this thread. Finish that first, then click again.",
     scheduleOnly: (name) => `Only ${name} can set this schedule.`,
     chose: (name, label) => `${name} chose: ${label}`,
     expired: "These buttons have expired. Just tell me directly.",
@@ -279,6 +282,7 @@ export const NEXT_STEP_COPY: Record<Locale, {
     requesterOnly: (name) => `只有 ${name} 能用这些按钮，你可以直接跟我说。`,
     asked: (name, label) => `${name} 追问「${label}」`,
     alreadyAsked: "你已经问过这个问题了。",
+    openRequest: "这个话题里还有一步在等你处理，处理完再点一次。",
     scheduleOnly: (name) => `只有 ${name} 可以设置这个定时任务。`,
     chose: (name, label) => `${name} 选了：${label}`,
     expired: "这组按钮已经过期，直接跟我说就行。",
@@ -302,6 +306,7 @@ export const NEXT_STEP_COPY: Record<Locale, {
     requesterOnly: (name) => `Só ${name} pode usar estes botões. Você pode falar diretamente comigo.`,
     asked: (name, label) => `${name} perguntou “${label}”`,
     alreadyAsked: "Você já fez esta pergunta.",
+    openRequest: "Ainda estou esperando você nesta conversa. Conclua essa etapa e clique de novo.",
     scheduleOnly: (name) => `Só ${name} pode configurar este agendamento.`,
     chose: (name, label) => `${name} escolheu: ${label}`,
     expired: "Estes botões expiraram. Pode me pedir diretamente.",
@@ -325,6 +330,7 @@ export const NEXT_STEP_COPY: Record<Locale, {
     requesterOnly: (name) => `Nur ${name} kann diese Schaltflächen nutzen. Schreiben Sie mir einfach direkt.`,
     asked: (name, label) => `${name} fragt „${label}“`,
     alreadyAsked: "Sie haben diese Frage bereits gestellt.",
+    openRequest: "In diesem Thread warte ich noch auf Sie. Schließen Sie das zuerst ab und klicken Sie dann erneut.",
     scheduleOnly: (name) => `Nur ${name} kann diesen Zeitplan einrichten.`,
     chose: (name, label) => `${name} wählte: ${label}`,
     expired: "Diese Schaltflächen sind abgelaufen. Schreiben Sie mir einfach direkt.",

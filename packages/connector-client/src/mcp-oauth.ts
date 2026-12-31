@@ -289,7 +289,7 @@ export async function finishMcpAuthorization(input: {
  * again, and this throws not_authorized.
  */
 export async function freshMcpAccessToken(input: {
-  lock: <T>(fn: (current: McpOAuthState) => Promise<{ value: T; next?: McpOAuthState }>) => Promise<T>;
+  lock: <T>(fn: (current: McpOAuthState) => Promise<{ value: T; next?: McpOAuthState; tokenRefresh?: true }>) => Promise<T>;
   rejected?: string;
   options?: McpConnectOptions;
   now?: () => number;
@@ -316,7 +316,7 @@ export async function freshMcpAccessToken(input: {
       throw oauthFailure(error, "token_failed", "Refreshing the MCP access token failed.", input.options?.signal);
     }
     const fresh = toTokens(tokens, now(), grant.tokens.refreshToken);
-    return { value: fresh.accessToken, next: { ...state, grant: { ...grant, tokens: fresh } } };
+    return { value: fresh.accessToken, next: { ...state, grant: { ...grant, tokens: fresh } }, tokenRefresh: true };
   });
   if (!token) throw new McpOAuthError("not_authorized", "A team admin needs to authorize this MCP server again.");
   return token;

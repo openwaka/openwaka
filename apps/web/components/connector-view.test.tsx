@@ -130,7 +130,10 @@ describe("accounts that need attention", () => {
 
   it("sits above the tabs, outside the search and category filters", () => {
     const source = fs.readFileSync(path.join(componentsDir, "connector-view.tsx"), "utf8");
-    assert.ok(source.indexOf("<NeedsAttention") > 0 && source.indexOf("<NeedsAttention") < source.indexOf("<TabsList"));
+    // One layout per page: the catalog, and the preview directory that also lists plugins.
+    const layouts = source.split("<Tabs value={tab}").slice(1);
+    assert.equal(layouts.length, 2);
+    for (const layout of layouts) assert.ok(layout.includes("{attention") && layout.indexOf("{attention") < layout.indexOf("<TabsList"));
   });
 });
 

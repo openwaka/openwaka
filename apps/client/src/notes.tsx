@@ -60,10 +60,12 @@ const measured = (text: string) => {
   return context.measureText(text).width;
 };
 
-/** How many lines `text` takes. It goes on in the next one between words, beside each Chinese character, and within a word that is wider than a line. */
+/** What stays in one line: a Chinese character or a word, with what no line ends with before it and what none begins with after it, such as the end of a file's name. */
+const PIECES = /[“‘(「『《（]?[\u2e80-\uffef](?:[.,:;!?…%)”’」』》）。，、：；！？][^\s\u2e80-\uffef]*)*\s*|[^\s\u2e80-\uffef]+[」』》）。，、：；！？]*\s*/g;
+/** How many lines `text` takes. It goes on in the next one between those pieces, and within one that is wider than a line. */
 function lines(text: string, room: number) {
   let [count, used] = [1, 0];
-  for (const piece of text.match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+\s*/g) ?? []) {
+  for (const piece of text.match(PIECES) ?? []) {
     const width = measured(piece.trimEnd());
     if (used && used + width > room) [count, used] = [count + 1, 0];
     used += measured(piece);
@@ -78,7 +80,7 @@ function cut(words: (name: string) => string, name: string, button: string) {
   const fits = (some: string) => lines(words(some), room) <= LINES;
   if (fits(name)) return name;
   const signs = [...name];
-  const begin = (count: number) => `${signs.slice(0, count).join("").trimEnd()}…`;
+  const begin = (count: number) => `${signs.slice(0, count).join("").replace(/[\s.,]+$/, "")}…`;
   let [least, most] = [1, signs.length];
   while (least < most) {
     const middle = Math.ceil((least + most) / 2);

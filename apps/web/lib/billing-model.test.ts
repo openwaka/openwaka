@@ -138,23 +138,30 @@ it("projects the runway from the API's pace and the team's setup", () => {
   assert.equal(roughly(87.4), 87);
 });
 
-it("writes the runway lines of the artboard", () => {
+it("writes the runway lines of the artboard", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-01T12:00:00Z") });
+  // These labels refer to the viewer's calendar days, which can differ from the UTC days.
+  const localRenewal = new Date("2026-11-28T12:00:00").toISOString();
+  const runOut = new Date("2026-11-10T12:00:00").toISOString();
   const format = billingFormat("en", "brl", PRICE);
   const text = (runwayFor: RunwaySetup, runOutAt: string, threshold?: string) =>
     runwayText(runwayOf(runwayReport(creditsToMicros(30_000, PRICE), runOutAt), runwayFor), format, threshold);
   const pace = "At the last 7 days' pace (about 2,350 credits a day), ";
-  assert.equal(text(card(), "2027-01-02T12:00:00.000Z"), pace + "these last past the Nov 28 renewal.");
-  assert.equal(text({ role: "member", renewal }, "2027-01-02T12:00:00.000Z"), pace + "these last past the Nov 28 renewal.");
-  assert.equal(text(card({ topUpOn: true }), "2026-11-10T12:00:00.000Z"), pace + "these run out around Nov 10. Auto top-up refills them.");
+  assert.equal(text(card({ renewal: localRenewal }), "2027-01-02T12:00:00.000Z"), pace + "these last past the Nov 28 renewal.");
+  assert.equal(text({ role: "member", renewal: localRenewal }, "2027-01-02T12:00:00.000Z"), pace + "these last past the Nov 28 renewal.");
+  assert.equal(text(card({ topUpOn: true }), runOut), pace + "these run out around Nov 10. Auto top-up refills them.");
   assert.equal(
-    text(card({ pix: true, topUpOn: true }), "2026-11-10T12:00:00.000Z", creditsToMicros(5_000, PRICE)),
+    text(card({ pix: true, topUpOn: true }), runOut, creditsToMicros(5_000, PRICE)),
     pace + "these run out around Nov 10. Setall sends admins a Pix code when 5,000 are left.",
   );
-  assert.equal(text(card(), "2026-11-10T12:00:00.000Z"), pace + "these run out around Nov 10. Then Setall pauses.");
-  assert.equal(text({ role: "free" }, "2026-11-10T12:00:00.000Z"), pace + "these run out around Nov 10. Then Setall pauses until you upgrade.");
+  assert.equal(text(card(), runOut), pace + "these run out around Nov 10. Then Setall pauses.");
+  assert.equal(text({ role: "free" }, runOut), pace + "these run out around Nov 10. Then Setall pauses until you upgrade.");
   // Under one credit a day: no line.
-  const slow = { ...runwayReport("1000", "2026-11-10T12:00:00.000Z"), runway: { dailyMicros: "1", runOutAt: "2026-11-10T12:00:00.000Z" } };
+  const slow = { ...runwayReport("1000", runOut), runway: { dailyMicros: "1", runOutAt: runOut } };
   assert.equal(runwayText(runwayOf(slow, card()), format), null);
+
+  t.mock.timers.setTime(Date.parse("2027-01-01T12:00:00Z"));
+  assert.equal(text(card({ renewal: localRenewal }), "2027-01-02T12:00:00.000Z"), pace + "these last past the Nov 28, 2026 renewal.");
 });
 
 it("names only the actions an admin has when Setall is paused", () => {

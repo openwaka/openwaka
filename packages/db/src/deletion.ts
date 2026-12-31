@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureMainChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
+import { pluginToolReviewPrefix } from "./plugin-services";
 import { poolSlots } from "./pool-slots";
 import { deleteConnections } from "./connector-tool-policy";
 import { deleteToolPolicies } from "./service-tool-policy";
@@ -17,6 +18,7 @@ import type { ObjectStore } from "./object-store";
 import { queuePrivateStorageCleanup, type PrivateStorageCleanup } from "./private-storage-cleanup";
 import { queueSessionEnds } from "./session-ends";
 import * as tables from "./schema";
+import { setTeamsAccountBlock } from "./teams-directory";
 import { openChannelSecret } from "./channel-secret";
 import { starterClaimHashes } from "./starter-claim";
 
@@ -635,6 +637,7 @@ export async function deleteOrganizationDatabaseRecords(
       .returning({ id: tables.organization.id });
     if (removed.length === 0) return { deleted: false, storageCleanupIds: [] };
     await tx.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, [
+      pluginToolReviewPrefix(orgId),
       "openwaka:teams-notice:" + orgId, "openwaka:teams-history:" + orgId, "openwaka:teams-upload:" + orgId,
       "openwaka:teams-draft:" + orgId,
       "openwaka:slack-doc:" + orgId, "openwaka:slack-doc-task:" + orgId,
@@ -881,6 +884,7 @@ export async function deleteUserDatabaseRecords(input: {
       .where(inArray(tables.organization.id, input.keptMemberships.map((team) => team.organizationId)))
       .orderBy(tables.organization.id).for("key share")).map(({ id }) => id));
     for (const team of input.keptMemberships.filter(({ organizationId }) => staying.has(organizationId))) {
+      if (!team.left) await setTeamsAccountBlock(tx, team.organizationId, input.userId, true);
       const prefixes = await deleteMemberOrgDatabaseRecords(tx, { ...team, userId: input.userId });
       conversationPrefixes.push(...prefixes);
     }

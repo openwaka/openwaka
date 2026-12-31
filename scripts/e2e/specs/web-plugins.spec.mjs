@@ -34,12 +34,12 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     const other = await visitorPage(t, member, { viewport: { width: 390, height: 844 } });
     await other.addInitScript(() => localStorage.setItem("__ph_opt_in_out_phc_e2e", "0"));
     const open = async () => {
-      await button(page, "Add custom").click({ timeout: 60_000 });
+      await button(page, "Add plugin").click({ timeout: 60_000 });
       await menu(page).click({ timeout: 15_000 });
     };
     const dialog = page.getByRole("dialog");
     await page.goto(web.url + "/connector");
-    await page.getByRole("heading", { name: "Integrations" }).first().waitFor({ timeout: 60_000 });
+    await page.getByRole("heading", { name: "Plugins", exact: true }).first().waitFor({ timeout: 60_000 });
     await open();
     await t.screenshot(page, "add-plugin", { caption: "Administrators can start from a public GitHub URL or a local ZIP." });
     await upload(dialog, { "SKILL.md": catalog("stock")["skills/stock/SKILL.md"] });
@@ -102,7 +102,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.deepEqual(await services(), [{ id: service.id, pluginServerName: "inventory", enabled: false, allowExternalChannels: false,
       ownerMemberId: null, empty: true }]);
     await page.getByRole("link", { name: /inventory.*1 skill/i }).first().waitFor();
-    await t.screenshot(page, "catalog", { caption: "Installed plugins appear in Integrations without refreshing." });
+    await t.screenshot(page, "catalog", { caption: "Installed plugins appear under Added without refreshing." });
     await page.getByRole("link", { name: /inventory.*1 skill/i }).first().click();
     await button(page, "Uninstall").waitFor();
     await page.getByText("ZIP", { exact: true }).waitFor();
@@ -399,7 +399,7 @@ test("plugins: a reserved team service name identifies its plugin and an older i
     const page = await t.page(admin);
     const dialog = page.getByRole("dialog");
     const add = async label => {
-      await button(page, "Add custom").click({ timeout: 60_000 });
+      await button(page, "Add plugin").click({ timeout: 60_000 });
       await page.getByRole("menuitem", { name: label, exact: true }).click();
     };
     await page.goto(web.url + "/connector");

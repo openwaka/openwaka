@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { catalogApp, skillPlatform, platformState } from "./skill-accounts";
+import { catalogApp, pluginProviders, skillPlatform, platformState } from "./skill-accounts";
 import type { Integrations } from "./unified-catalog";
 
 const team: Integrations = {
@@ -57,4 +57,15 @@ test("without a dedicated sign-in the app catalog must still match the purpose",
   services.set("tiktok_business", "ads");
   assert.equal(catalogApp("tiktok_ads", services), "ads");
   assert.equal(catalogApp("tiktok", services), "tiktok");
+});
+
+test("a plugin shows one account row for aliases in either order without merging social and ad accounts", () => {
+  const apps = new Map([["googleads", "/connector/googleads"], ["google_ads", "/connector/google_ads"]]);
+  for (const names of [["google_ads", "googleads"], ["googleads", "google_ads"]]) {
+    const providers = pluginProviders([...names, "facebook", "meta_ads", "gmail", "gmail", "other", "other", "other_ads"]);
+    assert.deepEqual(providers, ["googleads", "facebook", "meta_ads", "gmail", "other", "other_ads"]);
+    assert.equal(catalogApp(providers[0], apps), "/connector/googleads");
+    assert.deepEqual(providers.slice(0, 3).map(name => platformState(skillPlatform(name)!, team)), ["connected", "admin", "connected"]);
+  }
+  assert.deepEqual(pluginProviders(["facebook_ads", "meta_ads"]), pluginProviders(["meta_ads", "facebook_ads"]));
 });

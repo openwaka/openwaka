@@ -69,6 +69,17 @@ test("expired accounts need attention: each member sees their own, who can fix i
   await shot(t, guest, "attention-member", "Another member sees only the team account, without a button.");
   await shot(t, manager, "attention-admin", "An admin can reconnect the team account and never sees the private one.");
 
+  // The preview directory, which lists apps and plugins together, has the same section.
+  await manager.route("**/api/orgs/*/integrations", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), pluginPreview: true } });
+  });
+  await manager.reload();
+  await manager.getByRole("tab", { name: /^Added/ }).waitFor({ timeout: 60_000 });
+  await section(manager).getByRole("button", { name: "Reconnect", exact: true }).waitFor({ timeout: 30_000 });
+  t.assert.ok((await section(manager).boundingBox()).y < (await manager.getByRole("tab").first().boundingBox()).y, "above the tabs of the directory");
+  await shot(t, manager, "attention-directory", "The preview directory shows the same section above its tabs.");
+
   // Reconnecting happens in place, and the account leaves the list.
   await section(page).getByRole("button", { name: "Reconnect", exact: true }).click();
   await dialog.getByRole("button", { name: /^Continue to/ }).waitFor({ timeout: 30_000 });

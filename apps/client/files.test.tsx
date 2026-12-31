@@ -10,6 +10,8 @@ type Routes = { [route: string]: Network[keyof Network] };
 const PHONE = { platform: "ios", width: 402, height: 874 } as const;
 const COMPUTER = { platform: "macos", width: 1280, height: 800 } as const;
 const NARROW = { platform: "macos", width: 680, height: 520 } as const;
+/** The page alone: as wide as beside the sidebar of the narrowest window, and with just enough room for the size and the date in columns of their own. */
+const [SLIM, WINDOWS] = [{ platform: "macos", width: 464, height: 520 }, { platform: "windows", width: 680, height: 520 }] as const;
 
 const dir = (name: string): WorkspaceEntry => ({ name, kind: "directory", size: null, updatedAt: null });
 const file = (name: string, size = 2048, path?: string): WorkspaceEntry => ({ name, ...(path && { path }), kind: "file", size, updatedAt: "2026-12-20T08:00:00Z" });
@@ -56,6 +58,8 @@ async function enter(app: App, [account, files] = ["Your account", "Files"]) {
   else {
     await app.press(`role:button[${account}]`);
     await app.press(`id:account-panel >> role:button[${files}]`);
+    // Until it has slid away, it covers the page.
+    await app.waitFor("id:account-panel", { state: "gone" });
   }
   await app.waitFor("id:files");
 }
@@ -68,14 +72,26 @@ const rows = (app: App) => app.texts("id:files >> role:button");
 
 /** The files on a device that a test can use (files.fixture.tsx). The app starts signed out and with the server of a developer there. */
 const LOCAL = "http://localhost:3000";
-async function device(of: typeof PHONE | typeof COMPUTER, folder: () => Answer, answer: Network[keyof Network]) {
-  const app = await open("./files.fixture.tsx", { ...of, localeSettings: { languages: ["en"] }, network: {
+async function device(of: typeof PHONE | typeof COMPUTER | typeof SLIM | typeof WINDOWS, folder: () => Answer, answer: Network[keyof Network], language = "en") {
+  const app = await open("./files.fixture.tsx", { ...of, localeSettings: { languages: [language] }, network: {
     [`GET ${LOCAL}/api/me/context*`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+    [`POST ${LOCAL}/api/auth/organization/set-active`]: { body: {} },
     [`GET ${LOCAL}/api/orgs/org/workspace-files?*`]: () => folder(),
     [`GET ${LOCAL}/api/orgs/org/workspace-files/download?*`]: answer,
   } });
   await app.waitFor("id:file-row");
   return app;
+}
+/** Goes to each of these teams, one after another. */
+async function visitTeams(app: App, ...teams: string[]) {
+  for (const team of teams) {
+    await app.press("role:button[Other team]");
+    await app.waitFor(`text:in ${team} as first`);
+  }
+}
+async function stored(app: App) {
+  await app.press("role:button[Stored]");
+  return app.texts().find((text) => text.startsWith("stored "));
 }
 
 test("leads from the two folders by name to what is in them, and back up over the trail", async () => {
@@ -236,7 +252,7 @@ test("saves a file where the person says, and says beside it why that did not wo
   await app.press(`${row} >> role:button`);
   release();
   await app.waitFor("text:Couldn't download this file.");
-  expect([app.count("id:lost"), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([1, 1]);
+  expect([app.count("id:lost"), app.count(`${row} >> text:2 KB`), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([1, 1, 1]);
   status = 200;
   await app.press("role:button[Try again sales.csv]");
   await app.waitFor("text:Downloading…");
@@ -248,7 +264,13 @@ test("saves a file where the person says, and says beside it why that did not wo
   release();
   await app.waitFor("text:Saved");
   await app.waitFor("text:wrote /desk/sales.csv: a;b");
-  await app.waitFor("text:Saved", { state: "gone" });
+  // The row stays as it is until they press it again. A dialog that they close changes nothing.
+  await app.wait(2_500);
+  await app.press("role:button[Show in Finder sales.csv]");
+  await app.waitFor("text:showed /desk/sales.csv");
+  await app.press(`${row} >> role:button >> nth=0`);
+  await app.waitFor("text:asked for sales.csv");
+  expect([app.count("text:Saved"), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([1, 3]);
 
   // Someone has deleted the other one since.
   status = 404;
@@ -263,16 +285,149 @@ test("saves a file where the person says, and says beside it why that did not wo
   folder = listing([file("sales.csv")]);
   await app.press("role:button[Try again]");
   await app.waitFor("text:other.csv", { state: "gone" });
-  expect([app.count("id:lost"), app.count("text:Couldn't load this"), app.texts("id:file-row")]).toEqual([0, 0, ["sales.csv2 KBDec 20, 2026"]]);
+  expect([app.count("id:lost"), app.count("text:Couldn't load this"), app.texts("id:file-row")]).toEqual([0, 0, ["sales.csvSavedShow in Finder"]]);
+});
+
+test("leads to a saved file in the file manager, and says why it cannot", async () => {
+  for (const [of, language, show, saved] of [[COMPUTER, "en", "Show in Finder", "Saved"], [SLIM, "zh-CN", "在 Finder 中显示", "已保存"], [SLIM, "pt-BR", "Mostrar no Finder", "Salvo"], [WINDOWS, "en", "Show in folder", "Saved"], [WINDOWS, "de", "Im Ordner anzeigen", "Gespeichert"]] as const) {
+    const app = await device(of, () => listing([file("desk Sales of all shops in the north and the south.csv"), file("deep.csv")]), { body: "a;b" }, language);
+    const heights = () => [0, 1].map((at) => app.layout(`id:file-row >> nth=${at}`)!.height);
+    const before = heights();
+    for (const at of [0, 1]) {
+      await app.press(`id:file-row >> nth=${at} >> role:button`);
+      await app.waitFor(`id:file-row >> nth=${at} >> text:${saved}`);
+    }
+    // Nothing moves, and all of it fits.
+    expect(heights()).toEqual(before);
+    const [row, button] = [app.layout("id:file-row >> nth=0")!, app.layout(`role:button[${show} desk Sales of all shops in the north and the south.csv]`)!];
+    expect(button.x + button.width < row.x + row.width - 40).toBe(true);
+    await app.press(`role:button[${show} desk Sales of all shops in the north and the south.csv]`);
+    await app.waitFor("text:showed /desk/desk Sales of all shops in the north and the south.csv");
+    if (language !== "en") continue;
+
+    await app.press(`role:button[${show} deep.csv]`);
+    await app.waitFor("text:It's saved, but its folder didn't open.");
+    await app.press("text:Tidy");
+    // It is still the file that they look for, and not another download.
+    await app.press("role:button[Try again deep.csv]");
+    await app.waitFor("text:The saved file was moved or deleted.");
+    await app.press("role:button[Download again deep.csv]");
+    await app.waitFor(`id:file-row >> nth=1 >> text:${saved}`);
+    expect([app.count("id:lost"), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([0, 3]);
+  }
+});
+
+test("says how much of a file has come, and writes files one after another", async () => {
+  const film = { body: "a".repeat(420), parts: [{ body: "b".repeat(580), delay: 1_000 }] };
+  for (const [language, coming, part] of [["en", "Downloading…", "42%"], ["de", "Wird heruntergeladen…", "42 %"]] as const) {
+    const app = await device(COMPUTER, () => listing([file("one film.mp4", 1_000), file("two film.mp4", 1_000)]), film, language);
+    for (const at of [0, 1]) await app.press(`id:file-row >> nth=${at} >> role:button`);
+    for (const at of [0, 1]) await app.waitFor(`id:file-row >> nth=${at} >> text:${part}`);
+    expect(app.count(`text:${coming}`)).toBe(2);
+    for (const name of ["one", "two"]) await app.waitFor(`text:wrote /${name}/${name} film.mp4: ${film.body}${film.parts[0]!.body}`);
+    expect([app.count("id:lost"), app.count(`text:${part}`), app.count(`text:${coming}`)]).toEqual([0, 0, 0]);
+  }
+});
+
+test("leaves no part of a file on a full disk", async () => {
+  const app = await device(COMPUTER, () => listing([file("full.csv")]), { body: "a;b" });
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("text:Couldn't save it there. Choose another place.");
+  expect(app.count("text:removed /full.csv/full.csv")).toBe(1);
+});
+
+test("says that a file is saved to whoever has left the page, with the way to it", async () => {
+  let [release, status] = [() => {}, 200];
+  const start = async (name = "desk.csv", language = "en") => {
+    const app = await device(COMPUTER, () => listing([file(name)]), async () => { await new Promise<void>((resolve) => { release = resolve; }); return { status, body: "a;b" }; }, language);
+    await app.press("id:file-row >> role:button");
+    await app.waitFor(`text:${language === "en" ? "Downloading…" : "正在下载…"}`);
+    await app.press("text:Away");
+    release();
+    return app;
+  };
+  const app = await start();
+  await app.waitFor("text:Saved “desk.csv”");
+  await app.press("role:button[Show in Finder]");
+  await app.waitFor("text:showed /desk.csv/desk.csv");
+  // It goes with the team. While it still stands, its button does nothing any more, even if the member is back.
+  const other = await start();
+  await other.waitFor("text:Saved “desk.csv”");
+  await visitTeams(other, "two", "org");
+  await other.press("role:button[Show in Finder]");
+  await other.wait(300);
+  expect(other.count("text:wrote /desk.csv/desk.csv: a;b")).toBe(1);
+  status = 503;
+  const failed = await start();
+  await failed.waitFor("text:Couldn't download “desk.csv”");
+  await failed.press("role:button[Start over]");
+  await failed.waitFor("role:alert", { state: "gone", timeout: 1_000 });
+  // Of a long name the message leaves out the end, and not that the file is saved. This one would fit if a line could begin with ".numbers".
+  status = 200;
+  await (await start("十二月的店铺全景销售表.numbers", "zh-CN")).waitFor("text:/^“十二月.*…”已保存$/");
+});
+
+test("asks once for the place of a file, however often it is pressed", async () => {
+  const app = await device(COMPUTER, () => listing([file("sales.csv")]), { body: "a;b" });
+  await app.press("role:button[Hold]");
+  // The person closes the first dialog. A second one would have a place for the file.
+  for (let press = 0; press < 2; press++) await app.press("id:file-row >> role:button");
+  await app.press("role:button[Go on]");
+  await app.wait(300);
+  expect([app.count("text:asked for sales.csv"), app.count("id:lost"), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([1, 0, 0]);
 });
 
 test("hands a file to the apps of a phone", async () => {
   const urls: string[] = [];
   const app = await device(PHONE, () => listing([file("Q3 plan.pdf", 3, "ab/Q3 plan.pdf")]), ({ url }) => { urls.push(url); return { body: "pdf" }; });
   await app.press("id:file-row >> role:button");
-  await app.waitFor("text:shared ${cacheDir}/shared/Q3 plan.pdf: pdf");
+  await app.waitFor("text:shared Q3 plan.pdf: pdf");
   const { searchParams } = new URL(urls[0]!);
   expect([searchParams.get("space"), searchParams.get("path"), urls.length, app.count("text:Downloading…"), app.count("id:lost")]).toEqual(["team", "workspace/outputs/ab/Q3 plan.pdf", 1, 0, 0]);
+});
+
+test("hands one file after another to the apps of a phone, and takes none away that an app still reads", async () => {
+  const names = ["one.pdf", "two.pdf", "three.pdf"];
+  const app = await device(PHONE, () => listing(names.map((name) => file(name))), { body: "pdf" });
+  for (const at of names.keys()) await app.press(`id:file-row >> nth=${at} >> role:button`);
+  await app.waitFor(`text:${names.map((name) => `shared ${name}: pdf`).join("; ")}`, { timeout: 10_000 });
+  // Those before the last one do not stay.
+  expect([app.count("text:Downloading…"), app.count("id:lost")]).toEqual([0, 0]);
+  await app.press("id:file-row >> nth=1 >> role:button");
+  await app.waitFor("text:wrote own/two.pdf: pdf");
+  expect(await stored(app)).toBe("stored old.pdf, own/, own/three.pdf, own/, own/two.pdf");
+  // The next team finds none of them, and nothing of an earlier version either.
+  await app.press("role:button[Start over]");
+  expect(await stored(app)).toBe("stored nothing");
+});
+
+test("hands on two files of the same name, each with what is in it, however late an app reads them", async () => {
+  const app = await device(PHONE, () => listing(["may", "june"].map((folder) => file("report.pdf", 3, `${folder}/report.pdf`))),
+    ({ url }) => ({ body: new URL(url).searchParams.get("path")!.includes("/may/") ? "ONE" : "TWO" }));
+  for (const at of [0, 1]) await app.press(`id:file-row >> nth=${at} >> role:button`);
+  await app.waitFor("text:/^shared .*; shared /");
+  expect(app.texts()).toContain("shared report.pdf: ONE; shared report.pdf: TWO");
+});
+
+test("leaves nothing on a phone of a file that it could not hand on", async () => {
+  const app = await device(PHONE, () => listing([file("full.pdf")]), { body: "pdf" });
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("id:lost");
+  expect(await stored(app)).toBe("stored old.pdf");
+});
+
+test("stops for whoever leaves the page of a phone, and begins anew when they are back", async () => {
+  const parts = { body: "a", parts: [{ body: "b", delay: 600 }, { body: "c", delay: 600 }] };
+  const app = await device(PHONE, () => listing([file("Q3 plan.pdf", 3)]), parts);
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("text:Downloading…");
+  await app.press("role:button[Away]");
+  await app.wait(1_500);
+  await app.press("role:button[Away]");
+  await app.waitFor("id:file-row");
+  expect([app.count("text:Downloading…"), app.count("text:nothing"), app.count("id:lost")]).toEqual([0, 1, 0]);
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("text:shared Q3 plan.pdf: abc");
 });
 
 test("does nothing with a file once the member is in another team", async () => {
@@ -286,20 +441,84 @@ test("does nothing with a file once the member is in another team", async () => 
   await computer.press("role:button[Hold]");
   await computer.press("role:button[Try again sales.csv]");
   await computer.waitFor("text:asked for sales.csv");
-  await computer.press("role:button[Other team]");
+  await visitTeams(computer, "two");
   await computer.press("role:button[Go on]");
   await computer.wait(300);
   expect([downloads(computer) - before, computer.count("text:asked for sales.csv"), computer.count("text:Saved")]).toEqual([0, 1, 0]);
 
   // While a phone writes it: no app gets it, and it does not stay behind.
-  const phone = await device(PHONE, () => listing([file("Q3 plan.pdf")]), { body: "pdf" });
-  await phone.press("role:button[Hold]");
-  await phone.press("id:file-row >> role:button");
-  await phone.waitFor("text:Downloading…");
-  await phone.wait(200);
-  await phone.press("role:button[Other team]");
-  await phone.press("role:button[Go on]");
-  await phone.waitFor("text:removed ${cacheDir}/shared/Q3 plan.pdf");
+  for (const teams of [["two"], ["two", "org"]]) {
+    const phone = await device(PHONE, () => listing([file("Q3 plan.pdf")]), { body: "pdf" });
+    await phone.press("role:button[Hold]");
+    await phone.press("id:file-row >> role:button");
+    await phone.waitFor("text:Downloading…");
+    await phone.wait(200);
+    await visitTeams(phone, ...teams);
+    await phone.press("role:button[Go on]");
+    await phone.waitFor("text:removed own/Q3 plan.pdf");
+    expect(await stored(phone)).toBe("stored old.pdf");
+  }
+
+  // While a phone makes the folder for it: it is not written at all, and the folder goes.
+  for (const teams of [["two"], ["two", "org"]]) {
+    const phone = await device(PHONE, () => listing([file("Q3 plan.pdf")]), { body: "pdf" });
+    await phone.press("role:button[Hold folders]");
+    await phone.press("id:file-row >> role:button");
+    await phone.waitFor("text:Downloading…");
+    await phone.wait(200);
+    await visitTeams(phone, ...teams);
+    await phone.press("role:button[Go on]");
+    await phone.waitFor("text:made own");
+    await phone.wait(500);
+    // Had it been written, that or its removal would be the last thing said.
+    expect([phone.count("text:made own"), phone.count("text:/^shared /"), await stored(phone)]).toEqual([1, 0, "stored old.pdf"]);
+  }
+
+  /** A computer whose downloads wait for `come`. */
+  const waiting = async (...names: string[]) => {
+    let come = () => {};
+    const came = new Promise<void>((resolve) => { come = resolve; });
+    const app = await device(COMPUTER, () => listing(names.map((name) => file(name))), async () => { await came; return { body: "a;b" }; });
+    for (const at of names.keys()) await app.press(`id:file-row >> nth=${at} >> role:button`);
+    await app.waitFor(`id:file-row >> nth=${names.length - 1} >> text:Downloading…`);
+    await app.press("role:button[Hold]");
+    come();
+    await app.wait(300);
+    return app;
+  };
+  // While it waits for another file to be written: that one is where it belongs, and this one is not written at all.
+  const queue = await waiting("one.csv", "two.csv");
+  await visitTeams(queue, "two");
+  await queue.press("role:button[Go on]");
+  await queue.waitFor("text:wrote /one.csv/one.csv: a;b");
+  await queue.wait(500);
+  expect([queue.count("text:wrote /one.csv/one.csv: a;b"), queue.count("text:Saved")]).toEqual([1, 0]);
+
+  // While a computer writes it, for someone who has left the page: they do not hear of it any more.
+  const away = await waiting("desk.csv");
+  await away.press("role:button[Away]");
+  await visitTeams(away, "two");
+  await away.press("role:button[Go on]");
+  await away.waitFor("text:wrote /desk.csv/desk.csv: a;b");
+  await away.wait(300);
+  expect(away.count("text:Saved “desk.csv”")).toBe(0);
+});
+
+test("finishes a download for whoever has only left the page, and not once they were in another team or signed out", async () => {
+  const again = async (app: App) => { await app.press("role:button[Sign in again]"); await app.waitFor("text:in org as second"); };
+  const stays = async () => {};
+  for (const go of [stays, (app: App) => visitTeams(app, "two"), (app: App) => visitTeams(app, "two", "org"), again]) {
+    let come = () => {};
+    const came = new Promise<void>((resolve) => { come = resolve; });
+    const app = await device(COMPUTER, () => listing([file("desk.csv")]), async () => { await came; return { body: "a;b" }; });
+    await app.press("id:file-row >> role:button");
+    await app.waitFor("text:Downloading…");
+    await app.press("role:button[Away]");
+    await go(app);
+    come();
+    await (go === stays ? app.waitFor("text:Saved “desk.csv”") : app.wait(600));
+    expect([await stored(app), app.count("text:Saved “desk.csv”")]).toEqual(go === stays ? ["stored /desk.csv/desk.csv", 1] : ["stored nothing", 0]);
+  }
 });
 
 test("leaves a file that this device cannot take to the browser, and says so before", async () => {
@@ -343,6 +562,25 @@ test("shows a picture as large as the page, and comes back to the same place in 
   const [shown, room] = [app.layout("label:shop 20.png")!, app.layout("id:picture")!];
   // All of it is there, at its own proportions.
   expect([Math.round(shown.width / shown.height * 100), shown.width <= room.width - 40, app.count("role:button[Download]")]).toEqual([200, true, 1]);
+});
+
+test("leads to a saved picture in the file manager, from its own page and from its row", async () => {
+  const app = await device(SLIM, () => listing([file("desk shop.png")]), { body: PICTURE });
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("label:desk shop.png");
+  const { y } = app.layout("label:desk shop.png")!;
+  await app.press("role:button[Download]");
+  await app.press("role:button[Show in Finder desk shop.png]");
+  await app.waitFor("text:showed /desk/desk shop.png");
+  // The picture stays where it is, and its bytes are here already.
+  expect([app.layout("label:desk shop.png")!.y, app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([y, 1]);
+  await app.press("text:Tidy");
+  await app.press("role:button[Show in Finder desk shop.png]");
+  await app.waitFor("text:The saved file was moved or deleted.");
+  await app.press("role:button[Download again desk shop.png]");
+  await app.waitFor("text:Saved");
+  await app.press("role:button[Back]");
+  await app.waitFor("id:file-row >> role:button[Show in Finder desk shop.png]");
 });
 
 test("fits the rows into a narrow window and a phone, and pulls a phone's folder again", async () => {

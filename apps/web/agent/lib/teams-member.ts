@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { db, requireRow, tables, transaction, type Database } from "@waka/db";
+import { db, directoryEmail, requireRow, tables, transaction, type Database } from "@waka/db";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
 import { z } from "zod";
@@ -292,9 +292,7 @@ export async function currentTeamsSender(...args: Parameters<typeof currentTeams
 }
 
 /** The address of a Teams-only account. It names one person in one organization, whatever their profile says. */
-export function directoryEmail(tenant: string, directoryId: string) {
-  return createHash("sha256").update(JSON.stringify([tenant, directoryId])).digest("hex") + "@teams.invalid";
-}
+export { directoryEmail };
 
 /** Which of these addresses were removed from the team or left it. */
 export async function teamsBlocks(database: Pick<Database, "query">, organizationId: string, addresses: (string | null | undefined)[]) {

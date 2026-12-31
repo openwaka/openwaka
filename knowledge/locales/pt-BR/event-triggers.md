@@ -29,6 +29,8 @@ Por padrão, os resultados vão para o chat em que você fez o pedido. Ao criar 
 
 Todos no canal ou no grupo podem ler os resultados, inclusive mensagens privadas e dados da conta de origem. O agente pode consultar essa conta enquanto você tiver acesso. Suas outras contas pessoais, arquivos, notas e memórias ficam de fora. Canais e grupos do Teams recebem só automações da equipe, e nada enquanto houver alguém de fora. Em canais externos do Slack, aprove a prévia em particular antes da publicação, a menos que o envio automático esteja ativo. Uma pausa no espaço de trabalho bloqueia o envio.
 
+Para enviar avisos de um aplicativo a um canal externo do Slack, use uma conta da equipe liberada para canais externos. Resultados de contas pessoais e de monitoramentos privados ficam na equipe. O Setall verifica a permissão antes de enviar, mesmo com o envio automático ativado.
+
 Se a verificação de acesso falhar, a Setall interrompe o envio e avisa uma vez pelo chat na web e pela DM do Slack vinculada. Se os resultados vão para o Teams, avisa também no seu chat privado de lá. Quando a janela de 24 horas do WhatsApp fechar, responda a um único aviso para receber os resultados pendentes em ordem, com seus títulos. Eles expiram em sete dias.
 
 ## Como usar
@@ -52,7 +54,7 @@ Alguns apps verificam a cada poucos minutos e só enviam novos itens após a pri
 
 No Slack, escolha um canal ou todos os canais permitidos que você pode ler. No Teams, cada origem acompanha um canal padrão, incluindo as respostas. Edições, exclusões, chats em grupo e reuniões não contam. Desconectar o Teams exclui essas automações. Não peça que a automação publique no mesmo canal por uma conta conectada, ou ela será acionada de novo. A Setall ignora robôs, mensagens diretas, canais compartilhados com outras empresas, canais com convidados e canais que não consegue verificar. Cada origem aceita até 240 atualizações por minuto. Cada equipe pode ter até 240 execuções na fila ou em andamento, incluindo até 10 execuções de script ao mesmo tempo e 30 por minuto.
 
-Um script pode rodar por até 10 minutos a cada evento. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Execuções reais podem acessar a internet, enquanto prévias rodam sem acesso à internet. Não coloque senhas em um script. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado.
+Um script pode rodar por até 10 minutos a cada evento. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Execuções reais podem acessar a internet, enquanto prévias rodam sem acesso à internet. Não coloque senhas em um script. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado. Se o ambiente isolado retornar mais de 64 KiB de texto e erros somados, a execução termina sem enviar mensagem.
 
 Após três falhas seguidas, a automação é pausada, e a Setall avisa em particular quem a criou. Um script que passa do tempo conta como falha, mas uma indisponibilidade temporária do sistema não pausa uma automação saudável. Confira o erro e corrija o problema antes de retomar. Pausar de novo zera a contagem de falhas e mantém o erro. Durante a pausa, resultados atrasados não alteram a contagem.
 

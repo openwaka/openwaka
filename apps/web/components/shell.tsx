@@ -376,6 +376,13 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
  * `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits.
  * `goalsHint` and `activityHint`: whether the menu showed Goals and Activity the last time.
  */
+function PageTitle({ title }: { title: string }) {
+  React.useEffect(() => {
+    document.title = title;
+  }, [title]);
+  return <title>{title}</title>;
+}
+
 export function Shell({ children, billing = null, goalsHint, activityHint, unifiedGoalsHint, communityUrl = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean; unifiedGoalsHint?: boolean; communityUrl?: string | null }) {
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
@@ -391,30 +398,17 @@ export function Shell({ children, billing = null, goalsHint, activityHint, unifi
   }, [pathname, standalone]);
 
   const settings = isSettingsPath(pathname);
-  const currentNav =
-    [...NAV_CONFIG, ...SETTINGS_NAV].find((item) => item.match(pathname)) || NAV_CONFIG[0];
-
-  const pageTitle = standalone
-    ? standaloneTitle(pathname, t)
-    : `${t(currentNav.titleKey)} · ${t("appName")}`;
-
-  React.useEffect(() => {
-    document.title = pageTitle;
-  }, [pageTitle]);
-
   if (standalone) {
     return (
       <>
-        <title>{pageTitle}</title>
+        <PageTitle title={standaloneTitle(pathname, t)} />
         {pathname === "/checkout" ? <WorkbenchOrgProvider>{children}</WorkbenchOrgProvider> : children}
       </>
     );
   }
 
   return (
-    <>
-      <title>{pageTitle}</title>
-      <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint} unifiedGoalsHint={unifiedGoalsHint} billingEnabled={billing !== null}>
+    <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint} unifiedGoalsHint={unifiedGoalsHint} billingEnabled={billing !== null}>
         <ChatWorkspaceProvider><SkillsWorkspaceProvider>
           <SidebarProvider style={{ "--sidebar-width": rail.width } as React.CSSProperties}>
             <ShellFrame pathname={pathname} settings={settings} billing={billing} communityUrl={communityUrl}>
@@ -422,8 +416,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, unifi
             </ShellFrame>
           </SidebarProvider>
         </SkillsWorkspaceProvider></ChatWorkspaceProvider>
-      </WorkbenchOrgProvider></CommunityUrl>
-    </>
+    </WorkbenchOrgProvider></CommunityUrl>
   );
 }
 
@@ -438,12 +431,18 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const { full } = useRail();
   const rows = isMobile || full;
   const { afterSheet } = useChatWorkspace();
-  const { skillsNav } = useSkillsWorkspace();
+  const { skillsNav: showTree } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
   const chatPage = pathname === "/chat";
   const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
-  const { orgId, setupRequired, goals, activity, unifiedGoals } = useWorkbenchOrg();
-  const mainItems = NAV_CONFIG
+  const { orgId, setupRequired, goals, activity, unifiedGoals, pluginPreview } = useWorkbenchOrg();
+  // Keep the existing sidebar until the team opts into the new home. Details always keep the file tree.
+  const showSkillTree = skillsPage && (pathname !== "/skills" || !pluginPreview);
+  const skillsNav = showTree && showSkillTree;
+  const navigation = pluginPreview ? NAV_CONFIG.map((item): NavItemConfig => item.key === "connector"
+    ? { ...item, titleKey: "pluginDirectory", shortKey: "pluginDirectory" }
+    : item) : NAV_CONFIG;
+  const mainItems = navigation
     .filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity") && (!unifiedGoals || item.key !== "reminders"))
     .map((item) => unifiedGoals && item.key === "goals"
       ? { ...item, match: (p: string) => p.startsWith("/goals") || p.startsWith("/reminders") }
@@ -462,7 +461,7 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   // While setup holds the member, the bar is only there for its buttons.
   const chatBar = chatPage && !(setupRequired && full && open);
   /** On a phone the bar names the page. A page that is not in the menus, such as setup, has the name of the app. */
-  const named = [...NAV_CONFIG, ...SETTINGS_NAV].find((item) => item.match(pathname));
+  const named = [...navigation, ...SETTINGS_NAV].find((item) => item.match(pathname));
   /** Then a page of the menus leaves out the name it begins with. `PageHeader` closes up what is empty without it. */
   const titled = !chatPage && named?.href === pathname;
   const page = cn("w-full min-w-0 flex-1", titled && "max-md:[&_h1]:sr-only");
@@ -472,6 +471,7 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
     : <RailLink href={communityUrl} target="_blank" rel="noreferrer" icon={MessageCircle} name={communityLabels[locale]} isActive={false} /> : null;
   return (
     <>
+      <PageTitle title={t((named ?? NAV_CONFIG[0]).titleKey) + " · " + t("appName")} />
       {/* While setup holds an admin they go back to it after each step, and it shows what the step brought. */}
       {orgId && setup.rewards && !setupRequired ? <RewardToasts orgId={orgId} rewards={setup.rewards} /> : null}
       {orgId && !setupRequired ? (
@@ -513,7 +513,7 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
         )}
       </Sidebar>
 
-      {!rows && open && (settings || skillsPage) ? (
+      {!rows && open && (settings || showSkillTree) ? (
         <SecondColumn
           aria-label={t(settings ? "navSettings" : "skillsTitle")}
           className={cn("sticky top-0 hidden h-svh shrink-0 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex", settings ? "w-50 gap-0.5 p-3" : "w-62")}

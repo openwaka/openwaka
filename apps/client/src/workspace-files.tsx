@@ -1,17 +1,17 @@
-import { batch, cleanup, Image, platform, Scroll, signal, Text, View, type ViewRef } from "nsh";
+import { batch, cleanup, Image, platform, Scroll, signal, Text, View, type JSX, type ViewRef } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, Spinner } from "nsh-ui";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, dismissToast, Spinner } from "nsh-ui";
 
 import type { WorkspaceEntry, WorkspaceListing } from "../../../packages/protocol/src/api";
 import { chatMediaType } from "../../../packages/protocol/src/chat-media";
 import { ReaderHead } from "./docs";
 import { isPicture } from "./files";
-import { note } from "./notes";
+import { note, noteOn } from "./notes";
 import { PartIcon, Segments, type PartIconName } from "./page-parts";
 import { dateText, named, Nothing, small, WaitingRows } from "./places-ui";
 import { createPull } from "./pull";
-import { bring, createSaving, fits, type Device, type Missing } from "./saving";
+import { bring, createSaving, type Device, type Missing } from "./saving";
 import { api, language, online, teamPath } from "./session";
 import { Blank, Card, dense, divided, FOCUS_IN, Icon, IconButton, Page, pageWidth, RIPPLE, ROW, TAGGED_ROW, takeKeys, TextButton, Trouble, wide, type Back } from "./ui";
 
@@ -31,6 +31,28 @@ const spaceName = (space: Space) => t(space === "team" ? "files.team" : "files.p
 /** The entries that one read of an ordinary folder brings at most. */
 const AT_ONCE = 100;
 
+const lostText = (lost: Missing) => t(({ offline: "files.offline", gone: "files.gone", failed: "files.lost", unsaved: "files.unsaved", moved: "files.moved", unrevealed: "files.unrevealed" } as const)[lost]);
+/** Each system has a name of its own for where its files are. */
+const showText = () => t(platform.os === "macos" ? "files.show_finder" : "files.show_folder");
+
+/** The messages about files that show. */
+const told = new Set<string>();
+/** They name files of one team, so they go when the member moves to another one. */
+export const forgetTold = () => told.forEach((id) => dismissToast(id));
+
+/** Says how a file ended whose page the member has left. What stands on its row says it otherwise. */
+async function tell(name: string, show: (() => Promise<Missing | null>) | null) {
+  const id = crypto.randomUUID();
+  told.add(id);
+  const said = show
+    ? noteOn((name) => t("files.kept", { name }), name, { id, action: { id: "show", label: showText() }, duration: 8_000 })
+    : noteOn((name) => t("files.left", { name }), name, { id, kind: "error" });
+  const { action } = await said;
+  told.delete(id);
+  const lost = action === "show" && await show?.();
+  if (lost) void note(lostText(lost), { kind: "error" });
+}
+
 /** One visit to the files, from the moment the member comes until they go elsewhere. The way back shows at once what was there. */
 export function createVisit(device?: Device) {
   /** The pages that are open. */
@@ -39,7 +61,7 @@ export function createVisit(device?: Device) {
     space: signal<Space>("team"),
     /** By space and folder, so that what only the member sees never stands under the team's name. */
     folders: signal<Record<string, Read>>({}),
-    saving: createSaving(() => open > 0, (name) => void note(t("files.left", { name }), { kind: "error" }), device),
+    saving: createSaving(() => open > 0, (name, show) => void tell(name, show), device),
     enter: () => { open++; cleanup(() => { open--; }); },
     /** The path of the folder or picture that was opened last. Whoever opened it with the keyboard has the keyboard there, and on its row when they come back. */
     opened: "",
@@ -50,16 +72,19 @@ export type Visit = ReturnType<typeof createVisit>;
 /** A picture of an open folder, and where the server has it. */
 export type OpenPicture = { folder: string; name: string; path: string; size: number | null; updatedAt: string | null };
 
-const lostText = (lost: Missing) => t(({ offline: "files.offline", gone: "files.gone", failed: "files.lost", unsaved: "files.unsaved" } as const)[lost]);
-
 const sizeText = (bytes: number) => {
   const [value, unit] = bytes < 1024 ? [bytes, "B"] : bytes < 1024 ** 2 ? [bytes / 1024, "KB"] : [bytes / 1024 ** 2, "MB"];
   return `${value.toLocaleString(language(), { maximumFractionDigits: 1 })} ${unit}`;
 };
 const about = ({ size, updatedAt }: Pick<WorkspaceEntry, "size" | "updatedAt">) => [size !== null && sizeText(size), updatedAt && dateText(updatedAt)].filter(Boolean).join(" · ");
 
+/**
+ * The largest picture that the app shows. The page holds all of the file for as long as it is open, and beside it the pixels, of which
+ * even a small file can have many. A larger one is saved like any other file.
+ */
+const SHOWN = 8 * 1024 * 1024;
 /** A folder, or a picture that the app shows by itself. */
-const opensHere = ({ kind, name, size }: WorkspaceEntry) => kind === "directory" || isPicture(name) && fits(size);
+const opensHere = ({ kind, name, size }: WorkspaceEntry) => kind === "directory" || isPicture(name) && (size ?? 0) <= SHOWN;
 /** Two files of a folder may have the same name. */
 const idOf = ({ kind, name, path }: WorkspaceEntry) => `${kind}/${path ?? name}`;
 const iconOf = ({ kind, name }: WorkspaceEntry): PartIconName => {
@@ -82,14 +107,47 @@ const TopFolder = (props: { name: string; at: number; ref: (row: ViewRef) => voi
   </Button>
 );
 
+/** That a file is on its way, and how much of it has come. A screen reader says the first when it begins, and not each hundredth. */
+const Coming = (props: { part: number }) => (
+  <View class="flex-row gap-1.5">
+    <Text role="status" class={`text-muted-foreground ${small()}`}>{t("files.downloading")}</Text>
+    <If when={props.part}><Text class={`tabular-nums text-muted-foreground ${small()}`}>{props.part.toLocaleString(language(), { style: "percent" })}</Text></If>
+  </View>
+);
+
+/** That a file is on this computer, and the way to it. No phone has this, whose screen readers would not reach a button in the button that a row is. It is as tall as a line of small words. */
+const Saved = (props: { name: string; onShow: () => void }) => (
+  <View class="-my-px flex-row items-center gap-2.5">
+    <Text role="status" class={`text-muted-foreground ${small()}`}>{t("files.saved")}</Text>
+    <TextButton label={showText()} about={props.name} onPress={props.onShow} />
+  </View>
+);
+
+/** What went wrong with a file, and the way on. */
+const Lost = (props: { why: Missing; name: string; class: string; onSave: () => void; onShow: () => void; onRefresh?: () => void }) => {
+  const act = () => props.why === "gone" ? props.onRefresh : props.why === "unrevealed" ? props.onShow : props.onSave;
+  return (
+    <View testID="lost" class={`flex-row flex-wrap items-center gap-x-3 gap-y-1 ${props.class}`}>
+      <Trouble text={lostText(props.why)} class="shrink" />
+      <If when={act()}>{(press) => <TextButton label={t(props.why === "gone" ? "files.refresh" : props.why === "moved" ? "files.again" : "common.retry")} about={props.name} onPress={() => press()()} />}</If>
+    </View>
+  );
+};
+
+/** What went wrong with a file that is in this state. */
+const lostIn = (state: ReturnType<Visit["saving"]["at"]>) => state === "busy" || state === "done" ? null : state;
+
 /** A folder or a file. What went wrong with a file stands under its name, with the way to try again. */
-function EntryRow(props: { entry: WorkspaceEntry; at: number; keeps: boolean; state: ReturnType<Visit["saving"]["at"]>; ref: (row: ViewRef) => void; onPress: () => void; onRefresh: () => void }) {
+function EntryRow(props: { entry: WorkspaceEntry; at: number; keeps: boolean; state: ReturnType<Visit["saving"]["at"]>; part: number; ref: (row: ViewRef) => void; onPress: () => void; onShow: () => void; onRefresh: () => void }) {
   const folder = () => props.entry.kind === "directory";
   const opens = () => opensHere(props.entry);
   const roomy = () => pageWidth() >= 640;
-  const lost = () => props.state === "busy" || props.state === "done" ? null : props.state;
-  /** What happens to it now, in place of what it is. */
-  const news = () => props.state === "busy" ? t("files.downloading") : props.state === "done" ? t("files.saved") : null;
+  /** What happens to it now stands in place of what it is, so that no row grows and pushes the others down. */
+  const either = (what: () => JSX.Element) => (
+    <If when={props.state === "done"} else={<If when={props.state === "busy"} else={what()}><Coming part={props.part} /></If>}>
+      <Saved name={props.entry.name} onShow={props.onShow} />
+    </If>
+  );
   const hint = () => opens() ? undefined : t(!props.keeps ? "nav.on_web" : platform.desktop ? "files.download" : "files.share");
   return (
     <View testID={folder() ? "folder-row" : "file-row"} class={divided(props.at)}>
@@ -97,23 +155,24 @@ function EntryRow(props: { entry: WorkspaceEntry; at: number; keeps: boolean; st
         <Kind icon={iconOf(props.entry)} />
         <View class="min-w-0 shrink flex-1">
           <Text class={`line-clamp-2 text-foreground ${named()}`}>{props.entry.name}</Text>
-          <If when={news() ?? (roomy() ? null : about(props.entry))}>{(text) => <Text role={news() ? "status" : undefined} class={`text-muted-foreground ${small()}`}>{text()}</Text>}</If>
+          <If when={!roomy()}>{either(() => <If when={about(props.entry)}>{(text) => <Text class={`text-muted-foreground ${small()}`}>{text()}</Text>}</If>)}</If>
         </View>
         <If when={roomy() && !folder()}>
-          <Text class={`w-20 text-right tabular-nums text-muted-foreground ${small()}`}>{props.entry.size === null ? "" : sizeText(props.entry.size)}</Text>
-          <Text class={`w-32 text-right tabular-nums text-muted-foreground ${small()}`}>{props.entry.updatedAt ? dateText(props.entry.updatedAt) : ""}</Text>
+          <View class="w-[222px] flex-row justify-end gap-3.5">
+            {either(() => (
+              <>
+                <Text class={`flex-1 text-right tabular-nums text-muted-foreground ${small()}`}>{props.entry.size === null ? "" : sizeText(props.entry.size)}</Text>
+                <Text class={`w-32 text-right tabular-nums text-muted-foreground ${small()}`}>{props.entry.updatedAt ? dateText(props.entry.updatedAt) : ""}</Text>
+              </>
+            ))}
+          </View>
         </If>
         <If when={props.state === "busy"} else={<PartIcon name={props.state === "done" ? "check" : opens() ? "chevronRight" : props.keeps ? "download" : "arrowUpRight"} size={dense() ? 16 : 18} class={props.state === "done" ? "tint-link" : "tint-muted-foreground"} />}>
           <View accessibilityElementsHidden><Spinner class={`${dense() ? "size-4" : "size-[18px]"} text-muted-foreground`} /></View>
         </If>
       </Button>
-      <If when={lost()}>
-        {(why) => (
-          <View testID="lost" class={`${roomy() ? "-mt-2.5" : "-mt-1"} flex-row flex-wrap items-center gap-x-3 gap-y-1 pb-3 ${dense() || wide() ? "pl-[70px] pr-5" : "pl-[66px] pr-4"}`}>
-            <Trouble text={lostText(why())} class="shrink" />
-            <TextButton label={t(why() === "gone" ? "files.refresh" : "common.retry")} about={props.entry.name} onPress={() => why() === "gone" ? props.onRefresh() : props.onPress()} />
-          </View>
-        )}
+      <If when={lostIn(props.state)}>
+        {(why) => <Lost why={why()} name={props.entry.name} class={`${roomy() ? "-mt-2.5" : "-mt-1"} pb-3 ${dense() || wide() ? "pl-[70px] pr-5" : "pl-[66px] pr-4"}`} onSave={props.onPress} onShow={props.onShow} onRefresh={props.onRefresh} />}
       </If>
     </View>
   );
@@ -243,7 +302,7 @@ export function FilesPage(props: { visit: Visit; folder: string; back: Back | nu
                 <Card>
                   <Each of={now().entries} key={idOf}>
                     {(entry, index) => (
-                      <If when={top} else={<EntryRow ref={bindRow(entry().name)} entry={entry()} at={index()} keeps={saving.keeps(entry().size)} state={saving.at(address(entry()))} onPress={() => press(entry())} onRefresh={() => refresh(entry())} />}>
+                      <If when={top} else={<EntryRow ref={bindRow(entry().name)} entry={entry()} at={index()} keeps={saving.keeps(entry().size)} state={saving.at(address(entry()))} part={saving.part(address(entry()))} onPress={() => press(entry())} onShow={() => void saving.show(address(entry()))} onRefresh={() => refresh(entry())} />}>
                         <TopFolder ref={bindRow(entry().name)} name={entry().name} at={index()} onPress={() => press(entry())} />
                       </If>
                     )}
@@ -272,8 +331,8 @@ export function PicturePage(props: { visit: Visit; picture: OpenPicture; back: B
   cleanup(() => { closed = true; if (shown()) URL.revokeObjectURL(shown()!.src); });
   async function read() {
     lost.set(null);
-    const bytes = await bring(path);
-    if (closed) return;
+    const bytes = await bring(path, () => !closed);
+    if (closed || !bytes) return;
     if (typeof bytes === "string") return lost.set(bytes);
     const src = URL.createObjectURL(bytes);
     const drawn = await Image.getSize(src).catch(() => null);
@@ -283,14 +342,15 @@ export function PicturePage(props: { visit: Visit; picture: OpenPicture; back: B
   }
   void read();
   const state = () => saving.at(path);
-  const unsaved = () => { const now = state(); return now && now !== "busy" && now !== "done" ? lostText(now) : null; };
+  const save = () => void saving.save(path, name, size, shown()?.bytes);
+  const show = () => void saving.show(path);
   return (
     <View testID="picture" class="flex-1 bg-background">
       <ReaderHead
-        ref={takeKeys} back={props.back} title={name} note={state() === "done" ? t("files.saved") : about(props.picture)}
-        action={t(platform.desktop || !saving.keeps(size) ? "files.download" : "files.share")} busy={state() === "busy"} onAction={() => void saving.save(path, name, size, shown()?.bytes)}
+        ref={takeKeys} back={props.back} title={name} note={about(props.picture)} news={state() === "done" ? <Saved name={name} onShow={show} /> : undefined}
+        action={t(platform.desktop || !saving.keeps(size) ? "files.download" : "files.share")} busy={state() === "busy"} onAction={save}
       />
-      <If when={unsaved()}>{(text) => <Trouble text={text()} class="px-5 pt-3 text-center" />}</If>
+      <If when={lostIn(state())}>{(why) => <Lost why={why()} name={name} class="justify-center px-5 pt-3" onSave={save} onShow={show} />}</If>
       <If
         when={shown()}
         else={

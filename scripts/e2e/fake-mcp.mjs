@@ -43,7 +43,7 @@ const TOOLS = [
 export async function startFakeMcp() {
   const routes = new Map();
   const state = { calls: [], requests: 0 };
-  const oauth = { registrations: [], refreshes: 0, seq: 0, codes: new Map(), access: new Set(), refresh: new Set() };
+  const oauth = { extraTools: [], registrations: [], refreshes: 0, seq: 0, codes: new Map(), access: new Set(), refresh: new Set() };
   let base = "";
 
   const json = (res, status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -177,7 +177,7 @@ export async function startFakeMcp() {
       return;
     }
     if (message.method === "tools/list") {
-      reply({ tools: TOOLS });
+      reply({ tools: url.pathname === "/oauth/mcp" ? [...TOOLS, ...oauth.extraTools] : TOOLS });
       return;
     }
     if (message.method === "tools/call") {

@@ -22,17 +22,19 @@ Webhook agents share [task memory](memory.md) across senders per automation and 
 
 ## Availability and prerequisites
 
-Connect your account in **Integrations**. Ask “When a customer emails my Gmail, summarize it for me.” Or watch spreadsheet rows or GitHub. Check the account, event, filters and instructions before approving. If the event is already watched, add an automation to its source.
+Connect in **Integrations**. Ask “When a customer emails my Gmail, summarize it.” You can also watch spreadsheet rows or GitHub. Review the account, event, filters and instructions. Reuse an existing source for the same event.
 
-Gmail sends the subject and message ID without the body. Choose **Agent** to read the email through that account if permitted. A script can use only the fields the app sends.
+Gmail sends only the subject and message ID. **Agent** can read the email with permission. Scripts use only the fields supplied.
 
-Set up personal or selectively shared accounts in private. Only you see and manage the automation. Everyone sees those on team accounts. Their creator and admins manage them.
+Set up personal or restricted accounts in private. Only you see and manage these automations. Everyone sees team automations. Creators and admins manage them.
 
 Set up Slack and Teams listeners privately. Invite @Setall to the Slack channel. In Teams, add Setall to your team and use the same email in both or connect your Microsoft account in **Profile**, if shown. Only you can manage your listeners. Your team sees shared webhook automations, scripts and recent errors. Creators and admins manage them. Only creators see the last script output.
 
 Results default to the same chat. Web forms default to **Web chat**. For Teams, pick an existing DM or internal standard channel (new posts). Ask in a thread to reply there. Pick your own Slack DM, WhatsApp, Telegram or iMessage, or a Slack channel you and Setall have joined. Link missing apps in **Chat apps**. Creators can use **Change destination** or ask Setall. Slack DMs cannot reach Teams-only members. Unless **Continue with Microsoft Teams** is on, they get results only in Teams, and an admin opens their webhook setup links.
 
-Everyone in a channel or group chat can read results, including private messages or details from the source account. An agent can read that account while you have access. It cannot use your other personal accounts, files, notes or memory. Shared Teams rooms get only team automations, and nothing while outsiders are present. External Slack channels require your approval of a private preview unless automatic posting is on. A workspace pause blocks posting.
+Everyone in a group or channel sees results, including private messages and account details. An agent can read the source account while you have access. Your other personal accounts, files, notes and memory stay private. Shared Teams chats accept only team automations without outsiders.
+
+To send app results to an external Slack channel, choose a team account enabled for external channels. Personal accounts and private listeners stay internal. Setall rechecks before sending. Approve the private preview unless automatic posting is on. A workspace pause stops posts.
 
 If access fails, Setall stops delivery and alerts you once in web chat, your linked Slack DM and, for Teams results, your private Teams chat. When WhatsApp’s 24-hour window closes, reply to one notice to get waiting results in order, each with its title. They expire after seven days.
 
@@ -47,13 +49,13 @@ If access fails, Setall stops delivery and alerts you once in web chat, your lin
 
 ## Limits and boundaries
 
-Some apps check only every few minutes. Events can cost extra, even for scripts. For a daily digest, use a schedule. With automations in **Goals**, completing one in chat pauses it. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new automation. Pausing all automations pauses the subscription. Deleting the last one ends it.
+Some apps check every few minutes. Events may cost extra, even with scripts. Schedule daily digests. Completing a **Goals** automation in chat pauses it. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new one. Pausing all automations pauses the subscription. Deleting the last ends it.
 
 Slack listeners can cover one channel or all eligible channels you can read. A Teams listener covers one standard channel and its replies, not edits, deletions, group chats or meetings. Disconnecting Teams deletes it. Do not let it post to its channel through a connected account, or it starts itself again. Setall skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, with up to 10 script runs at once and 30 a minute.
 
-Scripts run in isolation up to 10 minutes per event, without files, accounts or memory. Live runs can reach the internet; previews cannot. Never put passwords in one. Scripts allow up to 16,000 characters and send up to 8,000 per event.
+Scripts run up to 10 minutes without your files, accounts or memory. Only live runs have internet access. Never include passwords. Scripts allow 16,000 characters and send up to 8,000 per event. If the sandbox returns over 64 KiB of text and errors combined, the run stops without sending.
 
-Setall pauses an automation after three consecutive failures and tells its creator. Timeouts count, brief outages do not. Fix the error, then resume. Pausing it again clears the failure count but keeps the error. Late results cannot change the count while paused.
+After three straight failures, Setall pauses the automation and notifies its creator. Timeouts count, brief outages do not. Fix it and resume. Pausing again resets the count but keeps the error. Late results cannot change the count while paused.
 
 ## Common misconceptions
 

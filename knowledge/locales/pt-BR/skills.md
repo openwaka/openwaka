@@ -39,15 +39,17 @@ Todos podem ver e baixar habilidades em ZIP. Só admins gerenciam as da equipe e
 
 Abra a habilidade, mesmo logo após a importação. Em **Contas para esta habilidade**, selecione **Conectar** agora ou depois. Só as contas que você pode usar aparecem como conectadas. Peça a um administrador para conectar contas de anúncios ou redes sociais. Serviços desconhecidos aparecem sem link.
 
-Em Uso de habilidades, admins veem as habilidades recentes da equipe e o número de leituras. No chat web, /usage consulta os créditos da equipe. Edite suas notas em Perfil → Contexto pessoal. À noite, a Setall pode resumir textos longos do perfil e de habilidades ativas da equipe sem enviar mensagens. Isso consome créditos se a cobrança estiver ativa.
+Na prévia de plugins, filtre por origem ou pesquise o caminho de um arquivo para abri-lo. Uma habilidade de plugin abre o plugin correspondente. Em **Adicionar habilidade**, admins podem ensinar ou enviar uma habilidade. As leituras aparecem ao lado das habilidades da equipe lidas recentemente ou, sem a prévia, em **Uso de habilidades**. A contagem não indica execuções bem-sucedidas.
+
+No chat web, /usage consulta os créditos da equipe. Edite suas notas em Perfil → Contexto pessoal. À noite, a Setall pode resumir textos longos do perfil e de habilidades ativas da equipe sem enviar mensagens. Isso consome créditos se a cobrança estiver ativa.
 
 Abra **Habilidades → Minhas preferências** para ver suas [memórias pessoais](memory.md) e as notas do perfil nesta equipe em seções separadas. Só você vê esse conteúdo aqui. Nem os administradores têm acesso. Diga à Setall em uma conversa privada o que deve esquecer. Para mudar as notas, selecione **Editar** para abrir seu perfil.
 
 A Setall escolhe a habilidade. Você também pode começar com “/xlsx limpe esta planilha”. No Slack, mencione a Setall primeiro, mesmo em mensagens diretas.
 
-Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
+Admins só podem criar, alterar, remover ou instalar habilidades da equipe em chats internos verificados. Tarefas automáticas não podem editá-las. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
 
-Se a equipe tem acesso à prévia de plugins, o admin pode selecionar uma habilidade antes da instalação para ler as instruções. Use **Ver o arquivo SKILL.md completo** para ler o original. Ao fechar, a seleção é mantida. A leitura não instala nem executa a habilidade. Entre nos serviços logo após instalar ou mais tarde na página do plugin.
+Se a equipe tem acesso à prévia de plugins, o admin pode selecionar uma habilidade antes da instalação para ler as instruções. Use **Ver o arquivo SKILL.md completo** para ler o original. Ao fechar, a seleção é mantida. A leitura não instala nem executa a habilidade. Entre nos serviços logo após instalar ou mais tarde na página do plugin. Os detalhes do plugin mostram uma linha por aplicativo e tipo de conta, mesmo quando várias habilidades usam a mesma conta. Contas de redes sociais e de anúncios aparecem em linhas separadas. Os exemplos abrem rascunhos em outra aba, sem enviar mensagens.
 
 Você também pode ensinar a Setall com uma gravação de tela. No chat na web, em uma DM do Slack ou em uma conversa de canal que mencione a Setall, anexe um vídeo seu fazendo o trabalho e escreva “Aprenda como eu faço isto e salve como habilidade”. A Setall escreve um rascunho da habilidade para você conferir. Ele fica nos seus arquivos privados. Para que apareça na página Habilidades para todos, peça à Setall para [enviá-lo](skill-submissions.md) aos admins. Se você só disser que faz isso toda semana, ela pode oferecer uma automação. Antes de gravar, esconda senhas e dados pessoais: a Setall vê tudo o que aparece na tela.
 

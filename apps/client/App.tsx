@@ -47,7 +47,7 @@ import { createTasks, TasksPage } from "./src/tasks";
 import { ToolsPage } from "./src/tools";
 import { Cta, NoInternet, barred, buttonsOverPage, TOP, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
-import { createVisit, FilesPage, folderName, PicturePage, type OpenPicture, type Visit } from "./src/workspace-files";
+import { createVisit, FilesPage, folderName, forgetTold, PicturePage, type OpenPicture, type Visit } from "./src/workspace-files";
 import { keepWritten, wrote } from "./src/written";
 
 type Route =
@@ -93,6 +93,7 @@ function Shell() {
   // The app may have been closed before it could.
   void forgetShared();
   cleanup(() => void forgetShared());
+  cleanup(forgetTold);
   const sheet = signal<"new" | "account" | "search" | null>(null);
   void apps.load();
   void connectors.load();

@@ -15,9 +15,19 @@ export function useGoals(on = true) {
 /** Each read asks Slack about every channel with a goal, so an open page reads these less often. */
 const FROM_SLACK = { revalidateOnFocus: true, refreshInterval: 5 * 60_000 };
 
+export type OwnGoalSource = { app: "slack"; channelName?: string; slackUrl: string | null };
+
 export function useChannelGoals(on: boolean) {
   const { orgId } = useWorkbenchOrg();
-  return useOrgResource(on && orgId ? orgResources.channelGoals(orgId) as OrgResource<unknown> as OrgResource<{ goals: GoalSummary[] }> : null, FROM_SLACK);
+  return useOrgResource(
+    on && orgId
+      ? orgResources.channelGoals(orgId) as OrgResource<unknown> as OrgResource<{
+          goals: GoalSummary[];
+          ownSources?: Record<string, OwnGoalSource>;
+        }>
+      : null,
+    FROM_SLACK,
+  );
 }
 
 export function useTeamGoals() {

@@ -15,6 +15,7 @@ import { squareCanvas } from "@/lib/avatar-canvas";
 import { AVATAR_SIZE as LOGO_SIZE, AVATAR_INPUT_MAX_BYTES as LOGO_INPUT_MAX_BYTES } from "@/lib/avatar-upload";
 import { PageHeader, PageLoadError } from "@/components/page-header";
 import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
+import { SystemRoutinesView } from "@/components/system-routines-view";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import {
@@ -556,6 +557,12 @@ function TeamSettingsForm() {
       </SettingsSection>
 
       <ModelSettingsSection key={organizationId} orgId={organizationId} />
+
+      {workbench.unifiedGoals ? (
+        <SettingsSection title={t("systemRoutines")}>
+          <SystemRoutinesView key={organizationId} orgId={organizationId} />
+        </SettingsSection>
+      ) : null}
 
       {isAdmin ? (
         <SettingsSection title={t("teamSectionDanger")}>

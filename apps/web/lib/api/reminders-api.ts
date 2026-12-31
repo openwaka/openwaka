@@ -26,6 +26,7 @@ import {
   tables,
   telegramThreadId,
   toolNameOf,
+  whereSql,
   type MessagePart,
   type RunStatus,
   type ScheduledTaskOutcome,
@@ -34,7 +35,7 @@ import {
 import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { FIRST_UPDATE_MAX } from "@waka/protocol/morning-updates";
-import { sql } from "drizzle-orm";
+import { and, desc, sql } from "drizzle-orm";
 import { deliverFinalReply } from "../../agent/lib/final-reply";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
@@ -45,6 +46,7 @@ import { plannedSlots } from "../reminder-view-model";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { creditPricing } from "../aisa-price";
+import { isUnifiedGoalsEnabled, unifiedGoalsSince } from "../feature-flags";
 import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
@@ -371,15 +373,91 @@ export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: Remin
 export const REMINDER_LIST_FINISHED = 100;
 
 /**
+ * SQL predicate for a finished one-time reminder that can be PROVEN to have ended strictly before `since`:
+ * 1. `kind = 'once'` and `status IN ('completed', 'cancelled')` (`capMicros IS NULL` is already enforced by visibleReminderWhere).
+ * 2. `reminder."updatedAt" < since` (every status change to completed/cancelled updates `updatedAt` via Drizzle).
+ * 3. No occurrence is still `pending`, and every `executed` occurrence has at least one assistant message and every
+ *    assistant message has `finishedAt IS NOT NULL AND finishedAt < since`.
+ * 4. `failed` / `missed` / `skipped` occurrences have no separate end time and are covered by (2).
+ * Never uses `scheduledAt` or `executedAt` as an end time.
+ */
+function provenEndedOnceBeforeSql(since: Date) {
+  const cutoff = since.toISOString();
+  return sql`(
+    ${tables.reminder.kind} = 'once'
+    AND ${tables.reminder.status} IN ('completed', 'cancelled')
+    AND ${tables.reminder.updatedAt} < ${cutoff}::timestamp
+    AND NOT EXISTS (
+      SELECT 1 FROM reminder_occurrence o
+      WHERE o."reminderId" = ${tables.reminder.id} AND o.status = 'pending'
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM reminder_occurrence o
+      WHERE o."reminderId" = ${tables.reminder.id} AND o.status = 'executed'
+        AND (
+          o."messageId" IS NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM message m
+            WHERE m."turnId" = o."messageId" AND m.role = 'assistant'
+          )
+          OR EXISTS (
+            SELECT 1 FROM message m
+            WHERE m."turnId" = o."messageId" AND m.role = 'assistant'
+              AND (m."finishedAt" IS NULL OR m."finishedAt" >= ${cutoff}::timestamp)
+          )
+        )
+    )
+  )`;
+}
+
+/**
  * Every unfinished (active or paused) task, which the scheduler may still run, plus the newest finished ones.
  * `hasMore`: older finished tasks were left out. With a `window`, `upcoming` says when each active task runs in it.
+ * When `unified-goals` is enabled for the team and `WAKA_UNIFIED_GOALS_SINCE` has a valid entry for it, one-time tasks
+ * proven to have ended strictly before that instant are omitted without consuming the finished-task cap; direct links
+ * still load them by ID.
  */
 export async function listRemindersForOrg(actor: OrgActor, window: { from: Date; to: Date } | null = null) {
   const unfinished = ["active", "paused"];
-  const query = { with: withRelations(actor.organizationId), orderBy: { createdAt: "desc" as const } };
+  const query = { with: withRelations(actor.organizationId), orderBy: { createdAt: "desc" as const, id: "desc" as const } };
+  const unified = await isUnifiedGoalsEnabled(actor.organizationId);
+  const since = unified ? unifiedGoalsSince(actor.organizationId) : null;
+
+  const loadFinished = async (): Promise<ReminderRecord[]> => {
+    if (!since) {
+      return db.query.reminder.findMany({
+        ...query,
+        where: { ...visibleReminderWhere(actor), status: { notIn: unfinished } },
+        limit: REMINDER_LIST_FINISHED + 1,
+      });
+    }
+    const picked = await db
+      .select({ id: tables.reminder.id })
+      .from(tables.reminder)
+      .where(
+        and(
+          whereSql("reminder", { ...visibleReminderWhere(actor), status: { notIn: unfinished } }),
+          sql`NOT ${provenEndedOnceBeforeSql(since)}`,
+        ),
+      )
+      .orderBy(desc(tables.reminder.createdAt), desc(tables.reminder.id))
+      .limit(REMINDER_LIST_FINISHED + 1);
+    if (picked.length === 0) return [];
+    const ids = picked.map((row) => row.id);
+    const loaded = await db.query.reminder.findMany({
+      ...query,
+      where: { organizationId: actor.organizationId, id: { in: ids } },
+    });
+    const byId = new Map(loaded.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+  };
+
   const [open, finished] = await Promise.all([
     db.query.reminder.findMany({ ...query, where: { ...visibleReminderWhere(actor), status: { in: unfinished } } }),
-    db.query.reminder.findMany({ ...query, where: { ...visibleReminderWhere(actor), status: { notIn: unfinished } }, limit: REMINDER_LIST_FINISHED + 1 }),
+    loadFinished(),
   ]);
   const hasMore = finished.length > REMINDER_LIST_FINISHED;
   const rows = [...open, ...finished.slice(0, REMINDER_LIST_FINISHED)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());

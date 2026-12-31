@@ -41,8 +41,7 @@ export default function ReminderDetailPage({ params }: { params: Promise<{ remin
 
 /**
  * Legacy `/reminders/{id}` links (including email/chat run links) redirect when unified-goals is on:
- * - recurring task -> `/goals?task={id}` (preserving `&run=`)
- * - one-time reminder -> `/reminders?task={id}` (preserving `&run=`)
+ * - any visible recurring or one-time task -> `/goals?task={id}` (preserving `&run=`)
  * - unauthorized / missing -> "Not found" without revealing existence (E6, E26).
  */
 function UnifiedReminderRedirect({ reminderId }: { reminderId: string }) {
@@ -61,7 +60,7 @@ function UnifiedReminderRedirect({ reminderId }: { reminderId: string }) {
   React.useEffect(() => {
     if (!item) return;
     const query = new URLSearchParams({ task: item.id, ...(runId ? { run: runId } : {}) }).toString();
-    router.replace(item.schedule?.kind === "once" ? `/reminders?${query}` : `/goals?${query}`);
+    router.replace(`/goals?${query}`);
   }, [item, router, runId]);
 
   if (resource.error instanceof LoadError && resource.error.status === 404) {

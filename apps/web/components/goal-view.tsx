@@ -92,6 +92,9 @@ export function NewGoalView({ inline = false }: { inline?: boolean }) {
 
 function NewGoal({ orgId, inline, linked }: { orgId: string; inline: boolean; linked: string | null }) {
   const { t } = useLocale();
+  const router = useRouter();
+  const { unifiedGoals } = useWorkbenchOrg();
+  const { reload: reloadList } = useGoals();
   const [conversation, setConversation] = React.useState(() => linked ?? goalDraft(orgId));
   const [goalId, setGoalId] = React.useState<string | null>(null);
   const opened = React.useRef(false);
@@ -129,6 +132,12 @@ function NewGoal({ orgId, inline, linked }: { orgId: string; inline: boolean; li
         if (first && !history.goalId) trackProductEvent("waka_goal_draft_opened", { org_id: orgId, resumed: messages > 0 });
         if (!history.goalId || goalId) return;
         endGoalDraft(orgId, conversation);
+        if (unifiedGoals) {
+          setGoalId(history.goalId);
+          void reloadList().catch(() => undefined);
+          router.replace(`/goals?new=${encodeURIComponent(history.goalId)}`);
+          return;
+        }
         window.history.replaceState(null, "", `/goals/${history.goalId}`);
         setGoalId(history.goalId);
       }}

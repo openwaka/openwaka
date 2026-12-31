@@ -65,7 +65,7 @@ test("Signed-in devices: one browser signs the others out, which land on the sig
       return { status: response.status, body: await response.json().catch(() => null) };
     }, [path, options]);
 
-    // The Waka app on a phone that gets notifications.
+    // The Setall app on a phone that gets notifications.
     const post = (path, body, headers) => fetch(web.url + path, { method: "POST", headers: { "content-type": "application/json", origin: web.url, ...headers }, body: JSON.stringify(body) });
     const verifier = randomBytes(32).toString("base64url");
     const { code } = await (await post("/api/auth/native-app/code", { challenge: createHash("sha256").update(verifier).digest("base64url") }, { cookie: maya.cookie })).json();
@@ -80,7 +80,7 @@ test("Signed-in devices: one browser signs the others out, which land on the sig
     const names = async page => (await rows(page).allInnerTexts()).map(row => row.split("\n")[0]).sort();
     await mac.goto(web.url + "/account");
     await section(mac).getByText("Chrome on Mac").waitFor();
-    t.assert.deepEqual(await names(mac), ["Chrome on Mac", "Safari on iPhone", "Unknown device", "Setall app on iPhone"]);
+    t.assert.deepEqual(await names(mac), ["Chrome on Mac", "Safari on iPhone", "Setall app on iPhone", "Unknown device"]);
     t.assert.match(await rows(mac).first().innerText(), /^Chrome on Mac\nSigned in Today \d\d:\d\d\nThis device$/);
     t.assert.match(await rows(mac).last().innerText(), /^Unknown device\nSigned in \w+ \d+ · Last active around \w+ \d+\nSign out$/);
     t.assert.equal(await rows(mac).first().getByRole("button").count(), 0, "the device in use has no button here");
@@ -126,7 +126,7 @@ test("Signed-in devices: one browser signs the others out, which land on the sig
     await phone.getByText("The first half.").waitFor();
     await rows(mac).filter({ hasText: "Safari on iPhone" }).getByRole("button", { name: "Sign out Safari on iPhone" }).click();
     await t.waitFor(async () => (await names(mac)).length === 3);
-    t.assert.deepEqual(await names(mac), ["Chrome on Mac", "Unknown device", "Setall app on iPhone"]);
+    t.assert.deepEqual(await names(mac), ["Chrome on Mac", "Setall app on iPhone", "Unknown device"]);
     t.assert.equal((await call(phone, "/api/me/context")).status, 401, "its next request is refused");
     gateway.goOn();
     await phone.getByText("The second half.").waitFor();

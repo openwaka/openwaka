@@ -1,6 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type { ChatHistory, DocList, JobList, MemberContext, WorkspaceEntry, WorkspaceListing } from "../../packages/protocol/src/api";
+import config from "./nsh.json";
 
 // Headless only: the platforms' test hosts have no share sheet or save dialog that a test can answer.
 const SERVER = "https://waka.test";
@@ -522,21 +523,33 @@ test("finishes a download for whoever has only left the page, and not once they 
 });
 
 test("leaves a file that this device cannot take to the browser, and says so before", async () => {
-  const large = await start(COMPUTER, folders({ "team/outputs": listing([file("poster.png", 9 * 1024 * 1024), file("shop.png", 8 * 1024 * 1024)]) }));
+  const large = await start(COMPUTER, folders({ "team/outputs": listing([file("poster.png", 65 * 1024 * 1024), file("shop.png", 8 * 1024 * 1024)]) }));
   await made(large);
   await large.waitFor("id:file-row");
-  await large.press("role:button[poster.png 9 MB Dec 20, 2026]");
+  await large.press("role:button[poster.png 65 MB Dec 20, 2026]");
   await large.waitUntil(() => large.openedUrls().length === 1);
   expect([new URL(large.openedUrls()[0]!).searchParams.get("path"), large.count("id:picture"), large.requests().filter(({ url }) => url.includes("/download")).length]).toEqual(["workspace/outputs/poster.png", 0, 0]);
   await large.press("role:button[shop.png 8 MB Dec 20, 2026]");
   await large.waitFor("id:picture");
 
-  const app = await start(COMPUTER, folders({ "team/outputs": listing([file("a film.mp4", 9 * 1024 * 1024), file("sales.csv")]) }));
+  const app = await start(COMPUTER, folders({ "team/outputs": listing([file("a film.mp4", 65 * 1024 * 1024), file("sales.csv")]) }));
   await made(app);
   await app.waitFor("id:file-row");
-  await app.press("role:button[a film.mp4 9 MB Dec 20, 2026]");
+  await app.press("role:button[a film.mp4 65 MB Dec 20, 2026]");
   const opened = new URL(app.openedUrls()[0]!);
   expect([opened.pathname, opened.searchParams.get("space"), opened.searchParams.get("path")]).toEqual(["/api/orgs/org/workspace-files/download", "team", "workspace/outputs/a film.mp4"]);
+});
+
+test("saves the largest file that NSH writes, and a picture that is too large to show", async () => {
+  // No headless app has a disk on which NSH could refuse one. NSH 0.12 is the first that writes 64 MB, and nsh-extra has its number.
+  const [major, minor] = config.dependencies["nsh-extra"].version.match(/\d+/g)!.map(Number);
+  expect(major! > 0 || minor! >= 12).toBe(true);
+  const app = await device(COMPUTER, () => listing([file("desk film.mp4", 64 * 1024 * 1024), file("desk poster.png", 9 * 1024 * 1024)]), { body: "a" });
+  for (const at of [0, 1]) {
+    await app.press(`id:file-row >> nth=${at} >> role:button`);
+    await app.waitFor(`id:file-row >> nth=${at} >> text:Saved`);
+  }
+  expect([app.count("id:picture"), app.openedUrls().length]).toEqual([0, 0]);
 });
 
 test("shows a picture as large as the page, and comes back to the same place in the folder", async () => {

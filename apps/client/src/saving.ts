@@ -12,7 +12,7 @@ type Unseen = "moved" | "unrevealed";
 export type Missing = Lost | Unseen;
 
 /** The most that NSH writes into a file. A larger one is the browser's to download. */
-const MOST = 8 * 1024 * 1024;
+const MOST = 64 * 1024 * 1024;
 /**
  * Where a phone keeps the files that other apps take. nsh.json allows the app this folder, with all in it, and no other. Each file has a
  * folder of its own there: it keeps its name, and a later one of the same name does not take its place while an app still reads it.

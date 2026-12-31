@@ -891,7 +891,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "Why isn’t Setall replying in my channel?",
-            a: "Enter /invite @Waka in the channel to invite Setall. Then check that your workspace is still connected at setall.com/channels.",
+            a: "Enter /invite @Waka in the channel to invite Setall. Then check that your workspace is still connected at openwaka.com/channels.",
           },
           {
             q: "How does Setall match Slack members to my Setall team?",
@@ -899,7 +899,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "How do I disconnect Slack and remove stored tokens?",
-            a: "A team admin can open Chat apps (setall.com/channels), select Manage next to Slack, then Disconnect. Setall immediately deletes the encrypted bot token, channel policies, thread cache and pending review drafts, and tries to uninstall the Slack app. You can check or remove the app in Slack’s workspace settings. The remaining Slack-sourced data is deleted automatically within 14 business days, so you don’t need to email us. For immediate deletion, an admin can delete the team at setall.com/team, or email privacy@openwaka.com.",
+            a: "A team admin can open Chat apps (openwaka.com/channels), select Manage next to Slack, then Disconnect. Setall immediately deletes the encrypted bot token, channel policies, thread cache and pending review drafts, and tries to uninstall the Slack app. You can check or remove the app in Slack’s workspace settings. The remaining Slack-sourced data is deleted automatically within 14 business days, so you don’t need to email us. For immediate deletion, an admin can delete the team at openwaka.com/team, or email privacy@openwaka.com.",
           },
           {
             q: "My workspace says it is already connected to another team.",
@@ -974,7 +974,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "在频道里 @Waka 没有回复怎么办？",
-            a: "在频道里输入 /invite @Waka，邀请 Setall 加入。然后打开 setall.com/channels，确认工作区的状态是「已接入」。",
+            a: "在频道里输入 /invite @Waka，邀请 Setall 加入。然后打开 openwaka.com/channels，确认工作区的状态是「已接入」。",
           },
           {
             q: "在 Slack 里使用 Setall，需要先加入团队吗？",
@@ -982,7 +982,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "如何断开 Slack 连接并删除已保存的令牌？",
-            a: "团队管理员可以打开「聊天应用」（setall.com/channels），点击 Slack 旁的「管理」，再点击「断开连接」。Setall 会立即删除已加密保存的机器人令牌、频道设置、话题缓存和待处理的审核草稿，并尝试从 Slack 卸载应用。你也可以在 Slack 工作区的应用设置里检查或手动卸载。其余来自 Slack 的数据会在 14 个工作日内自动删除，无需发邮件申请。如需立即删除，管理员可以在 setall.com/team 删除团队，也可以发邮件至 privacy@openwaka.com。",
+            a: "团队管理员可以打开「聊天应用」（openwaka.com/channels），点击 Slack 旁的「管理」，再点击「断开连接」。Setall 会立即删除已加密保存的机器人令牌、频道设置、话题缓存和待处理的审核草稿，并尝试从 Slack 卸载应用。你也可以在 Slack 工作区的应用设置里检查或手动卸载。其余来自 Slack 的数据会在 14 个工作日内自动删除，无需发邮件申请。如需立即删除，管理员可以在 openwaka.com/team 删除团队，也可以发邮件至 privacy@openwaka.com。",
           },
           {
             q: "提示工作区已连接到其他团队怎么办？",
@@ -1058,7 +1058,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "Por que a Setall não responde quando marco @Waka em um canal?",
-            a: "Digite /invite @Waka para convidar a Setall para o canal. Depois, confira em setall.com/channels se o workspace continua conectado.",
+            a: "Digite /invite @Waka para convidar a Setall para o canal. Depois, confira em openwaka.com/channels se o workspace continua conectado.",
           },
           {
             q: "Preciso entrar na equipe antes de usar a Setall no Slack?",
@@ -1066,7 +1066,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "Como desconectar o Slack e remover os tokens salvos?",
-            a: "Um administrador pode abrir Apps de mensagens (setall.com/channels), clicar em Gerenciar ao lado de Slack e depois em Desconectar. A Setall exclui imediatamente o token criptografado do bot, as políticas de canais, o cache de tópicos e os rascunhos de revisão pendentes, e tenta desinstalar o app. Confira a remoção ou desinstale o app nas configurações do Slack. Os demais dados originados do Slack são excluídos automaticamente em até 14 dias úteis, sem que você precise enviar um e-mail. Para exclusão imediata, um administrador pode excluir a equipe em setall.com/team, ou escreva para privacy@openwaka.com.",
+            a: "Um administrador pode abrir Apps de mensagens (openwaka.com/channels), clicar em Gerenciar ao lado de Slack e depois em Desconectar. A Setall exclui imediatamente o token criptografado do bot, as políticas de canais, o cache de tópicos e os rascunhos de revisão pendentes, e tenta desinstalar o app. Confira a remoção ou desinstale o app nas configurações do Slack. Os demais dados originados do Slack são excluídos automaticamente em até 14 dias úteis, sem que você precise enviar um e-mail. Para exclusão imediata, um administrador pode excluir a equipe em openwaka.com/team, ou escreva para privacy@openwaka.com.",
           },
           {
             q: "Aparece que o workspace já está conectado a outra equipe.",
@@ -1142,7 +1142,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "Warum antwortet Setall in meinem Kanal nicht?",
-            a: "Geben Sie im Kanal /invite @Waka ein, um Setall einzuladen. Prüfen Sie anschließend unter setall.com/channels, ob Ihr Workspace noch verbunden ist.",
+            a: "Geben Sie im Kanal /invite @Waka ein, um Setall einzuladen. Prüfen Sie anschließend unter openwaka.com/channels, ob Ihr Workspace noch verbunden ist.",
           },
           {
             q: "Wie ordnet Setall Slack-Mitglieder meinem Setall-Team zu?",
@@ -1150,7 +1150,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "Wie trenne ich Slack und entferne gespeicherte Tokens?",
-            a: "Ein Team-Admin kann „Chat-Apps“ (setall.com/channels) öffnen, neben Slack auf „Verwalten“ und dann auf „Trennen“ klicken. Setall löscht den verschlüsselten Bot-Token, die Kanalrichtlinien, den Thread-Cache und ausstehende Prüfentwürfe sofort und versucht, die Slack-App zu deinstallieren. Sie können die App auch in den Workspace-Einstellungen von Slack prüfen oder entfernen. Die übrigen aus Slack stammenden Daten werden innerhalb von 14 Arbeitstagen automatisch gelöscht, ohne dass Sie uns schreiben müssen. Für eine sofortige Löschung kann ein Admin das Team unter setall.com/team löschen, oder Sie schreiben an privacy@openwaka.com.",
+            a: "Ein Team-Admin kann „Chat-Apps“ (openwaka.com/channels) öffnen, neben Slack auf „Verwalten“ und dann auf „Trennen“ klicken. Setall löscht den verschlüsselten Bot-Token, die Kanalrichtlinien, den Thread-Cache und ausstehende Prüfentwürfe sofort und versucht, die Slack-App zu deinstallieren. Sie können die App auch in den Workspace-Einstellungen von Slack prüfen oder entfernen. Die übrigen aus Slack stammenden Daten werden innerhalb von 14 Arbeitstagen automatisch gelöscht, ohne dass Sie uns schreiben müssen. Für eine sofortige Löschung kann ein Admin das Team unter openwaka.com/team löschen, oder Sie schreiben an privacy@openwaka.com.",
           },
           {
             q: "Mein Workspace meldet, dass er bereits mit einem anderen Team verbunden ist.",

@@ -29,7 +29,7 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "web",
         heading: "On the web",
         steps: [
-          { title: "Open your profile", body: "Select Delete my account above, or sign in at setall.com and open Profile. The delete section is at the bottom." },
+          { title: "Open your profile", body: "Select Delete my account above, or sign in at openwaka.com and open Profile. The delete section is at the bottom." },
           { title: "Select Delete account", body: "Setall lists the teams that are deleted with your account and the teams that stay." },
           { title: "Confirm", body: "Select Send 6-digit email code, enter the code, then select Delete account permanently. If your account has no email address, type DELETE within 15 minutes of signing in instead." },
         ],
@@ -132,7 +132,7 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "web",
         heading: "在网页上删除",
         steps: [
-          { title: "打开个人资料", body: "点击上方的「删除我的账号」，或登录 setall.com 后打开「个人资料」。删除区域在页面底部。" },
+          { title: "打开个人资料", body: "点击上方的「删除我的账号」，或登录 openwaka.com 后打开「个人资料」。删除区域在页面底部。" },
           { title: "点击「删除账号」", body: "Setall 会列出随账号一起删除的团队，以及会保留的团队。" },
           { title: "确认", body: "点击「发送 6 位邮箱验证码」，填入验证码，再点击「永久删除账号」。如果账号没有邮箱，请在登录后 15 分钟内输入 DELETE 确认。" },
         ],
@@ -233,7 +233,7 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "web",
         heading: "Na web",
         steps: [
-          { title: "Abra seu perfil", body: "Clique em Excluir minha conta acima ou entre em setall.com e abra Perfil. A área de exclusão fica no fim da página." },
+          { title: "Abra seu perfil", body: "Clique em Excluir minha conta acima ou entre em openwaka.com e abra Perfil. A área de exclusão fica no fim da página." },
           { title: "Clique em Excluir conta", body: "A Setall mostra as equipes que serão excluídas com a conta e as que permanecem." },
           { title: "Confirme", body: "Clique em Enviar código de 6 dígitos por e-mail, digite o código e clique em Excluir conta permanentemente. Se a sua conta não tem e-mail, digite DELETE em até 15 minutos depois de entrar." },
         ],
@@ -336,7 +336,7 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "web",
         heading: "Im Web",
         steps: [
-          { title: "Profil öffnen", body: "Wählen Sie oben „Mein Konto löschen“ oder melden Sie sich auf setall.com an und öffnen Sie „Profil“. Der Löschbereich steht ganz unten." },
+          { title: "Profil öffnen", body: "Wählen Sie oben „Mein Konto löschen“ oder melden Sie sich auf openwaka.com an und öffnen Sie „Profil“. Der Löschbereich steht ganz unten." },
           { title: "„Konto löschen“ wählen", body: "Setall zeigt, welche Teams mit Ihrem Konto gelöscht werden und welche bleiben." },
           { title: "Bestätigen", body: "Wählen Sie „6-stelligen E-Mail-Code senden“, geben Sie den Code ein und wählen Sie „Konto endgültig löschen“. Hat Ihr Konto keine E-Mail-Adresse, geben Sie stattdessen innerhalb von 15 Minuten nach der Anmeldung DELETE ein." },
         ],

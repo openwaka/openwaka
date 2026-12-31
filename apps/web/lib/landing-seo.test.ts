@@ -280,6 +280,7 @@ describe("account deletion page", () => {
       // The same facts everywhere: a point added to one language is missing from the others until it is translated.
       assert.deepEqual(doc.sections.map(({ id, paragraphs, bullets, steps }) => [id, paragraphs?.length, bullets?.length, steps?.length]),
         outline.map(({ id, paragraphs, bullets, steps }) => [id, paragraphs?.length, bullets?.length, steps?.length]), locale);
+      assert.ok(text("web").includes("openwaka.com"), locale);
       assert.match(doc.title, /Setall/, `${locale} app name`);
       assert.ok(doc.subtitle.includes(LEGAL_ENTITY) && doc.subtitle.includes("AIsa"), `${locale} company name`);
       assert.equal(doc.contactCard?.ctaHref, "/login?next=%2Faccount%23delete", locale);
@@ -346,7 +347,9 @@ describe("legal and support pages", () => {
       const terms = JSON.stringify(getInfoDocument("terms", locale));
       const support = JSON.stringify(getInfoDocument("support", locale));
       const removal = getInfoDocument("support", locale).sections.flatMap((section) => section.qa ?? [])
-        .find(({ a }) => a.includes("setall.com/channels") && a.includes("14"));
+        .find(({ a }) => a.includes("openwaka.com/channels") && a.includes("14"));
+      assert.ok(removal?.a.includes("openwaka.com/team"), locale);
+      assert.doesNotMatch(support, /setall\.com\/(channels|team)/, locale);
       assert.ok(removal?.a.includes(PRIVACY_EMAIL) && !removal.a.includes(SUPPORT_EMAIL), `${locale} support sends Slack data removal to the privacy email`);
       assert.ok(privacy.includes(SUPPORT_EMAIL), `${locale} privacy policy names support email`);
       assert.ok(terms.includes(SUPPORT_EMAIL), `${locale} terms name support email`);

@@ -5,9 +5,9 @@
   },
   "ScheduledTasks": {
     "firstRun": "Erste Ausführung {time}",
-    "privateWeb": "Privater Chat mit Setall über Web-Chat",
-    "mainWeb": "Hauptchat mit Setall über Web-Chat",
-    "privateChat": "Privater Chat mit Setall über {app}",
+    "privateWeb": "Privater Chat mit Waka über Web-Chat",
+    "mainWeb": "Hauptchat mit Waka über Web-Chat",
+    "privateChat": "Privater Chat mit Waka über {app}",
     "thread": "ursprünglicher Thread",
     "current": "dieser Thread",
     "post": "neuer Beitrag im Kanal",

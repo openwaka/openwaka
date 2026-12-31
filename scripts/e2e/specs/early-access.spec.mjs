@@ -1,6 +1,28 @@
 import { test } from "../harness.mjs";
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+  test(`early access: each Setall homepage opens the localized application at ${viewport.width}px`, async t => {
+    const page = await t.page(null, { viewport });
+    for (const locale of ["en", "zh", "pt-br", "de"]) {
+      const prefix = locale === "en" ? "" : `/${locale}`;
+      const target = `${prefix}/apply?from=home`;
+      await page.goto(prefix || "/");
+      const apply = page.locator(`a[href="${target}"]:visible`).first();
+      await apply.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await t.screenshot(page, `${locale} homepage`, { fullPage: false });
+      await apply.click();
+      await page.waitForURL(url => url.pathname + url.search === target);
+      await page.getByRole("textbox").first().waitFor();
+      const url = new URL(page.url());
+      t.assert.equal(url.origin, new URL(t.base).origin);
+      const copy = await page.locator("body").innerText();
+      t.assert.match(copy, /Setall/, locale);
+      t.assert.doesNotMatch(copy, /\b(?:Open)?Waka\b/, locale);
+      await t.screenshot(page, `${locale} application`, { caption: url.pathname + url.search });
+    }
+  }, { earlyAccess: true, billing: true });
+
   test(`early access: application to credited team and blocked sign-in at ${viewport.width}px`, async t => {
     const email = `${t.uid("applicant-")}@example.test`;
     const page = await t.page(null, { viewport });

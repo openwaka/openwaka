@@ -2980,7 +2980,7 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
     deliverQuiet?: boolean;
     withPauseResume?: boolean;
     withToolCall?: boolean;
-    appAction?: string;
+    appTool?: "integration_search" | "integration_execute";
     noReply?: boolean;
     internal?: boolean;
   }) => {
@@ -3042,8 +3042,9 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
       // Eve coalesces short-lived status changes. Exercise a slow step beyond its hold window.
       elapsed += 5_000;
       await emit("call.requested", { callId: "c1", owner: { runId: "r1" },
-        capability: { kind: "tool", name: opts.appAction ? "integration_execute" : "read_file", label: "SECRET" },
-        input: opts.appAction ? { actionId: opts.appAction, account: "SECRET" } : {} });
+        capability: { kind: "tool", name: opts.appTool ?? "read_file", label: "SECRET" },
+        input: opts.appTool === "integration_search" ? { service: "notion", query: "SECRET" }
+          : opts.appTool ? { actionId: "notion.update_page", account: "SECRET" } : {} });
       elapsed += 5_000;
       await emit("call.settled", { callId: "c1", outcome: "completed", label: "Read file" });
       await emit("model.started", { runId: "r2" });
@@ -3086,17 +3087,22 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
     `Expected setStatus -> rename -> startTyping ordering, got: ${JSON.stringify(dmTimeline.map(([op]) => op))}`);
 
   const workspace = await slackWorkspace(t);
-  for (const internal of [true, false]) for (const appAction of [undefined, "notion.update_page"]) {
-    workspace.room.external = !internal;
-    const channelId = internal ? "CPUBLIC" : "CSHARED";
+  for (const room of ["internal", "external", "guest"]) for (const appTool of [undefined, "integration_search", "integration_execute"] as const) {
+    const internal = room === "internal";
+    workspace.room.external = room === "external";
+    workspace.room.guest = room === "guest";
+    const channelId = internal ? "CPUBLIC" : room === "guest" ? "CGUEST" : "CSHARED";
     const { session, channel } = workspace.makeContext(channelId);
     const auth = session.auth.current;
-    const timeline = await runLifecycle({ channelId, threadTs: "123.456", auth, internal, appAction, withToolCall: true,
+    const timeline = await runLifecycle({ channelId, threadTs: "123.456", auth, internal, appTool, withToolCall: true,
       extraState: { installationTeamId: channel.metadata.teamId, triggeringUserId: "USENDER" } });
     const typing = timeline.filter(([op]) => op === "thread.startTyping").map(([, text]) => text);
-    assert.equal(typing.includes(appAction ? "正在使用 Notion…" : "正在读取文件…"), internal, JSON.stringify(typing));
+    assert.equal(typing.includes(appTool ? "正在使用 Notion…" : "正在读取文件…"), internal, JSON.stringify(typing));
     assert.ok(!JSON.stringify(typing).includes("SECRET"));
-    if (!internal) assert.ok(typing.includes("处理中…"), JSON.stringify(typing));
+    if (!internal) {
+      assert.ok(typing.includes("处理中…"), JSON.stringify(typing));
+      assert.doesNotMatch(JSON.stringify(typing), /Notion/);
+    }
     assert.equal(typing.at(-1), "");
     assert.equal(timeline.some(([op]) => op === "thread.post" || op.startsWith("chat.")), false);
   }

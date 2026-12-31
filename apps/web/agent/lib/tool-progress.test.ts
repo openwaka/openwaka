@@ -81,3 +81,34 @@ test("expired or mismatched catalog metadata cannot claim a read", t => {
   t.mock.timers.tick(5 * 60_000);
   assert.equal(execute(actionId), "Using Gmail…");
 });
+
+const discover = (name: string, input: Parameters<typeof toolProgress>[1]) =>
+  toolProgress({ name, kind: "tool", label: "SECRET" }, input, "en");
+
+test("an exact catalog service names the app as soon as discovery starts", () => {
+  for (const name of ["integration_search", "connector_search_actions", "connector_list_actions"]) {
+    const query: Record<string, string> = name === "integration_search" ? { query: "SECRET" } : name === "connector_search_actions" ? { q: "SECRET" } : {};
+    assert.equal(discover(name, { service: "notion", ...query }), "Using Notion…");
+    assert.equal(discover(name, { service: "posthog", source: "oomol" }), "Using PostHog…");
+    for (const service of ["unknown", "Notion", "notion ", "notion\nSECRET", "constructor", null, 4, ["notion"], {}]) {
+      assert.equal(discover(name, { service }), progressLabels.connector.en);
+    }
+    assert.equal(discover(name, { platform: "notion", query: "notion" }), progressLabels.connector.en);
+    assert.equal(discover(name, { service: "notion", source: "mcp" }), progressLabels.connector.en);
+  }
+});
+
+test("describing actions names one catalog app without claiming a read", () => {
+  const actionId = "notion.search";
+  rememberCatalogAction({ service: "notion", actionId, operationType: "read" });
+  assert.equal(discover("integration_describe", { actionIds: [actionId] }), "Using Notion…");
+  assert.equal(discover("integration_describe", { actionIds: [actionId, "notion.update_page"] }), "Using Notion…");
+  assert.equal(discover("connector_get_action", { actionId }), "Using Notion…");
+  for (const actionIds of [[], ["unknown.get"], [actionId, "gmail.search"], [actionId, "api:notion:GET"],
+    [actionId, "notion.\nSECRET"], [actionId, 4], [null], actionId, null, {}]) {
+    assert.equal(discover("integration_describe", { actionIds }), progressLabels.connector.en);
+  }
+  assert.equal(discover("integration_describe", { service: "notion" }), progressLabels.connector.en);
+  assert.equal(discover("integration_describe", { service: "gmail", actionIds: [actionId] }), progressLabels.connector.en);
+  assert.equal(discover("integration_describe", { actionIds: [actionId], source: "custom_api" }), progressLabels.connector.en);
+});

@@ -58,9 +58,21 @@ export function isConnectorTool(name: string) {
   return /^(?:connector|integration|mcp|custom_api)_/.test(name);
 }
 
-function appStep(input: Record<string, unknown>): Step {
+function appStep(name: string, input: Record<string, unknown>): Step {
   const { actionId, items, service } = input;
   if (input.source !== undefined && input.source !== "oomol") return "connector";
+  // Discovery can identify an app before the first Slack edit. Only execution can claim a read.
+  if (name === "integration_search" || name === "connector_search_actions" || name === "connector_list_actions") {
+    return typeof service === "string" ? apps.get(service)?.use ?? "connector" : "connector";
+  }
+  if (name === "integration_describe" || name === "connector_get_action") {
+    const ids = name === "connector_get_action" ? [actionId] : input.actionIds;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 20) return "connector";
+    const id = actionService(ids[0]);
+    if (!id || (service !== undefined && service !== id) || !ids.every(item => actionService(item) === id)) return "connector";
+    return apps.get(id)?.use ?? "connector";
+  }
+  if (name !== "integration_execute" && name !== "connector_execute_action" && name !== "connector_execute_batch") return "connector";
   if (items !== undefined) {
     // Batches are outgoing actions or file changes on one service.
     if (actionId !== undefined || typeof service !== "string" || !Array.isArray(items) || items.length < 2 || items.length > 20 ||
@@ -81,10 +93,10 @@ export function toolProgressStep({ name, kind }: Capability, input: CallRequeste
   if (kind === "skill" || name === "eve__skill") return "skill";
   if (name === "publish_site" || name === "site_preview") return "site";
   if (name === "send_slack_chart") return "chart";
+  if (isConnectorTool(name)) {
+    return input && typeof input === "object" ? appStep(name, input as Record<string, unknown>) : "connector";
+  }
   if (input && typeof input === "object") {
-    if (name === "integration_execute" || name === "connector_execute_action" || name === "connector_execute_batch") {
-      return appStep(input as Record<string, unknown>);
-    }
     if (name === "aisa_run" && "calls" in input && Array.isArray(input.calls)) {
       for (const call of input.calls) {
         if (call?.tool === "createImageGeneration") return "image";
@@ -95,7 +107,6 @@ export function toolProgressStep({ name, kind }: Capability, input: CallRequeste
     }
   }
   if (name === "aisa_run" || name === "site_data") return "lookup";
-  if (isConnectorTool(name)) return "connector";
   return Object.hasOwn(labels, name) ? name as keyof typeof labels : "working";
 }
 

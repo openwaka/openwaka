@@ -23,6 +23,7 @@ import { resendResult } from "./resend-result";
 import { dispatchDueReminders } from "./scheduled-run";
 import { recordSlackReplyPart } from "./final-reply";
 import { memoryGrant } from "./memory-scope";
+import { rememberCatalogAction } from "./tool-progress";
 import { turnModel } from "./model-selection";
 import { memberAuth } from "./whatsapp-auth";
 import { closedChatTurn } from "./slack-channel-manage";
@@ -632,6 +633,33 @@ const requestApp = (f: Awaited<ReturnType<typeof progressFixture>>) =>
     capability: { kind: "tool", name: "integration_execute", label: "SECRET" },
     input: { actionId: "notion.update_page", account: "SECRET" } });
 
+const searchApp = (f: Awaited<ReturnType<typeof progressFixture>>) =>
+  f.emit("call.requested", { callId: "search", owner: { runId: "r1" },
+    capability: { kind: "tool", name: "integration_search", label: "SECRET" },
+    input: { service: "notion", query: "SECRET" } });
+
+test("the first Slack card names the app even when execution starts within the same update window", async t => {
+  const f = await progressFixture(t);
+  await searchApp(f);
+  const [post] = f.all("chat.postMessage");
+  assert.equal(post.text, "正在使用 Notion…");
+  assert.equal(JSON.parse(post.blocks)[0].title, post.text);
+  assert.doesNotMatch(JSON.stringify(post), /SECRET/);
+  await f.advance(1_600);
+  await f.emit("call.settled", { callId: "search", outcome: "completed" });
+  await f.advance(400);
+  const actionId = "notion.search";
+  rememberCatalogAction({ service: "notion", actionId, operationType: "read" });
+  await f.emit("call.requested", { callId: "execute", owner: { runId: "r1" },
+    capability: { kind: "tool", name: "integration_execute" }, input: { actionId } });
+  await f.advance(999);
+  assert.equal(f.writes().length, 1);
+  assert.deepEqual(f.all("chat.update"), []);
+  await f.advance(1);
+  assert.equal((await f.sent("chat.update")).text, "正在查 Notion…");
+  await f.settle();
+});
+
 test("Slack names the public app on an internal card and keeps a portable step in channel state", async t => {
   const f = await progressFixture(t);
   await requestApp(f);
@@ -969,7 +997,11 @@ for (const [reason, attrs] of [
     f.room.guest = reason === "guest";
     f.room.unavailable = reason === "unverified";
     if (reason === "no_reply") await callTool(f, "no_reply");
-    else await requestApp(f);
+    else {
+      await searchApp(f);
+      await f.advance(2_000);
+      await requestApp(f);
+    }
     await f.advance(12_000);
     await f.emit("turn.paused");
     assert.deepEqual(f.writes(), []);

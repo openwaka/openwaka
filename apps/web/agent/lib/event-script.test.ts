@@ -71,6 +71,12 @@ const webhook = { kind: "webhook", name: "Store", authMode: "hmac_sha256" } as c
 const handler = (scriptSource: string) => ({ title: "Large orders", instruction: "Report large orders.", handlerType: "script" as const, scriptSource });
 const noModel = (() => assert.fail("A script handler must not start an agent session.")) as unknown as RouteHandlerArgs["to"];
 
+/** Start the clock of a short limit once the sandbox is open. On a busy machine the limit could end before that, which is not a timeout. */
+async function runWithin(timeoutMs: number, input: { scriptSource: string; payload: string }) {
+  const sandbox = await openScriptSandbox({ timeoutMs, signal: new AbortController().signal });
+  return runEventScript({ ...input, timeoutMs }, { openSandbox: async () => sandbox });
+}
+
 async function workspace(t: TestContext) {
   // tsx loads the Web channel as CommonJS. Chat SDK exposes only its import condition.
   const hook = registerHooks({
@@ -92,7 +98,7 @@ async function workspace(t: TestContext) {
     const runs = [];
     for (let i = 0; i < count; i++) runs.push(...(await enqueueEvent(w.orgId, created.sourceId, 10)).runs);
     assert.equal(runs.length, count);
-    await dispatchEvents(noModel, runs, JSON.stringify(payload), { runScript: input => runEventScript({ ...input, timeoutMs }) });
+    await dispatchEvents(noModel, runs, JSON.stringify(payload), { runScript: input => timeoutMs ? runWithin(timeoutMs, input) : runEventScript(input) });
     return (await db.query.eventHandlerRun.findFirst({ where: { id: runs.at(-1)!.id } }))!;
   }
   const chat = async () => (await db.select().from(tables.chatStateLists).where(like(tables.chatStateLists.listKey, `%${w.memberId}%`)))
@@ -118,7 +124,7 @@ test("a script reads the event three ways, and neither the script nor the event 
 });
 
 test("script output is bounded and cleaned, and failures keep the end of the traceback", async () => {
-  const run = (scriptSource: string, timeoutMs?: number) => runEventScript({ scriptSource, payload: "{}", timeoutMs });
+  const run = (scriptSource: string) => runEventScript({ scriptSource, payload: "{}" });
   const [quiet, long, codes, failed, silent, flood, slow] = await Promise.all([
     run("print('  \\n ')"),
     run("print('a' + '😀' * 9000)"),
@@ -126,7 +132,7 @@ test("script output is bounded and cleaned, and failures keep the end of the tra
     run("import sys\nprint('partial')\nprint('x' * 9000, file=sys.stderr)\nraise ValueError('bad order')"),
     run("import sys\nsys.exit(3)"),
     run("while True: print('x' * 100000)"),
-    run("import time\ntime.sleep(600)", 1500),
+    runWithin(1500, { scriptSource: "import time\ntime.sleep(600)", payload: "{}" }),
   ]);
   assert.deepEqual(quiet, { ok: true, timedOut: false, exitCode: 0, output: null, stderr: "" });
   assert.ok(long.output!.length <= MAX_SCRIPT_OUTPUT_CHARS && long.output!.length > MAX_SCRIPT_OUTPUT_CHARS - 3);

@@ -941,12 +941,31 @@ test("the page estimates the checks that are left from the goal's own latest one
   assert.deepEqual(await credits(), { used: 1200, cap: 2400, checksLeft: 2 });
   const runs = await db.query.reminderOccurrence.findMany({ where: { reminderId: row.id }, orderBy: { scheduledAt: "asc" } });
   await db.insert(tables.message).values(runs.map(({ messageId }) => ({ id: randomUUID(), turnId: messageId!, organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant" as const, status: "done", finishedAt: new Date() })));
-  assert.deepEqual(await credits(), { used: 1200, cap: 2400, checksLeft: 3 });
+  assert.deepEqual(await credits(), { used: 1200, cap: 2400, checksLeft: 1 }, "use the highest completed check, even when the others are cheaper");
   await w.spend(row, 300);
   const [last] = await db.query.reminderOccurrence.findMany({ where: { reminderId: row.id }, orderBy: { scheduledAt: "desc" }, limit: 1 });
   await db.insert(tables.message).values({ id: randomUUID(), turnId: last!.messageId!, organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant", status: "done", finishedAt: new Date() });
-  assert.deepEqual(await credits(), { used: 1500, cap: 2400, checksLeft: 4 }, "the average of 100, 200 and 300");
+  await db.update(tables.reminder).set({ capMicros: BigInt(2500 * credit) }).where(eq(tables.reminder.id, row.id));
+  assert.deepEqual(await credits(), { used: 1500, cap: 2500, checksLeft: 2 }, "the oldest check has dropped out and the reference is higher than the last three");
   await db.insert(tables.message).values({ id: randomUUID(), turnId: last!.messageId!, organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant", status: "done", costMicrosUsd: 30 * credit });
-  assert.deepEqual(await credits(), { used: 1500, cap: 2400, checksLeft: 4, talk: 30 });
-  assert.deepEqual(await credits(w.bob), { used: 1500, cap: 2400, checksLeft: 4 });
+  assert.deepEqual(await credits(), { used: 1500, cap: 2500, checksLeft: 2, talk: 30 });
+  assert.deepEqual(await credits(w.bob), { used: 1500, cap: 2500, checksLeft: 2 });
+});
+
+test("the goal check estimate counts a continuation on the same check, with no change to the cap or spend", async t => {
+  const w = await shared(t), { row } = await w.begin();
+  const cap = (n: number) => db.update(tables.reminder).set({ capMicros: BigInt(n * credit) }).where(eq(tables.reminder.id, row.id));
+  const credits = async () => (await w.seen(w.ada, row.id)).credits;
+  await cap(1237);
+  await w.spend(row, 322);
+  const run = await db.query.reminderOccurrence.findFirst({ where: { reminderId: row.id } });
+  const base = { organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant" as const, status: "done" as const };
+  await db.insert(tables.message).values({ ...base, id: randomUUID(), turnId: run!.messageId!, finishedAt: new Date() });
+  assert.deepEqual(await credits(), { used: 322, cap: 1237, checksLeft: 1 }, "915 remaining does not promise two more checks");
+  await db.insert(tables.message).values({ ...base, id: randomUUID(), turnId: CHARGE_ROW_ID_PREFIX + run!.messageId!, costMicrosUsd: 329 * credit });
+  assert.deepEqual(await credits(), { used: 651, cap: 1237, checksLeft: 0 });
+  await cap(1302);
+  assert.deepEqual(await credits(), { used: 651, cap: 1302, checksLeft: 1 });
+  await cap(651);
+  assert.deepEqual(await credits(), { used: 651, cap: 651 });
 });

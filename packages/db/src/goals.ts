@@ -81,10 +81,10 @@ export async function goalTalkSpend(organizationId: string, id: string) {
   return row ? BigInt(row.spent) : null;
 }
 
-/** The average cost of the goal's latest three checks that ended, or null before one did. */
+/** The highest spend among the latest three completed checks with charges, or null before one finishes. */
 export async function goalCheckCost(organizationId: string, id: string) {
-  const [row] = await db.execute<{ average: string | null }>(sql`
-    SELECT round(AVG(spent))::text AS average FROM (
+  const [row] = await db.execute<{ highest: string | null }>(sql`
+    SELECT MAX(spent)::text AS highest FROM (
       SELECT SUM(round(charge."costMicrosUsd" * ${readCreditMarkup()}::numeric)) AS spent
       FROM reminder_occurrence o JOIN message charge ON charge."turnId" = ${CHARGE_ROW_ID_PREFIX} || o."messageId" AND charge.role = 'assistant'
       WHERE o."reminderId" = ${id} AND charge."organizationId" = ${organizationId}
@@ -92,7 +92,7 @@ export async function goalCheckCost(organizationId: string, id: string) {
       GROUP BY o.id ORDER BY o."scheduledAt" DESC LIMIT 3
     ) AS checks
   `, "objects");
-  return row?.average ? BigInt(row.average) : null;
+  return row?.highest ? BigInt(row.highest) : null;
 }
 
 async function saveStart(tx: Database, organizationId: string, id: string, turn?: string) {

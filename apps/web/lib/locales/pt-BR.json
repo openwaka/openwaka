@@ -551,6 +551,7 @@
   "goalsMore": "Mais ações",
   "goalsChecksLeft": "Verificações restantes: cerca de {count}",
   "goalsChecksNone": "O que resta pode não cobrir outra verificação",
+  "goalsChecksApproval": "O trabalho após a aprovação também consome créditos.",
   "goalsTalk": "Sua conversa com Waka, fora do limite",
   "goalsCapEdit": "Alterar limite",
   "goalsCapOut": "{cap} créditos usados, então parou aqui",

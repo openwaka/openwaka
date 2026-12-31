@@ -45,7 +45,7 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 - Lost your phone? Sign the app out in the web console, in Profile under [Signed-in devices](signed-in-devices.md), or in chat. Its notifications stop too. If the app was not used for about a week, it is no longer on the list but can still get notifications. **Sign out all others** stops those as well. The app shows the time you signed in to the browser you started it from.
 - Waka does not keep your recording. Turning it into text uses a small amount of [credits](credits-and-billing.md).
 - An Android phone gets no notifications. An iPhone gets them only if your Waka is set up for it, and otherwise the app does not ask you. Their text goes through Apple and can show on your lock screen. You still hear from Waka in your chat apps.
-- The web console has no list of all your jobs. Those that repeat are on its **Automations** page. A job’s conversation opens there from a result email, an Activity card or the details of a run.
+- The web console lists your conversations under **Recent** in the sidebar, and jobs that repeat on its **Automations** page.
 - Billing, member roles, team settings, tool permissions and publishing skills stay in the web console. See [tools and people](waka-app-tools.md).
 
 ## Common misconceptions

@@ -27,7 +27,6 @@ const NOT_CONVERTED = new Set([
   "components/chat-reply-parts.tsx",
   "components/chat-sign-in-card.tsx",
   "components/chat-skill-highlight.tsx",
-  "components/chat-starter-button.tsx",
   "components/chat-view.tsx",
   "components/checkout-view.tsx",
   "components/connector-access.tsx",

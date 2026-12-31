@@ -7,6 +7,7 @@ import { cn } from "cn";
 import { useCredits } from "@/components/starter-reward";
 import { Badge } from "@/components/ui/badge";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { useNow } from "@/hooks/use-now";
 import { dateLabel, soon, waited } from "@/lib/goal-days";
 import type { GoalDetail, GoalState, GoalSummary, GoalWatch } from "@/lib/goals";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -40,16 +41,6 @@ export const goalEnded = (goal: Pick<GoalSummary, "state">) => goal.state === "d
 export const goalRests = (goal: Pick<GoalSummary, "state">) => goal.state === "paused" || goalEnded(goal);
 /** At its cap a goal is paused, but only the person can end that, so it reads as waiting for them. */
 export const goalCapped = ({ state, credits }: GoalDetail) => state === "paused" && !!credits && credits.used >= credits.cap;
-
-/** The current time, fresh enough for "2 hours ago" and for a new day. */
-export function useNow() {
-  const [now, setNow] = React.useState(() => Date.now());
-  React.useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /** What a goal does next, in a few words. */
 export function useGoalWhen() {

@@ -12,12 +12,13 @@ import { useIsWide } from "@/hooks/use-mobile";
 import { useLocale } from "@/lib/i18n";
 
 /**
- * The sidebar beside the page: 248px with names beside the icons from 1024px on (`full`), else a narrow one, 88px with names
- * under the icons. Who chose icons only has 64px at every width.
+ * The sidebar beside the page: 88px with names under the icons. Who chose the wide one has 248px with names beside the icons
+ * and the conversations below, from 1024px on (`full`). Who chose icons only has 64px at every width.
  */
 export function useRail() {
-  const iconsOnly = useAppearance().appearance.sidebar === "icons";
-  const full = useIsWide() && !iconsOnly;
+  const { sidebar } = useAppearance().appearance;
+  const iconsOnly = sidebar === "icons";
+  const full = useIsWide() && sidebar === "wide";
   return { iconsOnly, full, width: full ? "15.5rem" : iconsOnly ? "4rem" : "5.5rem" };
 }
 

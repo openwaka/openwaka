@@ -26,6 +26,10 @@ export type GoalSummary = {
   steps: { done: number; total: number };
   title: string;
   state: GoalState;
+  createdAt: string;
+  pausedFor: "owner" | "credits" | "access" | null;
+  /** Only when the reader may open the successor of a handed-over goal. */
+  replacedBy?: string;
   progress: string | null;
   nextCheckAt: string | null;
   /** When a done or stopped goal ended. */

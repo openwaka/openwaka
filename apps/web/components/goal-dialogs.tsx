@@ -180,7 +180,7 @@ function HandoverForm({ people, busy, onClose, onAdd, onOffer }: { people: Peopl
 }
 
 export function GoalCapDialog({ open, onClose, ...props }: {
-  open: boolean; credits: { used: number; cap: number }; busy: boolean; onClose: () => void; onSave: (credits: number) => Promise<string | null>;
+  open: boolean; credits: { used: number; cap: number }; note?: React.ReactNode; busy: boolean; onClose: () => void; onSave: (credits: number) => Promise<string | null>;
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -192,8 +192,8 @@ export function GoalCapDialog({ open, onClose, ...props }: {
 }
 
 /** The dialog mounts it on each opening, so it starts from the saved cap. */
-function CapForm({ credits: { used, cap }, busy, onClose, onSave }: {
-  credits: { used: number; cap: number }; busy: boolean; onClose: () => void; onSave: (credits: number) => Promise<string | null>;
+function CapForm({ credits: { used, cap }, note, busy, onClose, onSave }: {
+  credits: { used: number; cap: number }; note?: React.ReactNode; busy: boolean; onClose: () => void; onSave: (credits: number) => Promise<string | null>;
 }) {
   const { t } = useLocale();
   const save = async (next: number) => {
@@ -210,6 +210,7 @@ function CapForm({ credits: { used, cap }, busy, onClose, onSave }: {
             <DialogDescription>{t("goalsCapDesc")}</DialogDescription>
           </DialogHeader>
           <div>{field}{error}</div>
+          {note}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
             <Button type="submit" disabled={busy} focusableWhenDisabled>{t("save")}</Button>

@@ -6,7 +6,7 @@ import { cn } from "cn";
 
 import { TeammatePicker } from "@/components/connector-access";
 import { GoalCapDialog, GoalPeopleRemoveDialog, GoalShareDialog } from "@/components/goal-dialogs";
-import { goalEnded } from "@/components/goal-parts";
+import { GoalChecksLeft, goalEnded } from "@/components/goal-parts";
 import { scheduleText } from "@/components/reminder-parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -505,6 +505,7 @@ export function GoalCapModalLoader({
     <GoalCapDialog
       open
       credits={goal.credits}
+      note={<GoalChecksLeft checksLeft={goal.credits.checksLeft} className="text-2sm" />}
       busy={busy}
       onClose={onClose}
       onSave={async (capCredits) => {

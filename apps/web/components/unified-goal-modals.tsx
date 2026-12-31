@@ -29,7 +29,7 @@ import { cn } from "cn";
 
 import { EventDestination, appNames, canDeliver, deliveryFields, eventRoot, useEventChoices, type Selection } from "@/components/event-form-fields";
 import { GoalCapDialog, GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
-import { goalEnded } from "@/components/goal-parts";
+import { GoalChecksLeft, goalEnded } from "@/components/goal-parts";
 import { useNow } from "@/hooks/use-now";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
@@ -346,11 +346,12 @@ export function GoalDetailModal({
                     </DropdownMenuItem>
                   ) : null}
                   {canCap && goal.credits ? (
-                    <DropdownMenuItem onClick={() => setSubDialog("cap")} className="justify-between gap-3">
+                    <DropdownMenuItem onClick={() => setSubDialog("cap")} className="flex-wrap justify-between gap-x-3 gap-y-0.5">
                       <span>{t("goalsCap")}</span>
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {formatCredits(goal.credits.used)} / {formatCredits(goal.credits.cap)}
                       </span>
+                      <GoalChecksLeft checksLeft={goal.credits.checksLeft} brief className="basis-full text-xs" />
                     </DropdownMenuItem>
                   ) : null}
                   {canHandover ? (
@@ -583,6 +584,7 @@ export function GoalDetailModal({
           <GoalCapDialog
             open={subDialog === "cap"}
             credits={goal.credits}
+            note={<GoalChecksLeft checksLeft={goal.credits.checksLeft} className="text-2sm" />}
             busy={busy}
             onClose={() => setSubDialog(null)}
             onSave={(capCredits) => applyChange({ action: "cap", capCredits })}

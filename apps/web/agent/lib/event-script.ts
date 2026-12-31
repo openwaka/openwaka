@@ -1,5 +1,5 @@
 import { logEvent } from "../../lib/event-log";
-import { openScriptSandbox, type SandboxLike } from "./script-sandbox";
+import { openScriptSandbox, type SandboxLike, ScriptOutputLimitError } from "./script-sandbox";
 
 export const EVENT_SCRIPT_TIMEOUT_MS = 10 * 60_000;
 export const MAX_SCRIPT_OUTPUT_CHARS = 8_000;
@@ -67,8 +67,11 @@ export async function runEventScript(
       return { ok: false, timedOut: false, unavailable: false, exitCode, output: null, error: diagnostics || "Script exited with code " + exitCode + "." };
     }
     return { ok: true, timedOut: false, exitCode, output: clip(clean(stdout), MAX_SCRIPT_OUTPUT_CHARS) || null, stderr: diagnostics };
-  } catch {
+  } catch (error) {
     abortSignal?.throwIfAborted();
+    if (error instanceof ScriptOutputLimitError) {
+      return { ok: false, timedOut: false, unavailable: false, exitCode: null, output: null, error: error.message };
+    }
     if (sandbox && deadline.signal.aborted) {
       return { ok: false, timedOut: true, unavailable: false, exitCode: null, output: null, error: "Script timed out after " + duration(timeoutMs) + "." };
     }

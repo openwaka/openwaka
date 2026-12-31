@@ -1,4 +1,4 @@
-import { db, parseWebThreadId } from "@waka/db";
+import { db, eventSourceAllowsExternal, parseWebThreadId } from "@waka/db";
 
 import { cloudBrowserSwitch, isMemberCustomToolsAllowed } from "../../lib/api/team-settings";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
@@ -515,6 +515,14 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
   if (policy?.enabled && !policy.workspaceAllowExternal) throw new Error("slack_external_paused");
   if (!teamAllowed || (auth.current?.attributes.scheduledVisibility !== "org" && audience !== "direct")) {
     throw new Error(current.unanswered ? "slack_unavailable" : "slack_task_audience_unavailable");
+  }
+  const eventRunId = auth.current?.attributes.eventRunId;
+  if (audience === "external" && eventRunId !== undefined) {
+    const organizationId = memberScope(auth)?.orgId;
+    const run = organizationId && typeof eventRunId === "string" && await db.query.eventHandlerRun.findFirst({
+      where: { organizationId, id: eventRunId }, columns: { sourceId: true },
+    });
+    if (!run || !await eventSourceAllowsExternal(organizationId, run.sourceId)) throw new Error("slack_task_audience_unavailable");
   }
   if (slackNeedsReview(current, true)) {
     if (!recipient) throw new Error("slack_preview_requires_member");

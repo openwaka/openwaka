@@ -29,6 +29,8 @@ Por padrão, os resultados vão para o chat em que você fez o pedido. Ao criar 
 
 Todos no canal ou no grupo podem ler os resultados, inclusive mensagens privadas e dados da conta de origem. O agente pode consultar essa conta enquanto você tiver acesso. Suas outras contas pessoais, arquivos, notas e memórias ficam de fora. Canais e grupos do Teams recebem só automações da equipe, e nada enquanto houver alguém de fora. Em canais externos do Slack, aprove a prévia em particular antes da publicação, a menos que o envio automático esteja ativo. Uma pausa no espaço de trabalho bloqueia o envio.
 
+Para enviar avisos de um aplicativo a um canal externo do Slack, use uma conta da equipe liberada para canais externos. Resultados de contas pessoais e de monitoramentos privados ficam na equipe. O Setall verifica a permissão antes de enviar, mesmo com o envio automático ativado.
+
 Se a verificação de acesso falhar, a Setall interrompe o envio e avisa uma vez pelo chat na web e pela DM do Slack vinculada. Se os resultados vão para o Teams, avisa também no seu chat privado de lá. Quando a janela de 24 horas do WhatsApp fechar, responda a um único aviso para receber os resultados pendentes em ordem, com seus títulos. Eles expiram em sete dias.
 
 ## Como usar

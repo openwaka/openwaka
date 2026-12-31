@@ -358,12 +358,13 @@ function OverviewRowItem({
 
         {/* Col 2: Schedule / Trigger / Stopped reason */}
         <div className="min-w-0 pl-12 text-sm text-foreground sm:pl-0">
-          <p className={cn("truncate", !row.running && "text-muted-foreground")}>{whenText}</p>
+          <p title={whenText} className={cn("truncate", !row.running && "text-muted-foreground")}>{whenText}</p>
         </div>
 
         {/* Col 3: Latest result + time (errors in red, O1) */}
         <div className="min-w-0 pl-12 sm:pl-0">
           <p
+            title={result.text}
             className={cn(
               "truncate text-2sm",
               result.isError

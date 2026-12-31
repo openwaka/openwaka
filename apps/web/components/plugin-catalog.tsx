@@ -17,6 +17,7 @@ import { Badge } from "./ui/badge";
 import { PageLoadError } from "./page-header";
 import { PluginStatus, PluginUpdates, type PluginCheck } from "./plugin-updates";
 import { PageSkeleton } from "./connector-accounts";
+import { SectionCount } from "./connector-shared";
 
 type PackageInfo = {
   name: string; displayName?: string; description?: string; author?: string; version?: string; icon?: string; license?: string;
@@ -172,7 +173,10 @@ export function InstalledPlugins({ catalog }: { catalog: Catalog }) {
   const { visible } = catalog;
   if (!visible?.length) return null;
   return <section aria-labelledby="installed-plugins" className="space-y-3">
-    <h2 id="installed-plugins" className="text-md font-semibold">{t("pluginInstalled")} · {visible.length}</h2>
+    <div className="flex items-center gap-2">
+      <h2 id="installed-plugins" className="text-md font-semibold text-foreground">{t("pluginInstalled")}</h2>
+      <SectionCount count={visible.length} />
+    </div>
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{visible.map((item, i) =>
       <Link key={item.id} href={"/connector?plugin=" + item.id}
         onNavigate={() => openCatalogItem("plugins", i, catalog.searching ? "search" : "browse", catalog.orgId)}

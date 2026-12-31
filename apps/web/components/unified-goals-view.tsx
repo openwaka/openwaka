@@ -1240,7 +1240,7 @@ function UnifiedGoalRow({
               ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
-        ) : null}
+        ) : visibilityText ? <span aria-hidden className="size-7" /> : null}
       </div>
     </li>
   );

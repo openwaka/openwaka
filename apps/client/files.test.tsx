@@ -58,6 +58,8 @@ async function enter(app: App, [account, files] = ["Your account", "Files"]) {
   else {
     await app.press(`role:button[${account}]`);
     await app.press(`id:account-panel >> role:button[${files}]`);
+    // Until it has slid away, it covers the page.
+    await app.waitFor("id:account-panel", { state: "gone" });
   }
   await app.waitFor("id:files");
 }

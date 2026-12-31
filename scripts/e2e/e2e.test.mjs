@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import { startFakeConnector } from "./fake-connector.mjs";
 import { startFakeSlack } from "./fake-slack.mjs";
 import { startMemberEvals } from "./member-evals.mjs";
 import { localDatabaseUrl } from "../local-db.mjs";
+import { root } from "../root-env.mjs";
 import { BUILD_DIR, BUILD_ENV, PLACEHOLDERS, assertPlaceholders, withOwnValues } from "./one-build.mjs";
 import { splitSpecs } from "./split.mjs";
 import { assertLocalOnly, buildStackEnv } from "./stack.mjs";
@@ -50,6 +52,32 @@ test("the parts of a run cover every spec once, with or without a time, and shar
   for (let part = 1; part <= 10; part++) {
     assert.equal(splitSpecs(specs, { part, total: 10 }).filter((file) => slowest.includes(file)).length, 1);
   }
+});
+
+// The specs run once a day on main, so a pull request that renames the product in a text does not see that a spec still waits for
+// the old one. This finds a text that a spec looks for and that the app has only under its other name.
+test("no spec looks for a text under the product's other name", () => {
+  const files = (...paths) => execFileSync("git", ["ls-files", "-z", "--", ...paths], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+  const read = (file) => readFileSync(join(root, file), "utf8");
+  const app = files("apps/web/**/*.ts", "apps/web/**/*.tsx", "apps/web/**/*.json", "packages/**/*.ts")
+    .filter((file) => !/\.test\.|\/evals\//.test(file)).map(read).filter((text) => /Waka|Setall/.test(text)).join("\n").replace(/\\n|\s+/g, " ");
+  // A placeholder in the app stands for one word or for nothing, as in "Add Waka to {app}" and "Hi{name}, I’m Setall".
+  const [marked, bare] = ["\0", ""].map((mark) => app.replace(/\{\w+\}|\$\{[^{}]*\}/g, mark));
+  const has = (text) => app.includes(text) || bare.includes(text) || text.split(" ").some((word, at, words) =>
+    words.length > 2 && !/Waka|Setall/.test(word) && marked.includes(words.with(at, "\0").join(" ")));
+  const other = { Waka: "Setall", Setall: "Waka" }, stale = [];
+  for (const file of files("scripts/e2e/specs/*.spec.mjs")) {
+    for (const [index, line] of read(file).split("\n").entries()) {
+      // What a locator or a comparison waits for, and regular expressions. Other texts are what a spec writes itself.
+      for (const [, , text, pattern] of line.matchAll(/(?:getBy\w+\(|hasText: |name: |title\(\), |=== )(["'`])((?:\\.|(?!\1).)*)\1|\/((?:\\.|[^/\\])+)\//g)) {
+        for (const part of text?.split(/\$\{[^}]*\}/) ?? pattern.split(/\\[a-z][*+?]?|[()^$|[\]*+?{}]/)) {
+          const words = part.replaceAll("\\", "").trim(), name = /\b(?:Waka|Setall)\b/.exec(words)?.[0];
+          if (name && words !== name && !has(words) && has(words.replaceAll(name, other[name]))) stale.push(`${file}:${index + 1} ${words}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(stale, [], "Read the text from the app (scripts/e2e/copy.mjs) or write it as the app has it now.");
 });
 
 test("a server that starts from the one build gets its own values, and none that the build cannot hold", () => {

@@ -229,7 +229,12 @@ test("skills: returning after the submissions response arrived on another page c
     await mine.waitFor();
     await published.click();
     await page.getByText("Check the published product photos.", { exact: true }).waitFor();
+    const path = "/api/orgs/" + team.id + "/skill-submissions/mine";
+    // The cached row may appear before the first refresh. Finish that read before publishing.
+    const initial = page.waitForResponse(response => new URL(response.url()).pathname === path);
     await page.goBack();
+    const before = await initial;
+    t.assert.equal((await before.json()).submissions[0].id, id);
     await mine.waitFor();
     const detail = await t.api(admin, "/api/orgs/" + team.id + "/skill-submissions/" + id);
     const result = await t.api(admin, "/eve/v1/skill-review", {
@@ -238,7 +243,6 @@ test("skills: returning after the submissions response arrived on another page c
     t.assert.equal(result.submission.status, "published");
 
     // Finish the request while the list is unmounted, then come back through the same workbench.
-    const path = "/api/orgs/" + team.id + "/skill-submissions/mine";
     const release = Promise.withResolvers();
     let started = false;
     await page.route(url => url.pathname === path && !url.search, async route => {

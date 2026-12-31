@@ -7,7 +7,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { notifyCreditBalance } from "../../lib/api/billing-balance";
 import { keepVideoResult } from "./aisa-video-delivery";
 import { record, type MemberAuth } from "./tool-support";
-import { MAX_CHARGE_MICROS, ensureChargeAnchor, sendSpendNotification, turnChargeAnchor, writeChargeRow } from "./turn-credits";
+import { MAX_CHARGE_MICROS, ensureChargeAnchor, reduceAisaHold, sendSpendNotification, turnChargeAnchor, writeChargeRow } from "./turn-credits";
 
 export type AisaSettlement = {
   status: "pending" | "settled";
@@ -72,6 +72,8 @@ export async function registerAisaAsyncJob(input: {
   jobId: string;
   heldMicros: number;
   readCall: AisaAsyncReadCall | null;
+  /** Replace the submitted share of the temporary quote in the same transaction as the job. */
+  transfer?: { holdId: string; remaining: bigint };
   /** When a social post is due. Only a post has it, and only a post can be submitted again. */
   dueAt?: Date;
 }): Promise<boolean> {
@@ -84,15 +86,13 @@ export async function registerAisaAsyncJob(input: {
     const { dueAt } = input;
     return await transaction(async tx => {
       await ensureChargeAnchor(tx, { organizationId: scope.orgId, anchorId, chatId, userId: scope.userId });
-      if (dueAt) {
-        const held = await holdSocialPost({ postId: input.jobId, organizationId: scope.orgId, anchorMessageId: anchorId, heldMicros: BigInt(input.heldMicros), dueAt }, tx);
-        if (!held) throw new Error("This post cannot be held.");
-        return held;
-      }
-      return recordAisaAsyncJob({
-        jobId: input.jobId, organizationId: scope.orgId, anchorMessageId: anchorId,
-        heldMicros: BigInt(input.heldMicros), readCall: input.readCall,
-      }, tx);
+      const job = { organizationId: scope.orgId, anchorMessageId: anchorId, heldMicros: BigInt(input.heldMicros) };
+      const created = dueAt
+        ? await holdSocialPost({ ...job, postId: input.jobId, dueAt }, tx)
+        : await recordAisaAsyncJob({ ...job, jobId: input.jobId, readCall: input.readCall }, tx);
+      if (dueAt && !created) throw new Error("This post cannot be held.");
+      if (created && input.transfer) await reduceAisaHold(tx, scope.orgId, input.transfer.holdId, input.transfer.remaining);
+      return created;
     });
   } catch {
     logUnreconciledAisaJob("record_failed", { orgId, jobId: input.jobId, heldMicros: input.heldMicros });

@@ -1,5 +1,5 @@
 import { waitUntil } from "@vercel/functions";
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditUsd, requireRow, tables, webThreadId } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, aisaHoldPrefix, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditCommitments, readCreditMarkup, readCreditUsd, requireRow, tables, webThreadId } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -121,7 +121,6 @@ export async function hasCompetingLowBalanceLease(input: {
   return ownToken === null ? true : holder !== ownToken;
 }
 
-const AISA_CREDIT_HOLD_KEY_PREFIX = "aisa-credit-hold";
 const AISA_CREDIT_HOLD_TTL_MS = 10 * 60_000;
 
 /**
@@ -135,26 +134,18 @@ export function aisaCreditHoldId(sessionId: string, callId: string) {
 }
 
 export async function reserveAisaCredits(input: { orgId: string; holdId: string; micros: bigint }) {
-  const keyPrefix = AISA_CREDIT_HOLD_KEY_PREFIX + ":" + input.orgId;
+  const keyPrefix = aisaHoldPrefix(input.orgId);
   return transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${keyPrefix}, 0))`);
-    // Read the holds before the balance. Settlement debits the balance first and releases the hold after, so a
-    // settlement that lands between these two reads is counted twice (refusing too much), never missed.
-    const [row] = await tx.execute<{ held: string | null }>(sql`
-      SELECT SUM(value::numeric)::text AS held FROM chat_state_cache
-      WHERE key_prefix = ${keyPrefix} AND cache_key <> ${input.holdId} AND expires_at > now()
-    `, "objects");
-    const held = BigInt(row?.held ?? "0");
-    // Unsettled jobs hold credits too; `jobHeld` tells the caller when they, not other batches, are in the way.
-    const credits = await readAvailableCredits(input.orgId, tx);
-    const balance = credits.available;
-    if (input.micros > balance - held) return { ok: false as const, balance, held, jobHeld: credits.held };
+    const { balance: total, jobs: jobHeld, calls: held } = await readCreditCommitments(input.orgId, tx, readCreditMarkup(), input.holdId);
+    const balance = total > jobHeld ? total - jobHeld : BigInt(0);
+    if (input.micros > balance - held) return { ok: false as const, balance, held, jobHeld };
     await tx.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at, updated_at)
       VALUES (${keyPrefix}, ${input.holdId}, ${input.micros.toString()}, now() + (${AISA_CREDIT_HOLD_TTL_MS} * interval '1 millisecond'), now())
       ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
     `);
-    return { ok: true as const, balance, held, jobHeld: credits.held };
+    return { ok: true as const, balance, held, jobHeld };
   });
 }
 
@@ -175,10 +166,21 @@ export function creditHoldRefusal(needed: bigint, hold: { balance: bigint; held:
     : { reason: hold.jobHeld > BigInt(0) ? "held_by_pending_jobs" as const : "quote_exceeds_balance" as const, message: creditsShortMessage(needed, hold.balance, hold.jobHeld) };
 }
 
-export async function releaseAisaCredits(input: { orgId: string; holdId: string }) {
-  await db.execute(sql`
-    DELETE FROM chat_state_cache WHERE key_prefix = ${AISA_CREDIT_HOLD_KEY_PREFIX + ":" + input.orgId} AND cache_key = ${input.holdId}
-  `);
+/** Shrink an existing quote without adding time or recreating a settled reservation. */
+export async function reduceAisaHold(tx: Database, orgId: string, holdId: string, remaining: bigint) {
+  const prefix = aisaHoldPrefix(orgId);
+  if (remaining <= BigInt(0)) {
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${prefix} AND cache_key = ${holdId}`);
+  } else {
+    await tx.execute(sql`
+      UPDATE chat_state_cache SET value = ${remaining.toString()}
+      WHERE key_prefix = ${prefix} AND cache_key = ${holdId} AND value::numeric > ${remaining.toString()}::numeric
+    `);
+  }
+}
+
+export function releaseAisaCredits(input: { orgId: string; holdId: string }) {
+  return reduceAisaHold(db, input.orgId, input.holdId, BigInt(0));
 }
 
 export function costMicros(value: unknown, multiplier = 1): number {
@@ -323,6 +325,7 @@ export async function recordTurnCharge(input: {
   markup?: string;
   /** The model a model charge paid for, with its tokens. Absent for paid data. */
   model?: { id: string; inputTokens: number; cachedInputTokens: number; outputTokens: number };
+  settleHold?: { holdId: string; remaining: bigint };
   noTurn?: boolean;
 }, notify = notifyCreditBalance) {
   const { auth, sessionId, turnId, chargeId, costMicrosUsd, model, noTurn } = input;
@@ -342,9 +345,13 @@ export async function recordTurnCharge(input: {
       return;
     }
 
-    const result = await transaction(tx => writeChargeRow(tx, {
-      organizationId: scope.orgId, anchorId, chatId, userId: scope.userId, id, costMicrosUsd, markup, model, noTurn,
-    }));
+    const result = await transaction(async tx => {
+      const charge = await writeChargeRow(tx, {
+        organizationId: scope.orgId, anchorId, chatId, userId: scope.userId, id, costMicrosUsd, markup, model, noTurn,
+      });
+      if (input.settleHold) await reduceAisaHold(tx, scope.orgId, input.settleHold.holdId, input.settleHold.remaining);
+      return charge;
+    });
     sendSpendNotification(scope.orgId, result?.notification, notify);
     return result?.deduction;
   } catch (error) {
@@ -364,9 +371,17 @@ export async function recordAisaCallCharge(input: {
   turnId: string;
   callId: string;
   billedMicros: unknown;
+  /** The unconfirmed share of this batch, before markup. */
+  pendingMicros?: number;
   markup?: string;
 }, notify = notifyCreditBalance): Promise<{ exhausted: boolean }> {
   const chunks = splitChargeMicros(input.billedMicros);
+  const holdId = aisaCreditHoldId(input.sessionId, input.callId);
+  const remaining = markedUpMicros(input.pendingMicros ?? 0, input.markup);
+  if (input.billedMicros === 0) {
+    const scope = memberScope(input.auth);
+    if (scope) await reduceAisaHold(db, scope.orgId, holdId, remaining);
+  }
   let exhausted = false;
   for (const [index, costMicrosUsd] of chunks.entries()) {
     const charge = await recordTurnCharge({
@@ -376,6 +391,7 @@ export async function recordAisaCallCharge(input: {
       chargeId: index === 0 ? "aisa:" + input.callId : "aisa:" + input.callId + ":" + index,
       costMicrosUsd,
       markup: input.markup,
+      settleHold: index === chunks.length - 1 ? { holdId, remaining } : undefined,
     }, notify);
     if (charge && charge.after <= BigInt(0)) exhausted = true;
   }

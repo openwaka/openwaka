@@ -71,7 +71,7 @@ export function fetchOrgBillingUsage(orgId: string, range: UsageRange, self = fa
   return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}${self ? "&scope=self" : ""}`);
 }
 
-/** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */
+/** The team's balance and, while credits are reserved, the available amount. No Stripe call. */
 export async function fetchOrgBillingBalance(orgId: string) {
   return getJson(`/api/orgs/${orgId}/billing?view=balance`);
 }

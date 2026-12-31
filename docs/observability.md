@@ -30,7 +30,7 @@ The [weekly automation summary](scheduled-tasks.md#weekly-summaries-and-automati
 
 Both [goal](scheduled-tasks.md#goals) start flags default to on and use only `team.id`. `web-goals` controls starts in web chat and Microsoft Teams. `slack-goals` controls starts in Slack. Turning either flag off leaves existing goals running. The console shows **Goals** when either flag is on or a goal is visible to the member. Slack need not be connected.
 
-The combined goals list flag `unified-goals` defaults to off and uses only `team.id`. [Team context](../apps/web/lib/api/me-context.ts) returns `unifiedGoals: true` only for an enabled team when the console requests `?unifiedGoals=1`. This leaves older tabs and native clients unchanged. The flag does not control starts or scheduled checks.
+The combined goals list flag `unified-goals` defaults to off and uses only `team.id`. [Team context](../apps/web/lib/api/me-context.ts) returns `unifiedGoals: true` only for an enabled team when the console requests `?unifiedGoals=1`. This leaves older tabs and native clients unchanged. It also selects [combined chat management](scheduled-tasks.md#managing-work-in-chat) once per interactive turn. Starts and scheduled checks are unchanged.
 
 The [Asaas](integrations.md#asaas) flag `asaas-pix` defaults to off and uses only `team.id`. While it is off, an admin can still disconnect a saved key.
 

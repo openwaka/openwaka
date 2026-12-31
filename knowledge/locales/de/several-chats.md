@@ -1,7 +1,7 @@
 ---
 id: several-chats
 title: Mehrere Web-Chats
-summary: Getrennte Chats mit Waka in der Web-Konsole: einen neuen beginnen, wechseln, während Waka arbeitet, was die Punkte in der Liste bedeuten und was beim Löschen passiert.
+summary: Getrennte Chats mit Waka in der Web-Konsole: einen neuen beginnen, wechseln, während Waka arbeitet, die Punkte in der Liste, Chats suchen, umbenennen, anheften, archivieren und löschen.
 ---
 
 ## Überblick
@@ -16,16 +16,23 @@ Neben Ihrem Hauptchat können Sie weitere private Chats mit dem Waka Ihres Teams
 ## Verwendung
 
 - **Beginnen.** Klicken Sie auf **+** neben Chat in der Seitenleiste. Am Handy oder in einem schmalen Fenster geht es auch mit dem Stift oben rechts. Die erste Zeile, die Sie senden, wird zum Titel. Ein Chat ohne Nachricht wird nicht gespeichert.
-- **Finden.** „Zuletzt“ in der Seitenleiste listet Ihre anderen Chats auf, den neuesten zuerst. Am Handy öffnen Sie dafür das Menü, in einem schmalen Fenster die Schaltfläche oben links.
+- **Alle sehen.** „Zuletzt“ in der Seitenleiste listet Ihre anderen Chats auf, den neuesten zuerst. Am Handy öffnen Sie dafür das Menü, in einem schmalen Fenster die Schaltfläche oben links.
+- **Suchen.** Klicken Sie auf die Lupe über der Liste oder drücken Sie auf jeder Seite der Konsole Cmd+K am Mac und Strg+K an anderen Computern. Geben Sie ein Wort aus dem Titel oder aus einer Nachricht ein. Auch archivierte Chats und der Hauptchat werden durchsucht. Mit den Pfeiltasten und der Eingabetaste öffnen Sie einen Treffer. Die Suche findet auch die Seiten der Konsole.
 - **Wechseln.** Öffnen Sie jederzeit einen anderen Chat, auch während Waka arbeitet. Waka macht weiter, und die Antwort erscheint nur in dem Chat, in dem Sie gefragt haben.
 - **Neues erkennen.** Ein drehender Kreis heißt, dass Waka in diesem Chat arbeitet, ein gelber Punkt, dass Waka auf Ihre Antwort wartet, ein blauer, dass es eine neue Antwort gibt. Chat zeigt dasselbe für den Hauptchat, während ein anderer offen ist.
 - **Zurückkommen.** Die Zurück-Taste des Browsers, ein Lesezeichen oder ein Neuladen öffnet denselben Chat. Ergebnis-E-Mails, Karten unter [Aktivität](activity.md) und die Details einer Ausführung führen zu dem Chat, in dem die Arbeit stattfand.
-- **Löschen.** Zeigen Sie auf den Chat, öffnen Sie sein Menü **⋯** und wählen Sie „Löschen“. Waka sagt vorher, wenn dabei auch Automatisierungen enden.
+- **Umbenennen, anheften, archivieren oder löschen.** Zeigen Sie auf den Chat und öffnen Sie sein Menü **⋯**. Am Handy oder in einem schmalen Fenster hat der geöffnete Chat dieses Menü auch oben.
+  - „Umbenennen“ gibt dem Chat einen anderen Titel. Er bleibt dann so, und eine Automatisierung im Chat behält ihren eigenen Namen.
+  - „Anheften“ hält den Chat ganz oben unter „Angeheftet“, den zuletzt angehefteten zuerst.
+  - „Archivieren“ legt den Chat am Ende der Liste unter „Archiviert“ ab. Einige Sekunden lang können Sie das rückgängig machen, und im Menü holt „Aus dem Archiv holen“ ihn jederzeit zurück.
+  - „Löschen“ entfernt ihn endgültig. Waka sagt vorher, wenn dabei auch Automatisierungen enden.
 
 ## Grenzen
 
 - Beim Löschen eines Chats werden seine Nachrichten gelöscht und die [Automatisierungen](scheduled-tasks.md) beendet, die Sie darin erstellt haben. Das lässt sich nicht rückgängig machen. Die Automatisierung eines Teammitglieds läuft weiter. Hochgeladene Dateien bleiben in Ihren privaten Dateien.
-- Der Hauptchat lässt sich nicht löschen.
+- Der Hauptchat lässt sich nicht umbenennen, anheften, archivieren oder löschen.
+- Ein archivierter Chat behält seine Nachrichten so lange wie jeder andere, und seine Automatisierungen laufen weiter. Er kehrt von selbst in die Liste zurück, wenn Waka darin schreibt. Ein Chat, der auf Ihre Antwort wartet, lässt sich nicht archivieren.
+- Die Suche listet bis zu 30 Chats mit einer passenden Nachricht auf. Verfallene Nachrichten findet sie nicht.
 - Jeder Chat zeigt die letzten 500 Nachrichten. Nach 90 Tagen ohne neue Nachricht verfallen sie. Der Chat selbst bleibt in der Liste.
 - Waka liest keinen Chat, während er in einem anderen antwortet. Ihre Dateien, Verbindungen und was Waka sich über Sie merkt, gelten in allen.
 - Nicht gesendeter Text und Dateien bleiben beim Wechsel in ihrem Chat. Beim Verlassen der Seite Chat gehen sie verloren.

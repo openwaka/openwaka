@@ -1195,7 +1195,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (!userId) throw new Error("A linked member's chat is required.");
     const audience = await connectorAudience(ctx.session.auth, input.scope);
     const visible = (await accounts(ctx.session.auth, input.service, input.scope)).filter(a => a.scope === input.scope);
-    const unnamed = input.scope === "personal" && (audience === "mixed" || audience === "personal") && !input.account;
+    const unnamed = !input.account && audience !== "external-team" && audience !== "event-source";
     const matches = unnamed ? visible : input.account ? matchAccountsByName(visible, input.account, a => a.label) : [];
     if (!matches.length) await requireGoalApproval(ctx.session.auth, visible, input.service, input);
     if (unnamed && matches.length > 1) throw new Error(`Choose an account: ${JSON.stringify(accountViews(matches, audience, true))}`);
@@ -1499,7 +1499,11 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             const input = parseToolInput(connectorBatch, ctx.toolInput);
             const { account, orgId, userId, actions, consent, audience } = await resolveBatch(input, ctx);
             const language = await approvalLocale(input.language, ctx.session.auth);
-            const prompt = batchPrompt({ ...input, language, channelService: consent && formatProviderName(account.provider), sharedBy: account.sharedBy, direct: audience === "direct" && !ctx.session.parent }, ctx.session.auth.current?.authenticator, actions);
+            const label = audience === "direct" || account.scope === "team" ? account.label : input.account;
+            const prompt = batchPrompt({
+              ...input, account: label, language, channelService: consent && formatProviderName(account.provider),
+              sharedBy: account.sharedBy, direct: audience === "direct" && !ctx.session.parent,
+            }, ctx.session.auth.current?.authenticator, actions);
             approvalPrompts.set(ctx.callId, prompt);
             await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), pinFor(prompt, connectorFingerprint(input, account)));
             return decision;

@@ -1,12 +1,8 @@
 // Several conversations in the web console: a new one, switching while Waka works, reload and Back, deleting, a phone and a narrow window.
-import { createServer } from "node:http";
-import { once } from "node:events";
-
 import { visitorPage } from "../analytics-page.mjs";
+import { startGateway } from "../fake-gateway.mjs";
 import { test } from "../harness.mjs";
 
-const modelId = "anthropic/claude-sonnet-5.5";
-const INTRO = "Hi Ada, I'm Waka, your team's AI coworker. Ask me anything, or give me something to do.";
 const SUPPLIERS = "Compare our two packaging suppliers for next quarter", LAUNCH = "Draft the plan for the March launch", WEEKLY = "Which orders are still open?";
 const STEPS = "List every step until the launch";
 const SUPPLIERS_ZH = "对比我们的两家包装供应商，看下个季度选哪家";
@@ -18,63 +14,19 @@ const ANSWERS = {
   [WEEKLY]: ["", "Four orders are open. Two of them wait for the grey throw, which arrives on Thursday."],
 };
 
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } };
-const finish = (unified = "stop") => sse({ type: "finish", finishReason: { unified }, providerMetadata: { gateway: { cost: "0.00008" } }, usage });
-const words = (text) => sse({ type: "text-delta", id: "r", delta: text });
-const reply = (text) => sse({ type: "text-start", id: "r" }) + words(text) + sse({ type: "text-end", id: "r" }) + finish();
-
-/** A fake AI Gateway. What the test holds gets its first words at once and the rest when the test releases it. */
-async function startGateway() {
-  const holds = new Map();
-  const server = createServer(async (req, res) => {
-    if (req.url === "/v1/models/catalog") {
-      return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }], providerAliases: {},
-      }));
-    }
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    if (req.method !== "POST" || !req.url.endsWith("/language-model")) return res.writeHead(404).end();
-    const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
-    const said = (prompt.filter((message) => message.role === "user").at(-1)?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
-    res.writeHead(200, { "content-type": "text/event-stream" });
-    if (said.includes("opened web chat")) return res.end(reply(INTRO));
-    if (said.includes("region") && !JSON.stringify(prompt).includes("tool-result")) {
-      return res.end(sse({ type: "tool-call", toolCallId: "ask", toolName: "ask_question", input: JSON.stringify({
-        question: "Which region do you mean?", options: [{ label: "Europe", description: "European sales." }, { label: "Asia", description: "Asian sales." }],
-      }) }) + finish("tool-calls"));
-    }
-    const [key, [first, rest]] = Object.entries(ANSWERS).find(([question]) => said.includes(question)) ?? [said, ["", `You said: ${said}`]];
-    const held = holds.get(key);
-    if (!held) return res.end(reply(first + rest));
-    res.write(sse({ type: "text-start", id: "r" }) + (first ? words(first) : ""));
-    await held.promise;
-    res.end(words(rest) + sse({ type: "text-end", id: "r" }) + finish());
-  }).listen(0, "127.0.0.1");
-  await once(server, "listening");
-  return {
-    origin: `http://127.0.0.1:${server.address().port}`,
-    hold: (key) => { holds.set(key, Promise.withResolvers()); },
-    release: (key) => { holds.get(key).resolve(); holds.delete(key); },
-    async stop() {
-      for (const { resolve } of holds.values()) resolve();
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
-    },
-  };
-}
+/** A question of Waka's, which waits for a click. */
+const asks = (said) => said.includes("region") ? { name: "ask_question", input: {
+  question: "Which region do you mean?", options: [{ label: "Europe", description: "European sales." }, { label: "Asia", description: "Asian sales." }],
+} } : null;
 
 test("web chat keeps several conversations apart, on a wide screen, a narrow one and a phone", async (t) => {
   const ada = await t.user("Ada Reed");
   const team = await t.team(ada, "Northshore");
-  const gateway = await startGateway();
+  const gateway = await startGateway(ANSWERS, asks);
   let web;
   try {
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
-    web = await t.stack.startWeb("web-conversations", {
-      ...stackEnv, WAKA_E2E_GATEWAY_ORIGIN: gateway.origin, WAKA_MODEL: modelId, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1",
-    }, { cleanEnv: true });
+    web = await t.stack.startWeb("web-conversations", { ...stackEnv, ...gateway.env }, { cleanEnv: true });
     const parts = (page, { box = "Message Waka", nav = "Navigation" } = {}) => {
       const pane = page.locator("[data-chat-pane]:not([hidden])");
       return {
@@ -334,9 +286,9 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     // Usage is counted without titles or text.
     const events = () => t.posthog.events.filter((event) => event.event === "waka_chat_list_used" && event.properties.distinct_id === ada.userId);
     await t.waitFor(() => events().some(({ properties }) => properties.action === "delete"), { message: "the deletion to be counted", timeout: 20_000 });
-    const known = new Set(["new", "open", "delete", "main", "other", "none", "working", "asks", "unread", "sidebar", "sheet", "header"]);
+    const known = new Set(["new", "open", "delete", "pinned", "recent", "archived", "main", "other", "none", "working", "asks", "unread", "sidebar", "sheet", "header"]);
     for (const { properties } of events()) {
-      for (const key of ["action", "target", "indicator", "surface"]) t.assert.ok(properties[key] === undefined || known.has(properties[key]), `${key}: ${properties[key]}`);
+      for (const key of ["action", "target", "indicator", "group", "surface"]) t.assert.ok(properties[key] === undefined || known.has(properties[key]), `${key}: ${properties[key]}`);
       t.assert.doesNotMatch(JSON.stringify(properties), /supplier|launch|orders are/i);
     }
     t.assert.deepEqual([page.errors, phone.errors], [[], []]);

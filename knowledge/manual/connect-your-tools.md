@@ -58,4 +58,4 @@ In [Teams](channel-teams.md), you can connect and use team accounts in verified 
 
 - "To connect from the chat, I send Waka my password or key." The chat only gives you a link: you sign in at the service itself, or enter the key or credentials on the page it opens, never in chat.
 - "Every service in the catalog is ready to use." A service works only after someone connects an account for it.
-- "Connected services and custom MCP servers are the same thing." Admins add custom MCP servers separately, under Add Custom. Waka can use both.
+- "Connected services and custom MCP servers are the same thing." Custom MCP servers are added separately under Add Custom (team servers by admins, or personal servers by any member when allowed). Waka can use both.

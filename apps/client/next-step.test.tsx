@@ -41,7 +41,7 @@ async function start(device: Options, { reply = "A, B and C are open.", network 
   const extra = typeof network === "function" ? network(server) : network;
   const waiting: ((reply: NextStepReply) => void)[] = [];
   const routes: Network = {
-    [`GET ${SERVER}/api/me/context?user`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "member" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+    [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "member" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
     [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [job("stock", "Stock check"), job("prices", "Prices")], team: [] } satisfies JobList },
     [`POST ${SERVER}/eve/v1/web/next-step*`]: ({ url }: Request) => {
       server.asked.push(Object.fromEntries(new URL(url).searchParams));
@@ -137,11 +137,12 @@ test("goes for good on Escape, which then means what it always does", async () =
 test("leaves the keys to an open panel", async () => {
   const { app, write, suggest } = await start(COMPUTER);
   await write("List the invoices");
-  await app.press("role:button[New job]");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("id:search");
   await suggest();
   await app.keyboard.press("tab");
   await app.keyboard.press("escape");
-  await app.waitFor("text:What should Waka do?", { state: "gone" });
+  await app.waitFor("id:search", { state: "gone" });
   expect(app.value("id:composer")).toBe("");
   expect(app.shows(SHOWN)).toBe(true);
 });

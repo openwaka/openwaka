@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { webThreadId } from "./chat";
 import { db, transaction } from "./client";
 import { copyMemberFiles, mergeMember } from "./member-merge";
-import { activityItem, chatParticipant, chatStateCache, chatStateLists, member } from "./schema";
+import { activityItem, chatParticipant, chatStateCache, chatStateLists, customApi, mcpServer, member } from "./schema";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser, MemoryObjectStore, seedWebConversation, webConversation } from "./testing";
 
 after(async () => { await db.$client.end(); });
@@ -20,8 +20,8 @@ test("every reference to a user or membership is merged or has a reason not to b
   `, "objects");
   // mergeMember moves these.
   const merged = ["activity_item.organizationId", "activity_item.userId", "chat_participant.addedByUserId", "chat_participant.memberId", "browser_sign_in.organizationId", "browser_sign_in.userId", "connection.connectedByUserId", "connection.ownerMemberId", "connection_member_access.grantedByUserId", "connection_member_access.memberId",
-    "custom_api.createdByUserId", "doc.createdByUserId", "doc_member_access.grantedByUserId", "doc_member_access.memberId", "doc_version.createdByUserId", "doc_version_source.memberId", "event_handler.createdByUserId", "event_source.createdByUserId", "event_source.ownerMemberId",
-    "mcp_server.createdByUserId", "member.userId", "message.createdByUserId", "reminder.createdByUserId", "reminder_occurrence.triggeredByUserId", "reminder_tool_consent.approvedByUserId", "reminder_tool_consent.organizationId", "skill_submission.createdByUserId"];
+    "custom_api.createdByUserId", "custom_api.ownerMemberId", "doc.createdByUserId", "doc_member_access.grantedByUserId", "doc_member_access.memberId", "doc_version.createdByUserId", "doc_version_source.memberId", "event_handler.createdByUserId", "event_source.createdByUserId", "event_source.ownerMemberId",
+    "mcp_server.createdByUserId", "mcp_server.ownerMemberId", "member.userId", "message.createdByUserId", "reminder.createdByUserId", "reminder_occurrence.triggeredByUserId", "reminder_tool_consent.approvedByUserId", "reminder_tool_consent.organizationId", "skill_submission.createdByUserId"];
   // A Teams-only account that never signed in has none of these: they need a session, an admin or a linked phone.
   // Early access claims require a verified applicant email and team creation; placeholder Teams accounts cannot claim.
   const absent = ["account.userId", "session.userId", "invitation.inviterId", "proactive_routine_state.pausedByUserId", "slack_channel_policy.updated_by_user_id",
@@ -148,4 +148,40 @@ test("the Activity history follows a merge, whether or not the target is a membe
   // The target takes over the membership itself.
   await transaction(tx => mergeMember(tx, { organizationId, from: memberOf(joined), to: { userId: outside } }));
   assert.deepEqual(await owner(), [outside]);
+});
+
+test("merging members moves personal MCP servers and custom APIs and renames colliding names within max length", async (t) => {
+  const organizationId = await makeTestOrg();
+  const [fromUser, toUser] = [await makeTestUser(), await makeTestUser()];
+  t.after(async () => { await dropTestOrgs([organizationId]); await dropTestUsers([fromUser, toUser]); });
+  for (const userId of [fromUser, toUser]) await makeTestMember(organizationId, userId);
+  const from = { userId: fromUser, memberId: `m-${organizationId}-${fromUser}` };
+  const to = { userId: toUser, memberId: `m-${organizationId}-${toUser}` };
+  const longMcp = "M".repeat(40);
+  const longApi = "A".repeat(60);
+
+  await db.insert(mcpServer).values([
+    { organizationId, ownerMemberId: to.memberId, createdByUserId: to.userId, name: "Linear", url: "https://to.example.com/mcp" },
+    { organizationId, ownerMemberId: from.memberId, createdByUserId: from.userId, name: "Linear", url: "https://from.example.com/mcp" },
+    { organizationId, ownerMemberId: to.memberId, createdByUserId: to.userId, name: longMcp, url: "https://to-long.example.com/mcp" },
+    { organizationId, ownerMemberId: from.memberId, createdByUserId: from.userId, name: longMcp, url: "https://from-long.example.com/mcp" },
+  ]);
+  await db.insert(customApi).values([
+    { organizationId, ownerMemberId: to.memberId, createdByUserId: to.userId, name: "Billing", slug: "billing_to_" + cuid().slice(-6), baseUrl: "https://to.example.com", allowedMethods: ["GET"], authType: "bearer", authMeta: {} },
+    { organizationId, ownerMemberId: from.memberId, createdByUserId: from.userId, name: "billing", slug: "billing_from_" + cuid().slice(-6), baseUrl: "https://from.example.com", allowedMethods: ["GET"], authType: "bearer", authMeta: {} },
+    { organizationId, ownerMemberId: to.memberId, createdByUserId: to.userId, name: longApi, slug: "long_to_" + cuid().slice(-6), baseUrl: "https://to-long.example.com", allowedMethods: ["GET"], authType: "bearer", authMeta: {} },
+    { organizationId, ownerMemberId: from.memberId, createdByUserId: from.userId, name: longApi.toLowerCase(), slug: "long_from_" + cuid().slice(-6), baseUrl: "https://from-long.example.com", allowedMethods: ["GET"], authType: "bearer", authMeta: {} },
+  ]);
+
+  await transaction(tx => mergeMember(tx, { organizationId, from, to }));
+
+  const movedMcp = await db.select({ ownerMemberId: mcpServer.ownerMemberId, name: mcpServer.name }).from(mcpServer).where(eq(mcpServer.organizationId, organizationId));
+  assert.ok(movedMcp.every(r => r.ownerMemberId === to.memberId));
+  assert.deepEqual(movedMcp.map(r => r.name).sort(), ["Linear", "Linear (2)", "M".repeat(36) + " (2)", longMcp].sort());
+  assert.ok(movedMcp.every(r => Array.from(r.name).length <= 40));
+
+  const movedApis = await db.select({ ownerMemberId: customApi.ownerMemberId, name: customApi.name }).from(customApi).where(eq(customApi.organizationId, organizationId));
+  assert.ok(movedApis.every(r => r.ownerMemberId === to.memberId));
+  assert.deepEqual(movedApis.map(r => r.name).sort(), [longApi, "Billing", "a".repeat(56) + " (2)", "billing (2)"].sort());
+  assert.ok(movedApis.every(r => Array.from(r.name).length <= 60));
 });

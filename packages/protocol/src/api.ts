@@ -144,13 +144,18 @@ export type SignInMethods = { methods: SignInMethod[]; legal: { terms: string | 
 /** What `/native-sign-in?method=` starts at once. */
 export type SignInMethod = "slack" | "google" | "apple" | "microsoft" | "aisa" | "email";
 
-/** `GET /api/me/context?user`: the member, their teams, and the team this session works in. */
+/**
+ * `GET /api/me/context?user`: the member, their teams, and the team this session works in. With `&goals` and `&activity` also
+ * whether the console shows them those pages.
+ */
 export type MemberContext = {
   orgId: string | null;
   organizations: { id: string; name: string; role: string }[];
   user?: { name: string; image: string | null };
   /** The server can notify the app on an iPhone. */
   push?: true;
+  goals?: true;
+  activity?: true;
 };
 
 /**
@@ -315,6 +320,9 @@ export type SignedInSites = { offered: boolean; available: boolean; signIns: { i
 
 /** `GET /api/orgs/{orgId}/setup`: what the team has done to get Waka working. Reading it adds the free credits that a step has just earned. */
 export type SetupState = {
+  /** The chat apps that this server offers, and those the team or the member has connected. */
+  apps?: string[];
+  linked?: string[];
   /** The member can use a connected account, a custom API or an MCP server. */
   tools: boolean;
   /** The team has another member. */

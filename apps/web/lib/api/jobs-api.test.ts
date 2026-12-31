@@ -192,7 +192,7 @@ test("each thing is listed once: the member's own, and what teammates share", as
   // The page of a job tells the same. An expired history is gone, and a card only asks.
   const replies = async () => [(await w.list(ana)).mine.find(({ id }) => id === talk)?.reply, (await w.detail(ana, talk)).body.reply];
   assert.deepEqual(await replies(), [find(talk).reply, find(talk).reply]);
-  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 1) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, talk)));
+  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, talk)));
   assert.deepEqual(await replies(), [null, null]);
   await say(ana, talk, `Turn the sale on again?\n\n1. Yes\n2. No\n${promptAnswers("i1", ["yes", "no"])}`);
   assert.deepEqual(await replies(), [null, null]);
@@ -620,7 +620,7 @@ test("search finds a member's own conversations by title and by what their pages
   await w.change(ana, offers, { title: "ÜBERBLICK", archived: true });
   assert.deepEqual([await ids("überblick"), await ids("office")], [[offers], []]);
 
-  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 1) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, sale)));
+  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, sale)));
   assert.deepEqual(await ids("20%"), [], "an expired history is gone");
   await w.remove(ana, offers);
   assert.deepEqual(await ids("überblick"), []);

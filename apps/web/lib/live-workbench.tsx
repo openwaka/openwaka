@@ -20,6 +20,7 @@ import {
   updateOrgReminder,
 } from "@/lib/api/real-client";
 import { isOrgAdminRole } from "@/lib/api/org-role";
+import { useInvalidateReminder } from "@/lib/org-data";
 import {
   DemoContext,
   type ActionResult,
@@ -194,6 +195,8 @@ export function LiveWorkbenchProvider({
     };
   }, [orgId, refreshChannels, usesWorkbenchData]);
 
+  const invalidateReminder = useInvalidateReminder();
+
   /**
    * Serialize writes and refetch after each success or failure to reconcile optimistic updates with the server.
    * Return the write result to the caller for its toast. Reserve syncError for read failures.
@@ -240,6 +243,7 @@ export function LiveWorkbenchProvider({
     syncWrite(async () => {
       const res = await updateOrgReminder(orgId!, id, draft);
       if (res.status !== 200) return { error: errorCode(res.body, res.status) };
+      void invalidateReminder(orgId!, id);
       return writtenReminder(res.body);
     });
 
@@ -256,6 +260,7 @@ export function LiveWorkbenchProvider({
     return sync(async () => {
       const res = await updateOrgReminder(orgId!, id, { status });
       if (res.status !== 200) throw new Error(errorCode(res.body, res.status));
+      void invalidateReminder(orgId!, id);
     });
   };
 
@@ -269,6 +274,7 @@ export function LiveWorkbenchProvider({
     return sync(async () => {
       const res = await deleteOrgReminder(orgId!, id);
       if (res.status !== 200) throw new Error(errorCode(res.body, res.status));
+      void invalidateReminder(orgId!, id);
     });
   };
 

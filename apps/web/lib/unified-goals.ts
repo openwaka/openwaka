@@ -1,12 +1,15 @@
+import { nextSlotAfter } from "@waka/db/reminder-schedule";
+import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
+
 import { reasonParts } from "@/lib/channel-view";
 import { sourceState, type EventItem } from "@/lib/event-view-model";
 import { dateLabel, dayKey, plain } from "@/lib/goal-days";
 import type { GoalDetail, GoalSummary } from "@/lib/goals";
 import type { Locale } from "@/lib/locale";
-import { failingRun, isChannelProblem, isFailing } from "@/lib/reminder-view-model";
-import type { ReminderItem } from "@/lib/state";
+import { isChannelProblem, isFailing, latestRunProblem } from "@/lib/reminder-view-model";
+import type { ReminderItem, SimulationRecord } from "@/lib/state";
 
-type UnifiedGoalKind = "goal" | "schedule" | "event";
+type UnifiedGoalKind = "goal" | "schedule" | "once" | "event";
 export type UnifiedGoalStatus = "active" | "completed";
 
 type WaitingReasonKind =
@@ -113,26 +116,70 @@ type TaskSystemPauseKind =
   | "auto_paused";
 
 type TaskPauseResolution = {
-  /** True when the task belongs in "In progress" / Overview "Running". */
+  /** True when the task belongs in "In progress". */
   inProgress: boolean;
   /** Non-null when paused automatically by the system (never treated as user-completed). */
   systemPause: TaskSystemPauseKind | null;
   waiting: WaitingHint | null;
   canResume: boolean;
   canComplete: boolean;
+  /** True when marking complete must cancel the reminder (failed completed one-off) instead of pausing, with no Undo. */
+  completeViaCancel?: boolean;
   canReopen: boolean;
+  /** Non-null when a completed one-time reminder cannot be reopened because its scheduled time has already passed. */
+  reopenBlockedReason?: "once_past" | null;
 };
+
+/** True when a one-time reminder's scheduled slot is still in the future (matches server editReminder). */
+export function onceIsUpcoming(
+  reminder: Pick<ReminderItem, "schedule" | "timeZone">,
+  now = new Date(),
+): boolean {
+  if (reminder.schedule?.kind !== "once" || !reminder.schedule.at) return false;
+  return nextSlotAfter({ kind: "once", at: reminder.schedule.at }, reminder.timeZone, now) !== null;
+}
+
+/** The scheduled run of a one-time reminder, if recorded. */
+export function onceScheduledRun(
+  reminder: Pick<ReminderItem, "simulationHistory">,
+): SimulationRecord | null {
+  return reminder.simulationHistory.find((run) => run.trigger === "schedule") ?? reminder.simulationHistory[0] ?? null;
+}
+
+/** True when a one-time reminder's scheduled run failed, missed, was not confirmed delivered, lacks a proven finish time, was blocked, or is still pending/running. */
+export function isOnceUnconfirmedRun(run: SimulationRecord | null | undefined): boolean {
+  if (!run) return false;
+  return (
+    runInProgress(run.status) ||
+    run.status === "awaiting_reply" ||
+    runNotSent(run.status) ||
+    run.status === "unknown" ||
+    ((run.status === "delivered" || run.status === "completed") && run.durationMs === null) ||
+    run.taskOutcome === "blocked" ||
+    run.reason === "approval_required"
+  );
+}
+
+/** True when a one-time reminder actually ran and succeeded (safe to describe as "Reminded at ..."). */
+export function wasOnceReminded(reminder: Pick<ReminderItem, "schedule" | "status" | "simulationHistory">): boolean {
+  if (reminder.schedule?.kind !== "once" || reminder.status !== "completed") return false;
+  const run = onceScheduledRun(reminder);
+  if (!run) return false;
+  return (run.status === "delivered" || run.status === "completed") && !isOnceUnconfirmedRun(run);
+}
 
 /**
  * Single shared pause/status classifier for scheduled tasks (including one-time reminders) and event automations
- * across the unified list, task modals, and Automations Overview (PRD ST4).
+ * across the unified list and task modals (PRD ST4, ST7, E1, E13).
  */
 export function resolveTaskPauseState(
   input: { kind: "reminder"; reminder: ReminderItem } | { kind: "event"; event: EventItem },
+  now = new Date(),
 ): TaskPauseResolution {
   if (input.kind === "reminder") {
     const { reminder } = input;
     const isOnce = reminder.schedule?.kind === "once";
+    const upcoming = isOnce ? onceIsUpcoming(reminder, now) : false;
     if (reminder.status === "paused") {
       const pausedFor = typeof reminder.pausedFor === "string" && reminder.pausedFor.length > 0 ? reminder.pausedFor : null;
       if (pausedFor !== null) {
@@ -142,6 +189,7 @@ export function resolveTaskPauseState(
             : pausedFor === "creator_left"
               ? "creator_left"
               : "auto_paused";
+        const resumePermitted = systemPause === "creator_left" ? reminder.canManage && reminder.mine : reminder.canManage;
         return {
           inProgress: true,
           systemPause,
@@ -151,8 +199,8 @@ export function resolveTaskPauseState(
             detail: null,
             since: reminder.simulationHistory[0]?.runAt || reminder.createdAt || null,
           },
-          // creator_left can only be resumed by the creator themselves; others would immediately be paused again.
-          canResume: systemPause === "creator_left" ? reminder.canManage && reminder.mine : reminder.canManage,
+          // creator_left can only be resumed by the creator themselves; past one-time reminders cannot resume without a new time.
+          canResume: (!isOnce || upcoming) && resumePermitted,
           canComplete: reminder.canManage,
           canReopen: false,
         };
@@ -163,11 +211,12 @@ export function resolveTaskPauseState(
         waiting: null,
         canResume: false,
         canComplete: false,
-        canReopen: !isOnce && reminder.canManage,
+        canReopen: reminder.canManage && (!isOnce || upcoming),
+        reopenBlockedReason: isOnce && !upcoming ? "once_past" : null,
       };
     }
     if (reminder.status === "active") {
-      const failed = failingRun(reminder);
+      const failed = latestRunProblem(reminder);
       return {
         inProgress: true,
         systemPause: null,
@@ -181,8 +230,40 @@ export function resolveTaskPauseState(
             }
           : null,
         canResume: false,
-        canComplete: !isOnce && reminder.canManage,
+        canComplete: reminder.canManage,
         canReopen: false,
+      };
+    }
+    if (reminder.status === "completed" && isOnce) {
+      const run = onceScheduledRun(reminder);
+      if (run && isOnceUnconfirmedRun(run)) {
+        const running = runInProgress(run.status);
+        return {
+          inProgress: true,
+          systemPause: null,
+          waiting: running
+            ? null
+            : {
+                kind: run.status === "awaiting_reply" || isDeliveryFailureReason(run.reason) ? "delivery" : "run_failed",
+                tone: reminder.mine ? "warning" : "muted",
+                detail: run.reason ?? null,
+                since: run.runAt || reminder.createdAt || null,
+                forOwner: reminder.mine ? null : reminder.createdBy?.name ?? null,
+              },
+          canResume: false,
+          canComplete: reminder.canManage,
+          completeViaCancel: true,
+          canReopen: false,
+        };
+      }
+      return {
+        inProgress: false,
+        systemPause: null,
+        waiting: null,
+        canResume: false,
+        canComplete: false,
+        canReopen: false,
+        reopenBlockedReason: "once_past",
       };
     }
     return {
@@ -192,6 +273,7 @@ export function resolveTaskPauseState(
       canResume: false,
       canComplete: false,
       canReopen: false,
+      reopenBlockedReason: isOnce ? "once_past" : null,
     };
   }
 
@@ -277,8 +359,16 @@ export type UnifiedGoalItem = {
   canResume?: boolean;
   /** True when the viewer is permitted to mark this active item complete via checkbox / menu. */
   canComplete: boolean;
+  /** True when marking complete uses cancel (no Undo), e.g. clearing a failed past one-time reminder. */
+  completeViaCancel?: boolean;
   /** True when the viewer is permitted to move this completed item back to active. */
   canReopen: boolean;
+  /** Set when a completed one-time reminder cannot be reopened because its time has passed. */
+  reopenBlockedReason?: "once_past" | null;
+  /** Where the goal was initiated when started outside web chat (e.g. Slack #sales or Teams). */
+  source?: GoalSummary["source"];
+  /** Direct link back to the originating conversation (e.g. Slack thread), when available. */
+  sourceUrl?: string | null;
   createdAt: string;
   endedAt: string | null;
   /** Plain-text searchable summary used by Team search. */
@@ -380,6 +470,10 @@ function mapGoal(goal: GoalSummary, teamBalance: TeamBalanceState = "available")
   const createdAt = goal.createdAt ?? goal.endedAt ?? goal.nextCheckAt ?? "";
   const ownerId = goal.owner.userId || `name:${goal.owner.name}`;
 
+  const sourceText = goal.source
+    ? [goal.source.app, goal.source.channelName ? `#${goal.source.channelName}` : ""].filter(Boolean).join(" ")
+    : "";
+
   return {
     key: `goal:${goal.id}`,
     id: goal.id,
@@ -395,26 +489,27 @@ function mapGoal(goal: GoalSummary, teamBalance: TeamBalanceState = "available")
     // Backend PATCH /goals/{id} pause & reopen are owner-only (stopped goals cannot reopen).
     canComplete: goal.mine && status === "active" && !isTakeOverLeft,
     canReopen: goal.mine && status === "completed" && goal.state !== "stopped",
+    source: goal.source,
+    sourceUrl: goal.app === "slack" ? (goal.slackUrl ?? null) : null,
     createdAt,
     endedAt: goal.endedAt,
-    searchText: [goal.title, goal.owner.name, plain(goal.progress ?? ""), plain(goal.waitingFor ?? "")].join(" "),
+    searchText: [goal.title, goal.owner.name, plain(goal.progress ?? ""), plain(goal.waitingFor ?? ""), sourceText].join(" "),
     goal,
   };
 }
 
-function mapReminder(reminder: ReminderItem): UnifiedGoalItem | null {
-  // One-time reminders never enter the Goals list; they stay in the Automations overview (A3, E1).
-  if (reminder.schedule?.kind === "once") return null;
-
-  const taskState = resolveTaskPauseState({ kind: "reminder", reminder });
+function mapReminder(reminder: ReminderItem, now: Date): UnifiedGoalItem {
+  const isOnce = reminder.schedule?.kind === "once";
+  const taskState = resolveTaskPauseState({ kind: "reminder", reminder }, now);
   const status: UnifiedGoalStatus = taskState.inProgress ? "active" : "completed";
   const ownerName = reminder.createdBy?.name ?? "";
   const ownerId = reminder.createdBy?.id ?? (ownerName ? `name:${ownerName}` : "unknown");
+  const scheduledRun = isOnce ? onceScheduledRun(reminder) : null;
 
   return {
-    key: `schedule:${reminder.id}`,
+    key: `${isOnce ? "once" : "schedule"}:${reminder.id}`,
     id: reminder.id,
-    kind: "schedule",
+    kind: isOnce ? "once" : "schedule",
     title: reminder.title,
     status,
     mine: reminder.mine,
@@ -425,9 +520,11 @@ function mapReminder(reminder: ReminderItem): UnifiedGoalItem | null {
     waiting: taskState.waiting,
     canResume: taskState.canResume,
     canComplete: taskState.canComplete,
+    completeViaCancel: taskState.completeViaCancel,
     canReopen: taskState.canReopen,
+    reopenBlockedReason: taskState.reopenBlockedReason ?? null,
     createdAt: reminder.createdAt,
-    endedAt: null,
+    endedAt: !taskState.inProgress ? (scheduledRun?.runAt ?? null) : null,
     searchText: [reminder.title, ownerName, reminder.instruction].join(" "),
     reminder,
   };
@@ -488,16 +585,18 @@ function sortCompletedUnifiedGoals(items: readonly UnifiedGoalItem[]): UnifiedGo
   });
 }
 
-/** Build the unified Mine and Team lists from existing goals, reminders and event automations. */
+/** Build the unified Mine and Team lists from existing goals, reminders (including one-time) and event automations. */
 export function buildUnifiedGoals(input: {
   goals: readonly GoalSummary[];
   reminders: readonly ReminderItem[];
   events: readonly EventItem[];
   teamBalance?: TeamBalanceState;
+  now?: Date;
 }): UnifiedGoalLists {
   const seenGoals = new Set<string>();
   const all: UnifiedGoalItem[] = [];
   const balance: TeamBalanceState = input.teamBalance ?? "available";
+  const now = input.now ?? new Date();
 
   for (const goal of input.goals) {
     if (seenGoals.has(goal.id)) continue;
@@ -506,8 +605,7 @@ export function buildUnifiedGoals(input: {
     if (mapped) all.push(mapped);
   }
   for (const reminder of input.reminders) {
-    const mapped = mapReminder(reminder);
-    if (mapped) all.push(mapped);
+    all.push(mapReminder(reminder, now));
   }
   for (const event of input.events) {
     all.push(mapEvent(event));
@@ -563,165 +661,6 @@ export function filterTeamGoals(
     if (!q) return true;
     return item.searchText.toLowerCase().includes(q);
   });
-}
-
-// ---- Automations Overview (O1–O4) ----
-
-type OverviewRowKind = "schedule" | "event" | "once" | "goal-check";
-
-export type OverviewRow = {
-  key: string;
-  id: string;
-  kind: OverviewRowKind;
-  title: string;
-  /** Belonging goal title, or null for one-time reminders. */
-  goalTitle: string | null;
-  /** Set when this row belongs to a multi-step finite goal (O2). */
-  goalId: string | null;
-  running: boolean;
-  hasProblem: boolean;
-  stoppedReason: "paused" | "goal_completed" | "ended" | null;
-  lastRunAt: string | null;
-  nextRunAt: string | null;
-  createdAt: string;
-  reminder?: ReminderItem;
-  event?: EventItem;
-  goal?: GoalSummary;
-};
-
-/**
- * Build the Automations Overview lists (O1–O4):
- * - Running: problem rows first, then normal recurring/goal tasks, then upcoming one-time reminders last.
- * - Not running: paused automations and tasks of completed goals (finished one-time reminders are omitted per PRD).
- */
-export function buildAutomationsOverview(input: {
-  goals: readonly GoalSummary[];
-  reminders: readonly ReminderItem[];
-  events: readonly EventItem[];
-}): { running: OverviewRow[]; stopped: OverviewRow[] } {
-  const running: OverviewRow[] = [];
-  const stopped: OverviewRow[] = [];
-
-  for (const reminder of input.reminders) {
-    const isOnce = reminder.schedule?.kind === "once";
-    const taskState = resolveTaskPauseState({ kind: "reminder", reminder });
-    if (isOnce && !taskState.inProgress) {
-      // Finished, cancelled, or user-paused one-time reminders stay hidden from the overview; old links still open their runs.
-      continue;
-    }
-    const lastRun = reminder.simulationHistory[0];
-    const row: OverviewRow = {
-      key: `${isOnce ? "once" : "schedule"}:${reminder.id}`,
-      id: reminder.id,
-      kind: isOnce ? "once" : "schedule",
-      title: reminder.title,
-      goalTitle: isOnce ? null : reminder.title,
-      goalId: null,
-      running: taskState.inProgress,
-      hasProblem: Boolean(taskState.systemPause || failingRun(reminder)),
-      stoppedReason: taskState.inProgress ? null : reminder.status === "paused" ? "paused" : "ended",
-      lastRunAt: lastRun?.runAt ?? null,
-      nextRunAt: reminder.nextRunAt,
-      createdAt: reminder.createdAt,
-      reminder,
-    };
-    if (row.running) running.push(row);
-    else stopped.push(row);
-  }
-
-  for (const event of input.events) {
-    const taskState = resolveTaskPauseState({ kind: "event", event });
-    const row: OverviewRow = {
-      key: `event:${event.id}`,
-      id: event.id,
-      kind: "event",
-      title: event.title,
-      goalTitle: event.title,
-      goalId: null,
-      running: taskState.inProgress,
-      hasProblem: Boolean(taskState.systemPause || isFailing(event)),
-      stoppedReason: taskState.inProgress ? null : "paused",
-      lastRunAt: event.lastRunAt,
-      nextRunAt: null,
-      createdAt: event.createdAt,
-      event,
-    };
-    if (row.running) running.push(row);
-    else stopped.push(row);
-  }
-
-  const seenGoals = new Set<string>();
-  for (const goal of input.goals) {
-    if ((!goal.mine && !goal.takeOver) || goal.replacedBy || seenGoals.has(goal.id)) continue;
-    seenGoals.add(goal.id);
-    const systemPaused =
-      goal.state === "paused" &&
-      (goal.pausedFor === "access" ||
-        goal.pausedFor === "credits" ||
-        goal.takeOver === "left" ||
-        goal.takeOver === "returned");
-    // System-paused goals have nextCheckAt cleared by pauseGoal, yet still belong at the top of Running with their error reason.
-    const isRunning = systemPaused || (Boolean(goal.nextCheckAt) && (goal.state === "active" || goal.state === "waiting"));
-    const isStopped = !isRunning && (goal.state === "done" || goal.state === "stopped" || (goal.state === "paused" && !systemPaused));
-    if (!isRunning && !isStopped) continue;
-    const row: OverviewRow = {
-      key: `goal-check:${goal.id}`,
-      id: goal.id,
-      kind: "goal-check",
-      title: goal.title,
-      goalTitle: goal.title,
-      goalId: goal.id,
-      running: isRunning,
-      hasProblem: systemPaused,
-      // Owner-completed goals (state: paused, pausedFor: owner) match the Completed list and show "Goal finished" in overview.
-      stoppedReason: isRunning ? null : "goal_completed",
-      lastRunAt: goal.endedAt,
-      nextRunAt: goal.nextCheckAt,
-      createdAt: goal.createdAt ?? goal.endedAt ?? goal.nextCheckAt ?? "",
-      goal,
-    };
-    if (row.running) running.push(row);
-    else stopped.push(row);
-  }
-
-  running.sort((a, b) => {
-    // One-time reminders always sit last (O3).
-    const aOnce = a.kind === "once";
-    const bOnce = b.kind === "once";
-    if (aOnce !== bOnce) return aOnce ? 1 : -1;
-    // Problem rows first (O1).
-    if (a.hasProblem !== b.hasProblem) return a.hasProblem ? -1 : 1;
-    if (aOnce && bOnce) {
-      return timestamp(a.nextRunAt, Number.MAX_SAFE_INTEGER) - timestamp(b.nextRunAt, Number.MAX_SAFE_INTEGER);
-    }
-    const createdDiff = timestamp(b.createdAt, 0) - timestamp(a.createdAt, 0);
-    if (createdDiff !== 0) return createdDiff;
-    return a.key.localeCompare(b.key);
-  });
-
-  stopped.sort((a, b) => {
-    const diff = timestamp(b.lastRunAt ?? b.createdAt, 0) - timestamp(a.lastRunAt ?? a.createdAt, 0);
-    if (diff !== 0) return diff;
-    return a.key.localeCompare(b.key);
-  });
-
-  return { running, stopped };
-}
-
-export function filterOverviewRows(rows: readonly OverviewRow[], query: string): OverviewRow[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [...rows];
-  return rows.filter((row) =>
-    [
-      row.title,
-      row.goalTitle ?? "",
-      row.reminder?.instruction ?? "",
-      row.event?.instruction ?? "",
-      row.event?.source.name ?? "",
-      row.event?.lastError ?? "",
-      row.goal?.progress ?? "",
-    ].some((text) => text.toLowerCase().includes(q)),
-  );
 }
 
 // ---- Goal deliverables extraction (D1, D8) ----
@@ -901,37 +840,14 @@ export function resolveModalReturnRowKeys(input: {
   if (input.openGoalId) return [`goal:${input.openGoalId}`];
   if (input.openTaskId) {
     const matched = input.items.find((item) => item.kind !== "goal" && item.id === input.openTaskId);
-    return matched ? [matched.key] : [`schedule:${input.openTaskId}`, `event:${input.openTaskId}`];
+    return matched ? [matched.key] : [`schedule:${input.openTaskId}`, `once:${input.openTaskId}`, `event:${input.openTaskId}`];
   }
   return [];
 }
 
-/** How the last run of an event automation ended, worded the same in the task dialog and the overview. */
+/** How the last run of an event automation ended, worded in the task dialog. */
 export const EVENT_RUN_LABELS = {
   completed: "remindersRunStatusCompleted",
   failed: "remindersRunStatusFailed",
   skipped: "eventNothingToSend",
 } as const;
-
-/** Last result of an event automation in the overview. Resuming clears `lastError`, so a run without one can still have failed. */
-export function overviewEventResult({ lastRun }: Pick<EventItem, "lastRun">) {
-  const status = lastRun?.status ?? "completed", isError = status === "failed";
-  return { output: isError ? null : lastRun?.output ?? null, key: EVENT_RUN_LABELS[status], isError };
-}
-
-/** Fallback status label for a goal row in the Automations overview when `goal.progress` is empty. */
-export function overviewGoalFallbackResultKey(
-  goal: Pick<GoalSummary, "state" | "pausedFor" | "takeOver">,
-): "goalsDone" | "goalsStopped" | "goalsPaused" | "unifiedGoalsInProgress" {
-  if (goal.state === "done") return "goalsDone";
-  if (goal.state === "stopped") return "goalsStopped";
-  if (goal.state === "paused") {
-    const systemPaused =
-      goal.pausedFor === "access" ||
-      goal.pausedFor === "credits" ||
-      goal.takeOver === "left" ||
-      goal.takeOver === "returned";
-    return systemPaused ? "goalsPaused" : "goalsDone";
-  }
-  return "unifiedGoalsInProgress";
-}

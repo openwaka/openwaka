@@ -16,7 +16,7 @@ import { APPLE_ORIGIN, appleSignInProvider, appleSignInSettings, isAppleRelayEma
 import { BOT_CHECK_LEVEL, BOT_PROTECTED_AUTH_PATHS } from "./bot-protection";
 import { googleLoginEnabled } from "./google";
 import { nativeAppPlugin } from "./native-app-plugin";
-import { slackLoginEnabled } from "./slack";
+import { slackCallbackUrl, slackLoginEnabled } from "./slack";
 import { slackInstallerPlugin } from "./slack-installer-plugin";
 import { joinSlackWorkspaceTeam, mergeSlackOnlyMember, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
 import { joinTeamsOrganization, teamsSignInProvider, teamsSignInSettings } from "./teams-sign-in";
@@ -325,7 +325,7 @@ function buildAuth(passwordSignIn: boolean) {
       ? { google: { clientId: googleClientId ?? "", clientSecret: googleClientSecret ?? "" } }
       : {}),
     ...(slackLoginEnabled(process.env)
-      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", mapProfileToUser: rememberSlackIdentity } }
+      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", redirectURI: slackCallbackUrl("/api/auth/callback/slack"), mapProfileToUser: rememberSlackIdentity } }
       : {}),
     ...(teams ? { microsoft: teamsSignInProvider(teams) } : {}),
     ...(apple ? { apple: appleSignInProvider(apple) } : {}),

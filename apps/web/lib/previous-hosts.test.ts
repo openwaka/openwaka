@@ -44,6 +44,14 @@ test("addresses other systems call keep answering on a previous host", async (t)
   assert.match(callback.headers.get("location")!, /\/v1\/oauth\/callback\?code=a%2Bb&state=c$/);
 });
 
+test("Slack's browser steps continue on the current host, where the sign-in cookie is", async (t) => {
+  t.mock.property(process, "env", { ...process.env, ...env });
+  for (const path of ["/api/slack/install", "/api/slack/oauth/callback?code=a%2Bb&state=c", "/api/auth/callback/slack?code=a&state=b"]) {
+    assert.equal((await old(path)).headers.get("location"), "https://new.example.com" + path);
+    assert.equal((await old(path, { method: "POST" })).headers.get("x-middleware-next"), "1");
+  }
+});
+
 test("nothing moves on the current host, or when no previous host is set", async (t) => {
   t.mock.property(process, "env", { ...process.env, ...env });
   assert.equal((await proxy(new NextRequest("https://new.example.com/chat"))).headers.get("x-middleware-next"), "1");

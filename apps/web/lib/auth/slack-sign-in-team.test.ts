@@ -523,3 +523,26 @@ test("joining through Slack updates the team's Sites without waiting for hosting
   assert.equal((await signInWithSlack(email)).activeTeam, team.id);
   assert.equal(await synced.promise, "waka-site-" + site.id);
 });
+
+test("sign-in keeps the callback address registered in Slack after a domain change", async (t) => {
+  t.mock.property(process, "env", { ...process.env, WAKA_SLACK_CALLBACK_ORIGIN: "https://old.example.org" });
+  resetAuthForTests();
+  t.after(resetAuthForTests);
+  const email = `moved-${randomUUID()}@example.test`;
+  emails.add(email);
+  slackApi(t, email);
+  const answer = globalThis.fetch;
+  const sent: (string | null)[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/openid.connect.token")) sent.push(new URLSearchParams(await request.clone().text()).get("redirect_uri"));
+    return answer(request);
+  });
+  const auth = await getAuth();
+  const started = await auth.handler(new Request(`${base}/api/auth/sign-in/social`, {
+    method: "POST", headers: { "content-type": "application/json", origin: base }, body: JSON.stringify({ provider: "slack", callbackURL: "/login" }),
+  }));
+  sent.push(new URL((await started.json()).url).searchParams.get("redirect_uri"));
+  await signInWithSlack(email);
+  assert.deepEqual(sent, Array(2).fill("https://old.example.org/api/auth/callback/slack"));
+});

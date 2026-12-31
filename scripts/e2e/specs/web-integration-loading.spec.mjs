@@ -33,6 +33,8 @@ test("integrations load local cards independently of social and ad accounts", as
   try {
     const origin = "http://127.0.0.1:" + fake.address().port;
     web = await t.stack.startWeb("web-unified", {
+      // Keep this smaller catalog out of the cache used by the platform detail tests.
+      OOMOL_ORGANIZATION_NAME: "integration-loading",
       AISA_API_KEY: "fixture", AISA_API_URL: origin, AISA_MCP_URL: origin, WAKA_FLAG_PLUGIN_PREVIEW: preview.id,
     });
     const link = (page, id) => page.locator('a[href="/connector/' + id + '"]');

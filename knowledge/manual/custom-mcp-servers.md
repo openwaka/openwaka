@@ -24,9 +24,9 @@ Open **Integrations → Custom** on the web. These servers are separate from the
 
 ## How to use it
 
-In plugin previews, check each service. For **Setup needed**, ask an admin to update or reinstall. Choose an unused name. Admins verify the domain and select **Sign in now** or enter a token or API key. Registered apps need the redirect URL shown, Client ID and Client Secret. The account is shared. New tools and external access start off. Groups reflect service claims. Even reads can cost money. Pick **Ask** for payments, refunds or deletion.
+In plugin previews, check services. For **Setup needed**, ask an admin to update or reinstall. Choose an unused name. Admins check the domain and choose **Sign in now** or enter a token or API key. Registered apps need the redirect URL shown, Client ID and Client Secret. Accounts are shared. New tools and external access start off. Groups reflect service claims. Even reads can cost money. Pick **Ask** for payments, refunds or deletion.
 
-In **Choose tools**, search names or descriptions. Bulk changes affect matches only. Reset sets them to Off. Clear search to see all edits. Check the total before saving. If none remain, confirm turning off the service. This keeps the login. After saving, check access or open an unsent draft.
+In **Choose tools**, **New** marks additions since the team last saved this list. Search names or descriptions. Bulk edits and Reset to Off affect matches only. Clear search to see all edits. Check the total. If none remain, confirm turning the service off. You stay signed in. After saving, check access or draft a question.
 
 Before uninstalling, review skills and bundled connections. Their saved logins go too. Separate accounts stay. Tasks and goals continue, but results may change. Check links before or after removal. Name matches miss private and indirect uses.
 

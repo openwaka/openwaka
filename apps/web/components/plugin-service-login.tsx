@@ -19,7 +19,7 @@ import { Input } from "./ui/input";
 export type ServiceAdmin = { id: string; version: number; enabled: boolean; redirectUrl?: string };
 type Impact = ReturnType<typeof pluginToolImpact>;
 type Review = {
-  tools: { actionId: string; description: string; impact?: Impact; mode: ToolPolicyMode }[];
+  tools: { actionId: string; description: string; impact?: Impact; isNew?: boolean; mode: ToolPolicyMode }[];
   review: string; externalOffered: boolean; external: boolean;
 };
 type Screen = "login" | "tools" | "disable" | "ready";
@@ -273,6 +273,7 @@ function ToolChoices({ tools, busy, onChange }: {
     onChange(tools.map(tool => selected.has(tool) ? { ...tool, mode } : tool));
   }
   return <>
+    {visible.some(tool => tool.isNew) && <p className="text-2sm text-muted-foreground">{t("pluginNewToolsNote")}</p>}
     <Input type="search" value={search} onChange={event => setSearch(event.target.value)}
       placeholder={t("connectorToolSearch")} aria-label={t("connectorToolSearch")} />
     <div className="flex flex-wrap items-center gap-2">
@@ -301,6 +302,7 @@ function ToolChoices({ tools, busy, onChange }: {
         <ul className="divide-y rounded-xl border">{items.map(tool =>
           <li className="flex flex-wrap items-center gap-2 p-3" key={tool.actionId}>
             <span className="min-w-0 flex-[1_1_12rem]"><bdi className="font-medium">{tool.actionId}</bdi>
+              {tool.isNew && <span className="ml-2 inline-block rounded-full bg-accent px-2 text-xs font-semibold text-accent-foreground">{t("pluginNewTool")}</span>}
               {tool.description && <bdi className="mt-1 block text-2sm text-muted-foreground">{tool.description}</bdi>}</span>
             <select className={selectStyle} disabled={busy} aria-label={tool.actionId} value={tool.mode}
               onChange={e => setMode([tool], e.currentTarget.value as ToolPolicyMode)}>

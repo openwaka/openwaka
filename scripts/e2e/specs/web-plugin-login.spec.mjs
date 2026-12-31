@@ -126,11 +126,27 @@ test("plugin login: consent, tool approval, sharing and a separate token on mobi
     const extra = name => ({ name, description: "Warehouse location", inputSchema: { type: "object" } });
     t.mcp.oauth.extraTools.push(extra("list_sites"), extra("site_details"));
     await choose();
+    const badges = dialog.getByText("New", { exact: true });
     t.assert.deepEqual(await modes(), baseline);
+    t.assert.equal(await badges.count(), 2);
     await search.fill("nothing matches");
     await dialog.getByText("No tools found").waitFor();
     for (const name of ["Set to Ask (0)", "Set to Auto (0)", "Reset to Off (0)"]) t.assert.ok(await button(dialog, name).isDisabled());
+    t.assert.equal(await badges.count(), 0);
     await search.fill(" WAREHOUSE ");
+    await dialog.getByText(/Tools marked New/).waitFor();
+    await t.screenshot(page, "new-tools", { caption: "The service added two tools. Both start off." });
+    await button(dialog, "Cancel").click();
+    const refreshes = t.mcp.oauth.refreshes;
+    t.mcp.oauth.access.clear(); // The test service expires this access token.
+    await choose();
+    t.assert.equal(t.mcp.oauth.refreshes, refreshes + 1);
+    await button(dialog, "Cancel").click();
+    await choose();
+    t.assert.equal(await badges.count(), 2);
+    t.assert.deepEqual(await modes(), baseline);
+    await search.fill(" WAREHOUSE ");
+    await t.screenshot(page, "new-after-refresh", { caption: "Reopening after automatic sign-in renewal keeps both tools marked New and off." });
     await button(dialog, "Set to Ask (2)").click();
     await dialog.getByText(/Total tools available after saving.*· 5/).waitFor();
     t.assert.equal(await dialog.getByRole("checkbox").isChecked(), false);
@@ -142,6 +158,7 @@ test("plugin login: consent, tool approval, sharing and a separate token on mobi
     await allow.click();
     await button(dialog, "Back to plugin").click();
     await choose();
+    t.assert.equal(await badges.count(), 0);
     t.assert.deepEqual(await modes(), five);
     await search.fill("site");
     await button(dialog, "Set to Auto (2)").click();
@@ -172,6 +189,10 @@ test("plugin login: consent, tool approval, sharing and a separate token on mobi
     await button(dialog, "Cancel").click();
     await choose();
     t.assert.deepEqual(await modes(), { ...baseline, new_site: "off" });
+    t.assert.equal(await badges.count(), 1);
+    await dialog.getByRole("listitem").filter({ hasText: "new_site" }).getByText("New", { exact: true }).waitFor();
+    await search.fill("site");
+    await t.screenshot(page, "new-after-failed-save", { caption: "The list changed during the save. Only the new tool has a badge. The two previously turned off stay off." });
     await button(dialog, "Cancel").click();
     const phone = { viewport: { width: 390, height: 844 } };
     const other = await t.page(member, phone);

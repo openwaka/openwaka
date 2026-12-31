@@ -80,3 +80,27 @@ test("the account deadline logs only the slow source but leaving the page logs n
   await cancelled;
   assert.deepEqual(events, []);
 });
+
+test("leaving one page never cancels the profile lookup of another", async t => {
+  const { read, profile, events } = await fixture(t);
+  const lookups: PromiseWithResolvers<Response>[] = [];
+  const both = Promise.withResolvers<void>();
+  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    if (!url.pathname.endsWith("/profiles")) return Response.json({ data: [] });
+    const lookup = Promise.withResolvers<Response>();
+    init.signal!.addEventListener("abort", () => lookup.reject(init.signal!.reason), { once: true });
+    if (lookups.push(lookup) === 2) both.resolve();
+    return lookup.promise;
+  });
+  const caller = new AbortController();
+  const left = read("?part=services", caller.signal);
+  const open = read("?part=services");
+  await Promise.race([both.promise, new Promise((_, reject) => setTimeout(reject, 5_000, new Error("the pages shared one lookup")).unref())]);
+  caller.abort();
+  await left;
+  lookups.forEach(lookup => lookup.resolve(profile()));
+  assert.deepEqual((await open).unavailable, []);
+  // Social and ads still share one lookup within a page.
+  assert.equal(lookups.length, 2);
+  assert.deepEqual(events, []);
+});

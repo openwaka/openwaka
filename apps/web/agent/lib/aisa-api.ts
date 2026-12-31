@@ -273,6 +273,8 @@ export function pickProfile(profiles: Profile[], name: string): Profile | null {
 
 const profiles = new Map<string, { id: string; expiresAt: number }>();
 const pendingProfiles = new Map<string, Promise<string | null>>();
+/** Lookups are shared only under one signal, so a caller that leaves never cancels another's read. */
+const pendingLookups = new WeakMap<AbortSignal, Map<string, Promise<string | null>>>();
 
 function profileKey(config: AisaApiConfig, orgId: string) {
   return JSON.stringify([config.origin, createHash("sha256").update(config.apiKey).digest("hex").slice(0, 16), orgId]);
@@ -292,8 +294,9 @@ async function resolveProfile(config: AisaApiConfig, orgId: string, signal: Abor
   const key = profileKey(config, orgId);
   const cached = profiles.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.id;
-  const pendingKey = `${key}:${create}`;
-  let pending = pendingProfiles.get(pendingKey);
+  let shared = create ? pendingProfiles : pendingLookups.get(signal);
+  if (!shared) pendingLookups.set(signal, shared = new Map());
+  let pending = shared.get(key);
   if (!pending) {
     pending = (async () => {
       const name = profileName(orgId);
@@ -317,8 +320,8 @@ async function resolveProfile(config: AisaApiConfig, orgId: string, signal: Abor
       }
       profiles.set(key, { id: found.id, expiresAt: Date.now() + PROFILE_TTL_MS });
       return found.id;
-    })().finally(() => pendingProfiles.delete(pendingKey));
-    pendingProfiles.set(pendingKey, pending);
+    })().finally(() => shared.delete(key));
+    shared.set(key, pending);
   }
   return pending;
 }

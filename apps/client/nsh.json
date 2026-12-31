@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "build": 2,
   "icon": {
-    "ios": "assets/icon.svg", "macos": "assets/icon-macos.svg", "windows": "assets/icon-windows.svg",
-    "android": { "foreground": "assets/icon-android.png", "background": "#1029d6" }
+    "ios": "assets/Setall.icon", "macos": "assets/Setall.icon", "windows": "assets/icon-windows.svg",
+    "android": { "foreground": "assets/icon-android.svg", "background": "#22c777", "monochrome": "assets/icon-android-mono.svg" }
   },
   "schemes": ["waka", "setall"],
   "singleInstance": true,

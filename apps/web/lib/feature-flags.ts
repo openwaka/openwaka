@@ -49,6 +49,10 @@ export async function evaluateBooleanFlag(
   return defaultValue;
 }
 
+export function isTaskSummaryEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("task-summaries", true, { team: { id: organizationId } });
+}
+
 export const SLACK_EXTERNAL_UX_FLAG = "slack-external-ux";
 
 export function isSlackExternalUxEnabled(entities?: FlagEntities): Promise<boolean> {

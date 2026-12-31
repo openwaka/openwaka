@@ -181,7 +181,7 @@ export function SectionCount({ count }: { count: number }) {
 }
 
 /** Why a form did not go through, above its buttons. */
-export function FormFailure({ title, reason }: { title: string; reason: string }) {
+export function FormFailure({ title, reason }: { title: string; reason: React.ReactNode }) {
   return <p role="alert" className="text-2sm text-destructive"><span className="block font-medium">{title}</span>{reason}</p>;
 }
 
@@ -231,6 +231,13 @@ function ConnectorScopePicker({ value, onChange, scopes, organizationName }: {
   </fieldset>;
 }
 
+export function ConnectionError({ code, detail }: { code: unknown; detail?: unknown }) {
+  const { t } = useLocale();
+  const message = t(errorCopyKey(code));
+  if (code !== "credential_rejected" || typeof detail !== "string" || !detail) return message;
+  return <>{message}<span className="mt-1 block wrap-anywhere">{detail}</span></>;
+}
+
 /** Add an account or reconnect the supplied target; narrow screens use a bottom sheet. */
 export function ConnectDialog({
   organizationId,
@@ -278,7 +285,7 @@ export function ConnectDialog({
   const [oauthPhase, setOauthPhase] = React.useState<"form" | "progress">("form");
   const [busy, setBusy] = React.useState(false);
   /** Why the last try did not connect it. */
-  const [failure, setFailure] = React.useState<string | null>(null);
+  const [failure, setFailure] = React.useState<{ code: unknown; detail?: unknown } | null>(null);
   /** The last sign-in window closed without connecting. Microsoft may have asked for an administrator there. */
   const [incomplete, setIncomplete] = React.useState(false);
   /** Remember which row holds this OAuth attempt so the popup callback can confirm the same attempt. */
@@ -310,15 +317,15 @@ export function ConnectDialog({
   const title = target ? `${t("connectorReconnectAction")} · ${target.label}` : t("connectorDialogConnect", { name: card.displayName });
   const description = !scope ? t("connectorScopePrompt") : connecting ? t("connectorOauthProgress", { name: card.displayName }) : t(scope === "personal" ? "connectorPersonalNotice" : "connectorShareNotice");
 
-  const failed = (code: unknown) => setFailure(t(errorCopyKey(code)));
+  const failed = (code: unknown, detail?: unknown) => setFailure({ code, detail });
   /** A name already in use goes back to the first step, under the name field; any other failure shows above the buttons. */
-  const rejected = (code: unknown) => {
+  const rejected = (code: unknown, detail?: unknown) => {
     if (code === "label_taken" && !target) {
       setTakenName(accountName);
       setScope(null);
       return;
     }
-    failed(code);
+    failed(code, detail);
   };
   const continueWithName = () => {
     setScope(draftScope);
@@ -470,7 +477,7 @@ export function ConnectDialog({
     // What they typed stays until it is saved.
     setBusy(false);
     if (res.status !== 200) {
-      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status }, res.body.detail);
       return;
     }
     connected(typeof res.body?.connectionId === "string" ? res.body.connectionId : "");
@@ -489,7 +496,7 @@ export function ConnectDialog({
     const res = saveCredential ? await saveCredential({ method: "custom", fields: values }) : await saveConnectorCustom(organizationId, card.service, values, { scope, ...(target ? { connectionId: target.connectionId } : newName) });
     setBusy(false);
     if (res.status !== 200) {
-      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status }, res.body.detail);
       return;
     }
     connected(typeof res.body?.connectionId === "string" ? res.body.connectionId : "");
@@ -541,7 +548,7 @@ export function ConnectDialog({
       ) : null}
       {onConfigureOAuth ? <Button type="button" variant="link" onClick={onConfigureOAuth}>{t("connectorConnectionSettings")}</Button> : null}
       {missingRequired ? <p role="alert" className="text-2sm text-destructive">{t("connectorErrorRequired")}</p> : null}
-      {failure ? <FormFailure title={t("connectorErrorConnect", { name: card.displayName })} reason={failure} /> : null}
+      {failure ? <FormFailure title={t("connectorErrorConnect", { name: card.displayName })} reason={<ConnectionError {...failure} />} /> : null}
     </div>
   );
 

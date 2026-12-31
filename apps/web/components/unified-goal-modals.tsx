@@ -872,7 +872,6 @@ function ScheduledTaskModal({
     const isCancelled = item.status === "cancelled";
     const creatorOnly = isCreatorOnly(item);
     const ready = channelReady(item);
-    const runsWeekly = !!item.weeklyFrom && !!item.nextRunAt && item.nextRunAt >= item.weeklyFrom;
     const taskState = resolveTaskPauseState({ kind: "reminder", reminder: item });
     const canEdit = item.canManage && !isCancelled && !isOnce;
     const canResume = taskState.canResume;
@@ -988,20 +987,6 @@ function ScheduledTaskModal({
                 <p className="break-words">{waitingText(taskState.waiting)}</p>
               </div>
             )
-          ) : null}
-
-          {/* Unread automation banner if active */}
-          {item.weeklyFrom ? (
-            <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted px-4 py-3 text-2sm">
-              <span className="min-w-0 flex-1 text-foreground">
-                {runsWeekly ? t("remindersWeeklyBanner") : t("remindersUnreadBanner", { date: dayText(item.weeklyFrom, locale, { timeZone: userTimeZone }) })}
-              </span>
-              {item.canManage ? (
-                <Button size="sm" variant="outline" onClick={() => void actions.keep(item).then(() => void load())}>
-                  {t(runsWeekly ? "remindersActionUsual" : "remindersActionKeep")}
-                </Button>
-              ) : null}
-            </div>
           ) : null}
 
           {/* Summary info panel (08.png) */}

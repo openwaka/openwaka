@@ -61,17 +61,6 @@ test("unified goals: the same column, empty places, load errors and phone bar as
     t.assert.equal(await dialog.getByRole("alert").count(), 0, "the earlier reason is gone");
     t.assert.equal(await dialog.getByText("Running…").count(), 0, "a run that is over is not shown as running");
     await page.unroute(runs);
-    // Nobody answered whether it should go on, so it runs weekly by now.
-    const detail = new RegExp(`/api/orgs/${team.id}/reminders/${task}(\\?|$)`);
-    await page.route(detail, async (route) => {
-      const response = await route.fetch();
-      const body = await response.json();
-      await route.fulfill({ response, json: { ...body, reminder: { ...body.reminder, weeklyFrom: new Date(Date.now() - 86_400_000).toISOString() } } });
-    });
-    await page.reload();
-    await dialog.getByText("I didn’t hear back, so this now runs once a week.").waitFor({ timeout: 60_000 });
-    await dialog.getByRole("button", { name: "Back to the usual schedule" }).waitFor();
-    await page.unroute(detail);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
 

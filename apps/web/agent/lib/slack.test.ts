@@ -3438,7 +3438,7 @@ function slackButtons(t: TestContext, slackTeamId: string) {
   };
 }
 
-test("the buttons under a question about an unread automation answer once, for its creator, in their DM", async t => {
+test("legacy interaction questions have expired and cannot pause an automation", async t => {
   const workspace = await slackWorkspace(t);
   const { ctx, task } = await scheduledToolsContext(workspace, "CROOM");
   const askedAt = new Date().toISOString();
@@ -3455,10 +3455,10 @@ test("the buttons under a question about an unread automation answer once, for i
   const [, refused] = await click("ULISTENER") as [number, [string, boolean]];
   assert.equal(refused[1], false);
   assert.equal(await status(), "active", "nobody else can answer");
-  assert.deepEqual(await click("USENDER"), [200, ["“Digest” is paused.", true]]);
-  assert.equal(await status(), "paused");
-  assert.deepEqual(await click("USENDER", { action: QUIET_ACTIONS.keep }), [200, ["This is already answered.", false]]);
-  assert.equal(await status(), "paused");
+  const expired = [200, ["This question has expired. No action is needed. To change the schedule, open Automations.", false]];
+  assert.deepEqual(await click("USENDER"), expired);
+  assert.deepEqual(await click("USENDER", { action: QUIET_ACTIONS.keep }), expired);
+  assert.equal(await status(), "active");
 });
 
 test("a first update comes with a button that has it come every weekday, for its reader, in their DM", async t => {
@@ -3695,8 +3695,8 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   assert.match(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue"))!, /Why it stopped/, "another task finished");
   await stop("CPUBLIC", laterRoot, "org");
   await deliver(false, true);
-  assert.match(JSON.stringify(posts.at(-1)), /this now runs once a week/);
-  assert.match(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue"))!, /Why it stopped/, "the line about the weekly pace is no notice of a stopped run");
+  assert.doesNotMatch(JSON.stringify(posts.at(-1)), /this now runs once a week/);
+  assert.match(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue"))!, /Why it stopped/, "a legacy question cannot change the stopped run");
 });
 
 test("Slack Connect external follow-up without mention: internal-mentioned threads only, zero-API local filter, approval exclusion, same-sender steering and cross-sender coalescing", async t => {

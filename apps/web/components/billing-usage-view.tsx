@@ -20,6 +20,7 @@ import { Breakdown, channelName, DailySpend, Metrics, modelRows, spend, UsageHea
 /** What an activity row is called. Another member's direct chat or personal task has no name of its own. */
 function activityLabel(row: UsageActivity, format: BillingFormat) {
   const { copy, fill } = format;
+  if (row.kind === "summary") return copy.taskSummary;
   if (row.kind === "other") return copy.unattributed;
   if (row.private) return row.kind === "task" ? copy.privateTask : copy.privateChat;
   if (row.kind === "task") return row.title ?? copy.scheduled;
@@ -47,7 +48,7 @@ function Activity({ rows, format }: { rows: UsageActivity[]; format: BillingForm
                 <th scope="row" className="py-3 pr-2 font-normal">
                   <div className="flex items-center gap-3">
                     <span title={row.kind === "other" ? undefined : channelName(row.channel, format)} className="shrink-0">
-                      {row.kind !== "other" && isDeliveryChannel(row.channel) ? <TaskChannelLogo channel={row.channel} className="size-4" />
+                      {row.kind !== "other" && row.kind !== "summary" && isDeliveryChannel(row.channel) ? <TaskChannelLogo channel={row.channel} className="size-4" />
                         : <CircleDashed aria-hidden className="size-4 text-muted-foreground" />}
                     </span>
                     <div className="min-w-0">
@@ -58,7 +59,7 @@ function Activity({ rows, format }: { rows: UsageActivity[]; format: BillingForm
                           <>
                             <MetaDot />
                             <Link href={row.href} className="text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-                              {row.kind === "task" ? copy.openTask : copy.openChat}
+                              {row.kind === "task" || row.kind === "summary" ? copy.openTask : copy.openChat}
                             </Link>
                           </>
                         ) : null}

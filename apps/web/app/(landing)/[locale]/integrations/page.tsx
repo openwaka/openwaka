@@ -17,7 +17,7 @@ type Props = { params: Promise<{ locale: Locale }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const { landing } = await getLandingMessages();
-  return publicPageMetadata({ path: "/integrations", locale, title: `Waka · ${landing.nav.integrations}`, description: landing.integrations.body });
+  return publicPageMetadata({ path: "/integrations", locale, title: `Setall · ${landing.nav.integrations}`, description: landing.integrations.body });
 }
 
 export default async function IntegrationsPage({ params }: Props) {

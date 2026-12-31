@@ -70,7 +70,7 @@ function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): 
   if (pathname === "/") return `${t("appName")} · ${t("landingTagline")}`;
   if (pathname === "/login") return t("loginTitle");
   if (pathname === "/native-sign-in") return `${t("nativeSignInTitle")} · ${t("appName")}`;
-  if (pathname === "/checkout") return `Waka Team · ${t("navBilling")}`;
+  if (pathname === "/checkout") return `Setall Team · ${t("navBilling")}`;
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
   if (pathname === "/start/invite") return `${t("startInvite")} · ${t("appName")}`;

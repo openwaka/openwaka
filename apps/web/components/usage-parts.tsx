@@ -149,6 +149,7 @@ export function Breakdown({ title, rows, total, format, empty }: {
 
 export function channelName(channel: string, { copy, locale }: BillingFormat) {
   if (channel === "scheduled") return copy.scheduled;
+  if (channel === "task_summary") return copy.taskSummary;
   if (channel === "web") return copy.web;
   return isDeliveryChannel(channel) ? deliveryChannelName(channel, locale) : copy.other;
 }

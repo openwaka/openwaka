@@ -22,7 +22,7 @@ import { SignedInDevices } from "@/components/signed-in-devices";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { squareCanvas } from "@/lib/avatar-canvas";
 import { AVATAR_ACCEPT, AVATAR_INPUT_MAX_BYTES, AVATAR_REQUEST_MAX_BYTES, AVATAR_SIZE } from "@/lib/avatar-upload";
-import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
+import { SettingRow, SettingsSection, settingsPanel, SwitchRow } from "@/components/settings-panel";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import { useSettingSaves } from "@/hooks/use-setting-saves";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -111,12 +111,41 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [summaryEnabled, setSummaryEnabled] = useState<boolean | null>(null);
   const loaded = !isPending && Boolean(user);
+  const summaryVisible = summaryEnabled !== null;
+
+  useEffect(() => {
+    if (!loaded) return;
+    let active = true;
+    fetch("/api/me/task-summary", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() as Promise<{ enabled: boolean }> : null))
+      .then((data) => {
+        if (active) setSummaryEnabled(typeof data?.enabled === "boolean" ? data.enabled : null);
+      })
+      .catch(() => { if (active) setSummaryEnabled(null); });
+    return () => { active = false; };
+  }, [loaded, user?.id, workbench.orgId]);
+
+  function onToggleTaskSummary(next: boolean) {
+    const previous = summaryEnabled;
+    setSummaryEnabled(next);
+    void save("taskSummary", async () => {
+      setSummaryEnabled(next);
+      const response = await fetch("/api/me/task-summary", {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: next }),
+      }).catch(() => null);
+      if (response?.ok) return {};
+      setSummaryEnabled(previous);
+      return { error: { status: response?.status } };
+    });
+  }
 
   // The link to this section opens the page before the section is there to scroll to. The lists above it load later and
   // push it down, so the page stays with it until the person does something.
   useEffect(() => {
-    const section = loaded && window.location.hash === `#${DELETE_ID}` ? document.getElementById(DELETE_ID) : null;
+    const target = window.location.hash.slice(1);
+    const section = loaded && (target === DELETE_ID || target === "task-summaries") ? document.getElementById(target) : null;
     if (!section?.parentElement) return;
     const observer = new ResizeObserver(() => section.scrollIntoView());
     observer.observe(section.parentElement);
@@ -126,7 +155,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
       window.addEventListener(type, stop, { passive: true, signal: done.signal });
     }
     return stop;
-  }, [loaded]);
+  }, [loaded, summaryVisible]);
 
   function onPhoto(file: File | null) {
     if (file && (file.size > AVATAR_INPUT_MAX_BYTES || !AVATAR_ACCEPT.split(",").includes(file.type))) return refuse("photo", t("memberPhotoInvalid"));
@@ -347,6 +376,18 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
               </Button>
             ) : null}
           </SettingRow>
+          {summaryVisible ? (
+            <div id="task-summaries" className="scroll-mt-16 md:scroll-mt-0">
+              <SwitchRow
+                label={t("accountTaskSummary")}
+                hint={t("accountTaskSummaryHint")}
+                checked={summaryEnabled}
+                disabled={saves.taskSummary?.status === "saving"}
+                save={saves.taskSummary}
+                onChange={onToggleTaskSummary}
+              />
+            </div>
+          ) : null}
         </div>
       </Section>
 

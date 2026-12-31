@@ -5,7 +5,7 @@ import { RootDocument } from "@/components/root-document";
 import { STATUS_ACTION_CLASS } from "@/components/status-page";
 import { buttonVariants } from "@/components/ui/button";
 
-export const metadata: Metadata = { ...ROOT_METADATA, title: "404 · Waka", robots: { index: false, follow: false } };
+export const metadata: Metadata = { ...ROOT_METADATA, title: "404 · Setall", robots: { index: false, follow: false } };
 
 /**
  * Any address no route matches (there are several root layouts, so there is no single layout to put a not-found

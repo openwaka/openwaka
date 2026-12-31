@@ -1,5 +1,5 @@
-import { createMotion, effect, fontScale, Image, platform, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, windowSize, type ImageAsset, type JSX, type MotionSpec } from "nsh";
-import { Button as Press, Carousel, CarouselContent, CarouselItem, CarouselPagination, CarouselPaginationItem, OtpInput } from "nsh/base";
+import { batch, createMotion, effect, fontScale, Image, platform, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, windowSize, type ImageAsset, type JSX, type MotionSpec } from "nsh";
+import { Button as Press, Carousel, CarouselContent, CarouselItem, CarouselPagination, CarouselPaginationItem, OtpInput, type OtpInputRef } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 import { Button } from "nsh-ui";
@@ -24,7 +24,7 @@ import slack from "../assets/slack.svg";
 import teams from "../assets/teams.svg";
 import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, startsOver, takeOpening, webPage, whileOpen } from "./session";
 import { AskAdmin, createCopy, createSlackVisit, SlackTrouble } from "./slack";
-import { Card, Cta, divided, Field, Icon, Mark, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
+import { Card, Cta, dense, divided, Field, Icon, Mark, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
 
 /** The drawing on the sign-in page: the tools a team uses rain down on Waka. Places are centers, in points. */
 const SCENE = { width: 340, height: 252 };
@@ -201,7 +201,7 @@ function Wide(props: { method?: SignInMethod; label: string; onPress: () => void
 }
 
 /** A page of a computer that has one thing to say: Waka's mark, a title and what to press, on blue. The window can be as narrow as a phone. */
-export function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
+function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
   return (
     <View testID={props.testID} desktop={{ windowDrag: true }} class="flex-1 items-center justify-center bg-[#1029d6] px-6">
       {/* The picture of the mark has a wide margin, which would push the title away. */}
@@ -214,17 +214,53 @@ export function Front(props: { testID: string; title: string; about: string; chi
 }
 
 const FRONT_FOCUS = "focus-visible:ring-2 focus-visible:ring-white";
+/** Around something white, whose edge a white ring would only make wider. */
+const WHITE_FOCUS = `${FRONT_FOCUS} focus-visible:ring-offset-2 focus-visible:ring-offset-[#1029d6]`;
 
-export const FrontButton = (props: { label: string; outline?: boolean; onPress: () => void }) => (
-  <Button
-    size="lg"
-    variant={props.outline ? "outline" : "default"}
-    onPress={() => props.onPress()}
-    class={`px-5 ${FRONT_FOCUS} ${props.outline ? "border-white/40 bg-transparent hover:bg-white/10 active:bg-white/10" : "bg-white hover:bg-white/90 active:bg-white/90"}`}
-    labelClass={props.outline ? "text-white" : "text-[#111111]"}
-  >
-    {props.label}
-  </Button>
+/** It keeps its width while a spinner says that it works, or a tick that it has copied. */
+const FrontButton = (props: { label: string; outline?: boolean; busy?: boolean; copied?: boolean; onPress: () => void }) => {
+  const color = () => props.outline ? "text-white" : "text-[#111111]";
+  return (
+    <Button
+      size="lg"
+      variant={props.outline ? "outline" : "default"}
+      accessibilityLabel={props.copied ? t("common.copied") : undefined}
+      icon={props.copied ? "check" : undefined}
+      loading={props.busy}
+      onPress={() => props.onPress()}
+      class={`px-5 ${props.outline ? `border-white/40 bg-transparent hover:bg-white/10 active:bg-white/10 ${FRONT_FOCUS}` : `bg-white hover:bg-white/90 active:bg-white/90 ${WHITE_FOCUS}`}`}
+      iconClass={`absolute ${color()}`}
+      labelClass={`${color()} ${props.busy || props.copied ? "opacity-0" : ""}`}
+    >
+      {props.label}
+    </Button>
+  );
+};
+
+/** How long a try shows at least, so that one which fails at once can be seen. */
+const TRY_MS = 600;
+
+/** What a computer shows without a network. `onRetry` looks whether there is one again, and then this page is gone. */
+export function Offline(props: { onRetry: () => Promise<unknown> }) {
+  const busy = signal(false);
+  const still = signal(false);
+  async function again() {
+    if (busy()) return;
+    batch(() => { busy.set(true); still.set(false); });
+    await Promise.all([props.onRetry().catch(() => null), new Promise<void>((done) => setTimeout(() => done(), TRY_MS))]);
+    batch(() => { busy.set(false); still.set(true); });
+  }
+  return (
+    <Front testID="no-internet" title={t("offline.title")} about={t("offline.about")}>
+      <FrontButton label={t("common.retry")} busy={busy()} onPress={() => void again()} />
+      <FrontTrouble text={still() ? t("offline.still") : null} />
+    </Front>
+  );
+}
+
+/** What went wrong, under what was pressed. It has its place before, so that nothing moves when it comes. */
+const FrontTrouble = (props: { text: string | null }) => (
+  <View class="min-h-8 justify-end"><If when={props.text}>{(text) => <Text role="alert" class="text-pretty pt-3 text-center text-[13px] font-medium leading-5 text-white">{text()}</Text>}</If></View>
 );
 
 const FrontLink = (props: { label: string; onPress: () => void }) => (
@@ -239,20 +275,25 @@ function InBrowser(props: { onBack: () => void }) {
   const digits = signal("");
   const busy = signal(false);
   const link = createCopy(signInPage);
+  let input: OtpInputRef | undefined;
+  // The digits are all that this page asks for. The input takes the keyboard once it is on the screen, and again when they were wrong.
+  const type = () => { setTimeout(() => input?.focus(), 60); };
+  type();
   async function finish(code: string) {
     busy.set(true);
     await finishSignIn(code);
     busy.set(false);
-    if (signInError()) digits.set("");
+    if (signInError()) { digits.set(""); type(); }
   }
   return (
     <Front testID="in-browser" title={t("signin.finish")} about={t("signin.finish_about")}>
       <View class="flex-row flex-wrap justify-center gap-2">
         <FrontButton label={t("signin.open_again")} onPress={() => void openSignIn()} />
-        <FrontButton outline label={t(link.copied() ? "common.copied" : "signin.copy_link")} onPress={link.copy} />
+        <FrontButton outline label={t("signin.copy_link")} copied={link.copied()} onPress={link.copy} />
       </View>
       <Text accessibilityElementsHidden class="pb-2.5 pt-8 text-center text-[13px] leading-5 text-white/80">{t("signin.digits")}</Text>
       <OtpInput
+        ref={(ref) => { input = ref; }}
         testID="digits"
         length={6}
         value={digits()}
@@ -260,11 +301,12 @@ function InBrowser(props: { onBack: () => void }) {
         accessibilityLabel={t("signin.digits")}
         onChange={({ value }) => { digits.set(value); if (value) signInError.set(false); }}
         onComplete={({ value }) => void finish(value)}
-        class={`h-10 w-[176px] flex-row items-center justify-center rounded-lg bg-white disabled:opacity-60 ${FRONT_FOCUS}`}
+        class={`h-10 w-[176px] flex-row items-center justify-center rounded-lg bg-white disabled:opacity-60 ${WHITE_FOCUS}`}
+        groupClass="flex-row"
         cellClass="h-8 w-6 items-center justify-center text-lg font-medium text-[#111111]"
         caretClass="h-5 w-px bg-[#1029d6]"
       />
-      <If when={signInError()}><Text role="alert" class="text-pretty pt-3 text-center text-[13px] font-medium leading-5 text-white">{t("signin.wrong_digits")}</Text></If>
+      <FrontTrouble text={signInError() ? t("signin.wrong_digits") : null} />
       <FrontLink label={t("common.back")} onPress={props.onBack} />
     </Front>
   );
@@ -281,11 +323,7 @@ function OnComputer() {
   return (
     <If
       when={online() || reached()}
-      else={
-        <Front testID="no-internet" title={t("offline.title")} about={t("offline.about")}>
-          <FrontButton label={t("common.retry")} onPress={() => void signInMethods().then(() => reached.set(true)).catch(() => null)} />
-        </Front>
-      }
+      else={<Offline onRetry={() => signInMethods().then(() => reached.set(true))} />}
     >
       <If
         when={inBrowser()}
@@ -410,7 +448,7 @@ export function NoTeam() {
               note={t("team.where_about")}
               foot={<Cta look="plain" label={t("team.other_account")} onPress={() => void signOut()} />}
             >
-              <Card class="mt-5">
+              <Card class={dense() ? "" : "mt-5"}>
                 <If when={offered().includes("slack")}><Row title="Slack" lead={<Image src={slack} style={{ width: 32, height: 32 }} />} onPress={visit.go} /></If>
                 <If when={offered().includes("microsoft")}><Row class={divided(1)} title="Microsoft Teams" lead={<Image src={teams} style={{ width: 32, height: 32 }} />} onPress={() => naming.set("teams")} /></If>
                 <Row class={divided(1)} title={t("team.elsewhere")} detail={t("team.elsewhere_about")} lead={<View class="w-8 items-center"><Icon name="messageCircle" size={24} class="tint-muted-foreground" /></View>} onPress={() => naming.set("app")} />
@@ -425,13 +463,13 @@ export function NoTeam() {
             back={{ label: t("common.back"), onPress: () => { naming.set(null); failed.set(null); } }}
             title={t("team.name")}
             foot={
-              <If when={applies()} else={<Cta label={t("team.create")} disabled={busy() || !name().trim()} onPress={() => void create()} />}>
+              <If when={applies()} else={<Cta label={t("team.create")} disabled={!name().trim()} busy={busy()} onPress={() => void create()} />}>
                 <Cta label={t("team.apply")} onPress={() => openLink("/onboarding/org")} />
               </If>
             }
           >
-            <View class="gap-3 pt-5">
-              <Field label={t("team.name_label")} value={name()} onChange={name.set} disabled={busy()} onSubmit={() => void create()} />
+            <View class={`gap-3 ${dense() ? "" : "pt-5"}`}>
+              <Field first label={t("team.name_label")} value={name()} onChange={name.set} disabled={busy()} onSubmit={() => void create()} />
               <Trouble text={failed() && t(applies() ? "team.apply_about" : "team.create_failed")} />
             </View>
           </Page>

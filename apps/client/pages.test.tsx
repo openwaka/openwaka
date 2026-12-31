@@ -44,7 +44,7 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
       [`GET ${ORG}/channels/slack`]: { body: { configured: true, connected: slack, workspaceName: "Northshore", canManage: true, installUrl: null, openUrl: null, connectedAt: null } satisfies SlackStatus },
       [`GET ${ORG}/channels/slack/join`]: { body: { channels: [{ id: "C1", name: "sales", isMember: true, isExternal: false, people: 7 }], missingScope: false } satisfies SlackChannels },
       [`GET ${ORG}/channels/*`]: { status: 404 },
-      [`GET ${ORG}/connectors`]: () => ({ body: { runtime: "ready", canManage: true, services: server.services } }),
+      [`GET ${ORG}/connectors`]: () => ({ body: { runtime: "ready", canManage: true, categories: [], services: server.services } }),
       [`GET ${ORG}/reminders*`]: ({ url }: Request) => ({
         body: { items: server.items, hasMore: false, targets: [{ platform: "web" }, { platform: "telegram" }], ...(url.includes("from=") && { upcoming }) } satisfies TaskList,
       }),
@@ -70,6 +70,7 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
       },
       [`DELETE ${ORG}/reminders/*`]: ({ url }: Request) => {
         calls.push({ call: `DELETE ${url.split("/").at(-1)}` });
+        if (server.refuses) return { status: 500, body: { error: server.refuses } };
         server.items = server.items.filter((item) => item.id !== url.split("/").at(-1));
         return { body: { ok: true } };
       },
@@ -78,7 +79,7 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
   return server;
 }
 
-const NAMES = { tasks: "Scheduled tasks", activity: "Activity", goals: "Goals" };
+const NAMES = { tasks: "Scheduled tasks", activity: "Activity", goals: "Goals", apps: "Chat apps", tools: "Integrations" };
 /** Goes to a page: with the sidebar of a wide window, or behind the member's picture on a phone. */
 async function visit(app: App, page: keyof typeof NAMES) {
   if (app.count("id:sidebar")) return app.press(`id:nav-${page}`);
@@ -207,11 +208,11 @@ test("changes the days and time, turns a task off, and moves it to a channel", a
   await app.press("role:menuitem[Change days or time]");
   await app.press("role:button[Saturday]");
   await app.press("role:button[Sunday]");
-  await app.press("role:button[Save, 8:30 AM]");
+  await app.press("role:button[Save]");
   await app.waitFor("text:Every weekday at 8:30 AM");
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Change days or time]");
-  await app.press("role:button[Turn off]");
+  await app.press("role:dialog >> role:button[Pause]");
   await app.waitFor("role:radio[Paused 1]");
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Change where it goes]");
@@ -241,7 +242,7 @@ test("writes a new task", async () => {
   const server = team([]);
   const app = await show("tasks", server.network);
   await app.waitFor("text:No scheduled tasks yet");
-  await app.press("role:button[New task]");
+  await app.press("role:button[New task] >> nth=0");
   await app.waitFor("id:title");
   expect(app.enabled("role:button[Create task]")).toBe(false);
   await app.type("id:title", "Stock check");
@@ -254,6 +255,108 @@ test("writes a new task", async () => {
   expect(server.calls).toEqual([{ call: "POST reminders", body: {
     title: "Stock check", instruction: "Tell me which products run out this week.", schedule: { kind: "weekly", time: "08:30", weekdays: [1] }, platform: "slack",
   } }]);
+});
+
+test("keeps a dialog open with what was chosen when the server refuses, and says there why", async () => {
+  const server = team(DAYS.slice(0, 1));
+  const app = await show("tasks", server.network);
+  server.refuses = "unknown";
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Change days or time]");
+  // It names the task, and says the days and the time as they are chosen.
+  await app.waitFor("role:dialog[Store sales] >> text:Every day at 8:30 AM");
+  await app.press("role:button[Saturday]");
+  await app.press("role:button[Sunday]");
+  await app.press("role:button[Save]");
+  await app.waitFor("role:dialog >> text:Couldn't save the change");
+  expect(app.count("role:dialog >> text:Every weekday at 8:30 AM")).toBe(1);
+  await app.press("role:button[Cancel]");
+  await app.waitFor("role:dialog", { state: "gone" });
+  expect(app.count("text:Couldn't save the change")).toBe(0);
+
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Change where it goes]");
+  await app.waitFor("role:button[#sales 7 people]");
+  // Where it goes now has the check.
+  expect([app.accessibility("role:button[Only me In your Slack chat with Waka]")!.selected, app.accessibility("role:button[#sales 7 people]")!.selected]).toEqual([true, false]);
+  await app.press("role:button[#sales 7 people]");
+  await app.waitFor("role:dialog >> text:Couldn't save the change");
+  server.refuses = null;
+  await app.press("role:button[#sales 7 people]");
+  await app.waitFor("role:dialog", { state: "gone" });
+  expect(server.calls.map(({ call }) => call)).toEqual(["PATCH sales", "PATCH sales", "PATCH sales"]);
+});
+
+test("keeps what was written of a new task until Waka has it", async () => {
+  const server = team(DAYS.slice(0, 1));
+  const app = await show("tasks", server.network);
+  server.refuses = "unknown";
+  await app.press("role:button[New task]");
+  await app.waitFor("id:title");
+  // The first field has the keyboard, so Return does not press the way out.
+  await app.keyboard.press("s");
+  await app.keyboard.press("enter");
+  expect(app.value("id:title")).toBe("s");
+  await app.clear("id:title");
+  await app.type("id:title", "Stock");
+  await app.type("id:instruction", "Count the shelves");
+  await app.press("role:button[Create task]");
+  await app.waitFor("text:Couldn't create the task. Try again.");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:title", { state: "gone" });
+  await app.press("role:button[New task]");
+  await app.waitFor("id:title");
+  expect([app.value("id:title"), app.value("id:instruction")]).toEqual(["Stock", "Count the shelves"]);
+  expect(app.count("text:Couldn't create the task. Try again.")).toBe(0);
+  server.refuses = null;
+  await app.press("role:button[Create task]");
+  await app.waitFor("id:title", { state: "gone" });
+  await app.press("role:button[New task]");
+  await app.waitFor("id:title");
+  expect([app.value("id:title"), app.value("id:instruction")]).toEqual(["", ""]);
+  await app.type("id:title", "x".repeat(70));
+  await app.waitFor("text:60 characters at most");
+  expect(app.value("id:title")).toHaveLength(60);
+});
+
+test("takes no second press on a task that is being changed, and says that one was not deleted", async () => {
+  const server = team(DAYS.slice(0, 1));
+  const change = server.network[`PATCH ${ORG}/reminders/*`] as (request: Request) => object;
+  const app = await show("tasks", { ...server.network, [`PATCH ${ORG}/reminders/*`]: (request: Request) => ({ ...change(request), delay: 1000 }) });
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Pause]");
+  await app.wait(300);
+  expect([app.enabled("role:button[Run now Store sales]"), app.enabled("role:button[More Store sales]")]).toEqual([false, false]);
+  await app.waitFor("role:radio[Paused 1]");
+  await app.waitUntil(() => app.enabled("role:button[More Store sales]"));
+  server.refuses = "unknown";
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Delete]");
+  await app.press("role:button[Delete]");
+  await app.waitFor("id:task >> text:Couldn't delete the task. Try again.");
+});
+
+test("goes through a row of the tasks with the Tab key, and opens its menu with Return", async () => {
+  const app = await show("tasks", team(DAYS.slice(0, 1)).network);
+  await app.waitFor("id:task-list");
+  await app.type("id:find", "s");
+  // The row, its Run now, and its menu.
+  for (let stop = 0; stop < 3; stop++) await app.keyboard.press("tab");
+  await app.keyboard.press("enter");
+  await app.waitFor("role:menuitem[Pause]");
+});
+
+test("keeps the name and the filters of a page over a list that scrolls, with a line only while it is under them", async () => {
+  const many = Array.from({ length: 30 }, (_, index) => task(`t${index}`, `Task ${index}`));
+  const app = await show("tasks", team(many).network);
+  await app.waitFor("id:task-list");
+  const top = app.layout("id:tasks >> id:find")!.y;
+  expect(app.count("id:page-line")).toBe(0);
+  await app.scroll("id:task-list", 600);
+  await app.waitFor("id:page-line");
+  expect(app.layout("id:tasks >> id:find")!.y).toBe(top);
+  await app.scroll("id:task-list", -600);
+  await app.waitFor("id:page-line", { state: "gone" });
 });
 
 test("adds a morning update at once, and after its service is connected", async () => {
@@ -272,8 +375,10 @@ test("adds a morning update at once, and after its service is connected", async 
   await app.press("role:button[Browse templates]");
   await app.waitFor("id:kinds");
   // The order of the design, without what this team cannot use.
-  expect(app.texts().slice(app.texts().indexOf("Pick a morning update")).filter((text) => ["Store sales", "Ad spend", "Competitor prices"].includes(text))).toEqual(["Store sales", "Ad spend", "Competitor prices"]);
+  expect(app.texts().slice(app.texts().indexOf("Templates")).filter((text) => ["Store sales", "Ad spend", "Competitor prices"].includes(text))).toEqual(["Store sales", "Ad spend", "Competitor prices"]);
   expect(app.count("text:Added")).toBe(1);
+  // Each says when it comes, before it is added.
+  expect(inside(app, "id:kinds")).toContain("No tool needed · Every Monday at 8:30 AM");
   await app.press("role:button[Add Competitor prices]");
   await app.waitUntil(() => app.count("text:Added") === 2);
   await app.press("role:button[Connect Ad spend]");
@@ -350,13 +455,45 @@ test("fits a phone, where templates have their own page", async () => {
   await app.press("role:button[Open]");
   await app.waitUntil(() => app.openedUrls().length > 0);
   expect(app.openedUrls()).toEqual([`${SERVER}/reminders/sales?org=org`]);
+  await app.press("role:button[Browse templates]");
+  await app.waitFor("id:updates");
+});
+
+test("writes a new task on a phone in the panels that change it later, and has every filter in one row", async () => {
+  const server = team([...DAYS.slice(0, 2), task("old", "Old launch", { status: "completed", nextRunAt: null })]);
+  const app = await show("tasks", server.network, PHONE);
+  await app.waitFor("id:task-list");
+  // A few tasks need no search.
+  expect([app.count("id:find"), app.count("id:show")]).toEqual([0, 0]);
+  await app.press("text:Finished");
+  await app.waitFor("text:Old launch");
+  expect(app.count("text:Store sales")).toBe(0);
+  await app.press("text:All");
   await app.press("role:button[New task]");
   await app.type("id:title", "Stock check");
   await app.type("id:instruction", "Count the shelves");
+  await app.press("id:time");
+  await app.press("role:checkbox[Sunday]");
+  await app.press("role:checkbox[Saturday]");
+  await app.press("role:button[Save, 8:30 AM]");
+  await app.waitFor("id:time >> text:Every weekday at 8:30 AM");
+  await app.press("id:to");
+  await app.waitFor("role:button[Telegram]");
+  expect(app.accessibility("role:button[Slack]")?.selected).toBe(true);
+  await app.press("role:button[Telegram]");
+  await app.waitFor("id:to >> text:Telegram");
   await app.press("role:button[Create task]");
-  await app.waitFor("text:Stock check");
-  await app.press("role:button[Browse templates]");
-  await app.waitFor("id:updates");
+  await app.waitUntil(() => server.calls.some(({ call }) => call.startsWith("POST")));
+  expect(server.calls.find(({ call }) => call.startsWith("POST"))?.body).toEqual({ title: "Stock check", instruction: "Count the shelves", schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5] }, platform: "telegram" });
+  server.items = Array.from({ length: 8 }, (_, index) => task(`t${index}`, `Task ${index}`));
+  await app.clock!.runFor(31_000);
+  await app.type("id:find", "Task 1");
+  // It stays while it hides something, also when one task less would need none.
+  server.items = server.items.slice(0, 7);
+  await app.clock!.runFor(31_000);
+  expect(app.value("id:find")).toBe("Task 1");
+  await app.press("role:button[Clear]");
+  await app.waitFor("id:find", { state: "gone" });
 });
 
 test("says when the tasks did not load, and tries again", async () => {
@@ -435,6 +572,18 @@ test("says why a task did not finish, puts it away and takes it back, and has a 
   expect(changes).toEqual([["r2", "dismiss"], ["r2", "undo"], ["r1", "dismiss"]]);
 });
 
+test("shows only a decision that is made here as a solid button", async () => {
+  const app = await show("activity", {
+    ...team([]).network,
+    [`GET ${ORG}/activity`]: { body: { waiting: [waits("a2", "approval", "Post the weekly numbers?", { source: "slack", room: "sales", url: "https://slack.test/m" })], openRequests: 1 } satisfies Waiting },
+    [`GET ${ORG}/activity/requests`]: { body: { received: [{ docId: "plan", memberId: "ben", title: "Q3 plan", name: "Ben", state: "open", at: at(0) }] } satisfies DocRequests },
+  }, { ...COMPUTER, colorScheme: "light" });
+  await app.waitFor("role:button[Allow viewing Q3 plan]");
+  const fill = (button: string) => app.viewStyle(`role:button[${button}]`)!.backgroundColor;
+  expect(fill("Allow viewing Q3 plan")).toBe("#1029d6ff");
+  expect(fill("Open Slack Post the weekly numbers?")).not.toBe(fill("Allow viewing Q3 plan"));
+});
+
 test("lets the member answer who may read a doc", async () => {
   const ask = { docId: "plan", memberId: "ben", title: "Q3 plan", name: "Ben", state: "open", at: at(0) };
   let open = true;
@@ -467,4 +616,111 @@ test("lists goals, and opens one in the browser", async () => {
   ]);
   await app.press("text:Find a new supplier");
   expect(app.openedUrls()).toEqual([`${SERVER}/goals/g1?org=org`]);
+});
+
+const QR = "data:image/png;base64,iVBORw0KGgo=";
+/** What a team's server says, but for these answers. The first address that fits a request answers it. */
+const over = (server: ReturnType<typeof team>, answers: Network): Network => ({ ...answers, ...server.network, ...answers });
+
+test("waits for one chat app beside another, stops when the member cancels, and copies a code in place", async () => {
+  const expiresAt = new Date(NOW.getTime() + 600_000).toISOString();
+  const app = await show("apps", over(team([]), {
+    [`GET ${ORG}/channels/teams`]: { body: { configured: true, connected: false, installed: false, canManage: true, chatUrl: null } },
+    [`GET ${ORG}/channels/whatsapp`]: { body: { available: true, linked: false, openUrl: null, pendingUntil: expiresAt } },
+    [`POST ${ORG}/channels/whatsapp?from=app`]: { body: { link: "https://wa.me/15550100?text=code", qrImage: QR, expiresAt } },
+    [`GET ${ORG}/channels/imessage`]: { body: { available: true, linked: false, handle: null, openUrl: null, pendingUntil: expiresAt } },
+    [`POST ${ORG}/channels/imessage?from=app`]: { body: { code: "IMSG-0123-4567-89AB-CDEF", expiresAt } },
+  }));
+  await app.press("role:button[Connect WhatsApp]");
+  await app.waitFor("role:button[Open WhatsApp]");
+  await app.press("role:button[Connect Microsoft Teams]");
+  await app.waitFor("role:button[Open it again Microsoft Teams]");
+  // The phone may be scanning it.
+  expect(app.count("role:button[Open WhatsApp]")).toBe(1);
+  await app.press("role:button[Cancel WhatsApp]");
+  await app.waitFor("role:button[Connect WhatsApp]");
+  expect(app.count("role:button[Open it again Microsoft Teams]")).toBe(1);
+
+  await app.press("role:button[Connect iMessage]");
+  await app.press("role:button[Copy code]");
+  await app.waitFor("role:button[Copied]");
+  expect(app.clipboard()).toBe("IMSG-0123-4567-89AB-CDEF");
+  await app.wait(2_000);
+  await app.waitFor("role:button[Copy code]");
+});
+
+test("says which way it failed when a chat app stays connected", async () => {
+  const app = await show("apps", over(team([]), {
+    [`GET ${ORG}/channels/telegram`]: { body: { available: true, linked: true, openUrl: "https://t.me/WakaBot", pendingUntil: null } },
+    [`DELETE ${ORG}/channels/telegram`]: { status: 500, body: {} },
+  }));
+  await app.press("role:button[Disconnect Telegram]");
+  await app.waitFor("text:Waka stops answering you there, and results of your scheduled tasks no longer arrive there.");
+  await app.press("role:alertdialog >> role:button[Disconnect]");
+  await app.waitFor("id:telegram >> text:Couldn't disconnect Telegram. Try again.");
+  expect(app.count("id:telegram >> text:Connected")).toBe(1);
+});
+
+test("opens the channels at once, reads them again after a failure, and keeps what was chosen when Slack refuses", async () => {
+  let reads = 0;
+  const joined: unknown[] = [];
+  const list = { missingScope: false, channels: [{ id: "C1", name: "general", isMember: true, isExternal: false, people: 7 }, { id: "C2", name: "sales", isMember: false, isExternal: false, people: 3 }, { id: "C3", name: "support", isMember: false, isExternal: false, people: 3 }] } satisfies SlackChannels;
+  const app = await show("apps", over(team([]), {
+    [`GET ${ORG}/channels/slack/join`]: () => ++reads === 1 ? { status: 500, body: {}, delay: 1_500 } : { body: list },
+    [`POST ${ORG}/channels/slack/join`]: (request: Request) => { joined.push(bodyOf(request)); return joined.length === 1 ? { status: 500, body: {} } : { body: { joined: ["C2", "C3"], alreadyIn: [], failed: [], missingScope: false } }; },
+  }));
+  await app.press("role:button[Manage Slack]");
+  await app.press("role:button[Choose channels]");
+  await app.waitFor("id:channels >> id:skeleton");
+  await app.wait(1_600);
+  await app.press("id:channels >> role:button[Try again]");
+  await app.waitFor("text:#sales");
+  expect(app.enabled("role:button[Add to channels]")).toBe(false);
+  // Every name begins at the same place.
+  expect(app.layout("text:#general")!.x).toBe(app.layout("text:#sales")!.x);
+  await app.press("role:checkbox[#sales]");
+  await app.press("role:checkbox[#support]");
+  await app.press("role:button[Add to 2 channels]");
+  await app.waitFor("id:channels >> text:Slack didn't accept every channel. Try again.");
+  await app.press("role:button[Add to 2 channels]");
+  await app.waitFor("id:channels", { state: "gone" });
+  expect(joined).toEqual([{ channelIds: ["C2", "C3"] }, { channelIds: ["C2", "C3"] }]);
+});
+
+test("asks in the same dialog before it removes a tool added by hand, and says there when that fails", async () => {
+  let refuses = true;
+  let servers = [{ id: "erp", name: "Stock", url: "https://mcp.shop.test/sse", auth: { type: "none" } }];
+  const app = await show("tools", over(team([]), {
+    [`GET ${ORG}/browser-sign-ins`]: { body: { offered: true, available: true, signIns: [] } },
+    [`GET ${ORG}/custom-apis`]: { body: { canManage: true, apis: [] } },
+    [`GET ${ORG}/mcp-servers`]: () => ({ body: { canManage: true, servers } }),
+    [`DELETE ${ORG}/mcp-servers/erp`]: () => { if (refuses) return { status: 500, body: {} }; servers = []; return { body: {} }; },
+  }));
+  await app.press("id:mcp-erp");
+  await app.waitFor("id:added");
+  const before = app.layout("role:button[Remove]")!;
+  await app.press("role:button[Remove]");
+  await app.waitFor("text:Remove Stock?");
+  // One window at a time, and a second press at the same place removes nothing.
+  expect([app.count("role:alertdialog"), app.count("role:dialog")]).toEqual([0, 1]);
+  const after = app.layout("role:button[Remove]")!;
+  expect(after.x).toBeGreaterThan(before.x + before.width);
+  await app.press("role:button[Remove]");
+  await app.waitFor("id:added >> text:Couldn't remove Stock. Try again.");
+  refuses = false;
+  await app.press("role:button[Remove]");
+  await app.waitFor("id:added", { state: "gone" });
+  await app.waitFor("id:mcp-erp", { state: "gone" });
+});
+
+test("comes back from a service to the same place among the integrations", async () => {
+  const app = await show("tools", over(team([], { services: [service("shopify", "Shopify", { active: 1 }), service("gmail", "Gmail"), service("googleads", "Google Ads")] }), {
+    [`GET ${ORG}/connectors/gmail/accounts`]: { body: { canManage: true, service: { ...service("gmail", "Gmail"), modes: ["oauth"], customFields: [], apiKeyFields: [], apiKeyLabel: "", apiKeyDescription: "" }, accounts: [] } as unknown as ConnectorDetail },
+  }));
+  await app.type("id:tool-search", "gm");
+  await app.waitFor("id:service-shopify", { state: "gone" });
+  await app.press("id:service-gmail");
+  await app.press("id:service >> role:button[Integrations]");
+  await app.waitFor("id:tools");
+  expect([app.value("id:tool-search"), app.count("id:service-shopify"), app.count("id:service-gmail")]).toEqual(["gm", 0, 1]);
 });

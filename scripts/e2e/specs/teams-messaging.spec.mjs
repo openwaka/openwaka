@@ -731,7 +731,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const retry = page.getByRole("link", { name: "Retry download" });
       await retry.waitFor();
       t.assert.equal(await retry.getAttribute("href"), downloadPathname);
-      t.assert.equal(await page.getByRole("link", { name: "Open Waka" }).getAttribute("href"), "/chat");
+      t.assert.equal(await page.getByRole("link", { name: "Open Setall" }).getAttribute("href"), "/chat");
       await t.screenshot(page, "teams-file-downloaded", { caption: "After sign-in, the file downloads once and the member can retry or open the workbench." });
       t.assert.deepEqual(requests, ["document"]);
     } finally {

@@ -146,16 +146,21 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `connector-room-sign-in` | The Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days). |
 | `goal-reply` | [Gmail reply receipts](scheduled-tasks.md#goals) for goals and [personal follow-ups](scheduled-tasks.md#gmail-follow-ups), keyed by a hash of reminder, connection and message IDs for 24 hours. |
 | `openwaka:ai` | The last AI provider setup error, shown on the Chat apps page. |
-| `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
+| `openwaka:doc-opened` | Legacy Doc timestamps expire after 30 days. No new entries are written. |
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |
 | `openwaka:doc-request-sent:{userId}` | Doc IDs a signed-in user asked to open and the initial request timestamp, for 14 days, for **Sent by you** on the [Activity page](channels.md#activity-page). |
 | `openwaka:first-question` | [Last private message before linking](channels.md), keyed by a hash of the channel and sender. Encrypted text or a resend marker, valid for one hour. |
-| `openwaka:quiet-task` | [Questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to). |
+| `openwaka:quiet-task` | Legacy question state, ignored by the scheduler and clients. |
 | `openwaka:run-notice` | The [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails). |
 | `openwaka:session-to-end` | The IDs of Eve sessions behind [deleted private chats](auth-and-teams.md#chats-that-wait-for-an-answer), until they have ended. |
 | `openwaka:slack-purge` | Pending [Slack purges](channels.md#slack). |
 | `openwaka:stopped-notice` | The conversations of the notices about [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run). |
 | `openwaka:stopped-request` | [Chat requests that wait for credits](billing.md#requests-that-continue-after-a-top-up) (encrypted). |
+| `openwaka:task-summary` | Per-creator 7-day cadence state for [weekly automation summaries](scheduled-tasks.md#weekly-summaries-and-automatic-pauses). |
+| `openwaka:task-summary-fail` | Confirmed delivered failure warnings tracked before [auto-pausing a repeatedly failing task](scheduled-tasks.md#weekly-summaries-and-automatic-pauses). |
+| `openwaka:task-summary-keep` | 90-day "Keep" snoozes from [weekly automation summaries](scheduled-tasks.md#weekly-summaries-and-automatic-pauses). |
+| `openwaka:task-summary-left-notice` | Deduplication of admin notices when a [creator leaves the team](scheduled-tasks.md#weekly-summaries-and-automatic-pauses). |
+| `openwaka:task-summary-opt-out` | Per-user opt-out for [weekly automation summaries](scheduled-tasks.md#weekly-summaries-and-automatic-pauses). |
 | `openwaka:stopped-run` | The steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted). |
 | `openwaka:usage-alert` | The balance that [usage alerts](billing.md#emails) measure against and the alerts already sent. |
 | `openwaka:waiting-approval` | Open approval cards of the [Activity page](channels.md#activity-page). |

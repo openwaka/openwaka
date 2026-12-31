@@ -224,7 +224,7 @@ An opt-in [member picture](auth-and-teams.md#member-pictures) is stored with the
 
 A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, bank reads go to Plaid, AIsa calls (including AIsa Ads requests, which AIsa sends on to the ad platforms) go to AIsa, chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack, and [notifications on iPhones](channels.md#phone-notifications) go through Apple. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 
-When somebody opens a Doc, Setall notes the Doc and the time, at most once an hour, to tell whether [a task that links to it](scheduled-tasks.md#tasks-nobody-reacts-to) is read. It never stores who opened it, and the note expires after 30 days.
+Scheduled tasks no longer record Doc opens to infer reader activity. Legacy timestamps expire after 30 days.
 
 ## Published Doc isolation
 

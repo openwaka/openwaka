@@ -7,6 +7,7 @@ import type { NextStepActionSetView } from "../../../packages/protocol/src/next-
 import { canRestoreDraft, continuesElsewhere } from "../../../packages/protocol/src/web-chat";
 import type { Room } from "./room";
 import { api, serverUrl, whileOpen } from "./session";
+import { dense } from "./ui";
 
 /** What Waka suggests to write after its reply to the message `answered`. `text` is null until the server has written it, when it has none, and once the person has gone another way. */
 export type NextStep = { answered: string; text: string | null; shown?: boolean };
@@ -66,13 +67,25 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
   const quiet = () => !chat.sending() && !chat.failed() && !chat.stopped() && !card() && !chat.waiting().length && lifecycle() !== "background" &&
     !continuesElsewhere(chat.items().at(-1)?.text ?? "", new URL(serverUrl("/")).origin);
   const wanted = computed(() => quiet() && empty() ? answered() : null);
-  const text = computed(() => step()?.answered === wanted() ? step()?.text ?? null : null);
 
   const matchesLatestReply = (set: NextStepActionSetView) => {
     const reply = lastReplyId();
     const user = latestUserId();
     return !reply || set.replyId === reply || (user !== null && set.replyId.startsWith(`reply:${user}:`));
   };
+
+  const visibleActionSet = computed<NextStepActionSetView | null>(() => {
+    const current = actions();
+    if (!current) return null;
+    if (current.status === "claimed" && current.scheduleState) return current;
+    if (current.status !== "open" || !current.actions.length) return null;
+    if (chat.sending() || chat.failed() || chat.stopped() || card() || chat.waiting().length) return null;
+    if (continuesElsewhere(chat.items().at(-1)?.text ?? "", new URL(serverUrl("/")).origin)) return null;
+    return matchesLatestReply(current) ? current : null;
+  });
+
+  /** What the empty field suggests. A phone has room for one offer at a time, and buttons under the reply go first. */
+  const text = computed(() => step()?.answered === wanted() && (dense() || visibleActionSet()?.status !== "open") ? step()?.text ?? null : null);
 
   /**
    * Read the server's saved action set for this conversation.
@@ -115,15 +128,18 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
     step.set(asked);
     const answer = await api(address({ message: id, client: "app", conversation: place }), { method: "POST", signal: AbortSignal.timeout(ANSWER_WAIT_MS) })
       .then((response) => response.ok ? response.json() as Promise<NextStepReply> : null).catch(() => null);
-    if (answer?.suggestion && step() === asked) step.set({ ...asked, text: answer.suggestion });
-    // Save action buttons independently of ghost text so typing before the reply returns does not drop them.
-    if (answer?.actionSet && !chat.sending()) {
-      const stillCurrent = matchesLatestReply(answer.actionSet) && (latestUserId() === null || latestUserId() === id || answer.actionSet.replyId.startsWith(`reply:${id}:`));
-      if (stillCurrent) {
-        actions.set(answer.actionSet);
-        actionError.set(null);
+    // Both at once, or a phone would show and count the words before its buttons take their place.
+    batch(() => {
+      if (answer?.suggestion && step() === asked) step.set({ ...asked, text: answer.suggestion });
+      // Save action buttons independently of ghost text so typing before the reply returns does not drop them.
+      if (answer?.actionSet && !chat.sending()) {
+        const stillCurrent = matchesLatestReply(answer.actionSet) && (latestUserId() === null || latestUserId() === id || answer.actionSet.replyId.startsWith(`reply:${id}:`));
+        if (stillCurrent) {
+          actions.set(answer.actionSet);
+          actionError.set(null);
+        }
       }
-    }
+    });
   }
 
   effect(() => {
@@ -133,16 +149,6 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
     step.set({ ...now, shown: true });
     announce(t(platform.desktop ? "chat.suggested_keys" : "chat.suggested", { text: words }));
     countNextStep(place, { action: "shown" });
-  });
-
-  const visibleActionSet = computed<NextStepActionSetView | null>(() => {
-    const current = actions();
-    if (!current) return null;
-    if (current.status === "claimed" && current.scheduleState) return current;
-    if (current.status !== "open" || !current.actions.length) return null;
-    if (chat.sending() || chat.failed() || chat.stopped() || card() || chat.waiting().length) return null;
-    if (continuesElsewhere(chat.items().at(-1)?.text ?? "", new URL(serverUrl("/")).origin)) return null;
-    return matchesLatestReply(current) ? current : null;
   });
 
   // Track `shown` once per token on the first visible foreground render of open buttons.

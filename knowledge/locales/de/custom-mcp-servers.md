@@ -2,6 +2,7 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können gemeinsame MCP-Server für das ganze Team hinzufügen, und Mitglieder können eigene persönliche MCP-Server für Direktchats hinzufügen, wenn dies erlaubt ist.
+checked: 2026-12-31
 ---
 
 ## Überblick

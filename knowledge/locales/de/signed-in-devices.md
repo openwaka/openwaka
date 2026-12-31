@@ -20,7 +20,7 @@ Sie können jedes andere Gerät abmelden, zum Beispiel ein verlorenes Smartphone
 
 1. Öffnen Sie Einstellungen → Profil und gehen Sie zu **Angemeldete Geräte**.
 2. Wählen Sie neben einem Gerät **Abmelden** oder **Alle anderen abmelden**. Sie müssen sich vorher nicht neu anmelden.
-3. Um sich auf dem Gerät abzumelden, das Sie gerade verwenden, wählen Sie oben im Profil **Abmelden**.
+3. Um sich auf dem Gerät abzumelden, das Sie gerade verwenden, wählen Sie unten im Profil **Abmelden**.
 
 Im Chat sagen Sie „Wo bin ich angemeldet?“, „Ich habe mein iPhone verloren, melde es ab“ oder „Melde mich überall sonst ab“. Setall erledigt das sofort. Wenn Sie in Slack oder einer anderen Chat-App fragen, sind mit „überall sonst“ alle Ihre Geräte gemeint, weil Sie dort nicht die Website von Setall verwenden.
 

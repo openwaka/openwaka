@@ -15,8 +15,10 @@ async function openEvents(page, chinese = false, title = "Flag delayed orders") 
   await page.goto("/reminders");
   // Events have no planned times, so choosing them leaves the calendar.
   if (!chinese) await page.getByRole("tab", { name: "Calendar" }).click();
+  await page.getByRole("button", { name: chinese ? "筛选" : "Filter", exact: true }).click();
   await page.getByRole("combobox", { name: chinese ? "按触发方式筛选" : "Filter by trigger", exact: true }).click();
   await page.getByRole("option", { name: chinese ? "有事件时" : "On an event" }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: chinese ? "列表" : "List", selected: true }).waitFor();
   if (title) await page.getByRole("button", { name: chinese ? `打开「${title}」` : `Open ${title}`, exact: true }).click();
 }
@@ -305,7 +307,7 @@ test("Slack DM delivery and a script preview before saving", async t => {
   const team = await t.team(owner, "Sales");
   const path = "/api/orgs/" + team.id + "/event-triggers";
   const page = await t.page(owner);
-  await openEvents(page, false, null);
+  await page.goto("/reminders"); // Without automations there is nothing to filter yet.
   const form = page.getByRole("dialog");
   const newEvent = async () => {
     await page.getByRole("button", { name: "New automation" }).click();
@@ -328,7 +330,7 @@ test("Slack DM delivery and a script preview before saving", async t => {
     // This preview test has a placeholder token. The channel spec exercises real identity checks against fake Slack.
     await route.fulfill({ response, json: { ...await response.json(), slackConnected: true } });
   });
-  await openEvents(page, false, null);
+  await page.goto("/reminders");
   await newEvent();
   await form.getByLabel("Title").fill("Large order alert");
   t.assert.equal(await form.getByRole("link", { name: "Connect Slack first" }).count(), 0, "unknown until the destinations arrive");
@@ -426,7 +428,7 @@ test("app trigger approved in chat receives a signed event and shows its source 
     await openEvents(page, false, "Support requests");
     await page.getByText("When something new happens in Linear", { exact: true }).waitFor();
     await page.getByText("Event source · Linear · Customer care", { exact: true }).waitFor();
-    await page.getByText(/Last event · \d/).waitFor();
+    await page.getByText(/^Last event · .*\d/).waitFor();
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await shot(t, page, mobile ? "app-mobile" : "app-desktop", "App account and last event on " + (mobile ? "a 375 px screen." : "desktop."));
   }

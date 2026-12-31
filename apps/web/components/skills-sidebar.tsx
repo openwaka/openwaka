@@ -14,13 +14,14 @@ import { SearchInput } from "@/components/page-header";
 import { useNavRows } from "@/components/sidebar-rail";
 import { useOpenSkillFile, useSkillsWorkspace } from "@/components/skills-workspace";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import type { SkillSubmissionSummary } from "@/lib/api/skill-submission-types";
-import { errorCopyKey } from "@/lib/error-copy";
+import { loadReasonKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
-import { isGalleryManagedSkill } from "@/lib/skill-showcase";
+import { isGalleryManagedSkill, skillCommandText, skillTitle } from "@/lib/skill-showcase";
 import { filterSkillTree, resolveSkillFile } from "@/lib/skills-model";
 import { skillHref, skillNameFromPath, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
 
@@ -31,7 +32,7 @@ import { skillHref, skillNameFromPath, useSkillsList, useSkillSubmissions } from
  * Reads `?file=` from the URL, so it must sit inside a Suspense boundary.
  */
 export function SkillsSidebarContent() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const pathname = usePathname() ?? "";
   const searchParams = useSearchParams();
   const { setOpenMobile } = useSidebar();
@@ -40,10 +41,10 @@ export function SkillsSidebarContent() {
   const { state } = useSkillsList();
   const [query, setQuery] = React.useState("");
 
-  const skills = state.status === "ready" ? state.data.skills : [];
+  const skills = state.status === "ready" ? state.data.skills.map((skill) => ({ ...skill, title: skillTitle(skill.name, "team", locale) })) : [];
   const currentName = skillNameFromPath(pathname);
   const managedSkills = state.status === "ready"
-    ? state.data.managed.filter((skill) => isGalleryManagedSkill(skill.name)).map((skill) => ({ ...skill, paths: skill.files }))
+    ? state.data.managed.filter((skill) => isGalleryManagedSkill(skill.name)).map((skill) => ({ ...skill, title: skillTitle(skill.name, "managed", locale), paths: skill.files }))
     : [];
   const managedOpen = searchParams?.get("source") === "managed";
   const currentSkill = (managedOpen ? managedSkills : skills).find((skill) => skill.name === currentName);
@@ -71,7 +72,6 @@ export function SkillsSidebarContent() {
 
       <SearchInput
         wrapperClassName="mt-2 mb-3 sm:w-full"
-        className="h-10"
         placeholder={t("skillsSearchPlaceholder")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
@@ -114,6 +114,12 @@ export function SkillsSidebarContent() {
       </SidebarMenu>
 
       {submissions.length ? <SubmissionList submissions={submissions} current={openSubmission} onNavigate={() => setOpenMobile(false)} /> : null}
+      {query.trim() && skills.length + managedSkills.length > 0 && teamEntries.length + managedEntries.length === 0 ? (
+        <div className="mt-5 flex flex-col items-start gap-2 px-2">
+          <p role="status" className="text-2sm text-muted-foreground">{t("skillsTreeNoMatch")}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setQuery("")}>{t("clear")}</Button>
+        </div>
+      ) : null}
       <SkillTree
         status={state.status}
         error={state.status === "error" ? state.error : null}
@@ -150,7 +156,7 @@ function SubmissionList({ submissions, current, onNavigate }: { submissions: Ski
     <div className="mt-5 flex flex-col gap-0.5">
       <div className="flex min-h-8 items-center justify-between px-2">
         <span id={labelId} className="text-2sm font-medium text-muted-foreground">{SKILL_REVIEW_COPY[locale].waiting}</span>
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-accent px-1.5 text-xs font-medium text-foreground/80 tabular-nums">{submissions.length}</span>
+        <span className="text-2sm text-muted-foreground tabular-nums">{submissions.length}</span>
       </div>
       <ul aria-labelledby={labelId} className="flex flex-col gap-0.5">
         {submissions.map((submission) => (
@@ -165,7 +171,7 @@ function SubmissionList({ submissions, current, onNavigate }: { submissions: Ski
                 submission.id === current && "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent",
               )}
             >
-              <span className="min-w-0 truncate">{submission.name}</span>
+              <span className="min-w-0 truncate">{skillTitle(submission.name, "team", locale)}</span>
               <span className="ml-auto max-w-24 shrink-0 truncate pl-2 text-xs font-normal text-muted-foreground">{submitterName(submission, locale)}</span>
             </Link>
           </li>
@@ -175,7 +181,7 @@ function SubmissionList({ submissions, current, onNavigate }: { submissions: Ski
   );
 }
 
-type TreeSkill = { name: string; description: string; paths: string[]; enabled: boolean };
+type TreeSkill = { name: string; title: string; description: string; paths: string[]; enabled: boolean };
 
 function SkillTree({
   managed = false,
@@ -217,7 +223,7 @@ function SkillTree({
         {t(managed ? "skillsManagedRoot" : "skillsRoot")}
       </span>
       {status === "ready" ? (
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-accent px-1.5 text-xs font-medium text-foreground/80 tabular-nums">{skills.length}</span>
+        <span className="text-2sm text-muted-foreground tabular-nums">{entries.length}</span>
       ) : null}
     </div>
   );
@@ -236,7 +242,7 @@ function SkillTree({
     return (
       <div className="mt-5 space-y-2">
         {rootLabel}
-        <p className="px-2 text-xs text-muted-foreground">{t("syncError", { error: t(errorCopyKey(error)) })}</p>
+        <p className="px-2 text-xs text-muted-foreground">{t("pageLoadError", { reason: t(loadReasonKey(error)) })}</p>
       </div>
     );
   }
@@ -248,14 +254,8 @@ function SkillTree({
       </div>
     );
   }
-  if (entries.length === 0) {
-    return (
-      <div className="mt-5 space-y-2">
-        {rootLabel}
-        <p className="px-2 text-xs text-muted-foreground">{t("skillsTreeNoMatch")}</p>
-      </div>
-    );
-  }
+  // Nothing here matches the search. The other list may.
+  if (entries.length === 0) return null;
 
   // The one item in the tab order: the open file, else the open skill, else the first skill.
   const tabStop = currentFile && currentName && entries.some((entry) => entry.name === currentName && isOpen(entry) && entry.paths.includes(currentFile))
@@ -323,7 +323,7 @@ function SkillTree({
                 data-kind="skill"
                 data-skill={entry.name}
                 tabIndex={tabStop === `skill:${entry.name}` ? 0 : -1}
-                title={entry.description}
+                title={`${skillCommandText(entry.name)}\n${entry.description}`}
                 onClick={() => {
                   if (current) setToggled((previous) => ({ ...previous, [entry.name]: !open }));
                   else openSkill(entry.name, index);
@@ -334,7 +334,7 @@ function SkillTree({
                 )}
               >
                 {open ? <ChevronDown className="mx-px size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <ChevronRight className="mx-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
-                <span className={cn("min-w-0 truncate", off.has(entry.name) && "text-muted-foreground")}>{entry.name}</span>
+                <span className={cn("min-w-0 truncate", off.has(entry.name) && "text-muted-foreground")}>{entry.title}</span>
                 {off.has(entry.name) ? (
                   <Badge variant="secondary" className="ml-auto font-normal text-muted-foreground">
                     {t("skillsOff")}

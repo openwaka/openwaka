@@ -14,13 +14,14 @@ test("web: create and manage team REST APIs, redeem a private link and check mob
   const field = name => dialog.getByLabel(name, { exact: true });
   const secret = randomUUID();
   await page.goto("/connector");
-  await button("Add Custom").click();
-  await page.getByRole("menuitem", { name: "MCP Server" }).click();
-  await dialog.getByText("Add custom MCP", { exact: true }).first().waitFor();
+  await button("Add custom").click();
+  await page.getByRole("menuitem", { name: "MCP server" }).click();
+  await dialog.getByText("Add custom MCP server", { exact: true }).first().waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await button("Add Custom").click();
-  await page.getByRole("menuitem", { name: "API", exact: true }).click();
+  await button("Add custom").click();
+  await page.getByRole("menuitem", { name: /^API/ }).click();
+  t.assert.equal(await button("Save", dialog).isDisabled(), true, "an empty form cannot be saved");
   await field("Name").fill("Order desk");
   await field("Base URL").fill("https://example.com/orders/v1");
   for (const name of ["POST", "PATCH", "DELETE"]) await field(name).check();
@@ -63,7 +64,6 @@ test("web: create and manage team REST APIs, redeem a private link and check mob
   await dialog.getByRole("combobox").click();
   await page.getByRole("option", { name: "API key" }).click();
   await dialog.getByText(/replaces the stored credential/).waitFor();
-  await page.locator("[data-sonner-toast]").first().waitFor({ state: "hidden" });
   t.assert.ok(await field("API key").evaluate(el => el.required));
   await t.screenshot(page, "replace", { caption: "Switching to a header key requires a new credential." });
   await field("API key").fill(randomUUID());

@@ -213,7 +213,7 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await t.screenshot(memberPage, "Unpaid renewal for a member (Pix)", { caption: "成员看到请管理员在截止日前支付 R$199，没有付款按钮。" });
     await setLocale(admin, "zh");
     await mobile.reload();
-    await mobile.getByRole("alert").getByText(/^Pix Automático 在 .+ 未能扣款 R\$199。/).waitFor();
+    await mobile.getByRole("alert").getByText(/^Pix Automático 在 .+未能扣款 R\$199。/).waitFor();
     await mobile.getByRole("alert").getByRole("link", { name: "用 Pix 支付 R$199" }).waitFor();
     t.assert.ok(await noSideScroll(mobile));
     await t.screenshot(mobile, "Phone-width unpaid renewal by Pix in Chinese", { caption: "手机宽度的中文 Pix 续费失败横幅。" });
@@ -302,7 +302,7 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await t.screenshot(page, "Paused with an unpaid Pix code", { caption: "Pix 团队积分用完：横幅说明 Setall 何时把 Pix 码发给管理员、还没人付款；充值提醒已开启，发票里这张 Pix 码可以直接去付。" });
     await setLocale(admin, "zh");
     await mobile.reload();
-    await mobile.getByRole("alert").getByText(/^Setall 在 .+ 发给管理员的 Pix 码还没有支付。/).waitFor();
+    await mobile.getByRole("alert").getByText(/^Setall 在 .+发给管理员的 Pix 码还没有支付。/).waitFor();
     t.assert.ok(await noSideScroll(mobile));
     await t.screenshot(mobile, "Phone-width paused Pix team in Chinese", { caption: "手机宽度的中文 Pix 暂停状态。" });
     await setLocale(admin, "en");

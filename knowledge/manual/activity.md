@@ -24,7 +24,7 @@ ownerDoc: docs/channels.md
 
 **Sent by you** appears when you requested access to a document in the last 14 days. A request shows the document title once you have access; otherwise it stays listed as sent without confirming whether the document exists or was declined.
 
-**Handled** keeps completed items by day, with how each one ended: approved, denied, answered, expired, withdrawn, dismissed, or allowed, not shared or ended for document access requests. It also lists the other runs of your own scheduled automations and the channel a result went to. A dot marks a new result.
+**Handled** keeps completed items by day, with how each one ended: approved, denied, answered, expired, withdrawn, dismissed, or allowed, not shared or ended for document access requests. It also lists the other runs of your own scheduled automations and the channel a result went to. A blue dot marks a new result, an amber one something that waits for you and a red one a run that failed.
 
 ## Availability and prerequisites
 
@@ -35,7 +35,7 @@ Every member has the page. If you do not see it, your installation has not turne
 1. Open **Activity**. To see only one type, choose a chat app, **Goals**, **Automations** or **Requests** at the top.
 2. Choose an item. An approval opens its Slack or Teams message, your request in the Teams room, or the chat it is in. One from an email opens a page with **Approve** and **Deny**. A goal opens its page. An automation opens that run. For an incoming document access request, choose **Allow viewing** or **Don't allow** right on the row, or open the document link.
 3. Handle it there. The item moves to **Handled** by itself.
-4. To put a waiting item aside, choose **Dismiss**. To take a handled one off the page, choose **Remove**, on a wide screen. **Undo** in the message that appears takes either back.
+4. To put a waiting item aside, choose **Dismiss**. To take a handled one off the page, choose **Remove**, on a wide screen. The row stays where it is with **Undo** until you leave the list, or for a few seconds on a touch screen.
 
 ## Limits and boundaries
 

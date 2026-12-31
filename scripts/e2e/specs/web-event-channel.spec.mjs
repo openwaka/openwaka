@@ -40,11 +40,14 @@ test("send an event to a joined Slack channel and change it to the creator's pri
     async function openEvents(page) {
       await page.goto(web.url + "/reminders");
       await page.getByRole("tab", { name: "Calendar" }).click();
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
       await page.getByRole("combobox", { name: "Filter by trigger", exact: true }).click();
       await page.getByRole("option", { name: "On an event" }).click();
+      await page.keyboard.press("Escape");
       await page.getByRole("tab", { name: "List", selected: true }).waitFor();
     }
-    await openEvents(page);
+    // Without automations there is nothing to filter yet.
+    await page.goto(web.url + "/reminders");
     await page.getByRole("button", { name: "New automation" }).click();
     const form = page.getByRole("dialog");
     await form.getByRole("tab", { name: "Webhook" }).click();
@@ -58,6 +61,23 @@ test("send an event to a joined Slack channel and change it to the creator's pri
     await shot(page, "desktop", "The approval warning and destination appear together before saving.");
     await form.getByRole("button", { name: "Create automation" }).click();
     await page.getByText("Created “Deal won”", { exact: true }).waitFor();
+    // Only the events tell that this team has an automation. Until they arrive, the calendar neither says that there is none nor closes the filter.
+    const slow = await t.page(owner), arrived = Promise.withResolvers();
+    await slow.route(/\/api\/orgs\/[^/]+\/event-triggers$/, async route => { await arrived.promise; await route.continue(); });
+    const schedules = slow.waitForResponse(response => /\/api\/orgs\/[^/]+\/reminders$/.test(response.url()));
+    await slow.goto(web.url + "/reminders");
+    await slow.getByRole("tab", { name: "Calendar" }).click();
+    await slow.getByRole("button", { name: "Filter", exact: true }).click();
+    const byTrigger = slow.getByRole("combobox", { name: "Filter by trigger", exact: true });
+    await byTrigger.waitFor();
+    await (await schedules).finished();
+    await slow.waitForTimeout(1_000);
+    t.assert.equal(await slow.getByText("No automations yet").count(), 0);
+    t.assert.ok(await byTrigger.isVisible());
+    arrived.resolve();
+    await slow.getByText("Nothing runs this week.").waitFor();
+    t.assert.ok(await byTrigger.isVisible(), "the filter stays open");
+    await slow.close();
     const mobile = await t.page(owner, { viewport: { width: 390, height: 844 } });
     await openEvents(mobile);
     await mobile.getByRole("button", { name: "Open Deal won", exact: true }).click();

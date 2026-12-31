@@ -12,7 +12,6 @@ import {
   Ellipsis,
   Pencil,
   Plus,
-  Search,
   TrendingUp,
   User,
   Users,
@@ -25,7 +24,8 @@ import { eventRoot } from "@/components/event-form-fields";
 import { GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
 import { goalEnded } from "@/components/goal-parts";
 import { useNow } from "@/hooks/use-now";
-import { PageLoadError } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
+import { PageLoadError, SearchInput } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ReminderFormDialog, type ReminderFormMode } from "@/components/reminder-form-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -51,7 +51,7 @@ import { isOrgAdminRole } from "@/lib/api/org-role";
 import { changeOrgGoal } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import type { AutomationTemplate } from "@/lib/automation-templates";
-import { errorCopyKey } from "@/lib/error-copy";
+import { errorCopyKey, loadReasonKey } from "@/lib/error-copy";
 import { eventItems, type EventItem } from "@/lib/event-view-model";
 import { dateLabel, plain, soon } from "@/lib/goal-days";
 import type { GoalDetail, GoalSummary } from "@/lib/goals";
@@ -521,13 +521,10 @@ function UnifiedGoalsContent() {
   const initialLoading = !goalsSettled || !channelGoalsSettled || !remindersSettled || !eventsSettled;
   if (initialLoading) return <GoalListSkeleton />;
 
-  const loadErrors = [
-    !goalsQuery.data && goalsQuery.error ? loadErrorText(goalsQuery.error) : null,
-    syncError,
-    !eventList.data && eventList.error ? loadErrorText(eventList.error) : null,
-    !channelGoalsQuery.data && channelGoalsQuery.error ? loadErrorText(channelGoalsQuery.error) : null,
-  ].filter((message): message is string => Boolean(message));
-  const firstLoadError = loadErrors[0] ?? null;
+  const pageError = !goalsQuery.data && goalsQuery.error ? loadErrorText(goalsQuery.error)
+    : syncError ?? (!channelGoalsQuery.data && channelGoalsQuery.error ? loadErrorText(channelGoalsQuery.error) : null);
+  const eventsError = !eventList.data && eventList.error;
+  const failed = Boolean(pageError || eventsError);
 
   // Team filtering (T1–T3)
   const allTeamItems = [...lists.team.active, ...lists.team.completed];
@@ -565,47 +562,50 @@ function UnifiedGoalsContent() {
 
   return (
     <div className="@container/pane">
-      <div className="mx-auto w-full max-w-[760px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:py-6">
-        {/* Header (L1): Title + always-visible New goal button */}
-        <header className="flex items-center justify-between gap-4">
-          <h1 className="text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-foreground">{t("navGoals")}</h1>
-          <Button type="button" variant="outline" size="sm" onClick={handleNewGoal}>
-            <Plus aria-hidden className="size-4" strokeWidth={1.8} />
-            {t("goalsNew")}
-          </Button>
-        </header>
+      <div className="mx-auto w-full max-w-[1040px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-4">
+        <div className="relative">
+          {/* Header (L1): Title + always-visible New goal button. Where the bar of a phone has the title, the button stands beside the tabs. */}
+          <header className="flex items-center justify-between gap-4 max-md:in-data-titled:absolute max-md:in-data-titled:top-0 max-md:in-data-titled:right-0">
+            <h1 className="text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-foreground">{t("navGoals")}</h1>
+            <Button type="button" variant="outline" size="sm" onClick={handleNewGoal}>
+              <Plus aria-hidden className="size-4" strokeWidth={1.8} />
+              {t("goalsNew")}
+            </Button>
+          </header>
 
-        {/* Mine / Team pill tabs (G3, G13) */}
-        <div role="tablist" aria-label={t("unifiedGoalsTabLabel")} className="mt-4 flex items-center gap-2">
-          {(["mine", "team"] as const).map((tab) => {
-            const selected = activeTab === tab;
-            return (
-              <button
-                key={tab}
-                ref={selected ? activeTabRef : undefined}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => switchTab(tab)}
-                className={cn(
-                  "rounded-full px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  selected
-                    ? "bg-muted font-semibold text-foreground"
-                    : "font-medium text-muted-foreground hover:bg-row-hover hover:text-foreground",
-                )}
-              >
-                {t(tab === "mine" ? "goalsMine" : "goalsTeam")}
-              </button>
-            );
-          })}
+          {/* Mine / Team pill tabs (G3, G13) */}
+          <div role="tablist" aria-label={t("unifiedGoalsTabLabel")} className="mt-4 flex items-center gap-2 max-md:in-data-titled:mt-0">
+            {(["mine", "team"] as const).map((tab) => {
+              const selected = activeTab === tab;
+              return (
+                <button
+                  key={tab}
+                  ref={selected ? activeTabRef : undefined}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => switchTab(tab)}
+                  className={cn(
+                    "rounded-full px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    selected
+                      ? "bg-muted font-semibold text-foreground"
+                      : "font-medium text-muted-foreground hover:bg-row-hover hover:text-foreground",
+                  )}
+                >
+                  {t(tab === "mine" ? "goalsMine" : "goalsTeam")}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {firstLoadError ? (
+        {pageError ? (
           <div className="mt-6">
-            <PageLoadError
-              message={t("syncError", { error: t(errorCopyKey(firstLoadError)) })}
-              onRetry={() => void reloadAll()}
-            />
+            <PageLoadError error={pageError} onRetry={() => void reloadAll()} />
+          </div>
+        ) : eventsError ? (
+          <div className="mt-6">
+            <PageLoadError message={t("eventLoadError", { reason: t(loadReasonKey(loadErrorText(eventsError))) })} onRetry={() => void eventList.reload()} />
           </div>
         ) : null}
 
@@ -710,22 +710,18 @@ function UnifiedGoalsContent() {
           /* ---- TEAM TAB (T1–T3, 31.png, 32.png, 37.png) ---- */
           <div className="mt-6 space-y-6">
             {allTeamItems.length === 0 ? (
-              <p className="py-16 text-center text-sm text-muted-foreground">{t("unifiedGoalsTeamEmpty")}</p>
+              // An error above says why nothing is here.
+              failed ? null : <EmptyState title={t("unifiedGoalsTeamEmpty")} />
             ) : (
               <>
                 {/* Search + multi-select owner filter */}
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="relative flex-1">
-                    <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <input
-                      type="search"
-                      aria-label={t("unifiedGoalsTeamSearch")}
-                      placeholder={t("unifiedGoalsTeamSearch")}
-                      value={teamQuery}
-                      onChange={(event) => setTeamQuery(event.target.value)}
-                      className="h-10 w-full rounded-xl border border-input bg-card pr-3 pl-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
-                    />
-                  </div>
+                  <SearchInput
+                    wrapperClassName="sm:w-auto sm:flex-1"
+                    placeholder={t("unifiedGoalsTeamSearch")}
+                    value={teamQuery}
+                    onChange={(event) => setTeamQuery(event.target.value)}
+                  />
                   {owners.length > 0 ? (
                     <div ref={ownerMenuRef} className="relative shrink-0">
                       <button
@@ -735,7 +731,7 @@ function UnifiedGoalsContent() {
                         aria-label={t("unifiedGoalsOwnerFilterAria", { value: selectedOwnerLabel() })}
                         onClick={() => setOwnerMenuOpen((prev) => !prev)}
                         className={cn(
-                          "inline-flex h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto sm:min-w-36",
+                          "inline-flex h-9 w-full items-center justify-between gap-2 rounded-md border px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto sm:min-w-36",
                           selectedOwnerIds.size > 0
                             ? "border-primary bg-primary/5 text-primary"
                             : "border-input bg-card text-foreground hover:bg-row-hover",
@@ -775,7 +771,7 @@ function UnifiedGoalsContent() {
                                     }
                                   }}
                                   tabIndex={0}
-                                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-foreground transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                                  className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm text-foreground transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                                 >
                                   <span
                                     aria-hidden
@@ -806,7 +802,7 @@ function UnifiedGoalsContent() {
                 ) : null}
 
                 {teamFilteredCount === 0 ? (
-                  <p className="py-12 text-center text-sm text-muted-foreground">{t("unifiedGoalsTeamNoMatch")}</p>
+                  <EmptyState title={t("unifiedGoalsTeamNoMatch")} action={<Button variant="outline" onClick={() => { setTeamQuery(""); setSelectedOwnerIds(new Set()); }}>{t("clear")}</Button>} />
                 ) : (
                   <div className="space-y-8">
                     {teamActiveFiltered.length > 0 ? (

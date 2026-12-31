@@ -2,6 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Setall darin lesen und handeln kann, wenn Sie im Chat darum bitten.
+checked: 2026-12-31
 ---
 
 ## Überblick

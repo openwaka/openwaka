@@ -23,11 +23,11 @@ const fits = page => page.evaluate(() => document.documentElement.scrollWidth <=
 
 test("admins turn on, pause and resume system routines, members only read them", async t => {
   const admin = await t.user("Robin"), team = await t.team(admin, "Paper Kite"), member = await joinAsMember(t, admin, team);
-  const open = async (page, scope = "Filter by trigger", option = "System routines") => {
+  // A team without automations has no filter: the way to its system routines is under the empty page.
+  const open = async page => {
     await page.goto("/reminders");
-    await page.getByRole("combobox", { name: scope, exact: true }).click();
-    await page.getByRole("option", { name: option }).click();
-    const list = page.getByRole("list", { name: option });
+    await page.getByRole("button", { name: "System routines" }).click();
+    const list = page.getByRole("list", { name: "System routines" });
     await list.waitFor();
     return list;
   };
@@ -103,8 +103,7 @@ test("the page says when Setall is in no Slack channel it can read, and links ad
         { kind: "workflow_discovery", title: "Workflow Discovery", description: "Looks for repeated work.", ...active, status: "paused", pauseReason: "not_enabled", nextEligibleAt: null }],
     } }));
     await page.goto("/reminders");
-    await page.getByRole("combobox", { name: "Filter by trigger", exact: true }).click();
-    await page.getByRole("option", { name: "System routines" }).click();
+    await page.getByRole("button", { name: "System routines" }).click();
     const list = page.getByRole("list", { name: "System routines" });
     await list.getByText("Setall has not joined a public Slack channel of your team yet").waitFor();
     t.assert.ok(await fits(page));

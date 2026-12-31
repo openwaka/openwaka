@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { cn } from "cn";
 import { errorCopyKey } from "@/lib/error-copy";
 
-import { ChannelConnectButton, ChannelRow, UnconfiguredChannelCard } from "@/components/channel-card";
+import { ChannelConnectButton, ChannelLoads, ChannelRow, UnconfiguredChannelCard } from "@/components/channel-card";
 import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ChannelLogo } from "@/components/brand-icons";
 import { TeamsCard, TeamsNotice } from "@/components/teams-card";
@@ -113,7 +113,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   );
 
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-8">
+    <div className="w-full space-y-8">
       <PageHeader title={t("botsTitle")} />
       <ChannelsStaleBanner />
       {aiReadiness.error ? (
@@ -131,35 +131,37 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
         <SlackNotice notice={slackNotice} orgId={organizationId} setupRequired={setupRequired}
           retryUrl={slack.connection?.canManage ? slack.connection.installUrl : null} onDismiss={() => setSlackNotice(null)} />
       ) : null}
-      {installSlack ? teamApps : null}
+      <ChannelLoads>
+        {installSlack ? teamApps : null}
 
-      {setupRequired ? null : (
-        <ChatAppGroup title={t("chatAppsPersonal")} hint={t("chatAppsPersonalHint")}>
-          {whatsappConfigured ? (
-            !channelsReady || !whatsapp ? (
-              <ChannelRow id="whatsapp" state={syncError ? { is: "error", error: errorCopyKey(syncError), onRetry: reloadWorkbench } : { is: "loading" }} />
-            ) : (
-              <WhatsappCard view={whatsapp} onOpen={() => setDialogOpen(true)} />
-            )
-          ) : null}
-          {telegramConfigured ? (
-            organizationId ? <TelegramLinkRow key={`telegram:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "telegram"} /> : <ChannelRow id="telegram" state={{ is: "loading" }} />
-          ) : null}
-          {imessageConfigured ? (
-            organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "imessage"} /> : <ChannelRow id="imessage" state={{ is: "loading" }} />
-          ) : null}
-          {emailConfigured && organizationId ? <EmailLinkRow key={`email:${organizationId}`} orgId={organizationId} /> : null}
-        </ChatAppGroup>
-      )}
-      {installSlack ? null : teamApps}
-      {setupRequired ? null : (
-        <ChatAppGroup title={t("chatAppsNotSetUp")}>
-          {!whatsappConfigured ? <UnconfiguredChannelCard id="whatsapp" admin={canManageOrg} setupHint={t("whatsappSetupAdmin")} /> : null}
-          {!telegramConfigured ? <UnconfiguredChannelCard id="telegram" admin={canManageOrg} setupHint={t("telegramSetupAdmin")} /> : null}
-          {!imessageConfigured ? <UnconfiguredChannelCard id="imessage" admin={canManageOrg} setupHint={t("imessageSetupAdmin")} /> : null}
-          {installSlack ? null : unconfiguredSlack}
-        </ChatAppGroup>
-      )}
+        {setupRequired ? null : (
+          <ChatAppGroup title={t("chatAppsPersonal")} hint={t("chatAppsPersonalHint")}>
+            {whatsappConfigured ? (
+              !channelsReady || !whatsapp ? (
+                <ChannelRow id="whatsapp" state={syncError ? { is: "error", error: errorCopyKey(syncError), onRetry: reloadWorkbench } : { is: "loading" }} />
+              ) : (
+                <WhatsappCard view={whatsapp} onOpen={() => setDialogOpen(true)} />
+              )
+            ) : null}
+            {telegramConfigured ? (
+              organizationId ? <TelegramLinkRow key={`telegram:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "telegram"} /> : <ChannelRow id="telegram" state={{ is: "loading" }} />
+            ) : null}
+            {imessageConfigured ? (
+              organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "imessage"} /> : <ChannelRow id="imessage" state={{ is: "loading" }} />
+            ) : null}
+            {emailConfigured && organizationId ? <EmailLinkRow key={`email:${organizationId}`} orgId={organizationId} /> : null}
+          </ChatAppGroup>
+        )}
+        {installSlack ? null : teamApps}
+        {setupRequired ? null : (
+          <ChatAppGroup title={t("chatAppsNotSetUp")}>
+            {!whatsappConfigured ? <UnconfiguredChannelCard id="whatsapp" admin={canManageOrg} setupHint={t("whatsappSetupAdmin")} /> : null}
+            {!telegramConfigured ? <UnconfiguredChannelCard id="telegram" admin={canManageOrg} setupHint={t("telegramSetupAdmin")} /> : null}
+            {!imessageConfigured ? <UnconfiguredChannelCard id="imessage" admin={canManageOrg} setupHint={t("imessageSetupAdmin")} /> : null}
+            {installSlack ? null : unconfiguredSlack}
+          </ChatAppGroup>
+        )}
+      </ChannelLoads>
 
       {dialogOpen && organizationId ? (
         <WhatsappLinkDialog configured={whatsappConfigured} linked={whatsapp?.phase === "connected"} showRegions={showWhatsappRegions}

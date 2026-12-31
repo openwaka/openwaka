@@ -20,7 +20,7 @@ Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da eq
 
 - **Pessoas específicas** limita o acesso a quem criou o Doc, admins e colegas selecionados. Deixe a lista vazia para incluir apenas o autor e admins. A remoção bloqueia novos acessos imediatamente. Um colega conectado que não consegue abrir o Doc pode escolher **Solicitar acesso** na página dele. Quem criou o Doc decide (ou os admins, se essa pessoa saiu da equipe), no chat ou na página **Atividade**. Ambos os lados podem ver ali as solicitações dos últimos 14 dias, e só quem recebe acesso é avisado ou vê o título do documento.
 - **Membros da equipe** permite o acesso de qualquer membro conectado.
-- **Link público** permite que qualquer pessoa com o link leia e baixe a versão mais recente, inclusive atualizações futuras, sem entrar na conta. Confirme ao ativar ou desativar o acesso público. Não é possível recuperar cópias baixadas.
+- **Link público** permite que qualquer pessoa com o link leia e baixe a versão mais recente, inclusive atualizações futuras, sem entrar na conta. O link só funciona depois de **Ativar e copiar**. Não é possível recuperar cópias baixadas.
 
 Na versão hospedada da Setall, os links da equipe e as prévias no Slack abrem em setall.com. Os links públicos abrem em setall.ai sem usar a sua sessão, mesmo que você tenha entrado no site principal. Para gerenciar um Doc ou consultar versões anteriores, abra a página de Docs em setall.com.
 

@@ -49,7 +49,7 @@ test("skills: an admin turns a skill off and deletes one; a member only reads", 
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Turn off" }).click();
   await page.getByText("This skill is off. Setall won't use it.").waitFor();
-  await page.getByRole("treeitem", { name: /customer-onboarding\s*Off/ }).waitFor();
+  await page.getByRole("treeitem", { name: /Customer onboarding\s*Off/ }).waitFor();
   t.assert.deepEqual(await skillFiles(t, team.id, "customer-onboarding"), [
     "skills/customer-onboarding/.disabled", "skills/customer-onboarding/SKILL.md", "skills/customer-onboarding/scripts/run.py",
   ]);
@@ -63,7 +63,7 @@ test("skills: an admin turns a skill off and deletes one; a member only reads", 
   // The member sees it as off, without a way to turn it on.
   await memberPage.reload();
   await memberPage.getByText("This skill is off. Setall won't use it.").waitFor({ timeout: 30_000 });
-  await memberPage.getByRole("treeitem", { name: /customer-onboarding\s*Off/ }).waitFor();
+  await memberPage.getByRole("treeitem", { name: /Customer onboarding\s*Off/ }).waitFor();
   t.assert.equal(await memberPage.getByRole("button", { name: "Turn on" }).count(), 0);
   await t.screenshot(memberPage, "member-off", { caption: "A member sees the skill is off, read-only." });
 
@@ -80,7 +80,7 @@ test("skills: an admin turns a skill off and deletes one; a member only reads", 
   await t.screenshot(page, "admin-delete", { caption: "Deleting a skill asks for confirmation." });
   await dialog.getByRole("button", { name: "Delete skill" }).click();
   await page.waitForURL((url) => url.pathname === "/skills");
-  await page.getByRole("treeitem", { name: "customer-onboarding" }).waitFor({ state: "detached" });
+  await page.getByRole("treeitem", { name: "Customer onboarding" }).waitFor({ state: "detached" });
   t.assert.deepEqual(await skillFiles(t, team.id, "customer-onboarding"), []);
   t.assert.deepEqual((await t.api(admin, `/api/orgs/${team.id}/skills`)).skills.map((skill) => skill.name), ["weekly-sales-report"]);
 

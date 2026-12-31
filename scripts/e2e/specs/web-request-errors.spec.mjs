@@ -20,7 +20,7 @@ test("integrations: the catalog's first load offline shows Retry, and searching 
 
   await page.route(catalog, offline);
   await page.goto("/connector");
-  await page.getByRole("alert").filter({ hasText: `Could not load integrations. ${NETWORK}` }).waitFor({ timeout: 60_000 });
+  await page.getByRole("alert").filter({ hasText: `Couldn't load this page. ${NETWORK}` }).waitFor({ timeout: 60_000 });
   await t.screenshot(page, "catalog-offline", { caption: "集成页第一次读取时断网：显示读取失败和「Retry」。之前一直停在骨架上。" });
   await page.unroute(catalog, offline);
   await page.getByRole("button", { name: "Retry" }).click();
@@ -59,7 +59,7 @@ test("integrations: connecting an account offline ends in an error, and the dial
   // The service page's first load.
   await page.route(accounts, offline);
   await page.goto("/connector/e2e_github");
-  await page.getByRole("alert").filter({ hasText: `Could not load integrations. ${NETWORK}` }).waitFor({ timeout: 60_000 });
+  await page.getByRole("alert").filter({ hasText: `Couldn't load this page. ${NETWORK}` }).waitFor({ timeout: 60_000 });
   await t.screenshot(page, "service-offline", { caption: "服务页第一次读取账号时断网：显示读取失败和「Retry」。之前一直停在骨架上。" });
   await page.unroute(accounts, offline);
   await page.getByRole("button", { name: "Retry" }).click();
@@ -80,7 +80,7 @@ test("integrations: connecting an account offline ends in an error, and the dial
   await dialog.getByText("Connecting E2E GitHub…").waitFor();
   await page.route(accounts, offline);
   await popup.close();
-  await page.getByText("Could not connect E2E GitHub").first().waitFor({ timeout: 30_000 });
+  await dialog.getByRole("alert").filter({ hasText: "Could not connect E2E GitHub" }).waitFor({ timeout: 30_000 });
   await authorize.waitFor();
   await settle(page);
   await t.screenshot(page, "oauth-check-offline", {
@@ -126,12 +126,11 @@ test("integrations: connecting an account offline ends in an error, and the dial
   const saveFailed = page.waitForEvent("requestfailed", (request) => apiKey.test(request.url()));
   await save.click();
   await saveFailed;
-  await page.getByText("Could not connect E2E Shop").first().waitFor();
-  // The form clears the key after every attempt; typing it again makes Save available.
-  await key.fill("shop-key");
+  await dialog.getByRole("alert").filter({ hasText: "Could not connect E2E Shop" }).waitFor();
+  t.assert.equal(await key.inputValue(), "shop-key", "the key is still there to save again");
   await t.waitFor(() => save.isEnabled(), { message: "Save is enabled again" });
   await settle(page);
-  await t.screenshot(page, "api-key-offline", { caption: "用 API key 添加账号时保存请求没有回应：提示连不上服务器，重新填 key 后「Save」能再点。之前「Save」一直是灰的。" });
+  await t.screenshot(page, "api-key-offline", { caption: "用 API key 添加账号时保存请求没有回应：原因写在弹窗里，填好的 key 还在，「Save」能再点。" });
   await page.unroute(apiKey, offline);
   await save.click();
   await page.getByRole("link", { name: "Ada's E2E Shop", exact: true }).waitFor({ timeout: 30_000 });
@@ -160,10 +159,10 @@ test("integrations: an account's settings saved or disconnected offline show the
   let failed = writeFailed(page);
   await saveScope.click();
   await failed;
-  await page.getByText("Couldn't save").first().waitFor();
+  await access.getByRole("alert").filter({ hasText: "Not saved. " + NETWORK }).waitFor();
   await t.waitFor(async () => (await teamScope.isEnabled()) && (await saveScope.isEnabled()), { message: "the scope form is enabled again" });
   await settle(page);
-  await t.screenshot(page, "scope-offline", { caption: "访问页保存范围时请求没有回应：提示「Couldn't save」和连不上服务器，选项和「Save」恢复可用。之前一直是灰的。" });
+  await t.screenshot(page, "scope-offline", { caption: "访问页保存范围时请求没有回应：按钮旁写明没存上、连不上服务器，并有「Retry」；选项还在。" });
   await page.unroute(account, writesOffline);
   await saveScope.click();
   await page.getByText("Saved", { exact: true }).first().waitFor({ timeout: 30_000 });
@@ -193,10 +192,10 @@ test("integrations: an account's settings saved or disconnected offline show the
   failed = writeFailed(page);
   await confirm.click();
   await failed;
-  await page.getByText("Could not disconnect Shop main").first().waitFor();
+  await settings.getByRole("alert").filter({ hasText: "Could not disconnect Shop main" }).waitFor();
   await t.waitFor(() => confirm.isEnabled(), { message: "the confirmation is enabled again" });
   await settle(page);
-  await t.screenshot(page, "disconnect-offline", { caption: "断开时请求没有回应：提示「Could not disconnect Shop main」和连不上服务器，「Cancel」和「Yes, disconnect」恢复可点。之前一直是灰的。" });
+  await t.screenshot(page, "disconnect-offline", { caption: "断开时请求没有回应：确认的那一行写明没能断开、连不上服务器，「Cancel」和「Yes, disconnect」可以再点。" });
   await page.unroute(account, writesOffline);
   await confirm.click();
   await page.getByText("Disconnected Shop main").first().waitFor({ timeout: 30_000 });

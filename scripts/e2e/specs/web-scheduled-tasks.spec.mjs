@@ -430,7 +430,7 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   await reader.goto(`/reminders/${taskId}`);
   const zh = reader.getByRole("region", { name: "已批准的步骤" });
   await zh.waitFor({ timeout: 60_000 });
-  t.assert.match(await zh.innerText(), /发送给：finance@harbor\.example[\s\S]*Approvals Creator 于 .* 批准/);
+  t.assert.match(await zh.innerText(), /发送给：finance@harbor\.example[\s\S]*Approvals Creator 于 .*批准/);
   t.assert.equal(await zh.getByRole("button").count(), 0, "a member who does not manage the task only reads");
   t.assert.ok(await reader.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "no horizontal scroll at 390px");
   await t.screenshot(reader, "approved-steps-phone-zh", { caption: "手机上的中文页面。不能管理这个任务的成员只能看，没有“撤销”按钮。" });

@@ -1,21 +1,22 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { toast } from "sonner";
+import { useEffect, useState } from "react";
 
 import { PageLoadError } from "@/components/page-header";
-import { settingsPanel } from "@/components/settings-panel";
-import { Switch } from "@/components/ui/switch";
+import { settingsPanel, SwitchRow } from "@/components/settings-panel";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useSettingSaves } from "@/hooks/use-setting-saves";
 import type { TeamSettings } from "@/lib/api/team-settings";
 import { useLocale } from "@/lib/i18n";
+
+type Setting = "coverOutOfOffice" | "allowMemberCustomTools" | "nextStepSuggestions" | "cloudBrowserEnabled";
 
 /** Settings that apply to every member. Only admins change them; members see the current state. */
 export function TeamMemberSettings({ orgId }: { orgId: string }) {
   const { t } = useLocale();
-  const id = useId();
   const [settings, setSettings] = useState<TeamSettings | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [saving, setSaving] = useState(false);
+  const { saves, save } = useSettingSaves();
   const url = `/api/orgs/${encodeURIComponent(orgId)}/team`;
 
   useEffect(() => {
@@ -28,48 +29,45 @@ export function TeamMemberSettings({ orgId }: { orgId: string }) {
     return () => controller.abort();
   }, [url, attempt]);
 
-  async function save(patch: { coverOutOfOffice: boolean } | { allowMemberCustomTools: boolean } | { nextStepSuggestions: boolean } | { cloudBrowserEnabled: boolean }) {
-    setSaving(true);
-    try {
-      const response = await fetch(url, {
-        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch),
-      });
-      if (!response.ok) throw new Error();
-      setSettings(await response.json() as TeamSettings);
-    } catch {
-      toast.error(t("errorGeneric"));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   if (settings === "error") return <PageLoadError message={t("errorGeneric")} onRetry={() => setAttempt(attempt + 1)} />;
-  if (!settings) return <p role="status">{t("liveDataLoading")}</p>;
-  const { coverOutOfOffice, allowMemberCustomTools, nextStepSuggestions, cloudBrowserEnabled, canManage } = settings;
-  const row = (name: string, title: string, hint: string, checked: boolean, change: (checked: boolean) => void) => (
-    <div className="flex items-center gap-6 px-5 py-4">
-      <div className="min-w-0 flex-1 space-y-[3px]">
-        <span id={id + name} className="block text-sm font-medium text-foreground">{title}</span>
-        <p id={id + name + "-hint"} className="text-[13px] text-muted-foreground">{hint}</p>
-      </div>
-      <Switch aria-labelledby={id + name} aria-describedby={id + name + "-hint"} checked={checked}
-        disabled={!canManage || saving} onCheckedChange={change} />
+  if (!settings) return (
+    <div role="status" aria-busy="true" className={settingsPanel}>
+      <span className="sr-only">{t("liveDataLoading")}</span>
+      {[0, 1, 2].map((row) => (
+        <div key={row} aria-hidden className="flex min-h-[68px] items-center gap-6 px-5">
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-3.5 w-48 max-w-full" />
+            <Skeleton className="h-3 w-96 max-w-full" />
+          </div>
+          <Skeleton className="h-5 w-9 rounded-full" />
+        </div>
+      ))}
     </div>
   );
+  const { canManage } = settings;
+  const row = (name: Setting, label: string, hint: string) => {
+    const checked = settings[name];
+    // Missing where the installation does not offer it to this team, or a custom model endpoint has no suggestions.
+    return checked === undefined ? null : (
+      <SwitchRow label={label} hint={hint} checked={checked} save={saves[name]} disabled={!canManage || saves[name]?.status === "saving"}
+        onChange={(value) => void save(name, async () => {
+          const response = await fetch(url, {
+            method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ [name]: value }),
+          });
+          const body = await response.json().catch(() => null);
+          if (!response.ok) return { error: { code: body?.error, status: response.status } };
+          setSettings(body as TeamSettings);
+          return {};
+        })} />
+    );
+  };
   return (
     <div className={settingsPanel}>
-      {row("cover", t("coverOutOfOffice"), t(canManage ? "coverOutOfOfficeHint" : "coverOutOfOfficeMember"), coverOutOfOffice,
-        checked => void save({ coverOutOfOffice: checked }))}
-      {row("member-custom-tools", t("allowMemberCustomTools"), t(canManage || allowMemberCustomTools ? "allowMemberCustomToolsHint" : "allowMemberCustomToolsMember"), allowMemberCustomTools,
-        checked => void save({ allowMemberCustomTools: checked }))}
-      {/* Missing with a custom model endpoint, which has no suggestions. */}
-      {nextStepSuggestions === undefined ? null
-        : row("next-step", t("nextStepSuggestions"), t("nextStepSuggestionsHint"), nextStepSuggestions,
-          checked => void save({ nextStepSuggestions: checked }))}
-      {/* Missing when the installation does not offer the cloud browser to this team. */}
-      {cloudBrowserEnabled === undefined ? null
-        : row("browser", t("cloudBrowser"), t(canManage || cloudBrowserEnabled ? "cloudBrowserHint" : "cloudBrowserMember"), cloudBrowserEnabled,
-          checked => void save({ cloudBrowserEnabled: checked }))}
+      {row("coverOutOfOffice", t("coverOutOfOffice"), t(canManage ? "coverOutOfOfficeHint" : "coverOutOfOfficeMember"))}
+      {row("allowMemberCustomTools", t("allowMemberCustomTools"),
+        t(canManage || settings.allowMemberCustomTools ? "allowMemberCustomToolsHint" : "allowMemberCustomToolsMember"))}
+      {row("nextStepSuggestions", t("nextStepSuggestions"), t("nextStepSuggestionsHint"))}
+      {row("cloudBrowserEnabled", t("cloudBrowser"), t(canManage || settings.cloudBrowserEnabled ? "cloudBrowserHint" : "cloudBrowserMember"))}
     </div>
   );
 }

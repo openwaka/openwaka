@@ -53,6 +53,15 @@ test("weekly automation summaries can be disabled on desktop and restored on a p
     await t.screenshot(page, `summary-${locale}-${width}`, { caption: width === 375
       ? "The summary title, price and switch appear below the phone header without manual scrolling."
       : "Account settings explain when a weekly summary arrives and the maximum cost." });
+    if (locale === "en" && width === 1280) {
+      // What was not saved is said beside the switch, which goes back to what is stored.
+      await page.route("**" + pref, route => route.request().method() === "PATCH" ? route.fulfill({ status: 503, json: { error: "request_failed" } }) : route.continue());
+      await toggle.click();
+      await section.getByRole("button", { name: "Retry" }).waitFor();
+      t.assert.equal(await toggle.isChecked(), enabled);
+      await t.screenshot(page, "summary-not-saved", { caption: "A summary setting that was not saved says so beside its switch and offers Retry." });
+      await page.unroute("**" + pref);
+    }
     const saved = page.waitForResponse(response => response.url().endsWith(pref) && response.request().method() === "PATCH");
     await toggle.click();
     t.assert.equal((await saved).status(), 200);

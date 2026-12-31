@@ -36,7 +36,7 @@ Cada gravação pode ter até 25 MB, sem limite adicional de duração. O app e 
 
 ## Como usar
 
-Abra **Arquivos** na barra lateral. **Arquivos da equipe** mostra anexos salvos e arquivos prontos que todos os membros atuais podem baixar. **Só você** mostra apenas os seus, nunca os de colegas, mesmo para admins. Abra uma pasta, volte pela navegação no topo e selecione um arquivo para baixar. Pastas grandes têm várias páginas; use **Próxima** quando houver mais itens. Se estiver vazio, peça ao Setall para salvar um arquivo. Se não houver armazenamento, peça ao administrador da instalação para ativá-lo primeiro.
+Abra **Arquivos** na barra lateral. **Arquivos da equipe** mostra anexos salvos e arquivos prontos que todos os membros atuais podem baixar. **Só você** mostra apenas os seus, nunca os de colegas, mesmo para admins. **Recebidos** guarda o que foi enviado e **Feitos pela Setall**, o que ela terminou. Abra uma pasta, volte pela navegação no topo e selecione um arquivo para baixar. Cada pasta tem o próprio link. Pastas grandes têm várias páginas; use **Próxima** quando houver mais itens. Se estiver vazio, peça à Setall para salvar um arquivo. Se não houver armazenamento, peça ao administrador da instalação para ativá-lo primeiro.
 
 - "Encontre o e-mail de contato nas notas em Markdown da pasta do meu projeto."
 - "Transforme este CSV num gráfico e me mande."

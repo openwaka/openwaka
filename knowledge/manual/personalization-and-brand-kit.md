@@ -1,6 +1,6 @@
 ---
 id: personalization-and-brand-kit
-title: Communication style, workspace instructions and brand kit
+title: Communication style, team instructions and brand kit
 summary: Choose a team tone, save up to 4,000 characters of instructions and reuse your brand colors, fonts, voice and logos in Setall’s work.
 category: workspace
 visibility: public
@@ -24,7 +24,7 @@ In [Microsoft Teams](channel-teams.md), private chats and verified internal room
 ## How to use it
 
 1. In Team, under Setall, choose **Communication style**. **Standard** is neutral and direct by default. **Warm** is friendly and encouraging. The choice saves immediately.
-2. In **Workspace instructions**, enter up to 4,000 characters and choose **Save**. Try “Start reports with three highlights for managers.” To clear the instructions, empty the box and save.
+2. In **Team instructions**, enter up to 4,000 characters. They are saved when you leave the box. Try “Start reports with three highlights for managers.” To clear the instructions, empty the box.
 3. An admin can also request either change for the whole team in an internal chat. Setall saves what you ask for. If that replaces instructions, it quotes the old text so you can have it put back. When Setall [asks first](approval-modes.md), check the preview and approve. Declining keeps the current settings. If someone edits the same setting while you review it, request the change again and check the new preview.
 4. Under **Brand kit**, choose **Set up in chat**. Review and send the draft. Share your website, upload a guide or logo, or describe your voice, colors and audience. Ask Setall to refresh the kit when your brand changes.
 

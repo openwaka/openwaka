@@ -57,8 +57,7 @@ async function checkSettings(t, origin, prompts) {
   const page = await visitorPage(t, admin);
   const panel = p => p.getByRole("region", { name: "Setall", exact: true });
   const style = p => panel(p).getByRole("combobox", { name: "Communication style" });
-  const instructions = p => panel(p).getByRole("textbox", { name: "Workspace instructions" });
-  const save = p => panel(p).getByRole("button", { name: "Save", exact: true });
+  const instructions = p => panel(p).getByRole("textbox", { name: "Team instructions" });
   const setup = panel(page).getByRole("link", { name: "Set up in chat →" });
   const text = "Use “partners” for customers.\n\nLead with three highlights.";
   const update = async action => {
@@ -74,19 +73,22 @@ async function checkSettings(t, origin, prompts) {
   await panel(page).getByText("0 / 4,000").waitFor();
   await panel(page).getByText("Brand kit", { exact: true }).waitFor();
   await setup.waitFor();
-  t.assert.ok(await save(page).isDisabled());
   await style(page).click();
   await update(() => page.getByRole("option", { name: "Warm", exact: true }).click());
   await style(page).filter({ hasText: "Warm" }).waitFor();
 
   await instructions(page).fill("📋".repeat(4001));
   await panel(page).getByText("4,001 / 4,000").waitFor();
-  t.assert.ok(await save(page).isDisabled());
-  await instructions(page).fill(text);
   await instructions(page).blur();
+  await panel(page).getByRole("alert").filter({ hasText: "Not saved. Keep it to 4,000 characters." }).waitFor();
+  await instructions(page).fill(text);
+  await panel(page).getByText("Not saved yet").waitFor();
   const row = () => t.query('select personality, "workspaceInstructions" from organization where id = $1', [team.id]);
   t.assert.deepEqual(await row(), [{ personality: "warm", workspaceInstructions: null }]);
-  await update(() => save(page).click());
+  // Leaving the field saves it, as with the names above it.
+  await update(() => instructions(page).blur());
+  // The tone above may still say Saved as well.
+  await panel(page).getByText("Saved", { exact: true }).last().waitFor();
   await page.reload();
   await style(page).filter({ hasText: "Warm" }).waitFor();
   t.assert.equal(await instructions(page).inputValue(), text);
@@ -100,7 +102,6 @@ async function checkSettings(t, origin, prompts) {
   t.assert.ok(await style(readOnly).isDisabled());
   t.assert.ok(await instructions(readOnly).isDisabled());
   t.assert.equal(await instructions(readOnly).inputValue(), text);
-  t.assert.equal(await save(readOnly).count(), 0);
   await t.screenshot(readOnly, "member", { locator: panel(readOnly), caption: "Members can read shared preferences and start brand setup." });
 
   await t.api(admin, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
@@ -112,7 +113,19 @@ async function checkSettings(t, origin, prompts) {
   await t.screenshot(zh, "mobile-zh", { caption: "Team settings and the brand setup link on a narrow screen." });
 
   await t.api(admin, "/api/auth/update-user", { method: "POST", body: { locale: "en" } });
-  await instructions(page).fill("Unsaved draft for this team");
+  // The server cannot be reached while they go to another page. The text is there when they come back, and saves then.
+  const offline = route => route.abort("internetdisconnected");
+  await page.route("**/api/auth/organization/update", offline);
+  await instructions(page).fill(text + " Draft.");
+  await page.getByRole("link", { name: "Members", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/members");
+  await page.locator("[data-sonner-toast]").getByText("Not saved. Can't reach the server.").waitFor();
+  await page.unroute("**/api/auth/organization/update", offline);
+  await page.goBack();
+  await t.waitFor(async () => await instructions(page).inputValue() === text + " Draft.", { message: "the draft after coming back" });
+  await instructions(page).fill(text);
+  await instructions(page).blur();
+  await panel(page).getByText("Not saved yet").waitFor({ state: "detached" });
   const starter = new URL(await setup.getAttribute("href"), t.base).searchParams.get("prompt");
   t.assert.match(starter, /^\/brand-kit .*\/team\/brand\/DESIGN\.md/);
   await setup.click();

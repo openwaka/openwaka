@@ -19,9 +19,9 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
   const admin = await t.user("Shop Admin"), team = await t.team(admin, "Inventory"), member = await t.member(admin, team, "Shop Member");
   const page = await visitorPage(t, admin);
   await page.goto("/connector?plugin=unavailable");
-  await button(page, "Add Custom").click({ timeout: 60_000 });
+  await button(page, "Add custom").click({ timeout: 60_000 });
   await page.getByRole("menuitem", { name: "API", exact: true }).waitFor();
-  await page.getByRole("menuitem", { name: "MCP Server", exact: true }).waitFor();
+  await page.getByRole("menuitem", { name: "MCP server", exact: true }).waitFor();
   t.assert.equal(await menu(page).count(), 0);
   t.assert.equal((await fetch(t.base + "/api/orgs/" + team.id + "/plugins/catalog", { headers: { cookie: admin.cookie } })).status, 404);
   await page.keyboard.press("Escape");
@@ -32,7 +32,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     const other = await visitorPage(t, member, { viewport: { width: 390, height: 844 } });
     await other.addInitScript(() => localStorage.setItem("__ph_opt_in_out_phc_e2e", "0"));
     const open = async () => {
-      await button(page, "Add Custom").click({ timeout: 60_000 });
+      await button(page, "Add custom").click({ timeout: 60_000 });
       await menu(page).click({ timeout: 15_000 });
     };
     const dialog = page.getByRole("dialog");
@@ -115,10 +115,10 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await t.screenshot(other, "member-mobile", { fullPage: false, caption: "A member can read plugin details on a phone without admin controls." });
     await other.goto(web.url + "/connector");
     await other.getByRole("link", { name: /inventory.*1 skill/i }).first().waitFor();
-    // A member can add personal tools, but no plugin.
-    await button(other, "Add Custom").click();
+    // Members can add an API or a server for themselves, and never a plugin.
+    await button(other, "Add custom").click();
     await other.getByRole("menuitem", { name: "API", exact: true }).waitFor();
-    await other.getByRole("menuitem", { name: "MCP Server", exact: true }).waitFor();
+    await other.getByRole("menuitem", { name: "MCP server", exact: true }).waitFor();
     t.assert.equal(await menu(other).count(), 0);
     await other.keyboard.press("Escape");
     await other.getByRole("link", { name: /inventory.*1 skill/i }).first().click();
@@ -127,7 +127,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await other.reload();
     await other.getByRole("heading", { name: "Integrations" }).first().waitFor();
     t.assert.equal(await other.getByText("Check today's inventory.", { exact: true }).count(), 0);
-    await button(other, "Add Custom").click();
+    await button(other, "Add custom").click();
     await other.getByRole("menuitem", { name: "API", exact: true }).waitFor();
     t.assert.equal(await menu(other).count(), 0);
     const repo = "inventory/catalog";
@@ -331,7 +331,7 @@ test("plugins: a reserved team service name identifies its plugin and an older i
     const page = await t.page(admin);
     const dialog = page.getByRole("dialog");
     const add = async label => {
-      await button(page, "Add Custom").click({ timeout: 60_000 });
+      await button(page, "Add custom").click({ timeout: 60_000 });
       await page.getByRole("menuitem", { name: label, exact: true }).click();
     };
     await page.goto(web.url + "/connector");
@@ -339,7 +339,7 @@ test("plugins: a reserved team service name identifies its plugin and an older i
     await upload(dialog, catalog("shop"));
     await button(dialog, "Install").click();
     await dialog.waitFor({ state: "hidden" });
-    await add("MCP Server");
+    await add("MCP server");
     await dialog.locator("#mcp-name").fill("inventory");
     await dialog.locator("#mcp-url").fill("https://warehouse.example.org/mcp");
     await dialog.locator('button[form="mcp-server-form"]').click();

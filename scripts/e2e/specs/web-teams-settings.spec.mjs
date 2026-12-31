@@ -106,7 +106,7 @@ test("Teams access lists and channel models: limits, blocks, saved models and me
     await deals.click();
     await page.getByRole("option", { name: model[0] }).click();
     await deals.filter({ hasText: model[0] }).waitFor();
-    await page.locator("[data-sonner-toast]").filter({ hasText: "Saved" }).first().waitFor();
+    await page.getByRole("status").filter({ hasText: "Saved" }).last().waitFor();
     await waitFor(async () => (await t.query("SELECT default_model FROM teams_room WHERE conversation_id = $1", ["19:deals@thread.tacv2"]))[0]?.default_model === model[1],
       { message: "saved channel model" });
     await page.reload();

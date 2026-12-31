@@ -9,7 +9,7 @@ import type { UIMessage } from "ai";
 
 import { authorOf, ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
 import { GoalHeader, GoalPageContext, GoalPane, type GoalPageValue } from "@/components/goal-pane";
-import { goalEnded, goalRests } from "@/components/goal-parts";
+import { goalEnded } from "@/components/goal-parts";
 import { PageLoadError } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -17,7 +17,6 @@ import { GoalPaneSkeleton } from "@/components/workbench-loading";
 import { goalRefreshInterval, useGoals, WATCH_GOAL } from "@/hooks/use-goals";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
-import { errorCopyKey } from "@/lib/error-copy";
 import { endGoalDraft, goalDraft, isGoalConversation, keepDraft, startOver } from "@/lib/goal-draft";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
@@ -53,7 +52,7 @@ function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
   }
   if (!goal) {
     if (!error) return <GoalPaneSkeleton />;
-    return <GoalFrame><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalFrame>;
+    return <GoalFrame><PageLoadError error={loadErrorText(error)} onRetry={() => void reload()} /></GoalFrame>;
   }
   return <GoalTalk orgId={orgId} conversation={goal.conversation} goalId={goalId} />;
 }
@@ -184,7 +183,7 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
     Layout: GoalConversation,
     loading: <GoalPaneSkeleton draft={!goalId} inline={inline} />,
     failed: (retry) => <GoalFrame title={goal?.title}><PageLoadError message={t("chatLoadError")} onRetry={retry} /></GoalFrame>,
-    placeholder: (approval) => t(approval && !(goal && goalRests(goal)) ? "goalsChangePlaceholder" : "chatPlaceholder"),
+    placeholder: (approval) => t(goal && goalEnded(goal) ? "goalsEndedPlaceholder" : approval && goal?.state !== "paused" ? "goalsChangePlaceholder" : "chatPlaceholder"),
     onHistory: heard,
     historyInterval: goal ? goalRefreshInterval(goal) : undefined,
     onRefused: refused,

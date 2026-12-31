@@ -1,6 +1,6 @@
 ---
 id: personalization-and-brand-kit
-title: Kommunikationsstil, Anweisungen für den Arbeitsbereich und Markenkit
+title: Kommunikationsstil, Teamanweisungen und Markenkit
 summary: Wählen Sie den Ton für Ihr Team, speichern Sie bis zu 4.000 Zeichen an Anweisungen und nutzen Sie Ihre Farben, Schriften, Sprache und Logos für Setalls Arbeit.
 ---
 
@@ -17,7 +17,7 @@ In [Microsoft Teams](channel-teams.md) gelten in privaten Chats und verifizierte
 ## Verwendung
 
 1. Wählen Sie unter Team im Bereich Setall den **Kommunikationsstil**. **Standard** ist voreingestellt und klingt neutral und direkt. **Herzlich** klingt freundlich und ermutigend. Die Auswahl wird sofort gespeichert.
-2. Geben Sie unter **Anweisungen für den Arbeitsbereich** bis zu 4.000 Zeichen ein und klicken Sie auf **Speichern**. Zum Beispiel „Beginne Berichte mit drei Kernpunkten für die Geschäftsleitung.“ Zum Löschen leeren Sie das Feld und speichern erneut.
+2. Geben Sie unter **Teamanweisungen** bis zu 4.000 Zeichen ein. Gespeichert wird, sobald Sie das Feld verlassen. Zum Beispiel „Beginne Berichte mit drei Kernpunkten für die Geschäftsleitung.“ Zum Löschen leeren Sie das Feld.
 3. Admins können beide Einstellungen auch im internen Chat für das ganze Team ändern. Setall speichert, worum Sie bitten. Ersetzt das Anweisungen, zitiert Setall den alten Text, damit Sie ihn wiederherstellen lassen können. Wenn Setall [zuerst fragt](approval-modes.md), prüfen Sie die Vorschau und geben sie frei. Bei Ablehnung bleiben die bisherigen Einstellungen erhalten. Falls jemand während der Prüfung dieselbe Einstellung ändert, fordern Sie die Änderung erneut an und prüfen Sie die neue Vorschau.
 4. Wählen Sie unter **Markenkit** die Option **Im Chat einrichten**. Prüfen und senden Sie den Entwurf. Teilen Sie Ihre Website, laden Sie einen Leitfaden oder ein Logo hoch oder beschreiben Sie Ton, Farben und Zielgruppe. Bei Änderungen können Sie Setall um eine Aktualisierung bitten.
 

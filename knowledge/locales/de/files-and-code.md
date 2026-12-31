@@ -36,7 +36,7 @@ Pro Aufnahme sind bis zu 25 MB erlaubt, ohne zusätzliches Zeitlimit. Die App un
 
 ## Verwendung
 
-Öffnen Sie **Dateien** in der Seitenleiste. **Teamdateien** zeigt gespeicherte Anhänge und fertige Dateien für alle aktuellen Teammitglieder. **Nur Sie** zeigt Ihre eigenen Dateien, niemals die von Kollegen, auch nicht für Admins. Öffnen Sie einen Ordner, gehen Sie über die Navigation oben zurück und wählen Sie eine Datei zum Herunterladen. Große Ordner haben mehrere Seiten; wählen Sie **Weiter**, wenn weitere Einträge angekündigt werden. Bei einem leeren Bereich bitten Sie Setall, eine Datei zu speichern. Ohne Dateispeicher muss die Administration ihn zuerst einrichten.
+Öffnen Sie **Dateien** in der Seitenleiste. **Teamdateien** zeigt gespeicherte Anhänge und fertige Dateien für alle aktuellen Teammitglieder. **Nur Sie** zeigt Ihre eigenen Dateien, niemals die von Kollegen, auch nicht für Admins. **Empfangen** enthält Zugesandtes, **Von Setall erstellt** fertige Dateien. Öffnen Sie einen Ordner, gehen Sie über die Navigation oben zurück und wählen Sie eine Datei zum Herunterladen. Jeder Ordner hat einen eigenen Link. Große Ordner haben mehrere Seiten; wählen Sie **Weiter**, wenn weitere Einträge angekündigt werden. Bei einem leeren Bereich bitten Sie Setall, eine Datei zu speichern. Ohne Dateispeicher muss die Administration ihn zuerst einrichten.
 
 - „Finde die Kontakt-E-Mail in den Markdown-Notizen in meinem Projektordner.“
 - „Mach aus dieser CSV ein Diagramm und sende es mir.“

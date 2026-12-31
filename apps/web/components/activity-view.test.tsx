@@ -6,7 +6,7 @@ import type { ActivityFeed, ActivityFilter, ActivityItem, ActivityRequests } fro
 import { docAccessText } from "@waka/protocol/doc-access-copy";
 import { LocaleProvider, type Locale } from "@/lib/i18n";
 import { LOCALES } from "@/lib/locale";
-import { ActivityContent, type ActivityRequestsState } from "./activity-view";
+import { ActivityContent, type ActivityRequestsState, type HeldRow } from "./activity-view";
 
 const NOW = Date.parse("2026-12-24T12:00:00.000Z");
 const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
@@ -15,13 +15,13 @@ const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
 });
 const run = (over: Partial<NonNullable<ActivityItem["run"]>> = {}) => ({ status: "delivered" as const, taskOutcome: "completed" as const, reason: null, sentTo: null, ...over });
 
-function render({ waiting = [], handled = [], source = null, status = "end", locale = "en", requests, ...feed }: {
-  waiting?: ActivityItem[]; handled?: ActivityItem[]; source?: ActivityFilter | null; status?: "loading" | "error" | "more" | "end"; locale?: Locale; requests?: ActivityRequestsState;
+function render({ waiting = [], handled = [], source = null, status = "end", locale = "en", requests, held, problems, ...feed }: {
+  waiting?: ActivityItem[]; handled?: ActivityItem[]; source?: ActivityFilter | null; status?: "loading" | "error" | "more" | "end"; locale?: Locale; requests?: ActivityRequestsState; held?: HeldRow[]; problems?: Record<string, string>;
 } & Partial<Omit<ActivityFeed, "waiting">>) {
   const none = () => {};
   const html = renderToStaticMarkup(
     <LocaleProvider initialLocale={locale}>
-      <ActivityContent feed={{ waiting, connected: ["slack"], sources: ["slack"], ...feed }} source={source} onSource={none} requests={requests} now={NOW} timeZone="UTC" onOpen={none} onChange={none}
+      <ActivityContent feed={{ waiting, connected: ["slack"], sources: ["slack"], ...feed }} source={source} onSource={none} requests={requests} held={held} problems={problems} now={NOW} timeZone="UTC" onOpen={none} onChange={none}
         history={{ pages: status === "loading" || status === "error" ? undefined : [{ items: handled, next: null }], status, loadMore: none, retry: none }} />
     </LocaleProvider>,
   );
@@ -79,6 +79,40 @@ test("a row is one link with its button outside it", () => {
   }
 });
 
+test("a row that was put aside keeps its place with Undo, and is not listed a second time", () => {
+  const first = item("First", { at: "2026-12-24T09:00:00.000Z" }), second = item("Second", { at: "2026-12-24T10:00:00.000Z" }), last = item("Last");
+  const page = render({ waiting: [first, last], handled: [{ ...second, outcome: "dismissed" }], held: [{ item: second, change: "dismiss", by: "mouse" }] });
+  assert.deepEqual([...page.html.matchAll(/<li[^>]*>/g)].length, 3);
+  assert.ok(page.html.indexOf("First") < page.html.indexOf("Second") && page.html.indexOf("Second") < page.html.indexOf("Last"));
+  assert.match(page.text(`<li${page.row("Second")}`), /^Second Dismissed · Undo$/);
+  assert.doesNotMatch(page.row("Second"), /<a /, "a second click opens nothing");
+  assert.match(page.html, /All, 2 waiting for you/, "it no longer counts");
+  assert.equal(render({ waiting: [first], held: [{ item: second, change: "dismiss", by: "mouse" }], source: "web" }).row("Second"), "", "a filter still applies");
+  const old = item("Old", { outcome: "approved", at: "2026-12-24T08:00:00.000Z" });
+  const removed = render({ handled: [item("New", { outcome: "approved" }), item("Older", { outcome: "approved", at: "2026-12-24T07:00:00.000Z" })], held: [{ item: old, change: "remove", by: "key", problem: "Not undone. Try again." }] });
+  assert.ok(removed.html.indexOf("New") < removed.html.indexOf("Old<") && removed.html.indexOf("Old<") < removed.html.indexOf("Older"));
+  assert.match(removed.text(`<li${removed.row("Old<")}`), /^Old Removed · Undo Not undone\. Try again\.$/);
+});
+
+test("a change that was not saved is explained in its row", () => {
+  const page = render({ waiting: [item("Card")], problems: { Card: "Not dismissed. Try again." } });
+  assert.match(page.row("Card"), /role="alert"[^>]*>Not dismissed\. Try again\./);
+  assert.match(page.row("Card"), /aria-label="Dismiss: Card"/);
+});
+
+test("the dot is amber for what waits, blue for a new result and red for a run that failed", () => {
+  const task = { kind: "run", source: "task", unread: true } as const;
+  const page = render({
+    waiting: [item("Card", { unread: true }), item("Stopped", { ...task, run: run({ status: "failed", reason: "approval_required", taskOutcome: null }) }), item("Broken", { ...task, run: run({ status: "failed", taskOutcome: null }) })],
+    handled: [item("Report", { ...task, outcome: "done", run: run() })],
+  });
+  const dot = (title: string) => /role="img"[^>]*class="([^"]*)"/.exec(page.row(title))?.[1] ?? "";
+  assert.match(dot("Card"), /bg-warning-dot/);
+  assert.match(dot("Stopped"), /bg-warning-dot/);
+  assert.match(dot("Broken"), /bg-destructive/);
+  assert.match(dot("Report"), /bg-primary/);
+});
+
 test("a row without a link opens nothing, has no arrow and keeps its button", () => {
   for (const outcome of [null, "approved"] as const) {
     const lost = item("Lost card", { url: null, outcome }), { row } = render(outcome ? { handled: [lost] } : { waiting: [lost] });
@@ -97,7 +131,7 @@ test("each row says what is asked and how it ended", () => {
   const text = (page: ReturnType<typeof render>, title: string) => page.text(`<li${page.row(title)}`);
   assert.equal(text(waiting, "30,000"), "20,000 or 30,000? Needs an answer · Compare offers Dismiss");
   assert.equal(text(waiting, "Weekly report"), "Weekly report 09:00 Needs approval · The automation stopped Dismiss");
-  assert.match(text(waiting, "Stock"), /^Stock 2 days Failed · Setall could not finish this run/);
+  assert.match(text(waiting, "Stock"), /^Stock 2 days ago Failed · Setall could not finish this run/);
   const task = { kind: "run", source: "task", href: "/reminders/1", url: null, room: null, at: "2026-12-24T09:00:00.000Z" } as const;
   const done = render({ handled: [
     item("Goal", { ...goal, outcome: "answered" }),

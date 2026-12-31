@@ -38,7 +38,7 @@ test("Slack replies without an @mention in internal channels by default, and a c
       const response = target.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith("/channels/slack/channels"));
       await action();
       t.assert.equal((await response).status(), 200);
-      await target.locator('[data-sonner-toast][data-type="success"]').filter({ hasText: "Saved" }).first().waitFor();
+      await target.getByRole("dialog").getByRole("status").filter({ hasText: "Saved" }).first().waitFor();
     };
     // The channel dialog saves each choice too, and stays open.
     const closeChannel = async target => {
@@ -65,7 +65,6 @@ test("Slack replies without an @mention in internal channels by default, and a c
     t.assert.equal(await inChannel.isChecked(), false);
     await closeChannel(page);
     await row(/finance.*Exception.*Internal · Needs an @mention/).waitFor();
-    await page.waitForFunction(() => !document.querySelector("[data-sonner-toast]"));
     await t.screenshot(page, "replies-on-desktop", { caption: "On by default for internal channels. #finance opted out as an exception and #acme-partners has outside people.", fullPage: false });
     t.assert.deepEqual(await saved(), { CFINANCE: false });
     await open(page, /^All/);
@@ -77,9 +76,11 @@ test("Slack replies without an @mention in internal channels by default, and a c
     t.assert.equal(await inChannel.isChecked(), true);
     await page.route("**/channels/slack/channels", route => route.request().method() === "PATCH" ? route.abort("failed") : route.continue(), { times: 1 });
     await inChannel.click();
-    await page.locator('[data-sonner-toast][data-type="error"]').waitFor();
+    const notSaved = page.getByRole("dialog").getByRole("alert").filter({ hasText: "Not saved. Can't reach the server." });
+    await notSaved.waitFor();
     t.assert.equal(await inChannel.isChecked(), true);
     t.assert.deepEqual(await saved(), { CFINANCE: false });
+    await t.screenshot(page, "replies-not-saved", { fullPage: false, caption: "The reason and Retry are under the switch that was not saved." });
     await closeChannel(page);
 
     // Turning finance back on clears the exception so it follows the default again.
@@ -114,7 +115,7 @@ test("Slack replies without an @mention in internal channels by default, and a c
     await page.route("**/channels/slack/channels", route => route.request().method() === "PATCH" ? route.abort("failed") : route.continue(), { times: 1 });
     await who.getByRole("radio", { name: /^\+ External/ }).click();
     await allow.click();
-    await page.locator('[data-sonner-toast][data-type="error"]').filter({ visible: true }).first().waitFor();
+    await notSaved.waitFor();
     await who.getByRole("radio", { name: /^Members only/, checked: true }).waitFor();
     t.assert.equal(await external(), undefined);
     await who.getByRole("radio", { name: /^\+ External/ }).click();
@@ -322,7 +323,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     const edit = admin.getByRole("button", { name: "Edit", exact: true });
     const form = admin.getByRole("dialog"), field = form.getByLabel("What should Setall do?");
     const save = form.getByRole("button", { name: "Save automation" });
-    const why = form.getByText("an admin who can open its channel or group, can change the instruction.", { exact: false });
+    const why = form.getByText(/^Only its creator, or an admin who can open its channel or group, can change the instruction\./);
     roomPeople = ["UADA"];
     await edit.click();
     await why.waitFor();
@@ -338,6 +339,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     // He leaves the channel while the form is open: nothing is saved and the field locks.
     roomPeople = ["UADA"];
     await save.click();
+    await form.getByRole("alert").filter({ hasText: "Not saved. Only its creator" }).waitFor();
     await why.waitFor();
     t.assert.ok(await field.isDisabled());
     t.assert.equal(await field.inputValue(), RETURNS_INSTRUCTION);

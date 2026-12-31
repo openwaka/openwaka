@@ -82,6 +82,11 @@ test("Console readability: localized Billing and Members tabs fit at phone and d
           if (bounds.right > width + 1 || bounds.document > width + 1) {
             overflow.push({ locale, theme, width, name, ...bounds });
           }
+          // The bar of a phone names the page, so the title is not there twice and the first tabs start at the left.
+          if (width === 390) {
+            t.assert.ok((await page.locator("main h1").boundingBox()).width <= 1, `${name} has its title in the bar only`);
+            t.assert.equal(Math.round((await page.getByRole("tablist").first().boundingBox()).x), 16, `${name} tabs start at the left`);
+          }
           if (width === 390 && (locale === "de" || locale === "pt-BR")) {
             await t.screenshot(page, `${name}-${locale}-${theme}-390`);
           }

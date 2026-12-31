@@ -23,7 +23,7 @@ The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft
 
 ## How to use it
 
-- Open **Settings → Team → Model**. Choose **Your personal default** or select **Workspace default** to follow your team. This choice applies only to you in this team. You can also ask Setall [in chat](change-settings-in-chat.md) to change it.
+- Open **Settings → Team → Model**. Choose **Your personal default** or select **Team default** to follow your team. This choice applies only to you in this team. You can also ask Setall [in chat](change-settings-in-chat.md) to change it.
 - Try “!fast Summarize this email” or “!deep Compare these two proposals.” Use a separate word anywhere in the message. In web chat, type `!` to see the models.
 - In web chat, click **Balanced** or **Smart** in the message box to choose the model of your next message. **Balanced** is your usual model and **Smart** is the model behind `!deep`. Point at either one to see its model. After you send, the choice returns to **Balanced**. A command you type in the message comes first.
 - To run a [scheduled automation](scheduled-tasks.md) on one of these models, include `!fast` or `!deep` in its instruction. Each run uses the model that is set for the command at that time.

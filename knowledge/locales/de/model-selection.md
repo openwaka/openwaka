@@ -16,7 +16,7 @@ Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und
 
 ## Verwendung
 
-- Öffnen Sie **Einstellungen → Team → Modell**. Wählen Sie **Ihr persönlicher Standard** oder übernehmen Sie mit **Arbeitsbereichsstandard** die Einstellung des Teams. Ihre Wahl gilt nur für Sie in diesem Team. Sie können Setall auch [im Chat](change-settings-in-chat.md) um die Änderung bitten.
+- Öffnen Sie **Einstellungen → Team → Modell**. Wählen Sie **Ihr persönlicher Standard** oder übernehmen Sie mit **Teamstandard** die Einstellung des Teams. Ihre Wahl gilt nur für Sie in diesem Team. Sie können Setall auch [im Chat](change-settings-in-chat.md) um die Änderung bitten.
 - Probieren Sie „!fast Fasse diese E-Mail zusammen“ oder „!deep Vergleiche beide Angebote“. Der Befehl kann überall als einzelnes Wort stehen. Im Webchat zeigt `!` die Modelle an.
 - Im Webchat klicken Sie im Nachrichtenfeld auf **Ausgewogen** oder **Smart**, um das Modell für Ihre nächste Nachricht zu wählen. **Ausgewogen** ist Ihr übliches Modell, **Smart** das Modell hinter `!deep`. Zeigen Sie mit der Maus darauf, um das Modell zu sehen. Nach dem Senden gilt wieder **Ausgewogen**. Ein Befehl in der Nachricht hat Vorrang.
 - Soll eine [geplante Automatisierung](scheduled-tasks.md) eines dieser Modelle verwenden, nehmen Sie `!fast` oder `!deep` in ihre Anweisung auf. Jeder Lauf nutzt das Modell, das dann für den Befehl festgelegt ist.

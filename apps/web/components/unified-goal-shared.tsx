@@ -7,6 +7,7 @@ import { cn } from "cn";
 import { TeammatePicker } from "@/components/connector-access";
 import { GoalCapDialog, GoalPeopleRemoveDialog, GoalShareDialog } from "@/components/goal-dialogs";
 import { GoalChecksLeft, goalEnded } from "@/components/goal-parts";
+import { scheduleText } from "@/components/reminder-parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -209,22 +210,21 @@ function onceReminderIso(reminder: Pick<ReminderItem, "schedule" | "timeZone" | 
   return wall ? wallToInstant(wall, zone).toISOString() : null;
 }
 
-/** Format a one-time reminder's date/time for the list and modal (L3). */
+/** Format a one-time reminder's date/time for the list and modal (L3), in the viewer's zone like every other time. */
 export function formatOnceDateTime(
   reminder: Pick<ReminderItem, "schedule" | "timeZone" | "nextRunAt" | "status" | "simulationHistory">,
   viewerZone: string,
   locale: Locale,
   t: ReturnType<typeof useLocale>["t"],
 ): string {
-  const zone = reminder.timeZone || viewerZone;
   if (wasOnceReminded(reminder)) {
     const run = onceScheduledRun(reminder);
     const iso = run?.runAt || onceReminderIso(reminder, viewerZone);
-    const time = iso ? formatNextDate(iso, zone, locale) : describeSchedule(reminder.schedule, locale);
+    const time = iso ? formatNextDate(iso, viewerZone, locale) : describeSchedule(reminder.schedule, locale);
     return t("unifiedGoalsOnceReminded", { time });
   }
   const iso = onceReminderIso(reminder, viewerZone);
-  return iso ? formatNextDate(iso, zone, locale) : describeSchedule(reminder.schedule, locale);
+  return iso ? formatNextDate(iso, viewerZone, locale) : describeSchedule(reminder.schedule, locale);
 }
 
 /** One-line schedule description for a recurring or one-time task in the unified list (L3). */
@@ -233,18 +233,17 @@ export function useScheduleSummary() {
   const viewerZone = useMemberTimeZone();
   return React.useCallback(
     (reminder: ReminderItem): string => {
-      const zone = reminder.timeZone || viewerZone;
       if (reminder.schedule?.kind === "once") {
         return formatOnceDateTime(reminder, viewerZone, locale, t);
       }
       const cadence = cadenceOf(reminder.schedule);
       if (cadence === "daily" || cadence === "workdays") {
-        return describeSchedule(reminder.schedule, locale);
+        return scheduleText(reminder, viewerZone, locale);
       }
       if (reminder.status === "active" && reminder.nextRunAt) {
-        return t("unifiedGoalsNextAt", { time: formatNextDate(reminder.nextRunAt, zone, locale) });
+        return t("unifiedGoalsNextAt", { time: formatNextDate(reminder.nextRunAt, viewerZone, locale) });
       }
-      return describeSchedule(reminder.schedule, locale);
+      return scheduleText(reminder, viewerZone, locale);
     },
     [locale, t, viewerZone],
   );

@@ -215,7 +215,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await dialog.getByText("Connected", { exact: true }).waitFor();
     await t.screenshot(page, "linked-dialog", { caption: "Once the member taps Start, the dialog shows Telegram as connected." });
     await page.keyboard.press("Escape");
-    await telegramCard.getByText(/^· [A-Z][a-z]{2} \d{1,2}, \d{4}$/).waitFor();
+    await telegramCard.getByText(/^· [A-Z][a-z]{2} \d{1,2}(, \d{4})?$/).waitFor();
     await telegramCard.getByRole("button", { name: "Manage", exact: true }).waitFor();
     const openChat = telegramCard.getByRole("link", { name: "Open chat", exact: true });
     await openChat.waitFor();

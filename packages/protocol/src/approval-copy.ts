@@ -10,10 +10,10 @@ import { slackReplyCopy } from "./slack-reply-copy";
 export class ReviewTooLong extends Error {}
 
 export const WORKSPACE_APPROVAL_COPY = {
-  en: { question: "Change settings for the whole team?", standard: "Standard", warm: "Warm", style: "Communication style", instructions: "Workspace instructions", clear: "Clear instructions" },
-  zh: { question: "要为整个团队更改设置吗？", standard: "标准", warm: "亲切", style: "沟通风格", instructions: "工作区指令", clear: "清空指令" },
-  "pt-BR": { question: "Alterar as configurações de toda a equipe?", standard: "Padrão", warm: "Acolhedor", style: "Estilo de comunicação", instructions: "Instruções do espaço de trabalho", clear: "Apagar instruções" },
-  de: { question: "Einstellungen für das gesamte Team ändern?", standard: "Standard", warm: "Herzlich", style: "Kommunikationsstil", instructions: "Anweisungen für den Arbeitsbereich", clear: "Anweisungen löschen" },
+  en: { question: "Change settings for the whole team?", standard: "Standard", warm: "Warm", style: "Communication style", instructions: "Team instructions", clear: "Clear instructions" },
+  zh: { question: "要为整个团队更改设置吗？", standard: "标准", warm: "亲切", style: "沟通风格", instructions: "团队指令", clear: "清空指令" },
+  "pt-BR": { question: "Alterar as configurações de toda a equipe?", standard: "Padrão", warm: "Acolhedor", style: "Estilo de comunicação", instructions: "Instruções da equipe", clear: "Apagar instruções" },
+  de: { question: "Einstellungen für das gesamte Team ändern?", standard: "Standard", warm: "Herzlich", style: "Kommunikationsstil", instructions: "Teamanweisungen", clear: "Anweisungen löschen" },
 };
 
 /** First lines of the cards for account, Doc, task and team settings changes. What follows can be in any language. */

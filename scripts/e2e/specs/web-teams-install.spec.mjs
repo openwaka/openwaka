@@ -86,7 +86,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await onHint.waitFor();
     t.assert.equal(await autoJoin.isChecked(), true);
     await page.route("**" + path, route => route.abort("failed"), { times: 1 });
-    const failure = page.locator('[data-sonner-toast][data-type="error"]');
+    const failure = access.getByRole("alert").filter({ hasText: "Not saved." });
     await autoJoin.click();
     await failure.waitFor();
     await onHint.waitFor();
@@ -102,7 +102,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
       await autoJoin.click();
       t.assert.equal((await saved).status(), 200);
       await (allowed ? onHint : offHint).waitFor();
-      await page.locator('[data-sonner-toast][data-type="success"]').filter({ hasText: "Saved" }).first().waitFor();
+      await access.getByRole("status").filter({ hasText: "Saved" }).waitFor();
       t.assert.equal(await autoJoin.isChecked(), allowed);
       const state = await page.request.get(web.url + path);
       t.assert.equal((await state.json()).allowAutoJoin, allowed);

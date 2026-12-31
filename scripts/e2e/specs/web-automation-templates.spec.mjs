@@ -58,9 +58,13 @@ async function checkInboxSetup(t, base) {
   const team = await t.team(user, "Operations");
   const page = await t.page(user, { viewport: { width: 1280, height: 900 } });
   await page.goto(base + "/reminders");
-  t.assert.equal(await link(page, "Browse templates").getAttribute("href"), "/templates");
   await page.getByText("No automations yet").waitFor();
   const dialog = page.getByRole("dialog");
+  // The templates open here, on the side of the form that starts a setup.
+  await button(page, "Browse templates").click();
+  await dialog.getByRole("tab", { name: "Templates", exact: true, selected: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   const tab = name => dialog.getByRole("tab", { name, exact: true }).click();
   const open = () => button(page, "New automation").first().click();
   await open();

@@ -156,7 +156,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     });
     t.assert.equal(upload.status(), 200, await upload.text());
     await signedIn.goto(web.url + "/skills");
-    await signedIn.getByText("deploy-check", { exact: true }).first().waitFor();
+    await signedIn.getByText("Deploy check", { exact: true }).first().waitFor();
 
     await signedIn.goto(web.url + "/members");
     await signedIn.getByRole("button", { name: "Invite people" }).click();

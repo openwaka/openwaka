@@ -5,7 +5,6 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plug, Users } from "lucide-react";
-import { toast } from "sonner";
 import { accessFailureReason } from "@/lib/analytics/access-reason";
 import { errorCopyKey } from "@/lib/error-copy";
 
@@ -16,6 +15,7 @@ import { SlackRefusedNotice } from "@/components/slack-refused-notice";
 import { StepGain, useCredits } from "@/components/starter-reward";
 import { Button } from "@/components/ui/button";
 import { fetchMeContext } from "@/lib/api/real-client";
+import { cn } from "cn";
 import { authClient } from "@/lib/auth/client";
 import { createOrganizationRetryingSlugCollision } from "@/lib/auth/org-slug";
 import { CONSOLE_HOME, loginHref, sanitizeNextPath, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
@@ -56,7 +56,10 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
   const choices: SetupApp[] = [...apps.filter((id) => id !== "slack"), "web"];
   const [app, setApp] = useState<SetupApp>(choices[0]);
   const [pending, setPending] = useState(false);
-  const [errorKey, setErrorKey] = useState<TranslationKey | null>(null);
+  const [missing, setMissing] = useState(false);
+  /** Why the team was not created, or was and could not be opened. */
+  const [failure, setFailure] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
   // null while loading. A deployment that already hosts its one team asks for an invitation instead of a team name.
   const firstTeam = useRef(false);
   const [canCreateTeam, setCanCreateTeam] = useState<boolean | null>(null);
@@ -86,10 +89,11 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setErrorKey("onboardingNameRequired");
+      setMissing(true);
+      field.current?.focus();
       return;
     }
-    setErrorKey(null);
+    setFailure(null);
     setPending(true);
     // The team's time zone starts as the creator's browser zone; admins can change it in team settings.
     const timeZone = browserTimeZone();
@@ -102,13 +106,13 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
     if (result.error || !organizationId) {
       trackProductEvent("waka_team_creation_failed", { entry_point: "onboarding", reason: accessFailureReason(result.error) });
       setPending(false);
-      toast.error(t("accountErrorCreateOrg"), { description: t(errorCopyKey(result.error)) });
+      setFailure(`${t("accountErrorCreateOrg")} ${t(errorCopyKey(result.error))}`);
       return;
     }
     const active = await authClient.organization.setActive({ organizationId });
     if (active.error) {
       setPending(false);
-      toast.error(t("accountErrorSetActive"), { description: t(errorCopyKey(active.error)) });
+      setFailure(`${t("accountErrorSetActive")} ${t(errorCopyKey(active.error))}`);
       return;
     }
     markFirstVisit({ kind: "created" });
@@ -148,7 +152,7 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
         <AuthTitle>{t("onboardingTitle")}</AuthTitle>
         <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
           <AuthField label={t("onboardingOrgName")}>
-            <span className="flex h-11 items-center gap-2.5 rounded-md border border-input bg-card px-3 transition-colors hover:border-input-hover focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+            <span className={cn("flex h-11 items-center gap-2.5 rounded-md border bg-card px-3 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring", missing ? "border-destructive" : "border-input hover:border-input-hover")}>
               {name.trim() ? (
                 <OrgAvatar name={name} className="size-6 rounded-sm text-xs" />
               ) : (
@@ -157,15 +161,21 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
               <input
                 className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none"
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setMissing(false);
+                }}
+                ref={field}
                 name="organization-name"
                 autoComplete="organization"
                 maxLength={80}
-                aria-invalid={errorKey === "onboardingNameRequired" || undefined}
+                aria-invalid={missing || undefined}
+                aria-describedby={missing ? "team-name-missing" : undefined}
                 required
               />
             </span>
           </AuthField>
+          {missing ? <p id="team-name-missing" role="alert" className="-mt-2 text-2sm text-destructive">{t("onboardingNameRequired")}</p> : null}
           {noCredits ? <p className="text-[13px] text-muted-foreground">{t("onboardingNoRewards")}</p> : null}
           {!installSlack && slack ? <StepsAhead rewards={rewards} /> : null}
           {!installSlack && !slack && apps.length > 0 ? (
@@ -188,11 +198,7 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
               ))}
             </fieldset>
           ) : null}
-          {errorKey ? (
-            <p role="alert" className="text-sm text-destructive">
-              {t(errorKey)}
-            </p>
-          ) : null}
+          {failure ? <p role="alert" className="text-sm text-destructive">{failure}</p> : null}
           <Button type="submit" className={authButtonClass} disabled={pending} aria-busy={pending}>
             {pending ? t("onboardingSubmitting") : t("onboardingSubmit")}
           </Button>

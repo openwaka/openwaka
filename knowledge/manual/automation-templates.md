@@ -21,7 +21,7 @@ Anyone can browse the gallery. Sign in to set up a template for your current tea
 
 ## How to use it
 
-1. Open Automations, choose New automation and select Templates. Or choose Browse templates, open a template and select Install. If asked to sign in, you return to the template afterwards.
+1. Open Automations and choose Browse templates, or New automation and then Templates. In the public gallery, open a template and select Install. If asked to sign in, you return to the template afterwards.
 2. Search by routine or tool and filter by category. Check the scope, suggested schedule and examples of what the automation will do.
 3. Connect each suggested tool in a new tab, then return and check the connection. You can also choose Skip this tool.
 4. Choose Set up automation. Web chat opens with the message filled in. Review and send it. If Setall can reach you in Slack, you see the message first: choose Continue in Web chat, or copy it, choose Open in Slack and paste it into your direct message with Setall.

@@ -206,7 +206,7 @@ const en = {
   taskSummary: "Task summaries",
   other: "Other",
   web: "Web",
-  unattributed: "Unattributed usage",
+  unattributed: "Other",
   emptyUsage: "No credits used in this period.",
   emptyTasks: "No automation charges in this period.",
   usage: "Usage",
@@ -217,7 +217,7 @@ const en = {
   activeDays: "Active days",
   byModel: "By model",
   models: "Models",
-  otherModel: "Paid data and older usage",
+  otherModel: "Other",
   recentActivity: "Recent activity",
   emptyActivity: "No activity in this period.",
   directChat: "{channel} chat",
@@ -472,7 +472,7 @@ const zh: BillingCopy = {
   taskSummary: "定时任务小结",
   other: "其他",
   web: "网页",
-  unattributed: "未归属用量",
+  unattributed: "其他",
   emptyUsage: "这段时间没有消耗积分。",
   emptyTasks: "这段时间没有自动任务消耗积分。",
   usage: "用量",
@@ -483,7 +483,7 @@ const zh: BillingCopy = {
   activeDays: "活跃天数",
   byModel: "按模型",
   models: "模型",
-  otherModel: "付费数据和早期用量",
+  otherModel: "其他",
   recentActivity: "最近动态",
   emptyActivity: "该时段内没有动态。",
   directChat: "{channel} 聊天",
@@ -736,7 +736,7 @@ const ptBR: BillingCopy = {
   taskSummary: "Resumos de automações",
   other: "Outros",
   web: "Web",
-  unattributed: "Uso sem atribuição",
+  unattributed: "Outros",
   emptyUsage: "Nenhum crédito usado neste período.",
   emptyTasks: "Nenhuma automação usou créditos neste período.",
   usage: "Uso",
@@ -747,7 +747,7 @@ const ptBR: BillingCopy = {
   activeDays: "Dias ativos",
   byModel: "Por modelo",
   models: "Modelos",
-  otherModel: "Dados pagos e uso anterior",
+  otherModel: "Outros",
   recentActivity: "Atividade recente",
   emptyActivity: "Nenhuma atividade neste período.",
   directChat: "Conversa no {channel}",
@@ -1000,7 +1000,7 @@ const de: BillingCopy = {
   taskSummary: "Aufgaben-Zusammenfassungen",
   other: "Sonstige",
   web: "Web",
-  unattributed: "Nicht zugeordnete Nutzung",
+  unattributed: "Sonstige",
   emptyUsage: "In diesem Zeitraum wurden keine Credits verbraucht.",
   emptyTasks: "Keine Kosten für Automatisierungen in diesem Zeitraum.",
   usage: "Nutzung",
@@ -1011,7 +1011,7 @@ const de: BillingCopy = {
   activeDays: "Aktive Tage",
   byModel: "Nach Modell",
   models: "Modelle",
-  otherModel: "Bezahlte Daten und ältere Nutzung",
+  otherModel: "Sonstige",
   recentActivity: "Letzte Aktivität",
   emptyActivity: "Keine Aktivität in diesem Zeitraum.",
   directChat: "{channel}-Chat",
@@ -1068,9 +1068,4 @@ const COPY: Record<Locale, BillingCopy> = { en, zh, "pt-BR": ptBR, de };
 
 export function billingCopy(locale: Locale): BillingCopy {
   return COPY[locale];
-}
-
-/** Fills `{name}` placeholders; unknown names stay as written. */
-export function fill(template: string, values: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
 }

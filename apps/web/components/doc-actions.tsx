@@ -35,7 +35,7 @@ export function DocEditInstructionDialog({ id, title, signIn, onClose }: { id: s
   const { locale, tr } = useDocsText();
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(false);
-  const label = tr("Edit with Agent", "让 Setall 修改", "Editar com a Setall", "Mit Setall bearbeiten");
+  const label = tr("Edit with Setall", "让 Setall 修改", "Editar com a Setall", "Mit Setall bearbeiten");
   const value = signIn
     ? tr(`Change the site “${title}” (docId: ${id}). Keep the data people entered. My requested changes: `, `请修改站点「${title}」（docId: ${id}），保留已录入的数据。我的修改要求：`, `Altere o site “${title}” (docId: ${id}). Mantenha os dados inseridos. Minhas alterações: `, `Ändern Sie die Website „${title}“ (docId: ${id}). Behalten Sie die eingegebenen Daten. Meine gewünschten Änderungen: `)
     : locale === "zh"

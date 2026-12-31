@@ -27,7 +27,7 @@ You can sign out any other device, for example a phone you lost, or all others a
 
 1. Open Settings → Profile and go to **Signed-in devices**.
 2. Choose **Sign out** next to a device, or **Sign out all others**. You do not need to sign in again first.
-3. To sign out on the device you are using, choose **Sign out** at the top of Profile.
+3. To sign out on the device you are using, choose **Sign out** at the end of Profile.
 
 In chat, say “Where am I signed in?”, “I lost my iPhone, sign it out” or “Sign me out everywhere else”. Setall does it right away. If you ask in Slack or another chat app, “everywhere else” means all your devices, because you are not using Setall's website there.
 

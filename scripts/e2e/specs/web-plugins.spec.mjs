@@ -188,6 +188,8 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await button(shippingChoice, "Read skill stock").click();
     await skillReader.getByRole("heading", { name: "Suggested reorder" }).waitFor();
     t.assert.ok(await skillReader.evaluate(el => el.scrollWidth <= el.clientWidth));
+    t.assert.equal(await page.locator('[role="dialog"]:visible').count(), 1);
+    await skillReader.getByText(/Third-party content unverified by Setall/).waitFor();
     await t.screenshot(page, "read-skill-phone", { fullPage: false, caption: "On a phone, the skill still comes from the reviewed revision even if the repository has changed." });
     await skillReader.locator("button").filter({ hasText: "Close" }).last().click();
     await skillReader.waitFor({ state: "hidden" });

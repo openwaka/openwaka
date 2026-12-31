@@ -147,7 +147,7 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
     close();
   }
   return <Dialog open onOpenChange={open => { if (!open && !busy) close(); }}>
-    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={!busy}>
+    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 data-[nested-dialog-open]:invisible sm:max-w-xl" showCloseButton={!busy}>
       <DialogHeader className="min-w-0 px-6 pt-6 pr-12 pb-4 text-left">
         <DialogTitle className="[overflow-wrap:anywhere]">{!result ? t(listed ? "pluginReview" : "pluginImport") : multiple ? t("pluginFound", { n: result.total }) : t("pluginReview")}</DialogTitle>
         <DialogDescription className="[overflow-wrap:anywhere]">{result?.github || result?.zip?.name || t("pluginReadOnly")}</DialogDescription>
@@ -224,8 +224,11 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
       {reading && <Dialog open onOpenChange={open => { if (!open) setReading(undefined); }}>
         <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-[760px]">
           <DialogHeader className="min-w-0 px-5 pt-5 pr-12 pb-4 text-left [overflow-wrap:anywhere] sm:px-6 sm:pt-6 sm:pr-12">
-            <DialogTitle>{reading.skill.name}</DialogTitle>
-            <DialogDescription>{t("pluginSkillFrom", { name: packageTitle(reading.item) })}</DialogDescription>
+            <DialogTitle className="max-h-[12dvh] overflow-auto">{reading.skill.name}</DialogTitle>
+            <DialogDescription className="max-h-[12dvh] overflow-auto">{t("pluginSkillFrom", { name: packageTitle(reading.item) })}</DialogDescription>
+            <p className="mt-2 flex items-start gap-2 rounded-lg bg-muted p-3 text-2sm">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />{t("pluginSkillLanguage")}
+            </p>
           </DialogHeader>
           <div className="mx-5 min-w-0 overflow-auto rounded-xl border p-4 [overflow-wrap:anywhere] sm:mx-6 sm:p-5" tabIndex={0}>
             {reading.content ? <>

@@ -226,6 +226,13 @@ function ConnectorScopePicker({ value, onChange, scopes, organizationName }: {
   </fieldset>;
 }
 
+export function ConnectionError({ code, detail }: { code: unknown; detail?: unknown }) {
+  const { t } = useLocale();
+  const message = t(errorCopyKey(code));
+  if (code !== "credential_rejected" || typeof detail !== "string" || !detail) return message;
+  return <>{message}<span className="mt-1 block wrap-anywhere">{detail}</span></>;
+}
+
 /** Add an account or reconnect the supplied target; narrow screens use a bottom sheet. */
 export function ConnectDialog({
   organizationId,
@@ -303,17 +310,17 @@ export function ConnectDialog({
   const title = target ? `${t("connectorReconnectAction")} · ${target.label}` : t("connectorDialogConnect", { name: card.displayName });
   const description = !scope ? t("connectorScopePrompt") : connecting ? t("connectorOauthProgress", { name: card.displayName }) : t(scope === "personal" ? "connectorPersonalNotice" : "connectorShareNotice");
 
-  const failed = (code: unknown) => {
-    toast.error(t("connectorErrorConnect", { name: card.displayName }), { description: t(errorCopyKey(code)) });
+  const failed = (code: unknown, detail?: unknown) => {
+    toast.error(t("connectorErrorConnect", { name: card.displayName }), { description: <ConnectionError code={code} detail={detail} /> });
   };
   /** A name already in use goes back to the first step, under the name field; any other failure is a toast. */
-  const rejected = (code: unknown) => {
+  const rejected = (code: unknown, detail?: unknown) => {
     if (code === "label_taken" && !target) {
       setTakenName(accountName);
       setScope(null);
       return;
     }
-    failed(code);
+    failed(code, detail);
   };
   const continueWithName = () => {
     setScope(draftScope);
@@ -466,7 +473,7 @@ export function ConnectDialog({
     }
     setBusy(false);
     if (res.status !== 200) {
-      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status }, res.body.detail);
       return;
     }
     connected(typeof res.body?.connectionId === "string" ? res.body.connectionId : "");
@@ -485,7 +492,7 @@ export function ConnectDialog({
     if (res.body?.error !== "label_taken" && res.body?.error !== "credential_rejected") setValues({});
     setBusy(false);
     if (res.status !== 200) {
-      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status }, res.body.detail);
       return;
     }
     connected(typeof res.body?.connectionId === "string" ? res.body.connectionId : "");

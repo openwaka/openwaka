@@ -519,10 +519,10 @@ test("connector calls see team and own accounts and only send server-selected se
       const structuredContent = name === "connector_get_action" ? { action } : badCatalog ? {} : { actions: [action] };
       return Response.json({ jsonrpc: "2.0", id: payload.id, result: { structuredContent } });
     }
-    if (failureResponse) return Response.json({ success: false, ...failureResponse.body }, { status: failureResponse.status });
     selectors.push(payload);
-    if (rejectTarget && (payload.input.to ?? payload.input.path) === rejectTarget) {
-      return Response.json({ errorCode: rejection, message: "Rejected" }, { status: 422 });
+    if (!rejectTarget || (payload.input.to ?? payload.input.path) === rejectTarget) {
+      if (failureResponse) return Response.json({ success: false, ...failureResponse.body }, { status: failureResponse.status });
+      if (rejectTarget) return Response.json({ errorCode: rejection, message: "Rejected" }, { status: 422 });
     }
     return Response.json({ data: { output: providerOutput } });
   });
@@ -681,7 +681,8 @@ test("connector calls see team and own accounts and only send server-selected se
       } })) };
       const original = { ...action };
       Object.assign(action, { actionId, operationType: "destructive" });
-      t.after(() => { Object.assign(action, original); rejectTarget = undefined; });
+      files.items[2].input.path = "./.github/workflows/ci.yml";
+      t.after(() => { Object.assign(action, original); rejectTarget = undefined; failureResponse = undefined; });
       const callId = "files";
       const review = () => request({ ...ctx, callId, toolInput: files } as never);
       assert.equal(await review(), "user-approval");
@@ -691,12 +692,14 @@ test("connector calls see team and own accounts and only send server-selected se
         response: { decision: "approve", principal: { ...principal,
           attributes: { ...principal.attributes, batchInteraction: callId, batchSelection: "1,3,8" } } } } as never);
       assert.equal((await approve()).status, "allowed");
-      rejectTarget = "2.html";
+      rejectTarget = files.items[2].input.path;
+      failureResponse = { status: 404, body: { errorCode: "not_found", message: "Not Found" } };
       const execute = () => batch.execute(files, { ...approved, callId });
       const result = await execute();
       assert.ok("results" in result);
       assert.deepEqual(result.results.map(r => r.status ?? (r.ok ? "written" : "failed")),
         ["written", "declined", "failed", "declined", "declined", "declined", "declined", "written"]);
+      assert.match(String(record(result.results[2])?.guidance), /GitHub Actions workflows/);
       await assert.rejects(async () => execute(), /new approval/);
       assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), [0, 2, 7].map(i => files.items[i].input));
       assert.equal(await review(), "user-approval");
@@ -1089,6 +1092,54 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.equal(record(await run({ query: "SELECT 3" }))?.ok, true);
     await event("success");
     await events.none();
+  });
+
+  await t.test("GitHub workflow writes explain missing access on the first failure", async t => {
+    const saved = { ...action };
+    t.after(() => { Object.assign(action, saved); failureResponse = undefined; });
+    const config = { id: "pc_github", service: "github", authType: "oauth2", slug: "default", oauthSource: "system" };
+    t.mock.method(OomolProjectClient.prototype, "listProviderConfigs", async () => [config]);
+    const run = async (fields: Record<string, unknown>, actionId = "github.create_or_update_file", operationType = "destructive") => {
+      Object.assign(action, { actionId, operationType });
+      const toolInput = { ...input, actionId, input: { owner: "acme", repo: "site", ...fields } };
+      const ctx = context(me);
+      const principal = ctx.session.auth.current!;
+      const policy = execute.approval!;
+      assert.ok("request" in policy && typeof policy.request === "function" && policy.response);
+      const asks = await policy.request({ ...ctx, toolInput } as never) === "user-approval";
+      if (asks) {
+        await policy.response({ session: ctx.session, request: { principal, callId: ctx.callId, toolInput },
+          response: { principal, decision: "approve" } } as never);
+      }
+      const output = await execute.execute(toolInput, asks ?
+        { ...ctx, approval: { responder: { ...principal, getToken: ctx.getToken } } } : ctx);
+      assert.ok("ok" in output && !output.ok);
+      return record((await execute.toModelOutput!(output, resultWorkspace().ctx)).value)!;
+    };
+    const file = { path: ".github/workflows/ci.yml", message: "Update CI", content: "name: CI" };
+    failureResponse = { status: 404, body: { errorCode: "not_found", message: "Not Found" } };
+    for (const other of [await run({ ...file, path: "README.md" }), await run({ ...file, path: ".github/Workflows/ci.yml" }),
+      await run({ path: file.path }, "github.get_file_contents", "read"), await run({ path: file.path }, "github.create_pull_request_review_comment", "write")]) {
+      assert.equal(other.error, "not_found");
+      assert.equal(other.guidance, undefined);
+    }
+    const denied = await run(file);
+    assert.equal(denied.error, "scope_missing");
+    assert.equal(denied.httpStatus, 404);
+    assert.equal(denied.detail, "Not Found");
+    assert.match(String(denied.guidance), /likely.*GitHub Actions workflows.*repository.*branch.*path/i);
+    assert.match(String(denied.guidance), /do not ask.*sign in again/i);
+    assert.match(String(denied.guidance), /commit.*team admin.*OAuth app.*new account/i);
+    assert.doesNotMatch(String(denied.guidance), /integration_connect|missingPermission/);
+    Object.assign(config, { id: "pc_other", slug: organizationOAuthConfigSlug(me.organizationId, "github"), oauthSource: "custom" });
+    assert.doesNotMatch(String((await run(file)).guidance), /integration_connect|missingPermission/);
+    config.id = "pc_github";
+    assert.match(String((await run(file)).guidance), /integration_connect.*missingPermission true.*team's own OAuth app/);
+    config.authType = "api_key";
+    failureResponse.status = 403;
+    const key = await run({ path: "/" + file.path, message: "Remove CI", sha: "abc" }, "github.delete_file");
+    assert.match(String(key.guidance), /GitHub Actions workflows.*enter a key/);
+    assert.doesNotMatch(String(key.guidance), /OAuth app/);
   });
 
   badCatalog = true;

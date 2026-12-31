@@ -23,6 +23,7 @@ import {
 import { defineState } from "eve/context";
 import { defineTool, type ToolContext } from "eve/tools";
 import { randomUUID } from "node:crypto";
+import { posix } from "node:path";
 import { z } from "zod";
 
 import { splitDetails } from "@waka/protocol/approval-details";
@@ -39,7 +40,7 @@ import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/
 import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, heldForDetails, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
 import { connectModes, HIDDEN_CHAT_APP_EXPIRED_MESSAGE, HIDDEN_CHAT_APP_MESSAGE, isHiddenCatalogService, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
-import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt, type ReviewReason } from "../lib/connector-approval-copy";
+import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, repositoryFileAction, sharePrompt, singlePrompt, type ReviewReason } from "../lib/connector-approval-copy";
 import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import { stableJson, connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
@@ -668,14 +669,22 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   }
 
   /** What to do about an account that works but was not given the permission an action needs. */
-  async function missingAccessAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean) {
+  async function missingAccessAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean, workflow: boolean) {
     const { auth } = ctx.session;
-    if (!teamAudience((await connectorRoom(auth)).audience)) return `${EXTERNAL_RECONNECT} It needs that permission.`;
+    if (!teamAudience((await connectorRoom(auth)).audience)) {
+      return workflow ? "Ask a team admin to check the GitHub connection's workflow permission." : `${EXTERNAL_RECONNECT} It needs that permission.`;
+    }
     const { orgId } = await requireMember(auth);
     const service = formatProviderName(account.provider), page = servicePage(account.provider, auth);
     const configs = await project?.listProviderConfigs({ signal: ctx.abortSignal }).catch(() => []) ?? [];
     const teamApp = findOrganizationOAuthConfig(configs, orgId, account.provider)?.id;
     const usesKey = configs.some(({ id, authType }) => id === account.providerConfigId && authType !== "oauth2");
+    if (workflow && !usesKey && teamApp !== account.providerConfigId) {
+      return "Do not ask the person to sign in again or repeat the approval. Signing in again keeps the same app. " +
+        "Offer the file contents or deletion instructions so they can commit the change themselves. " +
+        `Alternatively, a team admin can ${teamApp ? "check" : "register"} the team's own OAuth app at ${page} ` +
+        "and make sure GitHub Actions workflows is selected. Then add the GitHub account as a new account.";
+    }
     // A reconnect keeps the app the account signed in with. Only a new account moves to the team's own.
     const otherApp = !usesKey && teamApp && teamApp !== account.providerConfigId;
     const step = usesKey ? `create a key with that permission at ${service} and reconnect it with that key`
@@ -816,11 +825,6 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       logOomolFailure(error, memberScope(ctx.session.auth)?.orgId, ctx.abortSignal);
       try {
         if (error instanceof OomolConnectorError) {
-          if (error.errorCode === "scope_missing") {
-            return { ok: false, status: "action_failed", service: account.provider, account: label,
-              error: "scope_missing", httpStatus: error.status, detail: error.detail,
-              guidance: scopeGuidance(action, await missingAccessAdvice(ctx, account, !!consent)) };
-          }
           if (["credential_expired", "connected_account_not_found"].includes(error.errorCode)) {
             // Only the call that moves the account to expired emails about it.
             if (await markConnectionExpired({ id: account.id, connectedAccountId }).catch(() => false)) {
@@ -836,6 +840,19 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           }
           if (ambiguous) {
             throw new Error(WRITE_UNKNOWN);
+          }
+          const workflow = account.provider === "github" && operationType !== "read" &&
+            (error.status === 404 || error.status === 403 || error.errorCode === "scope_missing") &&
+            repositoryFileAction(canonicalId(action, input.actionId)) && typeof input.input?.path === "string" &&
+            /^\/?\.github\/workflows\/.+/.test(posix.normalize(input.input.path));
+          if (workflow || error.errorCode === "scope_missing") {
+            const next = await missingAccessAdvice(ctx, account, !!consent, workflow);
+            return { ok: false, status: "action_failed", service: account.provider, account: label,
+              error: "scope_missing", httpStatus: error.status, detail: error.detail,
+              guidance: workflow
+                ? "GitHub most likely refused this change because the connection lacks GitHub Actions workflows (workflow) permission. " +
+                  "Check repository access, branch and file path first. A wrong or inaccessible target can give the same response. " + next
+                : scopeGuidance(action, next) };
           }
           if (error.detail && error.errorCode !== "timeout" && error.errorCode !== "proxy_upstream_timeout") {
             return { ok: false, status: "action_failed", service: account.provider, account: label,

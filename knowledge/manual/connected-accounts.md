@@ -40,7 +40,9 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 
 Check the name in Integrations. Reconnect accounts you manage there or in chat. For others, Waka names who can and links there. One expired account keeps its name and access unless you ask for another. Choose if several expired. Sign in within an hour. Waka finishes work it can do before offering to connect a missing account. [Old chat connections](old-chat-connections.md) cannot be renewed or added back. Chat apps cannot restore them.
 
-Waka may ask for details, such as a project ID. If a permission is missing, Waka sends you a link to sign in again with it, or names who can. If it is still missing, an admin enables it for the team's sign-in app in service settings. Then add the account again.
+Waka may ask for a project ID. For missing permissions, Waka may send a sign-in link or say who can help. If the app doesn’t ask for the permission, an admin can enable it in the team’s app. Then add the account again.
+
+For GitHub Actions workflows, signing in again with the default app won’t help. Ask Waka for the file to commit yourself.
 
 In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who gets access. They see everything in it, even sign-in codes in a mailbox or all your [SharePoint](sharepoint.md) sites.
 

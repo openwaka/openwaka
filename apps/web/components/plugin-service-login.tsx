@@ -19,7 +19,7 @@ import { Input } from "./ui/input";
 export type ServiceAdmin = { id: string; version: number; enabled: boolean; redirectUrl?: string };
 type Impact = ReturnType<typeof pluginToolImpact>;
 type Review = {
-  tools: { actionId: string; description: string; impact?: Impact; mode: ToolPolicyMode }[];
+  tools: { actionId: string; description: string; impact?: Impact; isNew?: boolean; mode: ToolPolicyMode }[];
   review: string; externalOffered: boolean; external: boolean;
 };
 type Screen = "login" | "tools" | "disable" | "ready";
@@ -131,7 +131,14 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
     resetFields();
   }
 
+  const allowed = view?.tools.filter(tool => tool.mode !== "off").length ?? 0;
+  const turningOff = screen === "tools" && service.enabled && !!view?.tools.length && allowed === 0;
   async function save() {
+    if (turningOff) {
+      setError(undefined);
+      setScreen("disable");
+      return;
+    }
     if (screen === "login" && browser) return authorize();
     setBusy(true);
     setError(undefined);
@@ -152,9 +159,9 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
     close();
   }
 
-  const submit = screen === "tools" ? "pluginAllowTools" : screen === "disable" ? "pluginStopService"
+  const submit = turningOff ? "pluginConfirmStop" : screen === "tools" ? "pluginAllowTools" : screen === "disable" ? "pluginStopService"
     : browser ? "pluginSignInNow" : "pluginSelectTools";
-  const valid = screen === "tools" ? view?.tools.some(tool => tool.mode !== "off")
+  const valid = screen === "tools" ? (allowed > 0 || turningOff) && error !== "pluginServiceChanged"
     : screen !== "login" || method === "oauth" || (secret.trim() && (!field || identifier.trim()));
   return <div className="mt-2 flex flex-wrap gap-2">
     {reviewable && <Button size="sm" onClick={() => { setScreen("tools"); void review(); }}>{t("pluginSelectTools")}</Button>}
@@ -190,13 +197,14 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
         </fieldset>}
         {screen === "tools" && view && <>
           {!view.tools.length && <p>{t("pluginNoTools")}</p>}
-          <ToolChoices tools={view.tools} busy={busy} onChange={(tool, mode) => {
-            setView({ ...view, tools: view.tools.map(item => item === tool ? { ...item, mode } : item) });
-          }} />
+          {!!view.tools.length && <ToolChoices tools={view.tools} busy={busy} onChange={tools => setView({ ...view, tools })} />}
           {view.externalOffered && <label className="flex items-center gap-2">
             <input type="checkbox" disabled={busy} checked={view.external} onChange={e => setView({ ...view, external: e.target.checked })} />
             {t("mcpExternalChannelsLabel")}</label>}
         </>}
+        {screen === "tools" && view && !!view.tools.length && <p role="status" className="text-sm font-medium">
+          {t("pluginToolCount", { count: String(allowed) })}
+        </p>}
         {error && <p role="alert" className="text-destructive">{t(error)}</p>}
         <DialogFooter>
           <Button variant="outline" disabled={busy && (screen !== "login" || !browser)} onClick={close}>{t("cancel")}</Button>
@@ -250,26 +258,58 @@ const groups = [
 ] as const;
 
 function ToolChoices({ tools, busy, onChange }: {
-  tools: Review["tools"]; busy: boolean; onChange: (tool: Review["tools"][number], mode: ToolPolicyMode) => void;
+  tools: Review["tools"]; busy: boolean; onChange: (tools: Review["tools"]) => void;
 }) {
   const { t } = useLocale();
-  return groups.map(([impact, title, Icon]) => {
-    const items = tools.filter(tool => (tool.impact ?? "unknown") === impact);
-    if (!items.length) return null;
-    return <section key={impact} className="min-w-0 space-y-2" aria-label={t(title)}>
-      <h3 className="flex items-center gap-2 font-semibold">
-        <Icon aria-hidden className="size-4 shrink-0" />{t(title)}
-        <span className="ml-auto font-normal text-muted-foreground">{items.length}</span>
-      </h3>
-      <ul className="divide-y rounded-xl border">{items.map(tool =>
-        <li className="flex flex-wrap items-center gap-2 p-3" key={tool.actionId}>
-          <span className="min-w-0 flex-[1_1_12rem]"><bdi className="font-medium">{tool.actionId}</bdi>
-            {tool.description && <bdi className="mt-1 block text-2sm text-muted-foreground">{tool.description}</bdi>}</span>
-          <select className={selectStyle} disabled={busy} aria-label={tool.actionId} value={tool.mode}
-            onChange={e => onChange(tool, e.currentTarget.value as ToolPolicyMode)}>
-            {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
-          </select>
-        </li>)}</ul>
-    </section>;
-  });
+  const [original] = React.useState(tools);
+  const [search, setSearch] = React.useState("");
+  const needle = search.trim().toLowerCase();
+  const visible = tools.filter(tool => tool.actionId.toLowerCase().includes(needle) || tool.description.toLowerCase().includes(needle));
+  const count = visible.length;
+  const changed = tools.some((tool, i) => tool.mode !== original[i]?.mode);
+  function setMode(selection: Review["tools"], mode: ToolPolicyMode) {
+    // Only the search results change, but the service always receives the full selection on confirmation.
+    const selected = new Set(selection);
+    onChange(tools.map(tool => selected.has(tool) ? { ...tool, mode } : tool));
+  }
+  return <>
+    {visible.some(tool => tool.isNew) && <p className="text-2sm text-muted-foreground">{t("pluginNewToolsNote")}</p>}
+    <Input type="search" value={search} onChange={event => setSearch(event.target.value)}
+      placeholder={t("connectorToolSearch")} aria-label={t("connectorToolSearch")} />
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" size="sm" disabled={busy || !count} onClick={() => setMode(visible, "auto")}>
+        {t("pluginBulkAuto", { count: String(count) })}
+      </Button>
+      <Button type="button" variant="outline" size="sm" disabled={busy || !count} onClick={() => setMode(visible, "ask")}>
+        {t("pluginBulkAsk", { count: String(count) })}
+      </Button>
+      <Button type="button" variant="outline" size="sm" disabled={busy || !count} onClick={() => setMode(visible, "off")}>
+        {t("pluginBulkOff", { count: String(count) })}
+      </Button>
+      <Button type="button" variant="ghost" size="sm" className="h-auto whitespace-normal" disabled={busy || !changed} onClick={() => onChange(original)}>
+        {t("pluginUndoTools")}
+      </Button>
+    </div>
+    {!count && <p className="text-muted-foreground">{t("connectorToolEmpty")}</p>}
+    {groups.map(([impact, title, Icon]) => {
+      const items = visible.filter(tool => (tool.impact ?? "unknown") === impact);
+      if (!items.length) return null;
+      return <section key={impact} className="min-w-0 space-y-2" aria-label={t(title)}>
+        <h3 className="flex items-center gap-2 font-semibold">
+          <Icon aria-hidden className="size-4 shrink-0" />{t(title)}
+          <span className="ml-auto font-normal text-muted-foreground">{items.length}</span>
+        </h3>
+        <ul className="divide-y rounded-xl border">{items.map(tool =>
+          <li className="flex flex-wrap items-center gap-2 p-3" key={tool.actionId}>
+            <span className="min-w-0 flex-[1_1_12rem]"><bdi className="font-medium">{tool.actionId}</bdi>
+              {tool.isNew && <span className="ml-2 inline-block rounded-full bg-accent px-2 text-xs font-semibold text-accent-foreground">{t("pluginNewTool")}</span>}
+              {tool.description && <bdi className="mt-1 block text-2sm text-muted-foreground">{tool.description}</bdi>}</span>
+            <select className={selectStyle} disabled={busy} aria-label={tool.actionId} value={tool.mode}
+              onChange={e => setMode([tool], e.currentTarget.value as ToolPolicyMode)}>
+              {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+            </select>
+          </li>)}</ul>
+      </section>;
+    })}
+  </>;
 }

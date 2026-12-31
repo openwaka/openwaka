@@ -326,7 +326,8 @@ test("the model reads six short messages at most and none of the page's own", as
   await write("marked", "What is <!--waka-hidden--> open?");
   await (await import("../channels/web")).deliverDocAccess(member.memberId, { docId: "doc", asked: new Date(), request: { docId: "doc", memberId: "colleague" }, text: "Dana asks to open a Doc." });
   assert.equal(await suggestion(await settle("long", "START" + "x".repeat(10_000) + "END")), null);
-  const { turns } = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { turns: { from: string; text: string }[] };
+  const { turns, latestRequest } = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { turns: { from: string; text: string }[]; latestRequest: string };
+  assert.equal(latestRequest, turns.findLast(({ from }) => from === "member")!.text, "the model needs the request apart from the conversation to keep its language");
   assert.deepEqual(turns.slice(0, 5), [
     { from: "member", text: "Question m3" }, { from: "waka", text: "Reply 3" }, { from: "member", text: "Approve" },
     { from: "member", text: "What is  open?" }, { from: "member", text: "Question long" },

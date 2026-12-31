@@ -13,7 +13,7 @@ Bei den meisten Social-Media- und Werbeplattformen meldet sich ein Mitglied für
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alles wird auf der Seite Integrationen der Setall-Web-Konsole eingerichtet. Verbundene Dienste funktionieren nur, wenn Ihre Installation den Integrationskatalog eingerichtet hat. Ist das nicht der Fall, zeigt die Seite Integrationen „Der Integrationskatalog ist in dieser Bereitstellung nicht eingerichtet“, und Setall kann keinen Dienst nutzen. [Eigene REST-APIs](custom-integrations.md) und MCP-Server funktionieren auch ohne ihn.
+Alles wird auf der Seite Integrationen der Setall-Web-Konsole eingerichtet. Verbundene Dienste funktionieren nur, wenn Ihre Installation den Integrationskatalog eingerichtet hat. Ist das nicht der Fall, zeigt die Seite Integrationen „Der Integrationskatalog ist in dieser Bereitstellung nicht eingerichtet“. [Eigene REST-APIs](custom-integrations.md) und MCP-Server funktionieren auch ohne ihn.
 
 Jedes Mitglied kann ein privates Konto oder eines für das ganze Team verbinden und ein privates später teilen. Sie verwalten die Konten, die Sie verbinden. Admins verwalten alle Teamkonten. Siehe [Private, geteilte und Teamkonten](connected-accounts.md).
 
@@ -22,6 +22,10 @@ Jedes Mitglied kann ein privates Konto oder eines für das ganze Team verbinden 
 Wenn der [Skill](skills.md) den Dienst nennt, können Sie auch in den Skill-Details **Verbinden** wählen. Ist die Anmeldung für ein Social-Media-Konto abgelaufen, können Admins **Erneut verbinden** wählen. Bei mehreren abgelaufenen Konten wählen sie zuerst eines aus.
 
 Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldung zu einem Entwurf im Webchat. Bearbeiten oder verwerfen Sie ihn. Zugriff müssen Sie gesondert erlauben.
+
+Teams mit Vorschau sehen **Plugins** statt **Integrationen**. Unter **Hinzugefügt** finden Sie installierte Plugins, sichtbare Konten und Hinweise zu Verbindungen. Unter **Weitere Plugins** zeigt ein Klick auf die Karte Tools und Skills. Admins können das Plugin installieren. Mitglieder können darum bitten. Suchen Sie nach Name oder Dienst. Leeren Sie das Suchfeld, um wieder alle zu sehen.
+
+Sie können die Installation per E-Mail anfragen oder nur den Link zum Plugin kopieren. Beim Kopieren wird keine Nachricht gesendet. Die App-Seite zeigt Skills, die diese App nennen, ohne ein Konto festzulegen. Social-Media- und Werbekonten sind getrennt. Beispiele öffnen einen Entwurf in einem neuen Tab. Sie entscheiden, wann Sie ihn senden.
 
 1. Unter Integrationen in der Konsole suchen oder nach Kategorie filtern. Bei Beliebt stehen die meistgenutzten Dienste zuerst; Sortieren nach Namen geht auch. Weiterscrollen zeigt mehr. Genutzte Dienste stehen unter Verbunden.
 2. Dienst öffnen, Konto hinzufügen, Namen vergeben und Zugriff wählen (privat oder fürs Team).

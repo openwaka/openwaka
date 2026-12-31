@@ -38,6 +38,8 @@ export type SkillFolder =
       enabled: boolean;
       /** The tool names of the `allowed-tools` field. */
       allowedTools: string[];
+      /** Explicit app dependencies in metadata, if any. */
+      connectors?: string[];
       /** Whether the folder has files under `scripts/`. */
       hasScripts: boolean;
       /** Every file of the folder, `SKILL.md` included, by path relative to it, sorted. */
@@ -47,7 +49,7 @@ export type SkillFolder =
     }
   | { valid: false; name: string; reason: string };
 
-type Parsed = { ok: true; description: string; allowedTools: string[] } | { ok: false; reason: string };
+type Parsed = { ok: true; description: string; allowedTools: string[]; connectors: string[] } | { ok: false; reason: string };
 
 /**
  * What this process learned from a `SKILL.md`, by folder name and the file's size and etag. The etag changes
@@ -125,7 +127,7 @@ async function describeFolder(fs: SkillFs, name: string, entries: Array<{ path: 
       return invalid(`${SKILL_FILE} could not be read: ${error instanceof Error ? error.message : "unknown error"}`);
     }
     const checked = validateSkillFile(text, name);
-    parsed = checked.ok ? { ok: true, description: checked.description, allowedTools: checked.allowedTools } : { ok: false, reason: checked.reason };
+    parsed = checked.ok ? { ok: true, description: checked.description, allowedTools: checked.allowedTools, connectors: checked.connectors } : { ok: false, reason: checked.reason };
     if (key) {
       parsedSkillFiles.set(key, parsed);
       if (parsedSkillFiles.size > PARSED_MAX) parsedSkillFiles.delete(parsedSkillFiles.keys().next().value!);
@@ -139,6 +141,7 @@ async function describeFolder(fs: SkillFs, name: string, entries: Array<{ path: 
     description: parsed.description,
     enabled: skillEntries.length === entries.length,
     allowedTools: parsed.allowedTools,
+    ...(parsed.connectors.length ? { connectors: [...parsed.connectors] } : {}),
     hasScripts: files.some((file) => file.path.startsWith("scripts/")),
     files,
     updatedAt: new Date(Math.max(...skillEntries.map((entry) => entry.row.mtime.getTime()))),

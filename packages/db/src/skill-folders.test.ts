@@ -31,6 +31,21 @@ function recording(fs: SkillFs) {
 beforeEach(() => clearSkillCache());
 
 describe("listSkillFolders", () => {
+  it("keeps only declared app dependencies when reading a cached skill", async () => {
+    const { fs } = team();
+    await fs.mkdir("skills/orders", { recursive: true });
+    await fs.writeFile("skills/orders/SKILL.md", skillMd("orders", "Use Gmail.", "metadata:\n  waka-connectors: shopify shopify\n"));
+    for (let run = 0; run < 2; run++) {
+      const [entry] = await listSkillFolders(fs);
+      assert.ok(entry?.valid);
+      assert.deepEqual(entry.connectors, ["shopify"]);
+    }
+    await fs.writeFile("skills/orders/SKILL.md", skillMd("orders", "Use Gmail."));
+    const [updated] = await listSkillFolders(fs);
+    assert.ok(updated?.valid);
+    assert.deepEqual(updated.connectors ?? [], []);
+  });
+
   it("lists skills with their files and says why a folder is not one", async () => {
     const { fs } = team();
     await fs.mkdir("skills/daily-sum/scripts", { recursive: true });

@@ -469,6 +469,20 @@ test("counts a press when the conversation is read again before the finger lifts
   expect(pressed).toEqual(["stock", "always"]);
 });
 
+test("keeps a time of day whole in what a request says, and sets a name apart from what it names", async () => {
+  const lines = ["Every day 08:30", "每天 8:30", "https://shop.test:8080/stock", "Next run: every day 09:15", "Room 4: Ann"];
+  for (const device of [COMPUTER, {}]) {
+    const app = await open("./App.tsx", {
+      ...device, storage: { token: TOKEN },
+      network: { [`GET ${SERVER}/eve/v1/web`]: hello(`Change this task?\n${lines.join("\n")}\n\n1. Approve\n2. Deny\n\n${promptAnswers("ask", ["approve", "deny"])}`) },
+    });
+    await chat(app);
+    await app.waitFor("id:approval");
+    const texts = app.texts();
+    expect(texts.slice(texts.indexOf(lines[0]!)).slice(0, 7)).toEqual([...lines.slice(0, 3), "Next run", "every day 09:15", "Room 4", "Ann"]);
+  }
+});
+
 /** Opens the days and the time of a job that runs on weekdays at 18:00. */
 async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23" }) {
   const stock: Job = {

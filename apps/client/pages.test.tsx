@@ -159,7 +159,7 @@ test("runs, pauses and ends a task, and says when the server refuses", async () 
   await app.wait(300);
   server.refuses = "channel_not_connected";
   await app.press("role:button[Run now Store sales]");
-  await app.waitFor("text:Slack isn't connected to Waka any more. Connect it again in Chat apps.");
+  await app.waitFor("text:Slack isn't connected to Setall any more. Connect it again in Chat apps.");
   server.refuses = null;
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Delete]");
@@ -556,7 +556,7 @@ test("says why a task did not finish, puts it away and takes it back, and has a 
     [`POST ${ORG}/connectors/googleads/oauth*`]: () => { status = "active"; return { body: { connectionId: "c", authorizationUrl: "https://ads.test/sign-in" } }; },
   });
   await app.waitFor("text:Google Ads sign-in expired, today at 8:30 AM");
-  await app.waitFor("text:Today at 8:30 AM. Waka was offline at that time.");
+  await app.waitFor("text:Today at 8:30 AM. Setall was offline at that time.");
   await app.press("role:button[Reconnect Stock check]");
   await app.waitFor("id:chat-apps");
   await visit(app, "activity");

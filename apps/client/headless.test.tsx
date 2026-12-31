@@ -889,7 +889,7 @@ test("tells the person on a computer what waits for them, but only while they lo
   expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Needs your answer" });
   server.mine = [{ ...stock, state: "failed", at: "2026-12-20T08:04:00Z", task, problem: "channel_not_connected" }];
   await read();
-  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Slack isn't connected to Waka any more. Connect it again in Chat apps." });
+  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Slack isn't connected to Setall any more. Connect it again in Chat apps." });
 
   // Nothing else would come once the server has ended the session.
   server.ended = true;

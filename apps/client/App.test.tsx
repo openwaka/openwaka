@@ -655,7 +655,7 @@ test("says why a job brought no result, and sends one that was kept once more", 
     },
   });
   await app.press("id:job-stock");
-  await app.waitFor("id:run >> text:Waka can't post in that Slack conversation. Check that it isn't archived and that Waka is still in it.");
+  await app.waitFor("id:run >> text:Setall can't post in that Slack conversation. Check that it isn't archived and that Setall is still in it.");
   await app.waitFor("id:run >> text:Couldn't deliver the result");
   await app.press("role:button[Send again]");
   await app.waitFor("id:run >> text:The result didn't get to Slack.");

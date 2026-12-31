@@ -237,6 +237,7 @@ export function PluginDetail({ catalog, id, orgId, admin, back, onRemoved }: {
   const [open, setOpen] = React.useState(false);
   const [action, setAction] = React.useState<"enable" | "disable" | "remove">("remove");
   const [busy, setBusy] = React.useState(false);
+  const failedNotice = React.useRef<string | number | null>(null);
   const [impact, setImpact] = React.useState<PluginRemoval | null>();
   const [attempt, retry] = React.useReducer(n => n + 1, 0);
   React.useEffect(() => {
@@ -254,6 +255,11 @@ export function PluginDetail({ catalog, id, orgId, admin, back, onRemoved }: {
   const title = packageTitle(item);
   const removing = action === "remove", enabling = action === "enable";
   function confirm(next: typeof action) {
+    // An immediate retry can otherwise leave the error covering the new dialog or receipt.
+    if (failedNotice.current !== null) {
+      toast.dismiss(failedNotice.current);
+      failedNotice.current = null;
+    }
     // Keep the same title and action while the dialog animates out.
     setImpact(undefined);
     setAction(next);
@@ -267,7 +273,10 @@ export function PluginDetail({ catalog, id, orgId, admin, back, onRemoved }: {
     setBusy(false);
     setOpen(false);
     catalog.reload();
-    if (status !== 200) return toast.error(t("pluginFailed"));
+    if (status !== 200) {
+      failedNotice.current = toast.error(t("pluginFailed"));
+      return;
+    }
     if (removing && impact) {
       onRemoved({ orgId, title, tasks: impact.tasks, incomplete: impact.incomplete });
       back();

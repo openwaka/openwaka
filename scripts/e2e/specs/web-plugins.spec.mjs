@@ -481,10 +481,12 @@ test("plugins: review uninstall, keep independent connections and open related w
     await t.screenshot(page, "incomplete-check", { fullPage: false, caption: "A partial lookup warns the admin instead of claiming that nothing matched." });
     await page.route(path, route => route.fulfill({ status: 409, json: { error: "conflict" } }), { times: 1 });
     await confirm.click();
-    await page.getByText("Check the installed plugins and try again.").waitFor();
+    const failed = page.getByText("Check the installed plugins and try again.");
+    await failed.waitFor();
     t.assert.equal((await services()).length, 2);
     await dialog.waitFor({ state: "hidden" });
     await open();
+    await failed.waitFor({ state: "hidden", timeout: 2_000 });
     await dialog.getByText("Weekly count", { exact: true }).waitFor();
     t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     t.assert.ok(await confirm.evaluate(button => {

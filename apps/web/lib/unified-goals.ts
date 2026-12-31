@@ -20,6 +20,7 @@ type WaitingReasonKind =
   | "team_credits_ready"
   | "delivery"
   | "run_failed"
+  | "run_unconfirmed"
   | "event_failures"
   | "delivery_failed"
   | "creator_left"
@@ -253,7 +254,9 @@ export function resolveTaskPauseState(
           waiting: running
             ? null
             : {
-                kind: run.status === "awaiting_reply" || isDeliveryFailureReason(run.reason) ? "delivery" : "run_failed",
+                // Without a recorded failure the run may have worked, however long ago it started.
+                kind: run.status === "awaiting_reply" || isDeliveryFailureReason(run.reason) ? "delivery"
+                  : runNotSent(run.status) || run.reason || run.taskOutcome === "blocked" ? "run_failed" : "run_unconfirmed",
                 tone: reminder.mine ? "warning" : "muted",
                 detail: run.reason ?? null,
                 since: run.runAt || reminder.createdAt || null,

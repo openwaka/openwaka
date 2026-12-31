@@ -2482,6 +2482,7 @@
   "unifiedGoalsWaitColleagueTeamCreditsReady": "Team-Guthaben aufgefüllt. Wartet darauf, dass {name} fortsetzt",
   "unifiedGoalsWaitDelivery": "Zustellung fehlgeschlagen. Wartet auf dich",
   "unifiedGoalsWaitRunFailed": "Letzter Lauf fehlgeschlagen. Wartet auf dich",
+  "unifiedGoalsWaitRunUnconfirmed": "Ergebnis nicht bestätigt. Sieh im Chat nach",
   "unifiedGoalsWaitEventFailures": "Nach 3 fehlgeschlagenen Läufen in Folge gestoppt",
   "unifiedGoalsWaitReconnected": "Das Konto wurde neu verbunden, und diese Automatisierung ist noch gestoppt. Prüfe das Konto und setze sie dann fort oder markiere sie als abgeschlossen.",
   "unifiedGoalsWaitDeliveryFailed": "Gestoppt, weil Ergebnisse nicht zugestellt werden konnten",

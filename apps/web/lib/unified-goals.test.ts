@@ -243,14 +243,25 @@ describe("buildUnifiedGoals", () => {
     assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceAwaitingReply }, now).waiting?.kind, "delivery");
     assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceRunning }, now).waiting, null);
 
-    // A run has no outcome while it works. It asks for attention only once it should have ended.
-    const ranFor = (ms: number, reason: string | null = null) => resolveTaskPauseState({ kind: "reminder", reminder: makeReminder({
-      ...onceMessageGone,
-      simulationHistory: [{ ...onceMessageGone.simulationHistory[0]!, runAt: new Date(now.getTime() - ms).toISOString(), reason }],
-    }) }, now);
-    assert.deepEqual([ranFor(60_000).inProgress, ranFor(60_000).waiting], [true, null]);
-    assert.equal(ranFor(31 * 60_000).waiting?.kind, "run_failed");
-    assert.equal(ranFor(60_000, "slack_delivery_unknown").waiting?.kind, "delivery");
+    // A run has no outcome while it works. After half an hour its result needs a look, but time alone never makes it a failure.
+    const ranFor = (minutes: number, run: Partial<ReminderItem["simulationHistory"][number]> = {}) => {
+      const state = resolveTaskPauseState({ kind: "reminder", reminder: makeReminder({
+        ...onceMessageGone,
+        simulationHistory: [{ ...onceMessageGone.simulationHistory[0]!, runAt: new Date(now.getTime() - minutes * 60_000).toISOString(), ...run }],
+      }) }, now);
+      assert.deepEqual([state.inProgress, state.canResume, state.canReopen], [true, false, false], "never restarts by itself");
+      return state.waiting?.kind ?? null;
+    };
+    const second = 1 / 60;
+    assert.deepEqual([1, 30 - second, 30, 30 + second, 24 * 60].map((minutes) => ranFor(minutes)),
+      [null, null, "run_unconfirmed", "run_unconfirmed", "run_unconfirmed"]);
+    // A run that pauses for more work keeps going past the half hour. One that waits for the recipient or was refused says so.
+    assert.equal(ranFor(31, { status: "awaiting_continuation" }), null);
+    assert.equal(ranFor(31, { status: "awaiting_reply", reason: "whatsapp_awaiting_reply" }), "delivery");
+    assert.equal(ranFor(1, { status: "failed", reason: "model_failed" }), "run_failed");
+    assert.equal(ranFor(1, { status: "missed" }), "run_failed");
+    assert.equal(ranFor(1, { status: "completed", durationMs: 1000, reason: "approval_required" }), "run_failed");
+    assert.equal(ranFor(1, { reason: "slack_delivery_unknown" }), "delivery");
 
     // 4. Cleared failed one-off (cancelled after failure) -> Completed, never "Reminded"
     const onceClearedFailed = makeReminder({ ...onceFailedOld, id: "once_cleared", status: "cancelled" });
@@ -527,6 +538,23 @@ describe("extractGoalDocLinks", () => {
       { docId: "doc_1", title: "Interview Schedule", href: "/p/doc_1" },
       { docId: "doc_3", title: "doc_3", href: "/p/doc_3" },
     ]);
+  });
+});
+
+describe("goals that wait for a person", () => {
+  it("keep waiting for the answer or approval however long it takes", () => {
+    for (const minutes of [29, 31, 24 * 60]) {
+      const now = new Date("2027-01-05T12:00:00.000Z");
+      const waitingSince = new Date(now.getTime() - minutes * 60_000).toISOString();
+      const { mine } = buildUnifiedGoals({
+        goals: [
+          makeGoal({ id: "asks", state: "waiting", waitingFor: "Which city?", waitingSince }),
+          makeGoal({ id: "approves", state: "waiting", waitingFor: "Publish it?", approval: true, waitingSince }),
+        ],
+        reminders: [], events: [], now,
+      });
+      assert.deepEqual(Object.fromEntries(mine.active.map((item) => [item.id, item.waiting?.kind])), { asks: "answer", approves: "approval" });
+    }
   });
 });
 

@@ -301,15 +301,31 @@ function checks({ web, history }: Awaited<ReturnType<typeof fixture>>, goalId: s
 const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
 const finish = (ctx: ToolContext) => goal.execute({ action: "finish", result: "Ten orders" }, ctx);
 
+test("goal results, skill names and setup labels keep literal comments in history", async t => {
+  const { web, memberId, threadId, history, start } = await fixture(t);
+  await start();
+  const id = randomUUID(), label = "Monthly <!-- notes --> report";
+  await web.postWebGoalReply(threadId, "result", label);
+  await web.deliverSkillReview(memberId, id, label);
+  await web.deliverSetupLink(memberId, "setup", label, "https://example.test/setup");
+  const goal = (await history()).find((m: { id: string }) => m.id === "result");
+  const main = await history(true);
+  const skill = main.find((m: { id: string }) => m.id === "skill-review:" + id);
+  const setup = main.find((m: { id: string }) => m.id === "setup");
+  for (const message of [goal, skill, setup]) assert.match(message.parts[0].text, /<!- - notes/);
+  assert.ok(skill.parts[0].text.startsWith(`<!--waka-skill-review:${id}-->`));
+  assert.match(setup.parts[0].text, /example\.test\/setup/);
+});
+
 test("a file from the check that finishes its goal still reaches the conversation, once", async t => {
   const f = await fixture(t), row = await f.start(), saved = () => db.query.reminder.findFirst({ where: { id: row.id } });
   const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${f.orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
   const run = checks(f, row.id), check = (name: string, ...rest: [(ctx: ToolContext) => unknown, object]) => run(file(name), ...rest);
   const link = (name: string) => `[${name}](${file(name).url})`;
   assert.deepEqual(await check("draft.csv", again(1), { outcome: "completed" }), [["check", link("draft.csv")]]);
-  const failed = await check("half.csv", again(2), { outcome: "failed", error: { code: "server_error" } });
+  const failed = await run({ ...file("half.csv"), filename: "half<!-- draft -->.csv" }, again(2), { outcome: "failed", error: { code: "server_error" } });
   assert.match(failed[0][1], /hit an error/);
-  assert.deepEqual([failed.length, failed[1]], [2, ["check:files", link("half.csv")]]);
+  assert.deepEqual([failed.length, failed[1]], [2, ["check:files", `[half\\<!- - draft -->.csv](${file("half.csv").url})`]]);
   // Waka cancels the turn after the goal ends, unless its last step also ended the turn.
   for (const [outcome, id] of [["cancelled", "check:files"], ["completed", "check"]]) {
     assert.deepEqual(await check("final.csv", finish, { outcome }), [["check:result", "Ten orders"], [id, link("final.csv")]]);

@@ -413,6 +413,12 @@ async function slackSessionState(session: SessionReader, auth: NonNullable<Membe
   return { interactions, inputs, active, blocked };
 }
 
+/** Whether the session at this address waits for this person: an approval, a question, a budget or a sign-in. */
+async function waitsForSender(address: string, auth: NonNullable<MemberAuth["current"]>) {
+  const session = await slackWebhookContext.getStore()?.resolveSession?.(address);
+  return !!session && [...(await slackSessionState(session, auth)).interactions.values()].some(Boolean);
+}
+
 /** Returns true if any interaction (approval, question, budget, sign-in) is currently open on this session. */
 async function sessionHasOpenInteraction(session: SessionReader): Promise<boolean> {
   const open = new Set<string>();
@@ -2228,10 +2234,7 @@ const routes = slack.routes.map((route) => {
                 responseUrl: payload.response_url,
                 connection,
                 args,
-                waitsFor: async (address, auth) => {
-                  const session = await args.resolveSession(address);
-                  return !!session && [...(await slackSessionState(session, auth)).interactions.values()].some(Boolean);
-                },
+                waitsFor: waitsForSender,
               }).catch(() => console.warn("Slack next-step action failed")));
             }
             return new Response("ok");

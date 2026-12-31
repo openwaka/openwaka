@@ -155,6 +155,8 @@ test("skills: without the preview the sidebar stays in place while the team load
       await request;
       await search.waitFor({ timeout: 10_000 });
       if (width === 1440 && appearance) await sidebar.getByRole("button", { name: "Skills", exact: true }).waitFor();
+      // Below 1024px the wide navigation animates down to the 88px rail independently of the team.
+      if (width === 900) await t.waitFor(async () => (await position())[0] === 88, { message: "the compact rail has settled" });
       before = await position();
       t.assert.ok(before[1] > 0, layout);
       await t.screenshot(page, layout + "-pending", { fullPage: false, caption: "The skill list and search are already in place before the team responds." });

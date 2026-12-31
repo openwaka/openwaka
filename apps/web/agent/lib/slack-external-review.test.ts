@@ -627,6 +627,26 @@ async function progressFixture(t: TestContext, channel = "CROOM", attrs: Record<
   return { ...f, advance, sent };
 }
 
+const requestApp = (f: Awaited<ReturnType<typeof progressFixture>>) =>
+  f.emit("call.requested", { callId: "app", owner: { runId: "r1" },
+    capability: { kind: "tool", name: "integration_execute", label: "SECRET" },
+    input: { actionId: "notion.update_page", account: "SECRET" } });
+
+test("Slack names the public app on an internal card and keeps a portable step in channel state", async t => {
+  const f = await progressFixture(t);
+  await requestApp(f);
+  assert.equal(f.all("chat.postMessage")[0].text, "正在使用 Notion…");
+  assert.equal(f.ctx.state.wakaProgress.step, "connector");
+  assert.doesNotMatch(JSON.stringify(f.ctx.state.wakaProgress), /SECRET|update_page/);
+  // Simulate a turn that last wrote a legacy step before deployment.
+  f.ctx.state = structuredClone(f.ctx.state);
+  f.ctx.state.wakaProgress.step = "posthog";
+  await callTool(f, "read_file");
+  await f.advance(3_000);
+  assert.equal((await f.sent("chat.update")).text, "正在读取文件…");
+  await f.settle();
+});
+
 for (const channel of ["CROOM", "DROOM"]) {
   test("Slack marks a direct request at start and posts progress on the first tool in " + channel, async t => {
     const f = await progressFixture(t, channel, { slackMessageTs: "123.789" });
@@ -948,7 +968,8 @@ for (const [reason, attrs] of [
     // Recheck the audience at write time even if it was internal at turn start.
     f.room.guest = reason === "guest";
     f.room.unavailable = reason === "unverified";
-    await callTool(f, reason === "no_reply" ? "no_reply" : "bash");
+    if (reason === "no_reply") await callTool(f, "no_reply");
+    else await requestApp(f);
     await f.advance(12_000);
     await f.emit("turn.paused");
     assert.deepEqual(f.writes(), []);

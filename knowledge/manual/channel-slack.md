@@ -32,7 +32,7 @@ Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder afte
 
 Internal channels need no @Waka by default. Admins opt out in **Chat apps → Slack → Manage → Edit** or chat. Use @Waka in guest/external rooms. Posts cost credits.
 
-In verified internal chats, DMs and @mentions get 👀 at once. Other posts and replies get 👀 on tool use, with no opening line. A progress card appears in-thread as tools start or resume and hides on pause. Both disappear when work ends.
+In verified internal chats, DMs and @mentions get 👀 at once. Other posts and replies get 👀 on tool use, without an opener. The thread’s progress card can name a catalog app. It appears on tool use or resume and hides on pause. Both vanish at the end.
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 

@@ -285,3 +285,18 @@ test("opening a mid-turn interaction rotates draftId while keeping progress and 
   assert.equal(drafts.at(-1)?.draft_id, secondDraftId);
   assert.equal(drafts.at(-1)?.text, "已完成。");
 });
+
+test("connector drafts ignore tool and progress labels, even after narration", async t => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  const { ctx, drafts, requested, progress, completed } = fixture();
+  await handleTelegramTurnStarted(ctx, "zh");
+  await completed("narration", "One moment.");
+  for (const [name, expected] of [["integration_execute", "正在使用 Notion…"], ["mcp_execute", "正在使用已连接的服务…"]]) {
+    await requested(name, { capability: { kind: "tool", name, label: "SECRET" }, input: { actionId: "notion.update_page" } });
+    assert.equal(drafts.at(-1)?.text, expected);
+    now += 26_000;
+    await progress(name, "PRIVATE");
+    assert.equal(drafts.at(-1)?.text, expected);
+  }
+});

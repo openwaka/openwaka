@@ -2980,6 +2980,7 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
     deliverQuiet?: boolean;
     withPauseResume?: boolean;
     withToolCall?: boolean;
+    appAction?: string;
     noReply?: boolean;
     internal?: boolean;
   }) => {
@@ -3040,7 +3041,9 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
     if (opts.withToolCall) {
       // Eve coalesces short-lived status changes. Exercise a slow step beyond its hold window.
       elapsed += 5_000;
-      await emit("call.requested", { callId: "c1", owner: { runId: "r1" }, capability: { kind: "tool", name: "read_file", label: "SECRET" }, input: {} });
+      await emit("call.requested", { callId: "c1", owner: { runId: "r1" },
+        capability: { kind: "tool", name: opts.appAction ? "integration_execute" : "read_file", label: "SECRET" },
+        input: opts.appAction ? { actionId: opts.appAction, account: "SECRET" } : {} });
       elapsed += 5_000;
       await emit("call.settled", { callId: "c1", outcome: "completed", label: "Read file" });
       await emit("model.started", { runId: "r2" });
@@ -3083,15 +3086,15 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
     `Expected setStatus -> rename -> startTyping ordering, got: ${JSON.stringify(dmTimeline.map(([op]) => op))}`);
 
   const workspace = await slackWorkspace(t);
-  for (const internal of [true, false]) {
+  for (const internal of [true, false]) for (const appAction of [undefined, "notion.update_page"]) {
     workspace.room.external = !internal;
     const channelId = internal ? "CPUBLIC" : "CSHARED";
     const { session, channel } = workspace.makeContext(channelId);
     const auth = session.auth.current;
-    const timeline = await runLifecycle({ channelId, threadTs: "123.456", auth, internal, withToolCall: true,
+    const timeline = await runLifecycle({ channelId, threadTs: "123.456", auth, internal, appAction, withToolCall: true,
       extraState: { installationTeamId: channel.metadata.teamId, triggeringUserId: "USENDER" } });
     const typing = timeline.filter(([op]) => op === "thread.startTyping").map(([, text]) => text);
-    assert.equal(typing.includes("正在读取文件…"), internal, JSON.stringify(typing));
+    assert.equal(typing.includes(appAction ? "正在使用 Notion…" : "正在读取文件…"), internal, JSON.stringify(typing));
     assert.ok(!JSON.stringify(typing).includes("SECRET"));
     if (!internal) assert.ok(typing.includes("处理中…"), JSON.stringify(typing));
     assert.equal(typing.at(-1), "");

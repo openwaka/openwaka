@@ -7,7 +7,7 @@ summary: Converse com a Waka na página Chat: um chat principal privado por equi
 ## O que faz
 
 A página "Chat" do console na web da Waka é uma conversa privada, só entre você e a Waka da sua equipe. Além do chat principal, você pode manter [vários outros](several-chats.md), um por assunto. Todos usam as mesmas habilidades, arquivos e conexões do WhatsApp, do Telegram, do iMessage e do Slack. As respostas aparecem enquanto a Waka escreve, e os resultados de uma automação chegam no chat em que você a criou.
-Uma linha no chat mostra a etapa atual, como “Gerando uma imagem…”. Ela desaparece quando a resposta começa.
+Uma linha no chat mostra a etapa atual e pode citar um app do catálogo, como em “Consultando Notion…”. Ela desaparece quando a resposta começa.
 
 ## Disponibilidade e pré-requisitos
 

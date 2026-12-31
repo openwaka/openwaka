@@ -1,5 +1,5 @@
 import { startFakeMcpServer } from "@waka/connector-client/testing";
-import { db, openMcpOAuth, sealMcpHeaders, syncPluginServices, tables, toolPolicyStore, updateMcpServer, deleteMcpServerForActor, readMcpServer, listMcpServers } from "@waka/db";
+import { db, pluginToolReviewPrefix, openMcpOAuth, sealMcpHeaders, syncPluginServices, tables, toolPolicyStore, updateMcpServer, deleteMcpServerForActor, readMcpServer, listMcpServers } from "@waka/db";
 import { makeTestOrg, makeTestUser, dropTestOrgs, dropTestUsers, zipFixture } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -356,4 +356,61 @@ test("key changes are tested first, leave no old grant and cannot apply an old a
   assert.equal((await f.send({ action: "allow", choices: [{ actionId: "lookup", mode: "auto" }], external: false, review: view.review })).status, 409);
   assert.equal((await f.row()).enabled, false);
   await f.toggle(null);
+});
+
+test("a team's last confirmed list includes tools left off and only follows that version of the connection", async t => {
+  const tools = [{ name: "today" }, { name: "yesterday" }];
+  const fake = await startFakeMcpServer({ tools });
+  t.after(fake.close);
+  const f = await serviceFixture(fake.url);
+  const second = randomUUID();
+  await makeTestUser(second);
+  await db.insert(tables.member).values({ id: second, userId: second, organizationId: team, role: "admin" });
+  t.after(async () => {
+    if (await f.row()) await f.toggle(null);
+    await dropTestUsers([second]);
+  });
+  const record = () => db.query.chatStateCache.findFirst({ where: { keyPrefix: pluginToolReviewPrefix(team), cacheKey: f.id } });
+  const key = { action: "key", value: "sample-inventory" };
+  assert.equal((await f.update(key)).status, 200);
+  const review = async (userId = person) => {
+    const result = await f.send({ action: "review" }, { ...f.actor, userId });
+    assert.equal(result.status, 200);
+    return result.json();
+  };
+  const added = (view: { tools: { actionId: string; isNew?: boolean; mode: string }[] }) =>
+    view.tools.filter(tool => tool.isNew).map(tool => [tool.actionId, tool.mode]);
+  const save = async (view: { review: string }) => f.send({ action: "allow", review: view.review,
+    choices: [{ actionId: "today", mode: "ask" }], external: false });
+  const first = await review();
+  assert.deepEqual(added(first), []);
+  assert.equal((await save(first)).status, 200);
+  assert.deepEqual(added(await review()), []);
+  const prior = await record();
+  assert.ok(prior);
+  assert.deepEqual(JSON.parse(prior.value).names, ["today", "yesterday"]);
+  tools.push({ name: "tomorrow" });
+  const changed = await review(second);
+  assert.deepEqual(added(changed), [["tomorrow", "off"]]);
+  // Closing the dialog and rejecting a stale save must both leave the last confirmed list intact.
+  tools.push({ name: "next_week" });
+  assert.equal((await save(changed)).status, 409);
+  assert.deepEqual(await record(), prior);
+  const next = await review();
+  assert.deepEqual(added(next), [["tomorrow", "off"], ["next_week", "off"]]);
+  assert.equal((await save(next)).status, 200);
+  assert.deepEqual(added(await review(second)), []);
+  assert.deepEqual([...(await f.policies.list())], [["today", "ask"]]);
+  tools.push({ name: "next_month" });
+  assert.deepEqual(added(await review()), [["next_month", "off"]]);
+  const lastConfirmed = await record();
+  assert.equal((await f.update({ action: "disable" })).status, 200);
+  assert.deepEqual(await record(), lastConfirmed);
+  tools.push({ name: "later" });
+  assert.deepEqual(added(await review()), []);
+  assert.equal((await f.update(key)).status, 200);
+  assert.deepEqual(added(await review()), []);
+  assert.equal(fake.calls.length, 0);
+  await f.toggle(null);
+  assert.equal(await record(), undefined);
 });

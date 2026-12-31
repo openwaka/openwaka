@@ -1842,6 +1842,8 @@
   "pluginBulkAuto": "Auf Auto setzen ({count})",
   "pluginBulkAsk": "Auf Fragen setzen ({count})",
   "pluginBulkOff": "Auf Aus zurücksetzen ({count})",
+  "pluginNewTool": "Neu",
+  "pluginNewToolsNote": "„Neu“ steht bei Werkzeugen, die seit dem letzten Speichern durch Ihr Team hinzugekommen sind. Sie sind zunächst ausgeschaltet.",
   "pluginUndoTools": "Alle Tool-Änderungen verwerfen",
   "pluginSelectTools": "Werkzeuge auswählen",
   "pluginToolNote": "Gruppen und Beschreibungen beruhen auf Anbieterangaben. Auch Lesezugriffe können kostenpflichtig sein. Mit „Fragen“ bestätigen Sie jede Zahlung, Erstattung oder Löschung. Neue und nicht gewählte Tools bleiben aus.",

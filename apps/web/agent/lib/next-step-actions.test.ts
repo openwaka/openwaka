@@ -189,6 +189,22 @@ test("parseNextStepOutput enforces explicitSchedule, discards hallucinated unsta
   assert.equal(zhFilter.actions.length, 1);
   assert.equal(zhFilter.actions[0]!.label, "查看 PR 详情");
 
+  // After an English request the same conversation gets English buttons and text, also when Chinese text holds English names.
+  const output = (names: string) => JSON.stringify({
+    suggestion: "Waka，请列出 November 2026 的 Miscellaneous 明细，并确认这份账套是否为要结账的公司",
+    actions: [
+      { kind: "prompt", label: "查看 Miscellaneous 明细", message: "Waka，列出 Miscellaneous 的每一笔" },
+      { kind: "prompt", label: "Open details", message: "Waka，列出 Miscellaneous 的每一笔" },
+      { kind: "prompt", label: names, message: `Waka, ${names}` },
+    ],
+  });
+  const english = { ...base, conversationHasChinese: true, latestRequest: "Give me the profit and loss for November 2026" };
+  assert.deepEqual(parseNextStepOutput(output("Email 王小明 the invoice"), english), {
+    suggestion: null, actions: [{ kind: "prompt", label: "Email 王小明 the invoice", message: "Email 王小明 the invoice" }],
+  });
+  assert.equal(parseNextStepOutput(JSON.stringify({ suggestion: "Waka，导出 QuickBooks Online Profit and Loss" }), { ...base, latestRequest: "列出未付发票" }).suggestion,
+    "导出 QuickBooks Online Profit and Loss", "a Chinese suggestion may hold English names");
+
   // 7. Action button messages allow up to 300 chars (e.g., long API/report names) while web suggestion stays capped at 120 chars and >300 is dropped.
   const longScheduleMsg = "Waka，每周一上午 9 点使用 AIsa 的 post_dataforseo_labs_google_keyword_overview_live 查询 US、en、saas 关键词的搜索量、CPC 和竞争度并汇总发到这里，请先确认花费上限后再保存定时任务。";
   const longPromptMsg = "Waka，再帮我用 post_dataforseo_labs_google_keyword_overview_live 查一下 UK、DE、CA 三个地区的 b2b saas 和 enterprise saas 两组关键词搜索量、CPC 与竞争度并整理成对比分析表格。";

@@ -251,23 +251,30 @@ type ParseOptions = {
 
 const words = new Intl.Segmenter(undefined, { granularity: "word" });
 
-/** Leave mixed or ambiguous text to the model. Discard clear script switches in either output format. */
+/** The script of the member's latest request. Null when it is mixed, or too short to show which language they want. */
+function requestScript(latestRequest = "") {
+  // A short acknowledgment, name or redacted link is not enough evidence of a language change.
+  const latest = latestRequest.replaceAll("[link]", "");
+  const tokens = [...words.segment(latest)].filter(part => part.isWordLike && /\p{L}/u.test(part.segment));
+  if (tokens.length < 3) return null;
+  const letters = latest.replace(/[^\p{L}]/gu, "");
+  return /^\p{Script=Han}+$/u.test(letters) ? "han" : /^\p{Script=Latin}+$/u.test(letters) ? "latin" : null;
+}
+
+/** Whether a text is in the other script. Chinese text often holds Latin names, so it takes a text without Han to be Latin,
+ * while a text with mostly Han words is Chinese whatever names it holds. */
+function switchesScript(text: string, request: ReturnType<typeof requestScript>) {
+  if (request === "han") return !/\p{Script=Han}/u.test(text) && /\p{Script=Latin}/u.test(text);
+  if (request !== "latin") return false;
+  const parts = [...words.segment(text)].filter(part => part.isWordLike).map(part => part.segment);
+  return parts.filter(part => /\p{Script=Han}/u.test(part)).length > parts.filter(part => /\p{Script=Latin}/u.test(part)).length;
+}
+
+/** Leave mixed or ambiguous requests to the model. Discard clear script switches in either output format. */
 function composerSuggestion(value: unknown, opts: ParseOptions) {
   if (!opts.allowSuggestion || typeof value !== "string") return null;
   const suggestion = validNextStep(value);
-  if (!suggestion || !opts.latestRequest) return suggestion;
-  const script = (text: string) => {
-    const letters = text.replace(/[^\p{L}]/gu, "");
-    if (/^\p{Script=Han}+$/u.test(letters)) return "han";
-    if (/^\p{Script=Latin}+$/u.test(letters)) return "latin";
-  };
-  // A short acknowledgment, name or redacted link is not enough evidence of a language change.
-  const latest = opts.latestRequest.replaceAll("[link]", "");
-  const tokens = [...words.segment(latest)].filter(part => part.isWordLike && /\p{L}/u.test(part.segment));
-  if (tokens.length < 3) return suggestion;
-  const request = script(latest);
-  const proposed = script(suggestion);
-  return request && proposed && request !== proposed ? null : suggestion;
+  return suggestion && switchesScript(suggestion, requestScript(opts.latestRequest)) ? null : suggestion;
 }
 
 /** Parse raw fast-model output (JSON or legacy plain-text line) into validated suggestion + action buttons. */
@@ -297,6 +304,7 @@ export function parseNextStepOutput(rawText: string, opts: ParseOptions): { sugg
   const defaultTz = resolveTimeZone(opts.userTimeZone, opts.teamTimeZone);
   const userHasPersonalTz = isIanaTimeZone(opts.userTimeZone);
   const actions: NextStepAction[] = [];
+  const request = requestScript(opts.latestRequest);
   let hasSchedule = false;
 
   for (const item of obj.actions) {
@@ -352,7 +360,9 @@ export function parseNextStepOutput(rawText: string, opts: ParseOptions): { sugg
       const label = typeof raw.label === "string" ? normalizeActionLabel(raw.label) : null;
       const message = typeof raw.message === "string" ? validNextStep(raw.message, MAX_ACTION_MESSAGE_LENGTH) : null;
       if (!label || !message) continue;
-      if (opts.conversationHasChinese && !/\p{Script=Han}/u.test(label)) continue;
+      // The latest request decides. Without a clear one, a conversation with Chinese in it keeps Chinese labels.
+      if (request === "latin" ? switchesScript(label, request) || switchesScript(message, request)
+        : opts.conversationHasChinese && !/\p{Script=Han}/u.test(label)) continue;
       if (actions.some(existing => existing.label.toLowerCase() === label.toLowerCase())) continue;
       actions.push({ kind: "prompt", label, message });
     }

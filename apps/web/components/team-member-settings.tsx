@@ -9,7 +9,7 @@ import { useSettingSaves } from "@/hooks/use-setting-saves";
 import type { TeamSettings } from "@/lib/api/team-settings";
 import { useLocale } from "@/lib/i18n";
 
-type Setting = "coverOutOfOffice" | "nextStepSuggestions" | "cloudBrowserEnabled";
+type Setting = "coverOutOfOffice" | "allowMemberCustomTools" | "nextStepSuggestions" | "cloudBrowserEnabled";
 
 /** Settings that apply to every member. Only admins change them; members see the current state. */
 export function TeamMemberSettings({ orgId }: { orgId: string }) {
@@ -64,6 +64,8 @@ export function TeamMemberSettings({ orgId }: { orgId: string }) {
   return (
     <div className={settingsPanel}>
       {row("coverOutOfOffice", t("coverOutOfOffice"), t(canManage ? "coverOutOfOfficeHint" : "coverOutOfOfficeMember"))}
+      {row("allowMemberCustomTools", t("allowMemberCustomTools"),
+        t(canManage || settings.allowMemberCustomTools ? "allowMemberCustomToolsHint" : "allowMemberCustomToolsMember"))}
       {row("nextStepSuggestions", t("nextStepSuggestions"), t("nextStepSuggestionsHint"))}
       {row("cloudBrowserEnabled", t("cloudBrowser"), t(canManage || settings.cloudBrowserEnabled ? "cloudBrowserHint" : "cloudBrowserMember"))}
     </div>

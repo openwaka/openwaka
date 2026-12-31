@@ -105,7 +105,11 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await t.screenshot(other, "member-mobile", { fullPage: false, caption: "A member can read plugin details on a phone without admin controls." });
     await other.goto(web.url + "/connector");
     await other.getByRole("link", { name: /inventory.*1 skill/i }).first().waitFor();
-    t.assert.equal(await button(other, "Add custom").count(), 0);
+    // Members can add an API or a server for themselves, and never a plugin.
+    await button(other, "Add custom").click();
+    await other.getByRole("menuitem", { name: "API", exact: true }).waitFor();
+    t.assert.equal(await menu(other).count(), 0);
+    await other.keyboard.press("Escape");
     await other.getByRole("link", { name: /inventory.*1 skill/i }).first().click();
     await other.getByText("Check today's inventory.", { exact: true }).waitFor();
     await t.team(member, "Different studio");

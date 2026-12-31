@@ -19,9 +19,10 @@ type SignIn = { source: ServiceSource; sessionId: string; url: string; expiresAt
  * Connect a social or ad account of a platform, or sign in to one again. The sign-in page does not come back to Waka and
  * may cut its link to this window, so only the server says how it went.
  */
-export function ServiceConnectDialog({ orgId, platform, reconnect, onClose, onConnected }: {
+export function ServiceConnectDialog({ orgId, platform, reconnect, initialSource, onClose, onConnected }: {
   orgId: string;
   platform: IntegrationPlatform;
+  initialSource?: ServiceSource;
   reconnect?: { source: ServiceSource; targetId: string; label: string };
   onClose: () => void;
   onConnected: () => void;
@@ -29,7 +30,7 @@ export function ServiceConnectDialog({ orgId, platform, reconnect, onClose, onCo
   const { t } = useLocale();
   const narrow = useNarrow();
   const sources = platformSources(platform);
-  const [source, setSource] = React.useState<ServiceSource>(reconnect?.source ?? sources[0]!);
+  const [source, setSource] = React.useState<ServiceSource>(reconnect?.source ?? initialSource ?? sources[0]!);
   const [starting, setStarting] = React.useState(false);
   const [signIn, setSignIn] = React.useState<SignIn | null>(null);
   const { name } = platform;

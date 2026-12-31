@@ -25,6 +25,8 @@ type Props = {
   readOnly: string;
   /** Set while the account cannot be reached: why a tool that someone set cannot be shown in full. */
   unreachable?: string;
+  /** An admin turned this kind of account off. The page says so above the table, and nothing can be changed. */
+  paused?: boolean;
 };
 
 function applyOverrides(tools: ConnectorTool[], overrides: Map<string, ToolPolicyMode | null>) {
@@ -35,7 +37,7 @@ function applyOverrides(tools: ConnectorTool[], overrides: Map<string, ToolPolic
 }
 
 /** The tools of one connected account, from any source, each Off, Auto or Ask. */
-export function ToolPolicyTable({ url, help, readOnly, unreachable }: Props) {
+export function ToolPolicyTable({ url, help, readOnly, unreachable, paused = false }: Props) {
   const { t } = useLocale();
   const [data, setData] = useState<Tools | null>(null);
   const [query, setQuery] = useState("");
@@ -59,7 +61,8 @@ export function ToolPolicyTable({ url, help, readOnly, unreachable }: Props) {
   if (error) return <PageLoadError message={t("connectorLoadError")} onRetry={() => { setError(false); setRevision(revision + 1); }} />;
   if (!data) return <Skeleton className="h-40 w-full" />;
 
-  const { tools, canManage } = data;
+  const { tools } = data;
+  const canManage = data.canManage && !paused;
   if (unreachable && !tools.length) return saves[ALL] ? <SaveStatus state={saves[ALL]} /> : null;
   const labels = { off: t("connectorToolOff"), auto: t("connectorToolAuto"), ask: t("connectorToolAsk") };
   const all = { off: t("connectorToolAllOff"), auto: t("connectorToolAllAuto"), ask: t("connectorToolAllAsk") };
@@ -101,7 +104,7 @@ export function ToolPolicyTable({ url, help, readOnly, unreachable }: Props) {
         {saves[ALL] ? <SaveStatus state={saves[ALL]} /> : null}
       </div>
       <SaveFailure state={saves[ALL]} />
-      {!canManage && <p className="rounded-lg bg-muted px-4 py-3 text-sm">{readOnly}</p>}
+      {!canManage && !paused && <p className="rounded-lg bg-muted px-4 py-3 text-sm">{readOnly}</p>}
       <div className="divide-y divide-border rounded-xl border border-border bg-card">
         {!rows.length && <p className="p-6 text-center text-sm text-muted-foreground">{t("connectorToolEmpty")}</p>}
         {rows.map(tool => (

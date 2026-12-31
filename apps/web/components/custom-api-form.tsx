@@ -26,11 +26,22 @@ export function CredentialFields({ auth, required = true }: { auth: Auth; requir
   </>;
 }
 
-export function CustomApiDialog({ api, onClose, onSaved }: {
-  api?: CustomApiView; onClose: () => void; onSaved: (saved: CustomApiView) => void;
+export function CustomApiDialog({
+  api,
+  canChooseScope = false,
+  defaultScope = "team",
+  onClose,
+  onSaved,
+}: {
+  api?: CustomApiView;
+  canChooseScope?: boolean;
+  defaultScope?: "team" | "personal";
+  onClose: () => void;
+  onSaved: (saved: CustomApiView) => void;
 }) {
   const { t } = useLocale();
   const { organizationId } = useDemo();
+  const [scope, setScope] = useState<"team" | "personal">(api?.scope ?? defaultScope);
   const [auth, setAuth] = useState<Auth>(api?.authType ?? "bearer");
   const [methods, setMethods] = useState(api?.allowedMethods ?? ["GET"]);
   const [base, setBase] = useState(api?.baseUrl ?? "");
@@ -56,22 +67,40 @@ export function CustomApiDialog({ api, onClose, onSaved }: {
       name: form.get("name"), docsUrl: form.get("docs") || null, baseUrl: base, authType: auth, authMeta,
       allowedMethods: apiMethods.filter(method => methods.includes(method)),
       credentials: { secret: form.get("secret"), ...(auth === "basic" && { username: form.get("username") }) },
+      ...(!api ? { scope } : {}),
     });
     setSaving(false);
     if (status === 200 || status === 201) onSaved(body.api as CustomApiView);
-    else setError(body.error === "name_taken" ? "apiTaken" : status === 400 ? "apiInvalid" : "connectorErrorSave");
+    else setError(body.error === "name_taken" ? "apiTaken" : body.error === "member_custom_tools_disabled" ? "mcpErrorPersonalDisabled" : status === 400 ? "apiInvalid" : "connectorErrorSave");
   }
 
   return <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}>
     <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{t(api ? "apiEdit" : "apiAdd")}</DialogTitle>
-        <DialogDescription>{t("apiReview")}</DialogDescription>
+        <DialogDescription>{t(scope === "personal" ? "apiReviewPersonal" : "apiReview")}</DialogDescription>
       </DialogHeader>
       <form onSubmit={save} className="grid min-w-0 gap-4"
         onChange={({ target }) => { if (target instanceof HTMLInputElement && target.name) setFilled((all) => ({ ...all, [target.name]: target.value })); }}>
         <label className="grid gap-1.5 font-medium">{t("mcpName")}
           <Input name="name" defaultValue={api?.name} required maxLength={60} autoComplete="off" /></label>
+        {!api && canChooseScope ? (
+          <div className="grid gap-1.5">
+            <label className="font-medium" htmlFor="api-scope">{t("connectorScopeLabel")}</label>
+            <Select value={scope} onValueChange={value => { if (value) setScope(value === "personal" ? "personal" : "team"); }}>
+              <SelectTrigger id="api-scope" className="w-full">
+                <SelectValue>{t(scope === "personal" ? "customScopePersonal" : "customScopeTeam")}</SelectValue>
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                <SelectItem value="team">{t("customScopeTeam")}</SelectItem>
+                <SelectItem value="personal">{t("customScopePersonal")}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-[13px] text-muted-foreground">{t(scope === "personal" ? "customScopePersonalHint" : "customScopeTeamHint")}</p>
+          </div>
+        ) : !api && scope === "personal" ? (
+          <p className="text-[13px] text-muted-foreground">{t("customPersonalDirectOnlyHint")}</p>
+        ) : null}
         <div className="space-y-1.5">
           <label className="grid gap-1.5 font-medium">{t("apiBase")}
             <Input type="url" required placeholder="https://example.com/v1" value={base} onChange={e => setBase(e.target.value)} /></label>

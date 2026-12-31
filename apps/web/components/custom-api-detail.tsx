@@ -12,8 +12,10 @@ import { customApiToolsUrl, sendJson } from "@/lib/api/real-client";
 import { CustomApiDialog } from "./custom-api-form";
 import { PageHeader, PageLoadError } from "./page-header";
 import { FormFailure } from "./connector-shared";
+import { PausedNotice } from "./mcp-servers";
 import { SwitchRow } from "./settings-panel";
 import { ToolPolicyTable } from "./tool-policy-table";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Skeleton } from "./ui/skeleton";
@@ -30,7 +32,9 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
   const { t } = useLocale();
   const router = useRouter();
   const url = `/api/orgs/${orgId}/custom-apis/${encodeURIComponent(id)}`;
-  const [data, setData] = useState<Detail | null>();
+  const [data, setData] = useState<Detail>();
+  const [loadError, setLoadError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0);
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -38,14 +42,24 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
   useEffect(() => {
     let cancelled = false;
     void sendJson(url, "GET").then(({ status, body }) => {
-      if (!cancelled) setData(status === 200 ? body as Detail : null);
+      if (cancelled) return;
+      if (status === 200) setData(body as Detail);
+      else setLoadError(typeof body?.error === "string" ? body.error : { status });
     });
     return () => { cancelled = true; };
-  }, [url]);
+  }, [url, attempt]);
 
-  if (data === undefined) return <Skeleton className="h-44 w-full" />;
-  if (!data) return <PageLoadError message={t("connectorLoadError")} />;
+  const crumbs = [{ href: "/connector", label: t("connectorTitle") }, { href: "/connector?tab=mcp", label: t("customTab") }];
+  if (!data) return <div className="w-full space-y-6">
+    <Breadcrumb items={crumbs} />
+    {loadError ? <PageLoadError error={loadError} onRetry={() => { setLoadError(undefined); setAttempt(attempt + 1); }} />
+      : <Skeleton aria-busy="true" className="h-44 w-full" />}
+  </div>;
   const { api, canManage } = data;
+  const isPersonal = api.scope === "personal";
+  const paused = Boolean(api.pausedByAdmin);
+  // The owner of a paused API can still look at it and delete it. The server refuses anything else.
+  const canEdit = canManage && !paused;
   const close = () => setDialog(null);
   const show = (updated: CustomApiView) => setData((current) => current && { ...current, api: updated });
   const change = (key: string, patch: Partial<CustomApiView>) => void save(key, async () => {
@@ -61,27 +75,38 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
     else setFailure(t(errorCopyKey(typeof answer.body?.error === "string" ? answer.body.error : { status: answer.status })));
   }
   return <div className="w-full space-y-6">
-    <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }, { href: "/connector?tab=mcp", label: t("customTab") }]} current={api.name} />
-    <PageHeader title={<span className="break-words">{api.name}</span>} description={<span className="break-all">{api.baseUrl}</span>} />
-    {!api.connected && <p className="text-sm text-warning">{t("apiPending")}</p>}
+    <Breadcrumb items={crumbs} current={api.name} />
+    <PageHeader
+      title={
+        <span className="inline-flex flex-wrap items-center gap-2 break-words">
+          <span>{api.name}</span>
+          {isPersonal ? <Badge variant="secondary">{t("customScopePersonal")}</Badge> : null}
+          {paused ? <Badge variant="outline">{t("customPausedByAdmin")}</Badge> : null}
+        </span>
+      }
+      description={<span className="break-all">{api.baseUrl}</span>}
+    />
+    {paused && <PausedNotice />}
+    {!api.connected && !paused && <p className="text-sm text-warning">{t("apiPending")}</p>}
     <Tabs defaultValue="tools" className="gap-5">
       <TabsList>
         <TabsTrigger value="tools">{t("connectorTabTools")}</TabsTrigger>
         <TabsTrigger value="settings">{t("connectorTabSettings")}</TabsTrigger>
       </TabsList>
       <TabsContent value="tools">
-        <ToolPolicyTable key={api.allowedMethods.join()} url={customApiToolsUrl(orgId, id)} help={t("apiToolHelp")} readOnly={t("apiToolReadOnly")} />
+        <ToolPolicyTable key={api.allowedMethods.join()} url={customApiToolsUrl(orgId, id)} help={t("apiToolHelp")} readOnly={t("apiToolReadOnly")} paused={paused} />
       </TabsContent>
       <TabsContent value="settings" className="space-y-5">
+        {isPersonal && <p className="text-2sm text-muted-foreground">{t("customPersonalDirectOnlyHint")}</p>}
         <div className="divide-y divide-border rounded-xl border border-border bg-card">
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <span>{api.allowedMethods.join(" · ")}</span>
-            {canManage && <Button variant="outline" disabled={saving} onClick={() => setDialog("edit")}>{t("apiEdit")}</Button>}
+            {canEdit && <Button variant="outline" disabled={saving} onClick={() => setDialog("edit")}>{t("apiEdit")}</Button>}
           </div>
-          <SwitchRow label={t("mcpEnable")} checked={api.enabled} disabled={!canManage || saves.enabled?.status === "saving"} save={saves.enabled}
+          <SwitchRow label={t("mcpEnable")} checked={api.enabled} disabled={!canEdit || saves.enabled?.status === "saving"} save={saves.enabled}
             onChange={(enabled) => change("enabled", { enabled })} />
-          {data.externalPermissionsEnabled && <SwitchRow label={t("mcpExternalChannelsLabel")} checked={api.allowExternalChannels}
-            disabled={!canManage || saves.external?.status === "saving"} save={saves.external} onChange={(allowExternalChannels) => change("external", { allowExternalChannels })} />}
+          {data.externalPermissionsEnabled && !isPersonal && <SwitchRow label={t("mcpExternalChannelsLabel")} checked={api.allowExternalChannels}
+            disabled={!canEdit || saves.external?.status === "saving"} save={saves.external} onChange={(allowExternalChannels) => change("external", { allowExternalChannels })} />}
         </div>
         {canManage && <Button variant="destructive" disabled={saving} onClick={() => { setFailure(null); setDialog("delete"); }}>{t("apiDelete")}</Button>}
       </TabsContent>

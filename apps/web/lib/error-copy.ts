@@ -43,6 +43,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   asaas_access_denied: "asaasErrorAccess",
   asaas_unavailable: "asaasErrorUnavailable",
   // Custom MCP
+  member_custom_tools_disabled: "mcpErrorPersonalDisabled",
   invalid_name: "mcpErrorName",
   name_taken: "mcpErrorNameTaken",
   invalid_auth: "mcpErrorAuth",

@@ -1,32 +1,32 @@
 ---
 id: custom-mcp-servers
 title: Eigene MCP-Server
-summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
+summary: Team-Admins können gemeinsame MCP-Server für das ganze Team hinzufügen, und Mitglieder können eigene persönliche MCP-Server für Direktchats hinzufügen, wenn dies erlaubt ist.
 checked: 2026-12-31
 ---
 
 ## Überblick
 
-Ein MCP-Server bietet Tools für KI-Assistenten an. Fügt ein Admin einen Server hinzu, können die Mitglieder dessen Tools in unterstützten Chats nutzen. In Microsoft Teams funktionieren sie in privaten Chats und verifizierten internen Räumen.
+Ein MCP-Server bietet Tools für KI-Assistenten an. Fügt ein Admin einen Team-Server hinzu, können alle im Team dessen Tools in unterstützten Chats nutzen (in Microsoft Teams in privaten Chats und verifizierten internen Räumen). Wenn unter **Mitglieder → Einstellungen** die Option **Mitglieder dürfen persönliche MCP-Server und REST-APIs hinzufügen** eingeschaltet ist (bei neuen Teams standardmäßig an; für bestehende Teams kann ein Admin sie einschalten), kann jedes Mitglied zusätzlich eigene persönliche MCP-Server hinzufügen, die nur es selbst sieht und in Einzelchats sowie in persönlichen geplanten Automatisierungen an seinen eigenen Direktchat nutzen kann.
 
 ## Verfügbarkeit und Voraussetzungen
 
 Eigene MCP-Server finden Sie auf dem Tab Eigene der Seite Integrationen in der Web-Konsole. Sie hängen nicht vom Integrationskatalog ab, der für verbundene Dienste genutzt wird.
 
-- Admins können Server hinzufügen, bearbeiten, ein- oder ausschalten, autorisieren und löschen. Nur Admins können neue Einstellungen testen, bevor sie sie speichern. Gespeicherte Server können sie auch [im Chat](change-settings-in-chat.md) testen, umbenennen, ein- oder ausschalten.
-- Mitglieder sehen die Liste der Server und die Tools jedes Servers und können die Verbindung eines gespeicherten Servers testen. Mitglieder sehen nur die Adresse des Servers ohne seinen vollständigen Pfad und nie seine Zugangsdaten.
+- **Team-Server**: Admins können sie hinzufügen, bearbeiten, ein- oder ausschalten, autorisieren und löschen sowie neue Einstellungen vor dem Speichern testen. Gespeicherte Team-Server können sie auch [im Chat](change-settings-in-chat.md) testen, umbenennen, ein- oder ausschalten. Andere Mitglieder sehen Team-Server und ihre Tools und können die Verbindung testen, sehen aber nur die Adresse ohne vollständigen Pfad und nie Zugangsdaten.
+- **Persönliche Server (Nur ich)**: Solange **Mitglieder dürfen persönliche MCP-Server und REST-APIs hinzufügen** eingeschaltet ist, kann jedes Mitglied eigene persönliche Server hinzufügen, bearbeiten, autorisieren, ein- oder ausschalten, testen und löschen. Teammitglieder und Admins können Ihre persönlichen Server, deren Namen, Adressen oder Zugangsdaten nicht sehen. Schaltet ein Admin die Option aus, werden vorhandene persönliche Server sofort pausiert, während ihre Einstellungen erhalten bleiben, sodass Sie sie weiter ansehen oder löschen können.
 
 ## Verwendung
 
-1. Wählen Sie als Admin **Eigene hinzufügen → MCP-Server**. Geben Sie einen Namen (1 bis 40 Zeichen, im Team eindeutig) und die Adresse des Servers ein, die mit https:// beginnen muss.
+1. Wählen Sie **Eigene hinzufügen → MCP-Server**. Admins können **Team** oder **Nur ich** wählen; andere Mitglieder fügen Server für **Nur ich** hinzu. Geben Sie einen Namen (1 bis 40 Zeichen, eindeutig in Ihrer persönlichen oder der Team-Liste) und die Adresse des Servers ein, die mit https:// beginnen muss.
 2. Wählen Sie, wie sich Waka beim Server anmeldet: Keine, ein Bearer-Token, benutzerdefinierte Header (bis zu 10, zum Beispiel ein API-Schlüssel-Header) oder OAuth.
 3. Nutzen Sie Verbindung testen. Dabei wird eine Verbindung zum Server hergestellt und seine Tools werden aufgelistet.
-4. Öffnen Sie bei einem OAuth-Server den Server und wählen Sie Autorisieren, dann geben Sie den Zugriff im Fenster, das sich öffnet, frei. Nutzen Sie später bei Bedarf Erneut autorisieren. Funktioniert die Anmeldung nicht mehr, erhalten Admins eine E-Mail mit dem Link des Servers, und Waka nennt diesen Link im Chat, wenn Sie den Server brauchen. Sie können verschiedene Server in getrennten Tabs autorisieren. Für denselben Server gilt das neueste Fenster. Starten Sie bei einer Adressänderung erneut. Ohne gültige Autorisierung zählt ein gespeicherter Server nicht als verbunden.
+4. Öffnen Sie bei einem OAuth-Server den Server und wählen Sie Autorisieren, dann geben Sie den Zugriff im Fenster, das sich öffnet, frei. Nutzen Sie später bei Bedarf Erneut autorisieren. Funktioniert die Anmeldung nicht mehr, erhalten Admins bei Team-Servern (bzw. der Eigentümer bei persönlichen Servern) eine E-Mail mit dem Link des Servers, und Waka nennt diesen Link im Chat, wenn Sie den Server brauchen. Sie können verschiedene Server in getrennten Tabs autorisieren. Für denselben Server gilt das neueste Fenster. Starten Sie bei einer Adressänderung erneut. Ohne gültige Autorisierung zählt ein gespeicherter Server nicht als verbunden.
 5. Bitten Sie Waka im Chat in einfachen Worten um die Aufgabe. Er sucht das passende Tool auf dem Server und nutzt es.
 
-Ein ausgeschalteter Server behält seine Einstellungen, aber Waka nutzt ihn nicht, bis er wieder eingeschaltet wird. Sind für das Team externe Berechtigungen aktiviert, sind eigene MCP-Server in externen Kanälen standardmäßig aus; ein Admin kann in den Servereinstellungen **In externen Kanälen erlauben** einschalten, und freigegebene Server zeigen das Abzeichen **External**.
+Ein ausgeschalteter Server behält seine Einstellungen, aber Waka nutzt ihn nicht, bis er wieder eingeschaltet wird. Sind für das Team externe Berechtigungen aktiviert, sind Team-MCP-Server in externen Kanälen standardmäßig aus; ein Admin kann in den Einstellungen eines Team-Servers **In externen Kanälen erlauben** einschalten, und freigegebene Team-Server zeigen das Abzeichen **External**. Persönliche MCP-Server funktionieren nie in geteilten oder externen Kanälen.
 
-Öffnen Sie einen Server, um seine Tools zu sehen. Ansehen können sie alle. Ein Admin wählt dort oder im Chat für jedes Tool:
+Öffnen Sie einen Server, um seine Tools zu sehen. Bei Team-Servern wählt ein Admin, bei persönlichen Servern die jeweilige Person dort oder im Chat für jedes Tool:
 
 - **Auto**: Waka nutzt das Tool, wenn Sie darum bitten oder wenn ein nicht-destruktiver Aufruf als rein lesend ohne Außenwirkung gilt, und fragt sonst vorher.
 - **Fragen**: Waka fragt jedes Mal, sogar vor dem Lesen.
@@ -39,8 +39,8 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 ## Grenzen
 
 - Als schreibgeschützt markierte Tools laufen direkt. Bei als destruktiv markierten Tools fragt Waka immer. Bei allen anderen prüft Waka in Ihren Chats und bei Zielprüfungen, ob Sie darum gebeten haben (oder ob der Aufruf rein lesend ist), wer betroffen ist und ob etwas endgültig verloren geht. Im Zweifel [fragt Waka zuerst](approval-modes.md). Automatisierungen können nur die schreibgeschützten Tools nutzen und solche, die ein Admin auf Auto gesetzt hat. In externen Kanälen fragt Waka vor allem außer dem Lesen, auch bei Auto.
-- [Live-Daten](sites.md) auf einer Seite werden nicht mehr aktualisiert, wenn ein Admin das Tool auf Fragen oder Aus setzt.
-- Alle Mitglieder nutzen einen Server mit denselben Zugangsdaten, die der Admin eingegeben oder autorisiert hat. Auf einem eigenen MCP-Server gibt es keine Konten pro Mitglied. In autorisierten [Slack-Connect-Kanälen](channel-slack.md) und externen [Teams-Chats](channel-teams.md) stehen nur aktivierte Server zur Verfügung, die ein Admin als **External** markiert hat.
+- [Live-Daten](sites.md) auf einer Seite nutzen nur Team-MCP-Server und werden nicht mehr aktualisiert, wenn ein Admin das Tool auf Fragen oder Aus setzt.
+- Bei einem Team-Server nutzen alle Mitglieder dieselben Zugangsdaten, die der Admin eingegeben oder autorisiert hat. Persönliche Server nutzen nur die Zugangsdaten der jeweiligen Person und funktionieren ausschließlich in ihren Einzelchats und persönlichen geplanten Automatisierungen an ihren Direktchat (nicht in Kanälen, externen Kanälen, Zielen oder ereignisgesteuerten Automatisierungen). In autorisierten [Slack-Connect-Kanälen](channel-slack.md) und externen [Teams-Chats](channel-teams.md) stehen nur aktivierte Team-Server zur Verfügung, die ein Admin als **External** markiert hat.
 - Die Adresse muss sicher (https) und öffentlich sein. Private Adressen und Adressen im lokalen Netzwerk werden abgelehnt, und Weiterleitungen werden nicht verfolgt.
 - Server, die eine von Hand in ihrer Entwicklerkonsole registrierte App brauchen, werden für OAuth nicht unterstützt.
 - Zugangsdaten lassen sich nach dem Speichern nicht mehr ansehen. Das Bearbeiten der Anmeldung ersetzt sie. Wenn Sie den Server auf einen anderen Host umstellen, müssen Sie sie erneut eingeben, und wenn Sie die Adresse eines OAuth-Servers ändern, müssen Sie ihn erneut autorisieren.
@@ -49,6 +49,6 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 
 ## Häufige Irrtümer
 
-- „Jedes Mitglied kann einen eigenen MCP-Server hinzufügen.“ Nur Admins können das.
-- „Ein eigener MCP-Server erscheint unter den verbundenen Diensten.“ Er steht unter Eigene, und seine Tools werden vom ganzen Team gemeinsam genutzt.
+- „Nur Admins können einen eigenen MCP-Server hinzufügen.“ Admins fügen Team-Server hinzu; jedes Mitglied kann eigene persönliche (**Nur ich**) MCP-Server hinzufügen, solange die Einstellung im Team aktiviert ist.
+- „Ein eigener MCP-Server erscheint unter den verbundenen Diensten.“ Team- und persönliche Server stehen unter Eigene; Team-Server werden geteilt, persönliche sind nur für Sie sichtbar.
 - „Die Kennzeichnung als schreibgeschützt hat immer Vorrang.“ Wenn der Server das Tool auch als destruktiv kennzeichnet, fragt Waka. Ein Admin kann außerdem jedes Tool auf Fragen oder Aus setzen.

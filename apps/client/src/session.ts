@@ -7,7 +7,7 @@ import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../
 /** The local web app. A release build needs the hosted address here. */
 const DEFAULT_SERVER = "http://localhost:3000";
 /** Says who this is. A 401 from here always means signed out. */
-const CONTEXT = "/api/me/context?user";
+const CONTEXT = "/api/me/context?user&goals&activity";
 /** Kept from the first time the app is open on this device. */
 const OPENED = "opened";
 /** Where the open sign-in is kept, because the system may close the app while the person is in the browser. */
@@ -19,7 +19,7 @@ let server = DEFAULT_SERVER;
 /** The first screen has its opening still to play. */
 let fresh = false;
 /** The sign-in that is open in the browser. */
-let pending: { state: string; verifier: string; method?: SignInMethod } | null = null;
+let pending: { state: string; verifier: string; method?: SignInMethod; newTeam?: boolean } | null = null;
 
 /** undefined while the stored session loads, null when signed out. */
 export const token = signal<string | null | undefined>(undefined);
@@ -209,18 +209,23 @@ export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
 /** How to sign in to this server, and what the person agrees to. */
 export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/methods");
 
-/** Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). */
-export async function startSignIn(method?: SignInMethod) {
-  pending = { state: secret(), verifier: secret(), method };
+/**
+ * Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). With
+ * `newTeam` the person sets up a team there first.
+ */
+export async function startSignIn(method?: SignInMethod, newTeam = false) {
+  pending = { state: secret(), verifier: secret(), method, newTeam };
   await Storage.setItem(SIGN_IN, JSON.stringify(pending));
   await openSignIn();
 }
 
 /** The page that answers the open sign-in, in whichever browser. */
 export function signInPage() {
-  const { state, verifier, method } = pending!;
+  const { state, verifier, method, newTeam } = pending!;
   const challenge = base64url(createHash("sha256").update(verifier).digest());
-  return `${server}/native-sign-in?${new URLSearchParams({ challenge, state, ...(method && { method }) })}`;
+  const page = `/native-sign-in?${new URLSearchParams({ challenge, state, ...(method && { method }) })}`;
+  // The page for a new team leads on to `next`, by way of the login page when nobody is signed in (createTeamHref in apps/web).
+  return server + (newTeam ? `/onboarding/org?next=${encodeURIComponent(page)}` : page);
 }
 
 export async function openSignIn() {
@@ -262,6 +267,16 @@ export async function forgetSession(gone = false) {
 
 /** A path on the Waka server, or another site's address unchanged. */
 export const serverUrl = (path: string) => new URL(path, server).toString();
+
+/** A page of the web console in the team of this session, because the browser may have another one open. */
+export function webPage(path: string) {
+  const team = me()?.orgId;
+  if (!team) return path;
+  const [page, query] = path.split("?");
+  const params = new URLSearchParams(query);
+  params.set("org", team);
+  return `${page}?${params}`;
+}
 
 /** Opens a link from a reply or a doc in the browser. Replies are untrusted, so other schemes do nothing. */
 export function openLink(link: string) {

@@ -3,7 +3,7 @@ import { Button as Press, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
-  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, Skeleton,
+  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, Skeleton, Tooltip,
 } from "nsh-ui";
 
 import arrowLeft from "../assets/arrow-left.svg";
@@ -53,7 +53,7 @@ export const wide = () => windowSize().width >= 960;
  * A computer, whose parts are small and close together. A phone has room for a finger. Both follow the interaction design, and
  * the library's own controls know the difference by themselves.
  */
-const dense = () => platform.desktop;
+export const dense = () => platform.desktop;
 
 /** An Android phone, where pages have a flat bar with an arrow, sheets reach the edges, and what starts something new stands over the list. */
 export const android = () => platform.os === "android" && !wide();
@@ -225,25 +225,18 @@ export const Idea = (props: { text: string; onPress: () => void }) => (
   </Press>
 );
 
-/** The fills of an icon button, which is round with one. Each says what it is under the pointer and while disabled too, or the library's own fill for that would take its place. */
-const FILLS = {
-  primary: "bg-primary hover:bg-primary-deep active:bg-primary-deep disabled:bg-primary",
-  dark: "bg-foreground hover:bg-foreground/90 active:bg-foreground/90",
-  /** For a disabled one, which hears no pointer. */
-  off: "bg-foreground/40 disabled:bg-foreground/40 disabled:opacity-100",
-};
-
-/** A button with only an icon. `label` is its name, which a computer also shows under the pointer. */
-export function IconButton(props: { icon: IconName; label: string; onPress: () => void; tint?: string; size?: number; fill?: keyof typeof FILLS; class?: string; disabled?: boolean }) {
+/** A button with only an icon. `label` is its name, which a computer also shows beside the pointer. */
+export function IconButton(props: { icon: IconName; label: string; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
   return (
     <Button
       variant="ghost"
       iconOnly
       size="sm"
       accessibilityLabel={props.label}
+      tooltip={platform.desktop ? <Tooltip>{props.label}</Tooltip> : undefined}
       disabled={props.disabled}
       onPress={() => props.onPress()}
-      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.fill ? `rounded-full ${FILLS[props.fill]}` : ""} ${props.class ?? ""}`}
+      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.class ?? ""}`}
     >
       <Icon name={props.icon} size={props.size ? dense() ? Math.min(props.size, 18) : props.size : dense() ? 18 : 22} class={props.tint ?? "tint-foreground"} />
     </Button>
@@ -307,7 +300,7 @@ export function SearchField(props: { label: string; value: string; onChange: (va
   );
 }
 
-export function Field(props: { label: string; value: string; onChange: (value: string) => void; note?: string | null; secret?: boolean; disabled?: boolean; placeholder?: string; onSubmit?: () => void }) {
+export function Field(props: { label: string; value: string; onChange: (value: string) => void; note?: string | null; secret?: boolean; disabled?: boolean; placeholder?: string; maxLength?: number; onSubmit?: () => void }) {
   return (
     <FormField disabled={props.disabled}>
       <FieldLabel>{props.label}</FieldLabel>
@@ -315,6 +308,7 @@ export function Field(props: { label: string; value: string; onChange: (value: s
         accessibilityLabel={props.label}
         placeholder={props.placeholder}
         masked={props.secret}
+        maxLength={props.maxLength}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"
@@ -366,12 +360,15 @@ export function Waiting(props: { class?: string }) {
 /** A newer version waits for a restart. The bar that says so takes the top of the window. */
 export const updateReady = signal(false);
 
+/** The window's own buttons stand over the page beside the sidebar, as those of Windows do. macOS has them over the sidebar. */
+export const buttonsOverPage = () => wide() && titleBar().right > 0 && !updateReady();
+
 /**
  * How far a page's first line keeps from the top of the window. Pages measure from the window's own safe area: while iOS
- * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end. On Windows the
- * window's own buttons stand over the top right corner, also in a wide window.
+ * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end. A window has no title
+ * bar. In a narrow one its own buttons stand over the page.
  */
-export const topSpace = () => updateReady() ? wide() ? 24 : 8 : wide() && !titleBar().right ? 24 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
+export const topSpace = () => buttonsOverPage() ? 8 : wide() ? 24 : updateReady() ? 8 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
 
 /** Where a page came from, and the way there. */
 export type Back = { label: string; onPress: () => void };
@@ -386,7 +383,7 @@ export function BackLink(props: { back: Back }) {
 }
 
 /** The name of a page with what can be done there at its right, and under it one line about it. */
-function PageHeader(props: { title: string; note?: string; children?: JSX.Element }) {
+export function PageHeader(props: { title: string; note?: string; children?: JSX.Element }) {
   return (
     <View class="gap-1.5">
       <View class="flex-row flex-wrap items-center gap-2">
@@ -397,6 +394,14 @@ function PageHeader(props: { title: string; note?: string; children?: JSX.Elemen
     </View>
   );
 }
+
+/** The name of a part of a page, over its panel. */
+export const SectionTitle = (props: { text: string; children?: JSX.Element }) => (
+  <View class="flex-row items-center gap-2 pb-3 pt-8">
+    <Text role="header" class={`shrink flex-1 text-foreground ${dense() ? "text-lg font-semibold leading-[26px]" : "text-[19px] font-bold leading-6"}`}>{props.text}</Text>
+    {props.children}
+  </View>
+);
 
 /**
  * A page: the way back, its name, what it holds, and at its foot the way on. In a wide window it has the width of the console's

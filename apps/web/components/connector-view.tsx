@@ -36,7 +36,7 @@ import { RevealMore } from "@/components/reveal-more";
 import { fetchConnectorCatalog, fetchIntegrations } from "@/lib/api/real-client";
 import { DICTIONARY, useLocale, type TranslationKey } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
-import { isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
+import { isCatalogList, isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
 import { AddCustom, CustomList, matchCustom, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 import { PluginImport } from "./plugin-import";
@@ -64,7 +64,7 @@ export type CatalogListItem = {
   accounts: AccountCounts & Partial<Record<ConnectionScope | "shared", AccountCounts>>;
   /** Ready without an account. It stays first in every order. */
   builtIn?: true;
-  /** A custom API or MCP server the team added, with its own page. The note says why it does not work yet. */
+  /** A custom API or MCP server of the team or of this member, with its own page. The note says why it does not work yet. */
   custom?: { kind: "custom_api" | "mcp"; href: string; note?: TranslationKey };
 };
 
@@ -74,12 +74,6 @@ export type CatalogList = {
   categories: CatalogCategory[];
   services: CatalogListItem[];
 };
-
-function isCatalogList(value: unknown): value is CatalogList {
-  if (!value || typeof value !== "object") return false;
-  const row = value as Record<string, unknown>;
-  return (row.runtime === "ready" || row.runtime === "unconfigured") && Array.isArray(row.services) && Array.isArray(row.categories);
-}
 
 /** Cards rendered at a time. One batch is taller than a large screen; the next is added before its end scrolls into view. */
 const BATCH = 48;
@@ -104,7 +98,6 @@ export function ConnectorView() {
   const [revealed, setRevealed] = React.useState(() => lastShown);
   const mcp = useMcpServers();
   const rest = useCustomApis();
-  // The role is known before the custom list arrives, so the button never appears late and pushes the page down.
   const [importing, setImporting] = React.useState<string>();
   const [loaded, setLoaded] = React.useState<(Loaded & { orgId: string }) | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -118,8 +111,18 @@ export function ConnectorView() {
   const plugins = usePluginCatalog(pluginTeam, found?.list.runtime === "unconfigured" ? "" : query);
   const pluginCount = plugins.visible?.length ?? 0;
   const pluginId = searchParams.get("plugin");
-  const addCustom = canManageOrg && <AddCustom key={organizationId}
-    install={pluginAdmin && pluginTeam ? () => setImporting(pluginTeam) : undefined} reload={() => { mcp.reload(); rest.reload(); }} />;
+  const canAddPersonal = Boolean(mcp.body?.canAddPersonal ?? rest.canAddPersonal);
+  // An admin has the button from the start. Whether a member has it is a team setting, which arrives with the custom list.
+  const canAddCustom = canManageOrg || canAddPersonal;
+  const addCustom = canAddCustom && (
+    <AddCustom
+      key={organizationId}
+      canAddTeam={canManageOrg}
+      canAddPersonal={canAddPersonal}
+      install={pluginAdmin && pluginTeam ? () => setImporting(pluginTeam) : undefined}
+      reload={() => { mcp.reload(); rest.reload(); }}
+    />
+  );
   const installDialog = pluginAdmin && pluginTeam && importing === pluginTeam
     ? <PluginImport key={pluginTeam} orgId={pluginTeam} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
   const catalog = React.useMemo(

@@ -14,7 +14,7 @@ type AppAccount = {
   sharedBy: string | null;
 };
 export type ServiceAccount = { source: ServiceSource; targetId: string; platform: string; label: string; status: string | null };
-type CustomIntegration = { source: "mcp" | "custom_api"; targetId: string; label: string; status: string };
+type CustomIntegration = { source: "mcp" | "custom_api"; targetId: string; label: string; scope?: "team" | "personal"; status: string };
 /** The team's own Asaas account. `available` means that the team may connect one. */
 type Asaas = { source: "asaas"; targetId: "asaas"; status: "active" | "available" };
 type BuiltIn = { source: "aisa_data"; targetId: string; status: "active" | "disabled" };
@@ -31,6 +31,12 @@ export type Integrations = {
 };
 
 export const AISA_ICON = "/brands/aisa-mark.svg";
+
+export function isCatalogList(value: unknown): value is CatalogList {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return (row.runtime === "ready" || row.runtime === "unconfigured") && Array.isArray(row.services) && Array.isArray(row.categories);
+}
 
 export function isIntegrations(value: unknown): value is Integrations {
   const body = value as Partial<Integrations> | null;
@@ -55,7 +61,7 @@ export function platformAccounts({ accounts }: Integrations, platform: Integrati
 const SCOPES = ["team", "shared", "personal"] as const;
 const CATEGORY_NAMES: Record<string, string> = { data: "Data & analytics", social: "Social", marketing: "Marketing", finance: "Finance" };
 const DESCRIPTIONS: Record<string, TranslationKey> = { social: "integrationSocialDesc", ads: "integrationAdsDesc", "social,ads": "integrationSocialAdsDesc" };
-const CUSTOM_NOTES: Record<string, TranslationKey> = { disabled: "mcpDisabled", sign_in_required: "mcpOAuthNotAuthorized", setup_required: "apiPending" };
+const CUSTOM_NOTES: Record<string, TranslationKey> = { disabled: "mcpDisabled", paused: "customPausedByAdmin", sign_in_required: "mcpOAuthNotAuthorized", setup_required: "apiPending" };
 
 const noAccounts = () => ({ active: 0, reconnecting: 0, expired: 0 });
 
@@ -129,10 +135,11 @@ export function unifyCatalog(list: CatalogList, integrations: Integrations, t: (
   for (const item of integrations.accounts) {
     if (item.source !== "mcp" && item.source !== "custom_api") continue;
     const active = { ...noAccounts(), active: item.status === "active" ? 1 : 0 };
+    const personal = item.scope === "personal";
     cards.push({
       service: `${item.source}:${item.targetId}`, displayName: item.label, iconUrl: null, categoryIds: [], searchAliases: [],
       description: item.source === "mcp" ? t("customServer") : "REST API",
-      accounts: { ...active, team: active, shared: noAccounts(), personal: noAccounts() },
+      accounts: { ...active, team: personal ? noAccounts() : active, shared: noAccounts(), personal: personal ? active : noAccounts() },
       custom: { kind: item.source, href: `/connector/${item.source === "mcp" ? "mcp" : "api"}/${encodeURIComponent(item.targetId)}`, note: CUSTOM_NOTES[item.status] },
     });
   }

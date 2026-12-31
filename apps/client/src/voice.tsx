@@ -2,8 +2,9 @@ import { batch, cleanup, colorScheme, signal, Text, View, WebView } from "nsh";
 import { t } from "nsh/i18n";
 import { AppSettings, Haptics } from "nsh/mobile";
 
+import { Round } from "./chat-parts";
 import { sendRecording, serverUrl } from "./session";
-import { Chip, IconButton } from "./ui";
+import { Chip, dense } from "./ui";
 
 /** What the server accepts: 16 kHz mono 16-bit audio, at most two minutes of it (apps/web/lib/api/voice-input.ts). */
 const RATE = 16_000;
@@ -18,7 +19,7 @@ const AUDIBLE = 0.01;
 type Problem = "denied" | "no_microphone" | "microphone" | "silent" | "failed" | "no_credits";
 type Phase = "starting" | "recording" | "writing" | Problem;
 
-/** The colors `link` and `card` of nsh.json, for the page. Android gives a page without a background a white one. */
+/** The colors `link` and `card` of theme.json, for the page. Android gives a page without a background a white one. */
 const COLORS = { light: ["#1029d6", "#ffffff"], dark: ["#8c9bff", "#1a1a1a"] } as const;
 
 /**
@@ -169,8 +170,8 @@ export function VoiceBar(props: { voice: Voice }) {
   cleanup(() => { if (listening()) finish(); });
   void AppSettings.available().then((can) => settings.set(can));
   return (
-    <View testID="voice" class="min-h-[46px] flex-1 flex-row items-center gap-1">
-      <IconButton icon="x" label={t("voice.cancel")} onPress={cancel} tint="tint-muted-foreground" />
+    <View testID="voice" class={`flex-1 flex-row items-center gap-1 ${dense() ? "min-h-9" : "min-h-[46px]"}`}>
+      <Round icon="x" label={t("voice.cancel")} onPress={cancel} />
       <If
         when={listening()}
         else={
@@ -178,14 +179,14 @@ export function VoiceBar(props: { voice: Voice }) {
             when={phase() === "writing"}
             else={
               <>
-                <Text role="alert" class="shrink flex-1 py-2 pr-2 text-[15px] leading-5 text-foreground">{t(`voice.${phase() as Problem}`)}</Text>
+                <Text role="alert" class={`shrink flex-1 px-2 py-1.5 leading-5 text-foreground ${dense() ? "text-sm" : "text-[15px]"}`}>{t(`voice.${phase() as Problem}`)}</Text>
                 <If when={phase() === "failed" || phase() === "no_credits"}><Chip solid label={t("common.retry")} onPress={() => void write()} /></If>
                 <If when={phase() === "silent" || phase() === "microphone"}><Chip solid label={t("voice.again")} onPress={start} /></If>
                 <If when={phase() === "denied" && settings()}><Chip solid label={t("voice.settings")} onPress={() => void AppSettings.open()} /></If>
               </>
             }
           >
-            <Text accessibilityLiveRegion="polite" class="shrink flex-1 text-[16px] text-muted-foreground">{t("voice.writing")}</Text>
+            <Text accessibilityLiveRegion="polite" class={`shrink flex-1 px-2 text-muted-foreground ${dense() ? "text-[15px]" : "text-base"}`}>{t("voice.writing")}</Text>
           </If>
         }
       >
@@ -200,8 +201,8 @@ export function VoiceBar(props: { voice: Voice }) {
           onMessage={({ data }) => hear(data)}
           onError={() => fail("microphone")}
         />
-        <Text accessibilityLabel={t("voice.listening")} class="w-12 text-right text-[15px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>{clock(seconds())}</Text>
-        <IconButton icon="check" label={t("voice.done")} disabled={phase() !== "recording"} onPress={finish} tint="tint-white" fill="primary" class="ml-2 h-[46px] w-[46px]" />
+        <Text accessibilityLabel={t("voice.listening")} class={`w-12 pr-2 text-right text-muted-foreground ${dense() ? "text-[13px]" : "text-[15px]"}`} style={{ fontVariant: ["tabular-nums"] }}>{clock(seconds())}</Text>
+        <Round icon="check" label={t("voice.done")} look="solid" disabled={phase() !== "recording"} onPress={finish} />
       </If>
     </View>
   );

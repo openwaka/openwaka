@@ -476,7 +476,7 @@ test("a thread reply that Slack refuses says why each time it is pressed and add
   assert.equal(await press(), "Nothing was posted. <#CROOM> is archived.");
   f.room.archived = false;
   f.room.unavailable = "channel_not_found";
-  for (let i = 0; i < 2; i++) assert.equal(await press(), "Nothing was posted. Setall isn't in <#CROOM>. Invite @Waka there, then press the button again.");
+  for (let i = 0; i < 2; i++) assert.equal(await press(), "Nothing was posted. Setall isn't in <#CROOM>. Invite <@UBOT> there, then press the button again.");
   f.room.unavailable = "ratelimited";
   assert.equal(await press(), "I couldn't post the draft. You can retry from the review card.");
   assert.equal(f.told().length, 4);

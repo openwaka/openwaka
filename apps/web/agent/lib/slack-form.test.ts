@@ -190,7 +190,7 @@ test("answers that are posted while Setall cannot continue ask for a mention, no
   await f.press();
   await f.submit();
   assert.equal(f.all("chat.postMessage").length, 2);
-  assert.match(f.all("chat.postEphemeral")[0].text, /Mention Setall/);
+  assert.match(f.all("chat.postEphemeral")[0].text, /Mention <@UBOT>/);
 });
 
 test("anyone answers remain in thread history without waking Setall, only while the room and member qualify", async t => {

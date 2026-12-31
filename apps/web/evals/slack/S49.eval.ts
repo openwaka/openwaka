@@ -58,7 +58,7 @@ export default defineEval<typeof config>({
       const help = async (thread?: string) => {
         const start = f.accepted.length, count = f.models.length, debit = await cost(), credit = await balance();
         await f.message("help", { channel: f.rooms.dm, thread });
-        f.check(f.accepted.length === start + 1 && f.accepted[start].text === slackHelp("zh") && f.models.length === count &&
+        f.check(f.accepted.length === start + 1 && f.accepted[start].text === slackHelp("zh", f.users.bot) && f.models.length === count &&
           await cost() === debit && await balance() === credit, "Chinese team DM help is free");
       };
       await help();

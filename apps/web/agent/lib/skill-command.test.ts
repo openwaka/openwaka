@@ -30,7 +30,7 @@ test("Slack rewrites only the current message addressed to the verified bot", as
     history + envelope(instruction + "\n\ntoday"));
   assert.equal(await applySkillCommand(history + envelope(slackSkillText("report", "today")), "org", "slack", list),
     history + envelope(instruction + "\n\ntoday"), "the text copied from Skills works even when Slack keeps the name as text");
-  assert.equal(await applySkillCommand(history + envelope("@Setall /report today"), "org", "slack", list),
+  assert.equal(await applySkillCommand(history + envelope("@Waka /report today"), "org", "slack", list),
     history + envelope(instruction + "\n\ntoday"));
   for (const text of ["@SetallBot /report", "<@OTHER> /report <@U123>", "/report", "hey <@U123> /report", "@Wakanda /report"]) {
     assert.equal(await applySkillCommand(history + envelope(text), "org", "slack", list), history + envelope(text));

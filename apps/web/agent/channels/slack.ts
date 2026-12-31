@@ -253,7 +253,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   const withHistory = async (result: NonNullable<SlackMentionResult>) => {
     store.sender = result.auth?.attributes;
     if (isDirectMessage && !ctx.edit && !message.attachments?.length && isSlackHelp(message.text, connection.botUserId)) {
-      await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId)) });
+      await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId), connection.botUserId) });
       captureProductEvent("waka_help_opened", { userId: sender && "member" in sender ? sender.member.userId : null, orgId, source: "slack", key: JSON.stringify([orgId, channelId, message.ts]) }, { surface: "direct_message", channel: "slack" });
       return null;
     }
@@ -877,10 +877,10 @@ const FORM_UNCONFIRMED: Record<Locale, string> = {
 };
 
 const FORM_STALLED: Record<Locale, string> = {
-  en: "Your answers are in the thread, but Setall couldn't continue. Mention Setall there to pick it up.",
-  zh: "你的答案已经发到话题里，但 Setall 没能接着处理。请在话题里 @Waka 让它继续。",
-  "pt-BR": "Suas respostas estão na conversa, mas a Setall não conseguiu continuar. Mencione a Setall lá para retomar.",
-  de: "Ihre Antworten stehen im Thread, aber Setall konnte nicht weitermachen. Erwähnen Sie Setall dort, um fortzufahren.",
+  en: "Your answers are in the thread, but Setall couldn't continue. Mention @Setall there to pick it up.",
+  zh: "你的答案已经发到话题里，但 Setall 没能接着处理。请在话题里 @Setall 让它继续。",
+  "pt-BR": "Suas respostas estão na conversa, mas a Setall não conseguiu continuar. Mencione a @Setall lá para retomar.",
+  de: "Ihre Antworten stehen im Thread, aber Setall konnte nicht weitermachen. Erwähnen Sie @Setall dort, um fortzufahren.",
 };
 
 /** Returns what to tell the person privately, or nothing when the answers arrived and Waka went on. */
@@ -987,7 +987,7 @@ const slack = slackChannel({
       console.warn("Slack form submission failed");
       await requestSlack(connection, "chat.postEphemeral", {
         channel: form.channelId, thread_ts: form.threadTs, user: event.user.id,
-        text: notice[await slackTeamLocale(connection.organizationId)],
+        text: notice[await slackTeamLocale(connection.organizationId)].replace("@Setall", `<@${connection.botUserId}>`),
       }).catch(() => {});
     })());
   },

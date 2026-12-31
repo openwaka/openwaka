@@ -47,7 +47,7 @@ function slackBody(text: string) {
   const bot = /\n<bot>\nid: ([A-Z0-9_]+)\n/.exec(text.slice(current, start))?.[1];
   const bodyStart = start + "\n<content>\n".length;
   const bodyEnd = text.length - "\n</content>\n</slack_message>".length;
-  // Slack can leave the app mention as plain text under either name.
+  // Slack may leave a copied @Setall or legacy @Waka mention as plain text.
   const mention = /^(?:<@([A-Z0-9_]+)(?:\|[^>\n]+)?>|@Setall|@Waka)\s+/.exec(text.slice(bodyStart, bodyEnd));
   if (!mention || (mention[1] && mention[1] !== bot)) return null;
   return { prefix: text.slice(0, bodyStart), body: text.slice(bodyStart + mention[0].length, bodyEnd), suffix: text.slice(bodyEnd) };

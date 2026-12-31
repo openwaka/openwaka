@@ -22,7 +22,7 @@ const copy = {
   en: {
     on: "Turn on", later: "Not now", title: "Turn on outside access?", cancel: "Cancel",
     card: "USER from outside your team asked Setall in CHANNEL:", open: "Open the message", added: "USER added Setall to this channel.",
-    cost: "This turns on “Who can prompt → + External”. Questions from outside—including follow-ups without @Waka for 7 days after a teammate's last @Waka mention—use your team’s credits, and Setall replies directly in the thread where everyone can see it. Guests can manage only Docs they create here. Public links are read-only.",
+    cost: "This turns on “Who can prompt → + External”. Questions from outside—including follow-ups without @Setall for 7 days after a teammate's last @Setall mention—use your team’s credits, and Setall replies directly in the thread where everyone can see it. Guests can manage only Docs they create here. Public links are read-only.",
     adminOnly: "Only admins of the team that added Setall can decide this.",
     unavailable: "I can’t verify admin or channel access. No settings changed.",
     already: "Outside access is already on.", accepted: "turned on outside access.", declined: "chose Not now.",
@@ -30,7 +30,7 @@ const copy = {
   zh: {
     on: "开启", later: "暂不开启", title: "开启外部提问？", cancel: "取消",
     card: "团队外的 USER 在 CHANNEL 问了 Setall：", open: "查看原消息", added: "Setall 是 USER 加进这个频道的。",
-    cost: "这会开启「谁能提问 → + 外部成员」。外部提问（含内部同事最后一次 @Waka 后 7 天内对方不 @ 的追问）都会消耗团队额度，Setall 会直接在话题里回复，频道内所有人可见。外部人员只能管理自己在该频道新建的文档，公开链接只读。",
+    cost: "这会开启「谁能提问 → + 外部成员」。外部提问（含内部同事最后一次 @Setall 后 7 天内对方不 @ 的追问）都会消耗团队额度，Setall 会直接在话题里回复，频道内所有人可见。外部人员只能管理自己在该频道新建的文档，公开链接只读。",
     adminOnly: "只有接入 Setall 的团队管理员才能决定是否开启。",
     unavailable: "无法确认管理员或频道权限，设置未变。",
     already: "外部提问已开启。", accepted: "已开启外部提问。", declined: "选择了暂不开启。",
@@ -38,7 +38,7 @@ const copy = {
   "pt-BR": {
     on: "Ativar", later: "Agora não", title: "Ativar o acesso externo?", cancel: "Cancelar",
     card: "USER, de fora da sua equipe, perguntou à Setall em CHANNEL:", open: "Abrir a mensagem", added: "USER adicionou a Setall a este canal.",
-    cost: "Isto ativa “Quem pode chamar → + Externos”. Perguntas de fora (incluindo respostas sem @Waka por 7 dias após a última menção de um membro interno) usam créditos da equipe, e a Setall responde diretamente na conversa para todos no canal. Externos só gerenciam os Docs que criaram neste canal. Links públicos permitem apenas leitura.",
+    cost: "Isto ativa “Quem pode chamar → + Externos”. Perguntas de fora (incluindo respostas sem @Setall por 7 dias após a última menção de um membro interno) usam créditos da equipe, e a Setall responde diretamente na conversa para todos no canal. Externos só gerenciam os Docs que criaram neste canal. Links públicos permitem apenas leitura.",
     adminOnly: "Só administradores da equipe que adicionou a Setall podem decidir isso.",
     unavailable: "Não consegui confirmar as permissões do administrador ou do canal. Nada mudou.",
     already: "O acesso externo já está ativo.", accepted: "ativou o acesso externo.", declined: "escolheu Agora não.",
@@ -46,7 +46,7 @@ const copy = {
   de: {
     on: "Aktivieren", later: "Jetzt nicht", title: "Externen Zugriff aktivieren?", cancel: "Abbrechen",
     card: "USER (nicht aus Ihrem Team) hat Setall in CHANNEL gefragt:", open: "Nachricht öffnen", added: "USER hat Setall zu diesem Kanal hinzugefügt.",
-    cost: "Damit aktivieren Sie „Wer darf fragen → + Extern“. Fragen von außen (auch Nachfragen ohne @Waka für 7 Tage nach der letzten @Waka-Erwähnung eines Teammitglieds) verbrauchen Teamguthaben, und Setall antwortet direkt im Thread für alle sichtbar. Externe verwalten nur eigene Docs aus diesem Kanal. Öffentliche Links erlauben nur das Lesen.",
+    cost: "Damit aktivieren Sie „Wer darf fragen → + Extern“. Fragen von außen (auch Nachfragen ohne @Setall für 7 Tage nach der letzten @Setall-Erwähnung eines Teammitglieds) verbrauchen Teamguthaben, und Setall antwortet direkt im Thread für alle sichtbar. Externe verwalten nur eigene Docs aus diesem Kanal. Öffentliche Links erlauben nur das Lesen.",
     adminOnly: "Nur Admins des Teams, das Setall hinzugefügt hat, können das entscheiden.",
     unavailable: "Ich konnte die Admin- oder Kanalrechte nicht bestätigen. Nichts wurde geändert.",
     already: "Der externe Zugriff ist bereits aktiv.", accepted: "hat den externen Zugriff aktiviert.", declined: "hat „Jetzt nicht“ gewählt.",
@@ -168,7 +168,7 @@ async function askAdmins(app: SlackWebhookConnection, request: Target, locale: L
     .then(r => typeof r.permalink === "string" ? `<${r.permalink}|${labels.open}>` : "").catch(() => "");
   const text = [
     labels.card.replace("USER", `<@${request.asker}>`).replace("CHANNEL", `<#${request.channelId}>`),
-    request.question && "> " + request.question, link, inviter && labels.added.replace("USER", `<@${inviter}>`), labels.cost,
+    request.question && "> " + request.question, link, inviter && labels.added.replace("USER", `<@${inviter}>`), labels.cost.replaceAll("@Setall", `<@${app.botUserId}>`),
   ].filter(Boolean).join("\n");
   const reached = (await Promise.all((await teamAdmins(app)).map(async recipient => {
     const dm = { ...request, recipient };
@@ -273,7 +273,7 @@ export async function handleSlackAccessAction(
   const policy = await resolveSlackChannelPolicy(orgId, slackTeamId, channelId);
   if (!policy.enabled || !policy.workspaceAllowExternal || !await joinedExternalChannel(app, channelId)) return unavailable();
   // Another admin may have just turned it on here, so a decision in the thread never asks to repeat the question.
-  const alreadyOn = () => update(inThread ? notice.enabled[locale] : labels.already);
+  const alreadyOn = () => update(inThread ? notice.enabled[locale].replace("USER", app.botUserId) : labels.already);
   if (policy.allowExternalPrompt) return alreadyOn();
   const decided = (outcome: string) => update(`<#${channelId}> · <@${user}> ${outcome}`);
   if (action === LATER) {
@@ -294,7 +294,7 @@ export async function handleSlackAccessAction(
   if ("alreadyOn" in saved) return alreadyOn();
   const [{ question, noticeTs: found }] = await Promise.all([waitingQuestion(app, request), !inThread && decided(labels.accepted)]);
   const noticeTs = inThread ? ts : found;
-  const text = notice[question ? "enabled" : "askAgain"][locale];
+  const text = notice[question ? "enabled" : "askAgain"][locale].replace("USER", app.botUserId);
   await (noticeTs
     ? requestSlack(app, "chat.update", { channel: channelId, ts: noticeTs, text, blocks: [] })
     : requestSlack(app, "chat.postMessage", { channel: channelId, thread_ts: threadTs, text }));

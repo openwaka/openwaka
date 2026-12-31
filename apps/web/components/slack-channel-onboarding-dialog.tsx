@@ -12,7 +12,7 @@ import { joinSlackChannels, readPublicSlackChannels } from "@/lib/api/real-clien
 import { useLocale } from "@/lib/i18n";
 
 type Channel = { id: string; name: string; topic: string; numMembers: number; isMember: boolean; isExternal: boolean };
-const invite = "/invite @Waka";
+const invite = "/invite @Setall";
 
 export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoined, surface }: {
   surface: "setup" | "channels" | "settings";

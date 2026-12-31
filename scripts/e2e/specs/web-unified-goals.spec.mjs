@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir, copyFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { startFakeSlack } from "../fake-slack.mjs";
 import { seedDocHtml, test } from "../harness.mjs";

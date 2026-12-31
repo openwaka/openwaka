@@ -431,11 +431,14 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const { full } = useRail();
   const rows = isMobile || full;
   const { afterSheet } = useChatWorkspace();
-  const { skillsNav } = useSkillsWorkspace();
+  const { skillsNav: showTree } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
   const chatPage = pathname === "/chat";
   const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
   const { orgId, setupRequired, goals, activity, unifiedGoals, pluginPreview } = useWorkbenchOrg();
+  // Avoid a temporary second search field before the team loads. Detail pages keep the file tree.
+  const showSkillTree = skillsPage && (pathname !== "/skills" || (!!orgId && !pluginPreview));
+  const skillsNav = showTree && showSkillTree;
   const navigation = pluginPreview ? NAV_CONFIG.map((item): NavItemConfig => item.key === "connector"
     ? { ...item, titleKey: "pluginDirectory", shortKey: "pluginDirectory" }
     : item) : NAV_CONFIG;
@@ -510,7 +513,7 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
         )}
       </Sidebar>
 
-      {!rows && open && (settings || skillsPage) ? (
+      {!rows && open && (settings || showSkillTree) ? (
         <SecondColumn
           aria-label={t(settings ? "navSettings" : "skillsTitle")}
           className={cn("sticky top-0 hidden h-svh shrink-0 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex", settings ? "w-50 gap-0.5 p-3" : "w-62")}

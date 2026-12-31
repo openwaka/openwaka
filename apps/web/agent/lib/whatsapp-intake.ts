@@ -109,10 +109,10 @@ export async function whatsappIntake(input: { waUserId: string; text: string; ha
 }
 
 function whatsappAvailabilityNotice(market: string | null, origin: string | null, organizationId?: string): string {
-  const channelsUrl = new URL(organizationId ? withOrg("/channels", organizationId) : "/channels", origin ?? "https://openwaka.com");
+  const channelsUrl = new URL(organizationId ? withOrg("/channels", organizationId) : "/channels", origin ?? "https://setall.com");
   const message = market === "CN"
-    ? "这个号码暂不支持 WhatsApp AI 对话。前往 Open Setall 官网选择其他聊天应用。"
-    : "WhatsApp AI chat is unavailable for this number. Visit Open Setall to choose another chat app.";
+    ? "这个号码暂不支持 WhatsApp AI 对话。前往 Setall 官网选择其他聊天应用。"
+    : "WhatsApp AI chat is unavailable for this number. Visit Setall to choose another chat app.";
   return message + "\n" + channelsUrl.href;
 }
 

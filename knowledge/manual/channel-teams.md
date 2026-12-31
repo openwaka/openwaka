@@ -25,7 +25,7 @@ Allow access to channel member lists on install or update. Unverified channels g
 
 Eligible employees join as Teams-only members on first use unless an admin limits **Chat apps** access to [existing members or chosen people](who-can-use-waka.md).
 
-After removal, departure or account deletion, Teams won’t add you back. Ask an admin for an invite.
+Leaving, removal or account deletion while Teams is connected stops auto-join. Ask for a new invite.
 
 In the preview for external groups and channels, including shared channels, only employee members can ask **@Setall** text questions. Setall must verify everyone.
 

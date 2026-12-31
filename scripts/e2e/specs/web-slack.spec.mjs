@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
+import { copy } from "../copy.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
 import { seedDocPdf, test, waitFor } from "../harness.mjs";
 
@@ -809,14 +810,15 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     const join = envelope({ type: "member_joined_channel", user: "UBOT", channel, channel_type: "C", team: followTeam });
     await signedPost(join);
     const greeting = await waitFor(() => posts((message) => message.channel === channel)[0], { message: "the channel greeting" });
-    t.assert.match(greeting.text, /^Hi, I'm Setall/);
+    const hello = `Hi, I'm ${copy.en.appName}, `;
+    t.assert.ok(greeting.text.startsWith(hello), greeting.text);
     t.assert.equal(greeting.thread_ts, undefined);
     await signedPost(join, { "x-slack-retry-num": "1" });
     await receive({ type: "member_joined_channel", user: "UFIRST", channel, channel_type: "C", team: followTeam });
     await t.query('UPDATE organization SET "replyLanguage" = $1 WHERE id = $2', ["zh", team.id]);
     await receive({ type: "member_joined_channel", user: "UBOT", channel: "CCHINESE", channel_type: "C", team: followTeam });
     const chinese = await waitFor(() => posts((message) => message.channel === "CCHINESE")[0], { message: "the Chinese greeting" });
-    t.assert.match(chinese.text, /^大家好，我是 Setall/);
+    t.assert.ok(chinese.text.startsWith(`大家好，我是 ${copy.zh.appName}，`), chinese.text);
     t.assert.equal(posts((message) => message.channel === channel).length, 1);
     t.assert.equal(modelRequests.length, 0, "the greeting calls no model");
     await t.query('UPDATE organization SET "replyLanguage" = NULL WHERE id = $1', [team.id]);
@@ -871,7 +873,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     await waitFor(() => modelRequests.find((request) => request.includes("Lunch at noon?")), { timeout: 50_000, message: "the chatter's model call" });
     // The shared session keeps the greeting, first question, answer and chatter in order.
     const chatterInput = fullPrompts.find((prompt) => prompt.includes("Lunch at noon?"));
-    const order = ["Hi, I'm Setall", "Setall, what can you do?", ANSWER, "Lunch at noon?"].map((text) => chatterInput.indexOf(text));
+    const order = [hello, "Setall, what can you do?", ANSWER, "Lunch at noon?"].map((text) => chatterInput.indexOf(text));
     t.assert.ok(order.every((index, position) => index >= 0 && (position === 0 || index > order[position - 1])), `thread history in order: ${order}`);
     await waitFor(async () => await credits() < billedBefore, { message: "the quiet turn to be billed" });
     t.assert.deepEqual((await billedMembers()).sort(), [first.userId, second.userId].sort(), "each member runs as themselves");

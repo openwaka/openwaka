@@ -1,3 +1,4 @@
+import { copy } from "../copy.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
 import { seedDocHtml, test } from "../harness.mjs";
 
@@ -87,7 +88,7 @@ test("Slack Marketplace installs without an account and signs the installer in",
     const other = await t.page(null);
     await other.goto(web.url + "/api/slack/install");
     await other.getByRole("link", { name: "Allow", exact: true }).click();
-    await other.getByRole("alert").filter({ hasText: "already connected to a Setall team" }).waitFor();
+    await other.getByRole("alert").filter({ hasText: copy.en.loginSlackWorkspaceTaken }).waitFor();
     t.assert.equal((await other.context().cookies()).some(({ name }) => name.includes("session_token")), false);
     await t.screenshot(other, "slack-workspace-taken", { caption: "A second person installing into a workspace that already has a team is not signed in." });
 
@@ -186,7 +187,7 @@ test("Slack Marketplace continues through sign-in, team selection and Slack cons
     const member = await t.member(admin, team);
     const visitor = await t.page(member);
     await visitor.goto(web.url + login);
-    await visitor.getByText("Ask a team admin (Workspace admin) to add Setall to Slack.", { exact: true }).waitFor();
+    await visitor.getByText(copy.en.slackAskAdmin.replace("{admin}", "a team admin (Workspace admin)"), { exact: true }).waitFor();
     t.assert.equal(await visitor.getByRole("link", add).count(), 0);
     await t.team(admin, "Product team");
     const picker = await t.page(admin);

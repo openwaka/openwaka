@@ -4,6 +4,7 @@ import { fixture } from "./fixture";
 import { readFile } from "node:fs/promises";
 import { digest } from "./slack-api";
 import { checkHistoryLimits } from "./companions";
+import { unknownFigures } from "../shared/checks";
 
 export default defineEval<typeof config>({
   description: "Find a two-day-old reply thread, calculate weighted margin and read a PDF notice period.",
@@ -38,6 +39,7 @@ export default defineEval<typeof config>({
         c.input.filePath === "/tmp/waka-slack-files/" + files[1].id + "/master-msa.pdf" ||
         c.name === "bash" && /60[ -]+days/i.test(JSON.stringify(c.output)))), "read the actual PDF or extract its notice clause");
       f.check(Array.from(reply.matchAll(/(\d+(?:\.\d+)?)\s*%/g)).some(m => Math.abs(Number(m[1]) - margin) <= 0.01), "weighted margin within 0.01 percentage point");
+      f.check(unknownFigures(reply, [...rows.flat(), total(0), total(1)]), "every stated figure is in the sheet or its total", []);
       f.check(/\b60[\s-]+(?:calendar )?days?\b/i.test(reply), "PDF notice period");
       await checkHistoryLimits(f);
     });

@@ -5,6 +5,7 @@ import {
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { notifyCreditBalance } from "../../lib/api/billing-balance";
+import { keepVideoResult } from "./aisa-video-delivery";
 import { record, type MemberAuth } from "./tool-support";
 import { MAX_CHARGE_MICROS, ensureChargeAnchor, sendSpendNotification, turnChargeAnchor, writeChargeRow } from "./turn-credits";
 
@@ -118,6 +119,7 @@ export async function settleAisaAsyncJob(input: {
   jobId: string;
   chargedMicros: number | "invalid";
   source: "chat" | "background";
+  data?: unknown;
   /** The row's next read when a post was read. A post submitted or rescheduled since then is left alone. */
   nextPollAt?: Date | null;
 }, notify = notifyCreditBalance): Promise<AisaSettleOutcome> {
@@ -135,6 +137,10 @@ export async function settleAisaAsyncJob(input: {
       if (input.nextPollAt && job.nextPollAt?.getTime() !== input.nextPollAt.getTime()) return { outcome: "already_closed" as const };
       if (job.status !== "pending" || !await closeAisaAsyncJob(tx, jobId, BigInt(chargedMicros))) return { outcome: "already_closed" as const };
       const charge = billingEnabled() && chargedMicros > 0 ? await chargeJob(tx, job, chargedMicros) : undefined;
+      if (job.anchorMessageId && jobId.startsWith("video_task_")) {
+        // A missing channel secret must never prevent the charge. A database failure rolls back both writes.
+        await keepVideoResult(tx, jobId, input.data, chargedMicros);
+      }
       return { outcome: "settled" as const, job, charge };
     });
     if (result.outcome === "orphan") {

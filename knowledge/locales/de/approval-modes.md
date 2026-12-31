@@ -39,6 +39,7 @@ Wer ein Konto nutzen darf, sieht die Einstellungen seiner Tools. Ändern können
 - Oder wählen Sie auf einer Karte **Dieses Tool immer genehmigen**. Damit steht das Tool auf diesem Konto auf Auto.
 - Oder bitten Sie im Chat: „Schalte Erstattungen in unserem Shop-Konto aus.“ Waka zeigt die Änderung und führt sie nach Ihrer Freigabe aus.
 - Um eine Aktion vorab zu prüfen, sagen Sie „Lass mich das zuerst freigeben“. Waka fragt dann, auch bei einem Tool auf Auto.
+- Prüfen Sie vor einer E-Mail-Antwort Empfänger, Betreff (falls vorhanden) und Text. Bei einer Einladung über Google Kalender zeigt die Karte Kalender, Uhrzeit und den Empfängerkreis der Benachrichtigung. Das können auch nur Gäste sein, die Google Kalender nicht nutzen.
 
 ## Grenzen
 

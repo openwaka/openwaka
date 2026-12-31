@@ -39,6 +39,7 @@ Quem pode usar uma conta vê as configurações das ferramentas dela. Só quem [
 - Ou escolha **Sempre aprovar esta ferramenta** em um cartão. Isso define a ferramenta como Auto naquela conta.
 - Ou peça no chat: “Desative os reembolsos na conta da nossa loja.” A Waka mostra a mudança e a faz depois da sua aprovação.
 - Para conferir uma ação antes, diga “deixe eu aprovar primeiro”. A Waka pergunta, mesmo para uma ferramenta em Auto.
+- Ao responder a um e-mail, confira os destinatários, o assunto, se houver, e o texto. Para um convite do Google Agenda, confira a agenda, o horário e quem receberá a notificação. A opção pode incluir apenas quem não usa o Google Agenda.
 
 ## Limites
 

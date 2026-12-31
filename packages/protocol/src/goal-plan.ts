@@ -36,7 +36,7 @@ export const goalSharedNotice: Record<Locale, string> = {
   de: "Das ganze Team kann dieses Ziel lesen: den Chat, die Dateien und alles, was ich dafür finde.",
 };
 
-/** What a check can cost, in credits: most cost less. Used until a goal has checks of its own to go by. */
+/** Reference cost for a new plan and the minimum cost used to estimate remaining checks. Never a charge. */
 export const GOAL_CHECK_CREDITS = 500;
 
 const capNote: Record<Locale, { covers: string; short: string; first: string }> = {

@@ -26,6 +26,7 @@ Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre
 
 - Prüfen Sie beim Verbinden oder erneuten Verbinden den Teamnamen. Sind Sie in Waka mit einem anderen Konto angemeldet, wechseln Sie zuerst das Konto.
 - Nennen Sie das Konto beim Namen, wenn es darauf ankommt: „Poste das auf dem EU-Shop-Konto“.
+- Wenn Gmail die gewünschte Absenderadresse durch die Adresse des Postfachs ersetzen könnte, nennt Waka Ihnen diese Adresse und lässt Sie vor der Freigabe wählen. Sie können bestätigen, dass die gewünschte Adresse ein verifizierter Alias ist.
 - Unter **Zugriff** Personen per Name oder E-Mail auswählen und speichern oder Waka per DM bitten. **Ganzes Team** mit **Mit ganzem Team teilen** bestätigen. Sie und Admins können die Freigabe ändern.
 - Bei einem mit Ihnen geteilten Konto sehen Sie, wem es gehört, und können die Tool-Berechtigungen lesen. **Aus meiner Liste entfernen** oder eine Bitte im Direktchat beendet Ihren Zugriff.
 - Passt mehr als ein Konto und ist die Wahl wichtig, fragt Waka, welches er nutzen soll.

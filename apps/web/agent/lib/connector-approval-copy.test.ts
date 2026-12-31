@@ -560,3 +560,57 @@ test("Slack and Teams show the localized reason before the contents and keep the
     }
   }
 });
+
+test("mail replies and calendar notices explain what will happen without changing the call", () => {
+  const mail = { actionId: "gmail.reply_to_thread", input: { thread_id: "thread-314", to: "reader@example.test", body: "How is Tuesday?" } };
+  const event = { actionId: "googlecalendar.create_event", input: { calendarId: "primary", sendUpdates: "all", event: {
+    summary: "Product demo", start: { dateTime: "2027-01-05T10:00:00+08:00", timeZone: "Asia/Shanghai" },
+    end: { dateTime: "2027-01-05T10:30:00+08:00", timeZone: "Asia/Shanghai" }, attendees: [{ email: "reader@example.test" }] } } };
+  const original = structuredClone([mail, event]);
+  for (const [language, reply, calendar, all, title, start] of [
+    ["en", "Reply in the original email thread", "Default calendar", "Notify all guests", "Title", "Start"],
+    ["zh", "回复原邮件", "默认日历", "通知所有受邀人", "标题", "开始"],
+    ["pt-BR", "Responder na conversa original", "Agenda padrão", "Notificar todos os convidados", "Título", "Início"],
+    ["de", "Im ursprünglichen E-Mail-Verlauf antworten", "Standardkalender", "Alle Gäste benachrichtigen", "Titel", "Beginn"],
+  ] as const) {
+    for (const channel of ["waka-web", "waka-teams", "waka-slack", "waka-whatsapp"]) {
+      const text = singlePrompt({ ...mail, language, reason: "outside" }, channel);
+      for (const part of [reply, mail.input.to, mail.input.body, reasonCopy.outside[language]]) assert.ok(text.includes(part), text);
+      assert.doesNotMatch(text, /thread id|thread-314/);
+      const invite = singlePrompt({ ...event, language }, channel);
+      for (const part of [calendar, all, title + ": Product demo", start + ": 2027-01-05 10:00 (UTC+08:00), Asia/Shanghai", "10:30", mail.input.to]) {
+        assert.ok(invite.includes(part), part + " in " + invite);
+      }
+      assert.doesNotMatch(invite, /calendar id|send updates|primary/);
+    }
+    const batch = batchPrompt({ service: "gmail", scope: "team", language, items: [
+      { actionId: "gmail.send_email", input: { to: "other@example.test", subject: "Next steps", body: "Welcome" } }, mail,
+    ] }, "waka-web");
+    assert.ok(batch.includes(reply) && batch.includes("Next steps") && !batch.includes("thread-314"), batch);
+    assert.ok(reviewText({ ...mail, language }).includes(reply));
+  }
+  assert.deepEqual([mail, event], original);
+});
+
+test("calendar notices distinguish non-Google guests, no updates, custom calendars and unexpected values", () => {
+  const render = (send_updates: string, calendar_id = "Operations") =>
+    singlePrompt({ actionId: "googlecalendar.patch_event", input: { calendar_id, send_updates, eventId: "meeting-2" } }, "waka-web");
+  const external = render("externalOnly");
+  assert.match(external, /Notify only guests who do not use Google Calendar/);
+  assert.match(external, /Calendar: Operations/);
+  assert.doesNotMatch(external, /Default calendar|externalOnly/);
+  assert.match(render("none"), /Do not notify guests/);
+  assert.match(render("future"), /Notifications: future/);
+  assert.match(render("all"), /meeting-2/);
+  assert.match(singlePrompt({ actionId: "sheets.update", input: { calendar_id: "primary", sendUpdates: "all" } }, "waka-web"), /calendar id: primary/);
+});
+
+test("thread labels keep the supplied subject and leave other kinds of conversation alone", () => {
+  const input = { subject: "Notes", threadId: "t123", to: "a@example.test", body: "See you" };
+  const shown = singlePrompt({ actionId: "gmail.reply", language: "zh", input }, "waka-web");
+  assert.match(shown, /主题: Notes/);
+  assert.doesNotMatch(shown, /t123/);
+  for (const actionId of ["slack.reply", "gmail.delete_thread", "sheets.update"]) {
+    assert.match(singlePrompt({ actionId, input }, "waka-web"), /thread id: t123/);
+  }
+});

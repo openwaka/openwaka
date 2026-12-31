@@ -118,7 +118,7 @@ The two-turn [workspace email recall case](../apps/web/evals/workspace/conversat
 
 Run `pnpm evals proactivity --strict` with a development `AI_GATEWAY_API_KEY` to check research depth and the next step after an SEO audit. These two prompt-level cases use the local Setall instructions and configured model (`WAKA_MODEL` can override the default). They give the model in-memory web pages, search results, an audit and a GitHub write tool, and check its first reply and tool calls. No website or GitHub account is contacted.
 
-To add a case, create a `*.eval.ts` file under [apps/web/evals/](../apps/web/evals/) and default-export `defineEval({ async test(t) { … } })` from `eve/evals`, or an array of cases. Use `t.send()` for the first turn and `first.session.send()` for a follow-up. Assert on each turn and call `t.succeeded()`. Run `evals:list` to see its path-derived ID, then pass the ID to `pnpm evals`.
+To add a case, create a `*.eval.ts` file under [apps/web/evals/](../apps/web/evals/) and default-export `defineEval({ async test(t) { … } })` from `eve/evals`, or an array of cases. Use `t.send()` for the first turn and `first.session.send()` for a follow-up. Assert on each turn and call `t.succeeded()`. The judge sees only the facts and evidence that the case passes, so include everything the request itself names, such as a ticker or a provider. After a calculation, check the figures around the result too with [`unknownFigures`](../apps/web/evals/shared/checks.ts), because two wrong totals can still give the right ratio. Run `evals:list` to see its path-derived ID, then pass the ID to `pnpm evals`.
 
 ### Proactive evals
 

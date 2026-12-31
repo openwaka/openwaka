@@ -38,6 +38,8 @@ The [policy store](../packages/db/src/service-tool-policy.ts) keeps every tool s
 
 ## Connectors
 
+[Approval copy](../apps/web/agent/lib/connector-approval-copy.ts) labels replies in the original email thread. It shows the recipient and subject when supplied, without a separate mailbox read. A Google Calendar event identifies the default calendar or names a specific one. The [notification setting](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert) distinguishes all guests, guests who do not use Google Calendar, and none. This is independent of the outside-company warning. Only the review text changes. Selection, approval matching and execution still use the full inputs.
+
 A connector is an authorized account at a service such as a shop platform, an ad network or a SaaS app. The service catalog, the sign-in flows and the action execution all run on OOMOL's hosted [OpenConnector](https://github.com/oomol-lab/open-connector) service (`https://connector.oomol.com`). Setall keeps the list of accounts per team, decides who may use each one, and calls OOMOL when the agent runs an action.
 
 ### Setup
@@ -341,6 +343,8 @@ There is no team-wide setting. [`needsActionApproval`](../apps/web/agent/integra
 | `integration_manage`, `share_account` | Under the same condition, by its `sharing` value: shares the requester's own account with specific teammates (`share`), removes a teammate's shared account from the requester's list (`leave_shared`), changes team ownership, removes a teammate, changes external access, or switches [requests in Google comments](google-comments.md) for the requester's own Google Drive account (`comment_requests`) |
 | `integration_connect`, `disconnect` | Requests confirmation before disconnecting an account |
 | `integration_connect`, `connect` or `reconnect` | Connects or reconnects an account when the person asks |
+
+For single actions and batches, the [execution tool](../apps/web/agent/tools/integrations.ts) warns the model that Gmail can silently replace an unverified `fromEmail` with the mailbox address. The connector exposes that address through `gmail.get_profile` but cannot list verified aliases. If the requested sender is uncertain, the model should name the fallback and ask the person to choose before requesting approval. This is guidance for the model. The connector does not validate senders.
 
 Rules enforced in code:
 

@@ -64,6 +64,15 @@ test("new sign-ins prefer native services while existing app connections remain 
   assert.equal(connection({ action: "reconnect", service: "linkedin", source: "oomol", account: "Mine" }, teamsChat).name, "connector_connect");
 });
 
+test("single and batch Gmail actions share the sender warning before approval", () => {
+  const name = "integration_execute";
+  const tool = integrationTools(process.env, undefined, { entries: { connector_execute_action: {}, connector_execute_batch: {} } })![name];
+  const item = { actionId: "gmail.send_email", input: {} };
+  assert.equal(underlyingName({ name, input: item }), "connector_execute_action");
+  assert.equal(underlyingName({ name, input: { service: "gmail", scope: "personal", items: [item, item] } }), "connector_execute_batch");
+  assert.match(tool.description, /Gmail silently falls back.*fromEmail.*gmail\.get_profile.*verified alias.*let the person choose before calling/);
+});
+
 test("a turn registers the five integration tools and omits management for scheduled runs", async t => {
   const previous = process.env;
   process.env = { ...previous, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture" };

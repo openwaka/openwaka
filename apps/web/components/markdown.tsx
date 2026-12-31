@@ -9,8 +9,13 @@ import { endBareUrls } from "@/lib/bare-urls";
  * Render a skill's SKILL.md body as HTML. micromark escapes raw HTML and drops unsafe links such as javascript: by
  * default, so the content may come from other authors or the model.
  */
-export function Markdown({ source, className, variant = "default" }: { source: string; className?: string; variant?: "default" | "document" }) {
-  const html = React.useMemo(() => micromark(endBareUrls(source), { extensions: [gfm()], htmlExtensions: [gfmHtml()] }), [source]);
+export function Markdown({ source, className, variant = "default", inert = false }: {
+  source: string; className?: string; variant?: "default" | "document"; inert?: boolean;
+}) {
+  // A package preview must not fetch remote images or turn publisher text into navigation.
+  const html = React.useMemo(() => inert
+    ? micromark(source, { extensions: [{ disable: { null: ["labelStartImage", "labelStartLink", "autolink"] } }] })
+    : micromark(endBareUrls(source), { extensions: [gfm()], htmlExtensions: [gfmHtml()] }), [source, inert]);
   return (
     <div
       className={cn(

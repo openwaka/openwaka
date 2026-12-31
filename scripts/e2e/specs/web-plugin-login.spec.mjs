@@ -75,11 +75,18 @@ test("plugin login: consent, tool approval, sharing and a separate token on mobi
     await allow.waitFor({ timeout: 45_000 });
     await dialog.getByLabel("lookup_order").waitFor();
     t.assert.equal(await allow.isDisabled(), true);
+    const reads = dialog.getByRole("region", { name: "Marked read-only" });
+    const changes = dialog.getByRole("region", { name: "May delete or undo changes" });
+    t.assert.equal(await reads.getByRole("combobox").count(), 2);
+    t.assert.equal(await reads.getByLabel("lookup_order").inputValue(), "off");
+    t.assert.equal(await changes.getByLabel("cancel_order").inputValue(), "off");
+    await dialog.getByText(/Even read-only tools may incur charges/).waitFor();
     t.assert.equal((await saved()).enabled, false);
     t.assert.equal(await dialog.getByRole("checkbox").isChecked(), false);
     await dialog.getByLabel("lookup_order").selectOption("auto");
     await dialog.getByLabel("cancel_order").selectOption("ask");
     t.assert.equal(await dialog.getByLabel("order_photo").inputValue(), "off");
+    t.assert.equal((await saved()).enabled, false, "selecting tools without saving leaves the service off");
     await t.screenshot(page, "tool-review", { caption: "Allow automatic lookups, ask before cancellation and leave photos and external access off." });
     await allow.click();
     await dialog.waitFor({ state: "hidden" });
@@ -115,6 +122,8 @@ test("plugin login: consent, tool approval, sharing and a separate token on mobi
     await dialog.getByLabel("lookup_order").waitFor();
     t.assert.equal(await allow.isDisabled(), true);
     t.assert.equal(await dialog.evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+    await changes.getByLabel("cancel_order").waitFor();
+    t.assert.ok(await dialog.getByRole("combobox").evaluateAll(fields => fields.every(field => field.value === "off")));
     await t.screenshot(page, "phone-review", { fullPage: false, caption: "The second service has its own choices. All tools start off." });
     await button(dialog, "Cancel").click();
     await button(row(page, "Shipping"), "Change account").waitFor();

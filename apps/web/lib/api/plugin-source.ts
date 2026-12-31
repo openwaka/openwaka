@@ -91,3 +91,14 @@ export async function pluginSource(request: Request) {
   }
   return invalid("Choose one ZIP or GitHub directory.");
 }
+
+/** Reading a skill and installing must refer to the same revision, directory and upload. */
+export function reviewedPlugin(source: Extract<Awaited<ReturnType<typeof pluginSource>>, { form: FormData }>) {
+  const { form } = source;
+  const directory = form.get("directory"), fingerprint = form.get("fingerprint");
+  if (typeof directory !== "string" || typeof fingerprint !== "string" ||
+      form.getAll("directory").length !== 1 || form.getAll("fingerprint").length !== 1 ||
+      (source.kind === "github" && !form.get("commit"))) return json({ error: "preview_required" }, 400);
+  if (source.fingerprint(directory) !== fingerprint) return json({ error: "preview_changed" }, 409);
+  return { directory, fingerprint };
+}

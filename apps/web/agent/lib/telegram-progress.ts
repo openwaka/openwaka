@@ -131,8 +131,8 @@ export async function handleTelegramCallRequested({ data }: { data: CallRequeste
   if (!progress || "callId" in owner || capability.hidden || capability.kind === "control") return;
   delete progress.streamPartId;
   delete progress.streamText;
-  const label = isConnectorTool(capability.name) ? undefined
-    : progress.narration ?? displayLabel(capability.label, capability.name, data.input);
+  const label = progress.narration ?? (isConnectorTool(capability.name) ? undefined
+    : displayLabel(capability.label, capability.name, data.input));
   const status = label ?? toolProgress(capability, data.input, progress.locale ?? "en");
   delete progress.narration;
   await refreshTyping(ctx, progress, capability.name === "send_file" ? "upload_document" : "typing");

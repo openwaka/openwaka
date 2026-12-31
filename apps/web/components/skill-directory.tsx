@@ -14,7 +14,7 @@ import { directorySkills, findSkills, type DirectorySkill } from "@/lib/skill-di
 import { SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
 import { skillChatHref, skillTitle, type ConnectedSkillChannel } from "@/lib/skill-showcase";
 import { useConnectedSkillChannels } from "@/lib/use-connected-channels";
-import { skillHref, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
+import { skillHref, teamSkillFileHref, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
 import { SectionCount } from "./connector-shared";
 import { PageHeader, PageLoadError, SearchInput } from "./page-header";
 import { usePluginCatalog } from "./plugin-catalog";
@@ -107,7 +107,7 @@ function SkillRow({ skill, channels, onOpen }: {
         <SkillChannelLinks channels={channels} name={name} prompt={prompt} source="managed" origin="skill_card" />
       </div>}
     </div>
-    {skill.paths.map(path => <Link key={path} href={skillHref(name, path, !!card)} onNavigate={onOpen} prefetch={false}
+    {skill.paths.map(path => <Link key={path} href={card ? skillHref(name, path, true) : teamSkillFileHref(name, path)} onNavigate={onOpen} prefetch={false}
       className="ml-12 flex items-center gap-1.5 rounded py-1.5 text-2sm text-primary hover:underline [overflow-wrap:anywhere]">
       <FileText className="size-3.5 shrink-0" aria-hidden />{path}
     </Link>)}

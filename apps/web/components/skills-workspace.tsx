@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { SkillUploadDialog } from "@/components/skill-upload-dialog";
 import {
@@ -16,13 +16,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useLocale } from "@/lib/i18n";
-import { isSkillsPath, skillHref } from "@/lib/use-skills";
+import { isSkillsPath, skillHref, skillNameFromPath, teamSkillFileHref } from "@/lib/use-skills";
 
 type Guard = { discard: () => void };
 
 type SkillsWorkspace = {
   /** The drawer and the full sidebar show the skills list instead of the main navigation. */
   skillsNav: boolean;
+  teamOverview: boolean;
   /** The back row was used: the main navigation shows even though the page is a skills page. */
   showMainNav: () => void;
   /** The Skills item of the main navigation was used: the skills list is back. */
@@ -50,13 +51,14 @@ export function useSkillsWorkspace(): SkillsWorkspace {
  */
 export function useOpenSkillFile() {
   const router = useRouter();
+  const { pluginPreview } = useWorkbenchOrg();
   return React.useCallback(
     (name: string, file?: string, managed = false) => {
-      const href = skillHref(name, file, managed);
+      const href = pluginPreview && !managed && file ? teamSkillFileHref(name, file) : skillHref(name, file, managed);
       if (window.location.pathname === skillHref(name)) window.history.pushState(null, "", href);
       else router.push(href);
     },
-    [router],
+    [router, pluginPreview],
   );
 }
 
@@ -77,7 +79,10 @@ export function useUnsavedGuard(dirty: boolean, discard: () => void) {
 export function SkillsWorkspaceProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
-  const { role } = useWorkbenchOrg();
+  const { role, pluginPreview } = useWorkbenchOrg();
+  const query = useSearchParams();
+  const teamOverview = pluginPreview && !!skillNameFromPath(pathname) && !query?.get("file") &&
+    !query?.get("submission") && query?.get("source") !== "managed";
   const onSkillsPage = isSkillsPath(pathname);
   const [mainNav, setMainNav] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
@@ -141,6 +146,7 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
 
   const value = React.useMemo<SkillsWorkspace>(
     () => ({
+      teamOverview,
       skillsNav: onSkillsPage && !mainNav,
       showMainNav: () => setMainNav(true),
       showSkillsNav: () => setMainNav(false),
@@ -149,7 +155,7 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
       confirmLeave,
       setGuard,
     }),
-    [onSkillsPage, mainNav, role, confirmLeave, setGuard],
+    [onSkillsPage, mainNav, role, teamOverview, confirmLeave, setGuard],
   );
 
   const settle = (discard: boolean) => {

@@ -20,6 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { TeamSkillOverview } from "@/components/team-skill-overview";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,8 +49,8 @@ type Edit = { baseText: string; etag: string | null; draft: string };
  */
 export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file: { path: string; size: number }; shadowing?: boolean }) {
   const { t, locale } = useLocale();
-  const { orgId } = useWorkbenchOrg();
-  const { isAdmin, confirmLeave } = useSkillsWorkspace();
+  const { orgId, pluginPreview } = useWorkbenchOrg();
+  const { isAdmin, confirmLeave, teamOverview } = useSkillsWorkspace();
   const invalidateSkills = useInvalidateSkills();
   const { path } = file;
   const isSkillFile = path === SKILL_FILE;
@@ -188,6 +189,35 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
 
   const exportHref = orgId ? orgSkillExportUrl(orgId, skill.name) : undefined;
 
+  const deleteDialog = (
+    <AlertDialog open={confirmDelete} onOpenChange={(open) => (busy === "delete" ? undefined : setConfirmDelete(open))}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("skillsDeleteTitle", { name: skill.name })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("skillsDeleteBody")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy === "delete"}>{t("cancel")}</AlertDialogCancel>
+          <Button variant="destructive" disabled={busy === "delete"} onClick={() => void remove()}>
+            {busy === "delete" ? <Loader2 className="animate-spin" /> : null}
+            {t("skillsDelete")}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+
+  if (teamOverview && isSkillFile && !edit) {
+    return (
+      <>
+        <TeamSkillOverview skill={skill} shadowing={shadowing} exportHref={exportHref}
+          busy={busy !== null} edit={content?.status === "text" ? startEdit : undefined}
+          toggle={() => void toggle(!skill.enabled)} confirmDelete={() => setConfirmDelete(true)} />
+        {deleteDialog}
+      </>
+    );
+  }
+
   return (
     <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col bg-card md:min-h-svh">
       <div className="sticky top-12 z-10 flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2 md:top-0 md:pr-5 md:pl-8">
@@ -292,7 +322,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
           copiedDraft={copied === "draft"}
           onReload={reload}
         />
-      ) : isSkillFile ? (
+      ) : isSkillFile && !pluginPreview ? (
         <>
           <SkillPlaybookBanner
             name={skill.name}
@@ -326,27 +356,13 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
             </a>
           ) : null}
         </div>
-      ) : isMarkdownPath(path) ? (
+      ) : !isSkillFile && isMarkdownPath(path) ? (
         <MarkdownArticle source={content.text} />
       ) : (
         <CodeViewer path={path} text={content.text} />
       )}
 
-      <AlertDialog open={confirmDelete} onOpenChange={(open) => (busy === "delete" ? undefined : setConfirmDelete(open))}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("skillsDeleteTitle", { name: skill.name })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("skillsDeleteBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy === "delete"}>{t("cancel")}</AlertDialogCancel>
-            <Button variant="destructive" disabled={busy === "delete"} onClick={() => void remove()}>
-              {busy === "delete" ? <Loader2 className="animate-spin" /> : null}
-              {t("skillsDelete")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {deleteDialog}
     </div>
   );
 }

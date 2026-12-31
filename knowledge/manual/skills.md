@@ -44,9 +44,11 @@ Browse and download ZIPs in Skills. Only admins manage team skills or toggle bui
 
 ## How to use it
 
-Choose **Accounts for this skill → Connect** after import or later. Only usable accounts show as connected. Ask admins for ad or social accounts. Unknown names have no link.
+Use **Accounts for this skill → Connect** anytime. Only usable accounts show as connected. Ask admins for ad or social accounts. Unknown names have no link.
 
-In plugin preview, filter by source or file path. Plugin skills open their plugin. Find drafts in **Your submissions**. Admins teach or upload via **Add skill**. Admins see recent reads here or, outside preview, in Skill usage.
+In plugin preview, filter by source or file path. Plugin skills open their plugin. See **Your submissions** for drafts. Admins use **Add skill** and see recent reads here (otherwise in Skill usage).
+
+Open a team skill for steps and files. In preview, **View source** shows SKILL.md. **Try in chat** opens an unsent command in a new tab.
 
 In web chat /usage shows team credits. Setall may silently shorten long notes and active team skills overnight, using credits if billing is on.
 
@@ -58,7 +60,7 @@ Admins manage team skills only in verified internal chats. Automated tasks canno
 
 Admins can preview SKILL.md. Sign in after installing or later on the plugin page. Plugin details list each app once per account type (social or ad). Examples open unsent drafts.
 
-Teach Setall with a screen recording in web chat, a Slack DM or a channel thread mentioning Setall. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Setall to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
+Hide passwords and private data before recording. Share it in web chat, a Slack DM or a thread mentioning Setall. Say “Learn this and save it as a skill.” Review it in private files, then ask Setall to [submit it](skill-submissions.md). Mentioning a weekly routine alone may suggest automation.
 
 Admins edit renamed copies of built-ins. A same-name team skill overrides the built-in.
 

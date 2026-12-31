@@ -42,7 +42,7 @@ Attach or remove your Waka picture; [Profile limits](console-overview.md) apply.
 
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”
-- In a job’s [private chat](web-chat.md): “Rename this chat to Office chairs”, “Pin it” or “Archive it.” Say “Unpin it” or “Take it out of the archive” to undo. An archived chat returns when Waka next writes there. Not for your main chat, goals or other chats. Nothing is deleted.
+- In one of your [other web chats](several-chats.md): “Rename this chat to Office chairs”, “Pin it” or “Archive it.” Say “Unpin it” or “Take it out of the archive” to undo. An archived chat returns when Waka next writes there. Your main chat and goals stay as they are. Waka cannot delete chats.
 - “Rename our team to North Wind and answer in Portuguese.” Waka changes both. When it [asks first](approval-modes.md), the card shows both values and how many members a new model affects.
 - “Call yourself Momo” or “Use this picture for our team.” Attach the picture. “Use your normal name again” restores the default.
 - “Turn off the Ad library skill for the team.”
@@ -72,7 +72,7 @@ These stay in the web console:
 - Deleting your account or team.
 - The [console's appearance](console-overview.md), set in each browser.
 
-Waka never shows the address or keys of an API or server. Without email on your installation, admins copy invitation links from Members, and credit requests are unavailable.
+Waka never shows the address or keys of an API or server. Without email configured, admins copy invite links from Members, and credit requests are unavailable.
 
 ## Common misconceptions
 

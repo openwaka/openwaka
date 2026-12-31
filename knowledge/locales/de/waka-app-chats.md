@@ -10,12 +10,12 @@ In der [Waka-App](waka-app.md) können Sie einem Chat einen anderen Namen geben,
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Sie brauchen die Waka-App. Der Web-Chat bietet das nicht.
+- Sie brauchen die Waka-App. Im Browser nutzen Sie den [Web-Chat](several-chats.md).
 - Es gilt für Ihre eigenen Chats zu Aufträgen und für das, was Sie und Waka zum Auftrag eines Kollegen geschrieben haben. Ihr Haupt-Chat mit Waka bleibt immer an seinem Platz.
 
 ## Verwendung
 
-1. **Auswahl öffnen.** Zeigen Sie am Computer links in der Liste auf einen Chat und klicken Sie auf die drei Punkte, oder klicken Sie ihn mit der rechten Maustaste an. Halten Sie ihn auf dem Smartphone gedrückt. Auf beiden können Sie ihn auch öffnen und oben auf seinen Namen klicken oder tippen.
+1. **Auswahl öffnen.** Zeigen Sie am Computer links in der Liste auf einen Chat und klicken Sie auf die drei Punkte, oder klicken Sie ihn mit der rechten Maustaste an. Halten Sie ihn auf dem Smartphone gedrückt. Auf beiden können Sie ihn auch öffnen und oben auf seinen Namen klicken oder tippen. Oder [bitten Sie Waka](change-settings-in-chat.md) im Chat selbst, ihn umzubenennen, anzuheften oder zu archivieren.
 2. **Umbenennen.** Schreiben Sie einen Namen mit bis zu 80 Zeichen und wählen Sie **Speichern**.
 3. **Anheften.** Ein angehefteter Chat steht unter **Angeheftet** über den anderen. **Lösen** bringt ihn zurück.
 4. **Archivieren.** Der Chat verschwindet sofort aus der Liste. **Rückgängig** holt ihn zurück, solange der Hinweis zu sehen ist. Danach finden Sie ihn am Ende der Liste unter **Archiviert**. Dort holt ihn **Aus dem Archiv holen** zurück.

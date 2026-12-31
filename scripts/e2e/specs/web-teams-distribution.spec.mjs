@@ -18,6 +18,7 @@ test("Teams guide explains installation and links to the localized guide without
     t.assert.equal(await main.locator("ol li").count(), 3);
     const guide = main.locator(`a[href="${prefix}/docs/channel-teams"]`).first();
     t.assert.ok(await guide.isVisible());
+    t.assert.ok(await main.locator(`a[href="${prefix}/privacy"]`).first().isVisible());
     t.assert.ok(await main.locator(`a[href="${prefix}/support"]`).first().isVisible());
     await page.evaluate(() => document.fonts.ready);
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

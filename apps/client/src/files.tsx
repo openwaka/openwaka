@@ -86,10 +86,10 @@ export function createPictures() {
 
 export const kindText = ({ kind, name }: Attachment) => kind === "doc" ? t("docs.title") : /\.(\w{1,8})$/.exec(name)?.[1]?.toUpperCase();
 
-/** A doc or a file: its name, and what kind it is. */
-const FileRow = (props: { item: Attachment; onPress: () => void }) => (
+/** A doc or a file: its name, and what kind it is. In a message it takes no more room than it needs. */
+const FileRow = (props: { item: Attachment; said?: boolean; onPress: () => void }) => (
   <Row
-    class={`w-full overflow-hidden border border-border bg-card ${dense() ? "max-w-[420px] rounded-xl" : "max-w-[400px] rounded-[20px]"}`}
+    class={`w-full overflow-hidden border border-border bg-card ${dense() ? `rounded-xl ${props.said ? "max-w-[420px]" : ""}` : "max-w-[400px] rounded-[20px]"}`}
     lead={<Icon name="fileText" class="tint-link" />}
     title={props.item.name || t("chat.file")}
     detail={kindText(props.item)}
@@ -101,7 +101,7 @@ const FileRow = (props: { item: Attachment; onPress: () => void }) => (
 export function FilesPanel(props: { open: boolean; files: Attachment[]; onOpen: (url: string) => void; onClose: () => void }) {
   return (
     <Panel open={props.open} title={t("job.files")} onClose={props.onClose}>
-      <Scroll style={{ maxHeight: panelHeight() }} contentClass="gap-2.5 px-4 pt-4">
+      <Scroll style={{ maxHeight: panelHeight() }} contentClass={`gap-2.5 pt-4 ${dense() ? "px-5" : "px-4"}`}>
         <Each of={props.files} key={(file) => file.url}>{(file) => <FileRow item={file()} onPress={() => props.onOpen(file().url)} />}</Each>
       </Scroll>
     </Panel>
@@ -119,7 +119,7 @@ export function Attachments(props: { of: Attachment[]; pictures: ReturnType<type
         const open = () => props.onOpen(item().url);
         const picture = () => item().kind === "picture" ? props.pictures.at(item().url) : null;
         return (
-          <If when={picture() !== null} else={<FileRow item={item()} onPress={open} />}>
+          <If when={picture() !== null} else={<FileRow said item={item()} onPress={open} />}>
             <If when={picture()} else={<Skeleton class={`h-44 w-64 ${corners()}`} />}>
               {(shown) => {
                 const width = () => Math.min(PICTURE.width, shown().width, PICTURE.height * shown().width / shown().height);

@@ -44,7 +44,7 @@ export function ChatStarterButton({ card, slot, orgId, impressionKey, seen, onSe
     <button ref={button} type="button" onClick={() => {
       onSelect();
       trackProductEvent("waka_starter_selected", { surface: "chat", org_id: orgId, slot, template_code: code, category, source_kind: source });
-    }} className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors outline-none hover:border-input-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+    }} className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors outline-none hover:border-input-hover focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium text-foreground">{card.title}</span>
         <span className="truncate text-2sm text-muted-foreground">{card.prompts[0] ?? card.tagline}</span>

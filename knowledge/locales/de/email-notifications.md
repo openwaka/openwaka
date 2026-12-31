@@ -18,7 +18,7 @@ E-Mails an Sie:
 - Eine Einladung, wenn ein Admin Sie in ein Team einlädt.
 - Wenn ein Admin Sie aus einem Team entfernt, wenn Ihre Rolle zwischen Admin und Mitglied wechselt oder wenn ein Team gelöscht wird, dem Sie angehören.
 - Wenn jemand eine Einladung annimmt, die Sie gesendet haben.
-- Für Ihre Automatisierungen nach Zeitplan, die in den Web-Chat liefern: den Anfang jedes neuen Ergebnisses, einen Hinweis mit Link zum Lauf, wenn einer fehlschlägt, und die Frage, ob Sie sie noch brauchen, wenn anscheinend niemand die Ergebnisse liest.
+- Bei geplanten Automatisierungen im Web-Chat erhalten Sie den Anfang jedes Ergebnisses und bei Fehlern einen Link zum Lauf. Bei wiederholten Zustellfehlern erhalten Sie [Lösungsvorschläge](task-summaries.md).
 - Wenn eines Ihrer eigenen verbundenen Konten abläuft oder einer Ihrer persönlichen MCP-Server eine neue Anmeldung braucht.
 - Wenn ein Teammitglied ein von Ihnen erstelltes Doc sehen möchte und Waka Sie in Slack, Teams, Telegram und iMessage nicht erreicht. Ist die erstellende Person nicht mehr im Team, erhalten stattdessen bis zu fünf Admins diese E-Mail.
 - Wenn Sie Zugriff auf ein angefragtes Doc bekommen und Waka Sie in diesen Apps nicht erreicht.

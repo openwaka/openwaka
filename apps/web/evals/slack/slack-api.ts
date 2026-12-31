@@ -114,7 +114,7 @@ export class SlackApi {
     const page = (values: unknown[], key: string) => ok({ [key]: values.slice(offset, offset + limit),
       has_more: offset + limit < values.length, response_metadata: { next_cursor: this.cursor?.(op) ?? (offset + limit < values.length ? String(offset + limit) : "") } });
     switch (op) {
-      case "auth.test": return ok({ team_id: this.team, user_id: this.users.bot });
+      case "auth.test": return ok({ team_id: this.team, user_id: this.users.bot, url: "https://example.slack.com/" });
       case "users.info": return this.profiles.has(user) ? ok({ user: this.profiles.get(user) }) : fail("user_not_found");
       case "users.lookupByEmail": {
         const profile = [...this.profiles.values()].find(p => record(p.profile).email === String(fields.email).toLowerCase());

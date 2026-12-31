@@ -15,16 +15,16 @@ Neben Ihrem Hauptchat können Sie weitere private Chats mit dem Waka Ihres Teams
 
 ## Verwendung
 
-- **Beginnen.** Klicken Sie auf **+** neben Chat in der Seitenleiste. Am Handy oder in einem schmalen Fenster geht es auch mit dem Stift oben rechts. Die erste Zeile, die Sie senden, wird zum Titel. Ein Chat ohne Nachricht wird nicht gespeichert.
-- **Alle sehen.** „Zuletzt“ in der Seitenleiste listet Ihre anderen Chats auf, den neuesten zuerst. Am Handy öffnen Sie dafür das Menü, in einem schmalen Fenster die Schaltfläche oben links.
+- **Beginnen.** Klicken Sie unter Chat auf den Stift oben rechts. Die erste Zeile, die Sie senden, wird zum Titel. Ein Chat ohne Nachricht wird nicht gespeichert.
+- **Alle sehen.** Die Schaltfläche oben links unter Chat öffnet die Liste, unter „Zuletzt“ steht der neueste zuerst. Am Handy öffnen Sie dafür das Menü. Soll die Liste am Computer immer sichtbar sein, wählen Sie unter Profil → Darstellung die breite Seitenleiste.
 - **Suchen.** Klicken Sie auf die Lupe über der Liste oder drücken Sie auf jeder Seite der Konsole Cmd+K am Mac und Strg+K an anderen Computern. Geben Sie ein Wort aus dem Titel oder aus einer Nachricht ein. Auch archivierte Chats und der Hauptchat werden durchsucht. Mit den Pfeiltasten und der Eingabetaste öffnen Sie einen Treffer. Die Suche findet auch die Seiten der Konsole.
 - **Wechseln.** Öffnen Sie jederzeit einen anderen Chat, auch während Waka arbeitet. Waka macht weiter, und die Antwort erscheint nur in dem Chat, in dem Sie gefragt haben.
-- **Neues erkennen.** Ein drehender Kreis heißt, dass Waka in diesem Chat arbeitet, ein gelber Punkt, dass Waka auf Ihre Antwort wartet, ein blauer, dass es eine neue Antwort gibt. Chat zeigt dasselbe für den Hauptchat, während ein anderer offen ist.
+- **Neues erkennen.** Ein drehender Kreis heißt, dass Waka in diesem Chat arbeitet, ein gelber Punkt, dass Waka auf Ihre Antwort wartet, ein blauer, dass es eine neue Antwort gibt, und ein roter, dass eine Antwort fehlgeschlagen ist. Chat zeigt dasselbe für den Hauptchat, während ein anderer offen ist.
 - **Zurückkommen.** Die Zurück-Taste des Browsers, ein Lesezeichen oder ein Neuladen öffnet denselben Chat. Ergebnis-E-Mails, Karten unter [Aktivität](activity.md) und die Details einer Ausführung führen zu dem Chat, in dem die Arbeit stattfand.
-- **Umbenennen, anheften, archivieren oder löschen.** Zeigen Sie auf den Chat und öffnen Sie sein Menü **⋯**. Am Handy oder in einem schmalen Fenster hat der geöffnete Chat dieses Menü auch oben.
+- **Umbenennen, anheften, archivieren oder löschen.** Zeigen Sie auf den Chat und öffnen Sie sein Menü **⋯**. Der geöffnete Chat hat dieses Menü auch oben.
   - „Umbenennen“ gibt dem Chat einen anderen Titel. Er bleibt dann so, und eine Automatisierung im Chat behält ihren eigenen Namen.
   - „Anheften“ hält den Chat ganz oben unter „Angeheftet“, den zuletzt angehefteten zuerst.
-  - „Archivieren“ legt den Chat am Ende der Liste unter „Archiviert“ ab. Einige Sekunden lang können Sie das rückgängig machen, und im Menü holt „Aus dem Archiv holen“ ihn jederzeit zurück.
+  - „Archivieren“ legt den Chat am Ende der Liste unter „Archiviert“ ab. Einige Sekunden lang steht an seiner Stelle „Rückgängig“, und im Menü holt „Aus dem Archiv holen“ ihn jederzeit zurück.
   - „Löschen“ entfernt ihn endgültig. Waka sagt vorher, wenn dabei auch Automatisierungen enden.
 
 ## Grenzen

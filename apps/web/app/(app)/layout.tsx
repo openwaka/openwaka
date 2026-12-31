@@ -18,7 +18,7 @@ import { communitySlackUrl } from "@/lib/community";
 
 export const metadata: Metadata = {
   ...ROOT_METADATA,
-  description: "Waka Personal Coworker Workbench. Digital coworkers, reminders, connectors, and skills.",
+  description: "Setall Personal Coworker Workbench. Digital coworkers, reminders, connectors, and skills.",
   robots: { index: false, follow: false },
 };
 

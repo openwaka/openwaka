@@ -17,6 +17,8 @@ Os servidores MCP personalizados ficam na aba "Personalizadas" da página "Integ
 
 ## Como usar
 
+Se a prévia de plugins estiver ativa na equipe, consulte o status do serviço na página do plugin. Se um plugin já usa o nome, escolha outro. Se aparecer **Requer configuração**, peça a um administrador que atualize ou reinstale o plugin.
+
 1. Escolha **Adicionar integração → Servidor MCP**. Admins podem escolher **Equipe** ou **Só eu**; outros membros adicionam servidores **Só eu**. Informe um nome (de 1 a 40 caracteres, único na sua lista pessoal ou na lista da equipe) e o endereço do servidor, que precisa começar com https://.
 2. Escolha como a Waka faz login no servidor: "Nenhuma", um token Bearer, cabeçalhos personalizados (até 10, por exemplo um cabeçalho de chave de API) ou OAuth.
 3. Use "Testar conexão". O teste se conecta ao servidor e lista as ferramentas dele.

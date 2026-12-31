@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(SERVICE_TIMEOUT_MS)]);
   const [apps, servers, apis, social, ads, asaas, asaasOffered, plugins, allowMemberCustomTools] = await Promise.all([
     listConnectionAccounts(orgId, undefined, ctx.actor.userId),
-    db.query.mcpServer.findMany({ where: visible, columns: { id: true, name: true, ownerMemberId: true, enabled: true, oauthCiphertext: true } }),
+    db.query.mcpServer.findMany({ where: { ...visible, pluginInstallationId: { isNull: true } }, columns: { id: true, name: true, ownerMemberId: true, enabled: true, oauthCiphertext: true } }),
     db.query.customApi.findMany({ where: { ...ownApis, ...visible }, columns: { id: true, name: true, ownerMemberId: true, enabled: true, credentialsSealed: true } }),
     serviceAccounts(orgId, "social", signal).catch(() => null),
     serviceAccounts(orgId, "ads", signal).catch(() => null),

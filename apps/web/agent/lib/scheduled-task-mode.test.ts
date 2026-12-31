@@ -102,7 +102,7 @@ test("chat tools create, list and switch the context mode; a team task only runs
   const taskModePrompt = approval.prompt({ callId: "a", toolName: "schedule_task", input: proposal });
   const chatModePrompt = approval.prompt({ callId: "b", toolName: "schedule_task", input: { ...proposal, contextMode: "conversation" } });
   for (const prompt of [taskModePrompt, chatModePrompt]) {
-    assert.match(prompt, /^Schedule Weekly report\?\n/);
+    assert.match(prompt, /^Schedule “Weekly report”\?\n/);
     assert.match(prompt, /Pull the numbers and report\.$/);
     assert.doesNotMatch(prompt, /Runs separately each time|Runs in this chat|Web chat ·|Slack ·|Telegram ·|WhatsApp ·/);
   }

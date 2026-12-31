@@ -30,14 +30,14 @@ export function ComposerModelPicker({ settings, value, onChange, steersCurrentRe
         {(["balanced", "smart"] as const).map(name => {
           const tier = settings.catalog.find(({ id }) => id === models[name])?.tier;
           return (
-            // The tooltip covers the Steer and Queue switch, so it goes away as soon as the pointer leaves the button.
+            // The tooltip covers the message above, so it goes away as soon as the pointer leaves the button.
             <Tooltip key={name} disableHoverablePopup>
               <TooltipTrigger type="button" aria-pressed={name === value} closeOnClick={false}
                 onClick={() => { if (name !== value) onChange(name); }}
                 className={cn(
                   "h-7 rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   name !== value ? "text-muted-foreground hover:text-foreground"
-                    : name === "smart" ? "bg-card text-primary shadow-sm dark:text-[var(--code-keyword)]" : "bg-card text-foreground shadow-sm",
+                    : name === "smart" ? "bg-card text-primary shadow-sm dark:bg-input dark:text-[var(--code-keyword)]" : "bg-card text-foreground shadow-sm dark:bg-input",
                 )}>
                 {t(name === "smart" ? "modelSmart" : "modelBalanced")}
               </TooltipTrigger>

@@ -230,12 +230,13 @@ describe("calendar week", () => {
     );
   });
 
-  it("shows only the runs a task that nobody reads will really make", () => {
+  it("ignores legacy weekly overrides when showing a daily task", () => {
     const start = weekStartOf(now, SH);
-    // Asked about, and once a week from Friday 10:00 on. Thursday, Friday and the Thursday after that are left.
     const task = item({ id: "daily", weeklyFrom: "2026-11-06T02:00:00Z", nextRunAt: "2026-11-05T01:00:00Z" });
-    assert.deepEqual(weekEntries([task], start, SH, now).map(entry => entry.day), [3, 4]);
-    assert.deepEqual(weekEntries([task], shiftWeek(start, 1, SH), SH, now).map(entry => entry.day), [4]);
+    assert.deepEqual(weekEntries([task], start, SH, now).map(entry => entry.day), [3, 4, 5, 6]);
+    const next = shiftWeek(start, 1, SH);
+    assert.deepEqual(weekEntries([task], next, SH, now).map(entry => entry.day), [0, 1, 2, 3, 4, 5, 6]);
+    assert.equal(plannedSlots(task, next, shiftWeek(next, 1, SH), now).length, 7);
   });
 
   it("plans an active task's slots inside a window, and none that are past", () => {

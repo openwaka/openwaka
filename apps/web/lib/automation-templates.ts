@@ -150,13 +150,13 @@ const catalog: Definition[] = [
   {
     id: "weekly-goals-wrap-up", category: "personal", scope: "personal", recommendedTools: [], cadence: "friday",
     copy: {
-      en: copy("Weekly goals and wrap-up", "Close the week with wins, loose ends and a plan.", "Review the goals and progress notes you share with Waka.",
+      en: copy("Weekly goals and wrap-up", "Close the week with wins, loose ends and a plan.", "Review the goals and progress notes you share with Setall.",
         "Match outcomes to your goals and flag unfinished work.", "Choose three priorities for next week with a first step for each."),
-      zh: copy("个人目标与每周复盘", "回顾成果和未完事项，安排下周计划。", "对照你分享给 Waka 的目标和进展笔记进行复盘。",
+      zh: copy("个人目标与每周复盘", "回顾成果和未完事项，安排下周计划。", "对照你分享给 Setall 的目标和进展笔记进行复盘。",
         "按目标梳理成果并标记未完工作。", "选出下周三项重点，各列一个起步动作。"),
-      "pt-BR": copy("Metas e balanço da semana", "Feche a semana com conquistas, pendências e um plano.", "Revise as metas e notas de progresso que você compartilha com o Waka.",
+      "pt-BR": copy("Metas e balanço da semana", "Feche a semana com conquistas, pendências e um plano.", "Revise as metas e notas de progresso que você compartilha com o Setall.",
         "Relacione resultados às metas e destaque pendências.", "Escolha três prioridades para a próxima semana e como começar cada uma."),
-      de: copy("Wochenziele und Rückblick", "Schließe die Woche mit Erfolgen, offenen Punkten und einem Plan ab.", "Gehe die Ziele und Fortschrittsnotizen durch, die du mit Waka teilst.",
+      de: copy("Wochenziele und Rückblick", "Schließe die Woche mit Erfolgen, offenen Punkten und einem Plan ab.", "Gehe die Ziele und Fortschrittsnotizen durch, die du mit Setall teilst.",
         "Ordne Ergebnisse deinen Zielen zu und markiere offene Punkte.", "Wähle drei Prioritäten für nächste Woche mit je einem ersten Schritt."),
     },
   },

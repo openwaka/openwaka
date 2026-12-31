@@ -75,7 +75,7 @@ export function ApprovalWelcome({ token, state, locale, providers, application: 
   useEffect(() => { if (wrong) trackProductEvent("waka_approval_wrong_account"); }, [wrong]);
 
   return <div className="editorial ea-page aw-page" lang={locale}>
-    <header className="ea-header"><a className="ea-brand" href={localePrefix(locale) || "/"}><WakaMark />Waka</a></header>
+    <header className="ea-header"><a className="ea-brand" href={localePrefix(locale) || "/"}><WakaMark />Setall</a></header>
     {a ? <>
       <ApprovalCelebration visitKey={a.key} />
       <main className="ea-main aw-main">

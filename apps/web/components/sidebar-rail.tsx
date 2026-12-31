@@ -12,12 +12,13 @@ import { useIsWide } from "@/hooks/use-mobile";
 import { useLocale } from "@/lib/i18n";
 
 /**
- * The sidebar beside the page: 248px with names beside the icons from 1024px on (`full`), else a narrow one, 88px with names
- * under the icons. Who chose icons only has 64px at every width.
+ * The sidebar beside the page: 88px with names under the icons. Who chose the wide one has 248px with names beside the icons
+ * and the conversations below, from 1024px on (`full`). Who chose icons only has 64px at every width.
  */
 export function useRail() {
-  const iconsOnly = useAppearance().appearance.sidebar === "icons";
-  const full = useIsWide() && !iconsOnly;
+  const { sidebar } = useAppearance().appearance;
+  const iconsOnly = sidebar === "icons";
+  const full = useIsWide() && sidebar === "wide";
   return { iconsOnly, full, width: full ? "15.5rem" : iconsOnly ? "4rem" : "5.5rem" };
 }
 
@@ -30,7 +31,7 @@ export function useNavRows() {
 
 /** What every block of the narrow sidebar shares: as wide as the sidebar allows, with the focus ring outside it. */
 export const RAIL_BLOCK =
-  "flex w-full flex-col items-center rounded-md text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
+  "flex w-full cursor-default flex-col items-center rounded-md text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
 /** 6px on both sides of a block: the sidebar's 1px border counts as part of the right one. */
 export const RAIL_INSET = "-mr-px px-1.5";

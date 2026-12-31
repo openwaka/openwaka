@@ -39,7 +39,7 @@ import {
   assertLockedReminderUpdateAllowed, assertNoRequestedRun, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isCreatorOnlyTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
-import { nextSlotAfter, wallClock, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
+import { nextSlotAfter, wallClock, type Schedule } from "@waka/db/reminder-schedule";
 import { defineState } from "eve/context";
 import { calls, deliveries } from "eve/events";
 import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet, type ToolContext } from "eve/tools";
@@ -49,7 +49,6 @@ import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { aisaPrice } from "../../lib/aisa-price";
 import { linkJobTask, threadExists } from "../../lib/jobs";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
-import { quietPaces } from "../../lib/quiet-tasks";
 import { resendResult } from "../lib/resend-result";
 import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
@@ -138,14 +137,14 @@ async function pinDestination(auth: MemberAuth, requested: string, turnId: strin
 }
 
 const scheduleQuestion = {
-  en: (title: string) => `Schedule ${title}?`,
+  en: (title: string) => `Schedule “${title}”?`,
   zh: (title: string) => `安排「${title}」吗？`,
   "pt-BR": (title: string) => `Agendar “${title}”?`,
   de: (title: string) => `„${title}“ planen?`,
 };
 
 const updateQuestion = {
-  en: (title: string) => `Update ${title}?`,
+  en: (title: string) => `Update “${title}”?`,
   zh: (title: string) => `更新「${title}」吗？`,
   "pt-BR": (title: string) => `Atualizar “${title}”?`,
   de: (title: string) => `„${title}“ aktualisieren?`,
@@ -238,12 +237,12 @@ const firstRunPrefix = {
   de: "Erste Ausführung: ",
 };
 
-const span = (minutes: number, hour: string, minute: string) => minutes % 60 ? `${minutes} ${minute}` : `${minutes / 60} ${hour}`;
-const afterApproval = {
-  en: (minutes: number) => `${span(minutes, "h", "min")} after approval`,
-  zh: (minutes: number) => `批准后 ${span(minutes, "小时", "分钟")}`,
-  "pt-BR": (minutes: number) => `${span(minutes, "h", "min")} após a aprovação`,
-  de: (minutes: number) => `${span(minutes, "Std.", "Min.")} nach der Freigabe`,
+/** Without a start time the first run comes one interval after the approval. */
+const fromApproval = {
+  en: ", counted from your approval",
+  zh: "，从批准时算起",
+  "pt-BR": ", a partir da aprovação",
+  de: ", ab der Freigabe",
 };
 
 const weekdayLabels = {
@@ -266,7 +265,7 @@ export function formatScheduleSummary(schedule: Schedule, locale: "en" | "zh" | 
       if (every === 60) return "Stündlich";
       return every % 60 === 0 ? `Alle ${every / 60} Std.` : `Alle ${every} Min.`;
     }
-    const span = every % 60 === 0 ? (zh ? `${every / 60} 小时` : `${every / 60}h`) : zh ? `${every} 分钟` : `${every} min`;
+    const span = every % 60 === 0 ? (zh ? `${every / 60} 小时` : `${every / 60} h`) : zh ? `${every} 分钟` : `${every} min`;
     return zh ? `每 ${span}` : locale === "pt-BR" ? `A cada ${span}` : `Every ${span}`;
   }
   const hhmm = `${String(Math.floor(schedule.minuteOfDay / 60)).padStart(2, "0")}:${String(schedule.minuteOfDay % 60).padStart(2, "0")}`;
@@ -301,7 +300,7 @@ function formatScheduleTiming(
   if (!nextRunAt) return formatScheduleSummary(schedule, promptLocale);
   // Without a start time the first run counts from the approval, so a clock time here would be wrong by then.
   if (schedule.kind === "interval" && !startAt) {
-    return `${formatScheduleSummary(schedule, promptLocale)} · ${firstRunPrefix[promptLocale]}${afterApproval[promptLocale](schedule.everyMinutes)} (${timeZone})`;
+    return `${formatScheduleSummary(schedule, promptLocale)}${fromApproval[promptLocale]}`;
   }
   const when = formatRun(nextRunAt, timeZone, promptLocale);
   return schedule.kind === "once"
@@ -576,17 +575,10 @@ function taskDestination(task: Task, locale: Locale, room?: ReminderRoom, creato
   return reminderDestination(channel, locale, room, creator);
 }
 
-/** Tells the model about a task nobody reacted to, and how to answer for the creator. */
-export function stillNeeded(nextRunAt: Date, { from }: WeeklyPace, timeZone: string) {
-  return nextRunAt >= from
-    ? "Runs once a week for now instead of on its schedule: nobody reacted to its results, and the creator did not answer whether it is still needed. Status active brings the schedule back."
-    : `Nobody reacted to its results, so the creator was asked whether it is still needed. Without an answer it runs once a week from ${describeInstant(from, timeZone)}. Status active keeps the schedule.`;
-}
-
 /** A task as the model reads it. */
-export function view(task: Task, destination = taskDestination(task, "en"), pace?: WeeklyPace) {
+export function view(task: Task, destination = taskDestination(task, "en")) {
   const schedule = scheduleFromColumns(task);
-  const nextRunAt = pace && schedule && task.nextRunAt ? weeklySlot(schedule, task.timeZone, task.nextRunAt, pace) : task.nextRunAt;
+  const nextRunAt = task.nextRunAt;
   return {
     id: task.id, title: task.title, instruction: task.instruction, status: task.status,
     visibility: task.visibility, contextMode: effectiveContextMode(task), timeZone: task.timeZone, creator: task.createdBy?.name ?? null,
@@ -594,7 +586,6 @@ export function view(task: Task, destination = taskDestination(task, "en"), pace
     schedule: schedule ? scheduleToInput(schedule) : null,
     nextRunAt: nextRunAt ? describeInstant(nextRunAt, task.timeZone) : null,
     destination,
-    ...(pace && nextRunAt && { stillNeeded: stillNeeded(nextRunAt, pace, task.timeZone) }),
   };
 }
 
@@ -717,12 +708,11 @@ export function listScheduledTasksTool(offerTeam: boolean, unified = false, id?:
         })) };
       }
       const rows = await db.query.reminder.findMany({ where, with: related, orderBy: { nextRunAt: "asc", createdAt: "desc" }, limit: 30 });
-      const paces = await quietPaces(rows);
       // What runs may do names people and accounts, so keep it out of external or unverified rooms.
       const approved = !verified ? new Map<string, unknown[]>() : await approvedActionsOf(rows.map(row => row.id));
       const history = unified && verified ? await loadReminderRuns(rows, 1, [], verified.userId) : null;
       const tasks = rows.map(row => {
-        const task = { ...view(row, undefined, paces.get(row.id)), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) };
+        const task = { ...view(row), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) };
         if (!unified) return task;
         const reminder = mapApiReminderToDemo({ ...row, nextRunAt: null, schedule: task.schedule,
           mine: row.createdByUserId === actor.userId, canManage: canManageReminder(actor, row), runs: history?.runs.get(row.id) });

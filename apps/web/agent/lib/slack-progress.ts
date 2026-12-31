@@ -10,13 +10,13 @@ import { chatAudience, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { verificationApi } from "./slack-channel-meta";
 import { SLACK_ACTIVE_PREFIX, SLACK_PROGRESS_PREFIX } from "./slack-thread-cache";
-import { progressLabels, toolProgressKey } from "./tool-progress";
+import { stepLabels, toolProgressStep } from "./tool-progress";
 import { readTurnLimits } from "./turn-limits";
 import { record, type MemberAuth } from "./tool-support";
 
-type Step = keyof typeof progressLabels;
+type Step = ReturnType<typeof toolProgressStep>;
 type Progress = {
-  key: string; turnId: string; next: number; limited?: boolean; step?: Step;
+  key: string; turnId: string; next: number; limited?: boolean; step?: string;
   segment?: number; paused?: boolean;
 };
 type State = SlackChannelState & { wakaProgress?: Progress };
@@ -52,17 +52,19 @@ export function resumeSlackProgress(ctx: Context, turnId: string) {
 export function refreshSlackProgress(ctx: Context, turnId: string, requested?: CallRequestedData) {
   const progress = (ctx.channel.state as State).wakaProgress;
   if (!progress || progress.paused || progress.turnId !== turnId) return;
+  let step: Step;
   if (requested) {
     if ("callId" in requested.owner || !showsActivity(requested.capability)) return;
-    progress.step = toolProgressKey(requested.capability, requested.input);
+    step = toolProgressStep(requested.capability, requested.input);
   } else {
     const active = calls(ctx.view, { turnId }).findLast(item =>
       !item.parentCallId && showsActivity(item) && (item.state === "running" || item.state === "requested"));
     if (!active && !progress.step) return;
-    progress.step = active ? toolProgressKey(active, active.input) : "thinking";
+    step = active ? toolProgressStep(active, active.input) : "thinking";
   }
   const key = timerKey(progress);
-  const { step } = progress;
+  // Only presence matters on resume. Keep the old key format across deployments.
+  progress.step = typeof step === "string" ? step : "connector";
   const previous = pending.get(key);
   if (progress.limited) return;
   if (previous) {
@@ -123,7 +125,7 @@ async function writeProgress(progress: Progress, auth: MemberAuth, task: Pending
   }
   const locale = await memberLocale(attrs.userId);
   if (task.stopped) return;
-  const text = progressLabels[task.step][locale];
+  const text = stepLabels(task.step)[locale];
   // Retry a failed pause deletion before replacing the old card. Never overwrite a live or uncertain post.
   if (segment && !progress.next) await cleanSlackProgress({ key, segment: segment - 1 });
   if (task.stopped) return;

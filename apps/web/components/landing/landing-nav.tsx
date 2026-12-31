@@ -104,7 +104,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
       <div className={`${LANDING_FRAME} relative flex items-center gap-x-2 lg:grid lg:min-w-max lg:grid-cols-[auto_1fr_auto] lg:gap-x-3 lg:pt-0 xl:gap-x-5`}>
         <LocaleLink href="/" className="flex shrink-0 items-center gap-2">
           <WakaMark className="size-8 xl:size-9" />
-          <span className="leading-none">Waka</span>
+          <span className="leading-none">Setall</span>
         </LocaleLink>
 
         <nav className="hidden items-center justify-self-center gap-x-3 lg:flex xl:gap-x-6" aria-label={copy.nav.menu}>

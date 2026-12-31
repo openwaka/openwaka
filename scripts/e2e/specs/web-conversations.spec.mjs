@@ -43,7 +43,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     };
     const focused = (page, why) => page.waitForFunction(() => document.activeElement?.matches("[data-chat-pane]:not([hidden]) textarea"), null, { timeout: 10_000 }).catch(() => t.assert.fail(why));
     const jobs = () => fetch(`${web.url}/api/orgs/${team.id}/jobs`, { headers: { cookie: ada.cookie } }).then((response) => response.json());
-    const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 } });
+    const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 }, appearance: "sidebar=wide" });
     const { pane, box, replies, own, nav, rows, row } = parts(page);
     const chat = nav.locator('a[href="/chat"]'), add = nav.getByRole("link", { name: "New chat" });
 
@@ -82,7 +82,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await row(SUPPLIERS).getByRole("img", { name: "Waka is working" }).waitFor();
     await replies.filter({ hasText: "Here is how they compare." }).waitFor({ timeout: 60_000 });
     t.assert.equal(await row(SUPPLIERS).getAttribute("aria-current"), "page");
-    t.assert.equal(await page.title(), `${SUPPLIERS} · Waka`);
+    t.assert.equal(await page.title(), `${SUPPLIERS} · Setall`);
     await t.screenshot(page, "working", { caption: "The first message starts it: the conversation is in the list with its first line as the title, and a spinner while Waka works." });
 
     // Waka goes on there while another conversation gets its answer.
@@ -202,7 +202,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await dialog.waitFor({ state: "detached" });
     t.assert.equal(await rows.count(), 2);
     await row(SUPPLIERS).hover();
-    await page.getByRole("button", { name: `Options for ${SUPPLIERS}` }).click();
+    await nav.getByRole("button", { name: `Options for ${SUPPLIERS}` }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await dialog.getByRole("button", { name: "Delete" }).click();
     await at(page, "");
@@ -244,7 +244,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     t.assert.equal(response.status, 200, await response.text());
     for (const [name, viewport] of [["zh-dark", { width: 1440, height: 900 }], ["zh-dark-phone", { width: 375, height: 812 }]]) {
       const zh = await t.page(lin, { locale: "zh", viewport, touch: viewport.width < 768 });
-      await zh.context().addCookies([{ name: "waka_appearance", value: "theme=dark", url: web.url }]);
+      await zh.context().addCookies([{ name: "waka_appearance", value: "theme=dark&sidebar=wide", url: web.url }]);
       const words = parts(zh, { box: "给 Waka 发消息", nav: "导航" });
       await zh.goto(web.url + `/chat?job=${lins}`);
       await words.replies.filter({ hasText: "早到五天" }).waitFor({ timeout: 60_000 });
@@ -271,13 +271,22 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await chat.click();
     await at(page, "");
 
-    // Beside the narrow sidebar a button in the bar opens the list.
-    await page.setViewportSize({ width: 900, height: 800 });
+    // Beside the narrow sidebar, which is the default, a button in the bar opens the list. The pages keep their order there.
+    const pages = () => nav.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href")).filter((href) => /^\/(?:chat|activity|goals|channels|reminders|connector|pages|files|skills)$/.test(href)));
+    const order = await pages();
+    t.assert.deepEqual(order.filter((href) => !/activity|goals/.test(href)), ["/chat", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"]);
+    await page.context().clearCookies({ name: "waka_appearance" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    await page.getByRole("button", { name: "Chats" }).waitFor();
+    await replies.last().waitFor();
+    await t.screenshot(page, "default", { caption: "By default the sidebar is narrow, with the names under the icons.", fullPage: false });
+    t.assert.deepEqual(await pages(), order);
     await page.getByRole("button", { name: "Chats" }).click();
     const sheet = page.getByRole("dialog", { name: "Chats" });
     await sheet.locator("a[data-chat]").filter({ hasText: WEEKLY }).waitFor();
     await sheet.and(page.locator(":not([data-starting-style])")).waitFor();
-    await t.screenshot(page, "narrow", { caption: "In a narrower window the sidebar keeps its icons, and the conversations open from the bar.", fullPage: false });
+    await t.screenshot(page, "narrow", { caption: "The narrow sidebar stays the same, and the conversations open from the bar.", fullPage: false });
     await sheet.locator("a[data-chat]").filter({ hasText: WEEKLY }).click();
     await sheet.waitFor({ state: "detached" });
     await replies.filter({ hasText: "Four orders are open" }).waitFor();
@@ -286,7 +295,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     // Usage is counted without titles or text.
     const events = () => t.posthog.events.filter((event) => event.event === "waka_chat_list_used" && event.properties.distinct_id === ada.userId);
     await t.waitFor(() => events().some(({ properties }) => properties.action === "delete"), { message: "the deletion to be counted", timeout: 20_000 });
-    const known = new Set(["new", "open", "delete", "pinned", "recent", "archived", "main", "other", "none", "working", "asks", "unread", "sidebar", "sheet", "header"]);
+    const known = new Set(["new", "open", "delete", "pinned", "recent", "archived", "main", "other", "none", "working", "asks", "failed", "unread", "sidebar", "sheet", "header"]);
     for (const { properties } of events()) {
       for (const key of ["action", "target", "indicator", "group", "surface"]) t.assert.ok(properties[key] === undefined || known.has(properties[key]), `${key}: ${properties[key]}`);
       t.assert.doesNotMatch(JSON.stringify(properties), /supplier|launch|orders are/i);

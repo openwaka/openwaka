@@ -69,14 +69,14 @@ const withCreator = { createdBy: { columns: { id: true, name: true, email: true,
 export type McpServerRecord = Awaited<ReturnType<typeof listMcpServers>>[number];
 
 /**
- * MCP servers visible to a viewer (team servers plus the viewer's own personal servers).
+ * Standalone MCP servers visible to a viewer (team servers plus the viewer's own personal servers).
  * Without `viewerMemberId`, returns team servers only so callers never expose another member's private servers.
  */
 export async function listMcpServers(organizationId: string, options?: { viewerMemberId?: string }) {
   return db.query.mcpServer.findMany({
     where: options?.viewerMemberId
-      ? { organizationId, OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: options.viewerMemberId }] }
-      : { organizationId, ownerMemberId: { isNull: true } },
+      ? { organizationId, pluginInstallationId: { isNull: true }, OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: options.viewerMemberId }] }
+      : { organizationId, pluginInstallationId: { isNull: true }, ownerMemberId: { isNull: true } },
     columns: listSelect,
     with: withCreator,
     orderBy: { createdAt: "asc", id: "asc" },
@@ -90,8 +90,8 @@ export async function readMcpServer(
 ): Promise<McpServerRecord | null> {
   return db.query.mcpServer.findFirst({
     where: options?.viewerMemberId
-      ? { organizationId, id, OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: options.viewerMemberId }] }
-      : { organizationId, id },
+      ? { organizationId, id, pluginInstallationId: { isNull: true }, OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: options.viewerMemberId }] }
+      : { organizationId, id, pluginInstallationId: { isNull: true } },
     columns: listSelect,
     with: withCreator,
   }).then((row) => row ?? null);
@@ -103,6 +103,8 @@ export type EnabledMcpServer = {
   url: string;
   allowExternalChannels: boolean;
   ownerMemberId: string | null;
+  pluginInstallationId: string | null;
+  pluginServerName: string | null;
   headersCiphertext: string | null;
   oauthCiphertext?: string | null;
 };
@@ -122,7 +124,8 @@ export async function listEnabledMcpServers(
       : { organizationId, enabled: true, ownerMemberId: { isNull: true as const } };
   return db.query.mcpServer.findMany({
     where,
-    columns: { id: true, name: true, url: true, allowExternalChannels: true, ownerMemberId: true, headersCiphertext: true, oauthCiphertext: true },
+    columns: { id: true, name: true, url: true, allowExternalChannels: true, ownerMemberId: true, pluginInstallationId: true,
+      pluginServerName: true, headersCiphertext: true, oauthCiphertext: true },
     orderBy: { name: "asc", id: "asc" },
   });
 }
@@ -170,7 +173,7 @@ export async function updateMcpServer(
     return await transaction(async tx => {
       const [current] = await tx.execute<{ url: string; headersCiphertext: string | null; oauthCiphertext: string | null; ownerMemberId: string | null }>(sql`
         SELECT url, "headersCiphertext", "oauthCiphertext", "ownerMemberId" FROM mcp_server
-        WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
+        WHERE id = ${id} AND "organizationId" = ${organizationId} AND "pluginInstallationId" IS NULL FOR UPDATE`, "objects");
       if (!current) return { ok: false, error: "not_found" } as const;
       if (access) {
         if (current.ownerMemberId !== null) {
@@ -213,14 +216,14 @@ export async function updateMcpServer(
 export async function withMcpOAuthLock<T>(
   organizationId: string,
   id: string,
-  fn: (state: Record<string, unknown> | null, server: { url: string; enabled: boolean; allowExternalChannels: boolean; ownerMemberId: string | null }) => Promise<{ value: T; next?: object }>,
+  fn: (state: Record<string, unknown> | null, server: { url: string; pluginInstallationId: string | null; pluginServerName: string | null; enabled: boolean; allowExternalChannels: boolean; ownerMemberId: string | null }) => Promise<{ value: T; next?: object }>,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ value: T } | null> {
   // fn makes outbound OAuth requests while this transaction holds a pool connection; cap how many do so at once.
   const held = await mcpOAuthSlots(() => transaction(
     async (tx) => {
-      const rows = await tx.execute<{ url: string; enabled: boolean; allowExternalChannels: boolean; ownerMemberId: string | null; oauthCiphertext: string | null }>(sql`
-        SELECT url, enabled, "allowExternalChannels", "ownerMemberId", "oauthCiphertext" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
+      const rows = await tx.execute<{ url: string; pluginInstallationId: string | null; pluginServerName: string | null; enabled: boolean; allowExternalChannels: boolean; ownerMemberId: string | null; oauthCiphertext: string | null }>(sql`
+        SELECT url, "pluginInstallationId", "pluginServerName", enabled, "allowExternalChannels", "ownerMemberId", "oauthCiphertext" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
       if (rows.length === 0) return null;
       const current = rows[0]!.oauthCiphertext;
       const state = current ? openMcpOAuth(current, env) : null, signedInBy = state?.signedInBy;
@@ -253,7 +256,7 @@ export async function deleteMcpServerForActor(
 ): Promise<{ status: "deleted"; scope: "team" | "personal" } | { status: "not_found" | "forbidden_role" }> {
   return db.transaction(async (tx) => {
     const [current] = await tx.execute<{ ownerMemberId: string | null }>(sql`
-      SELECT "ownerMemberId" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
+      SELECT "ownerMemberId" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} AND "pluginInstallationId" IS NULL FOR UPDATE`, "objects");
     if (!current) return { status: "not_found" } as const;
     if (current.ownerMemberId !== null) {
       if (current.ownerMemberId !== access.memberId) return { status: "not_found" } as const;

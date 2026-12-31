@@ -1,9 +1,10 @@
-import { computed, fontScale, Text, View, type JSX } from "nsh";
+import { computed, fontScale, Scroll, signal, Text, View, type JSX } from "nsh";
 import { TextView, type TextViewBlock, type TextViewCodeBlock, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { Report } from "../../../packages/protocol/src/morning-updates";
-import { aside, Box, CopyButton, lines, Pair } from "./chat-parts";
+import { aside, Box, CopyButton, lines, Pair, Words, wordsOf } from "./chat-parts";
+import type { Copied } from "./copying";
 import { dayName } from "./jobs";
 import { Logo } from "./services";
 import { dense, Icon, TextButton } from "./ui";
@@ -49,15 +50,18 @@ export function partsOf({ blocks, footnotes }: TextViewDocument): Part[] {
   return parts;
 }
 
+/** What a part of a message needs: `whole` gives the message for its menu. */
+type Within = { whole?: () => string | Copied; onLink: (url: string) => void };
+
 /** Points one under another, each with its line. */
-const PointRows = (props: { of: Point[]; onLink: (url: string) => void }) => (
+const PointRows = (props: Within & { of: Point[] }) => (
   <Each of={props.of} key="index">
     {(point, index) => (
-      <Pair title={point().title} index={index()}>
+      <Pair title={point().title} index={index()} whole={props.whole}>
         <If when={point().about.length}>
-          <TextView
+          <Words
             document={{ blocks: [{ type: "paragraph", content: point().about }] }}
-            selectable
+            whole={props.whole}
             class={`text-muted-foreground ${aside()}`}
             classes={{ link: "text-link" }}
             onLinkPress={({ url }) => props.onLink(url)}
@@ -106,19 +110,30 @@ export const proseParts = () => ({
   blockquote: "border-border text-muted-foreground",
   code: "rounded-xs bg-muted text-sm", rule: "bg-border",
   codeBlockCode: "text-[13px] leading-5",
-  table: "rounded-xl border border-border bg-card", tableGrid: "border-border", tableCell: "text-sm leading-5", tableHeaderCell: "text-[13px] font-medium leading-5 text-muted-foreground",
+  // The frame has round corners, so the lines of the grid at its edges go: it draws none at its start, and its last ones are under the frame.
+  table: "overflow-hidden rounded-xl border border-border bg-card", tableScroll: "-mr-px", tableGrid: "-mb-px border-l-0 border-t-0 border-border", tableCell: "text-sm leading-5", tableHeaderCell: "text-[13px] font-medium leading-5 text-muted-foreground",
 });
 
-/** Code under a line that names its language and copies it. */
-export const CodeBlock = (props: { of: TextViewCodeBlock }) => (
-  <View testID="code" class="overflow-hidden rounded-xl border border-border bg-card">
-    <View class="h-9 flex-row items-center justify-between border-b border-border bg-muted/60 pl-4 pr-2">
-      <Text class="text-xs text-muted-foreground">{props.of.language ?? ""}</Text>
-      <CopyButton text={() => props.of.code} />
+/** Code under a line that names its language and copies it. A long line goes on to the side, where it fades as long as there is more of it. */
+export function CodeBlock(props: { of: TextViewCodeBlock; whole?: () => string | Copied }) {
+  const [at, room, wide] = [signal(0), signal(0), signal(0)];
+  return (
+    <View testID="code" class="overflow-hidden rounded-xl border border-border bg-card">
+      <View class={`flex-row items-center justify-between border-b border-border bg-muted/60 pl-4 ${dense() ? "h-9 pr-2" : "min-h-11"}`}>
+        <Text class="text-xs text-muted-foreground">{props.of.language ?? ""}</Text>
+        <CopyButton text={() => props.of.code} />
+      </View>
+      <View>
+        <Scroll horizontal testID="code-lines" onScroll={({ offset }) => at.set(offset.x)} onLayout={({ bounds }) => room.set(bounds.size.width)}>
+          <View onLayout={({ bounds }) => wide.set(bounds.size.width)}>
+            <Words document={{ blocks: [{ type: "codeBlock", ...props.of }] }} whole={props.whole} codeBlockScrollbar={false} classes={{ codeBlock: "rounded-none border-0 bg-transparent", codeBlockCode: "text-[13px] leading-5" }} />
+          </View>
+        </Scroll>
+        <If when={wide() - room() - at() > 1}><View testID="code-more" class="pointer-events-none absolute inset-y-0 right-0 w-6 bg-linear-to-l from-card to-card/0" /></If>
+      </View>
     </View>
-    <TextView document={{ blocks: [{ type: "codeBlock", ...props.of }] }} selectable classes={{ codeBlock: "bg-transparent p-0", codeBlockCode: "text-[13px] leading-5" }} />
-  </View>
-);
+  );
+}
 
 /** The number of a report, what it means, and its days. `large` stands at the head of a page. */
 export function Headline(props: { of: Report; large?: boolean }) {
@@ -163,7 +178,7 @@ function Chart(props: { of: Report["days"] }) {
  * next one comes. A phone shows them one under another. `service` is where the figure is from. On a computer, text among the points
  * stays under the card.
  */
-export function ReportCard(props: { of: Report; parts: Part[]; service?: string | null; foot?: JSX.Element; onLink: (url: string) => void }) {
+export function ReportCard(props: Within & { of: Report; parts: Part[]; service?: string | null; foot?: JSX.Element }) {
   if (!dense()) return <><Headline of={props.of} /><Parts of={props.parts} onLink={props.onLink} />{props.foot}</>;
   const points = computed(() => props.parts.flatMap((part) => "points" in part ? part.points : []));
   const rest = computed(() => props.parts.filter((part) => "text" in part));
@@ -176,15 +191,15 @@ export function ReportCard(props: { of: Report; parts: Part[]; service?: string 
               <If when={props.service}>{(service) => <Logo bare service={service()} size={18} />}</If>
               <Text class={`shrink text-muted-foreground ${aside()}`}>{props.of.lead}</Text>
             </View>
-            <Text role="header" class={`select-text text-pretty font-semibold tracking-tight text-foreground ${props.of.headline.length > 16 ? "text-lg leading-7" : "text-[30px] leading-[41px]"}`} style={{ fontVariant: ["tabular-nums"] }}>{props.of.headline}</Text>
+            <Words role="header" document={wordsOf(props.of.headline)} whole={props.whole} class={`font-semibold tabular-nums tracking-tight text-foreground ${props.of.headline.length > 16 ? "text-lg leading-7" : "text-[30px] leading-[41px]"}`} />
             <If when={props.of.note}><Text class={`text-muted-foreground ${aside()}`}>{props.of.note}</Text></If>
           </View>
           <If when={props.of.days.length}><Chart of={props.of.days} /></If>
         </View>
-        <If when={points().length}><View class={`border-t border-border ${lines()}`}><PointRows of={points()} onLink={props.onLink} /></View></If>
+        <If when={points().length}><View class={`border-t border-border ${lines()}`}><PointRows of={points()} whole={props.whole} onLink={props.onLink} /></View></If>
         <If when={props.foot}><View class="border-t border-border px-4 py-3">{props.foot}</View></If>
       </Box>
-      <Parts of={rest()} onLink={props.onLink} />
+      <Parts of={rest()} whole={props.whole} onLink={props.onLink} />
     </>
   );
 }
@@ -199,7 +214,7 @@ export const ReportFoot = (props: { text: string; action?: { label: string; abou
 );
 
 /** The text and the points of a reply, one under another. */
-export function Parts(props: { of: Part[]; onLink: (url: string) => void }) {
+export function Parts(props: Within & { of: Part[] }) {
   return (
     <Each of={props.of} key="index">
       {(part) => {
@@ -208,9 +223,15 @@ export function Parts(props: { of: Part[]; onLink: (url: string) => void }) {
         return (
           <If
             when={points()}
-            else={<TextView document={text()} selectable class={prose()} classes={proseParts()} styles={{ tableCell: roomyCell() }} renderCodeBlock={(code) => <CodeBlock of={code} />} onLinkPress={({ url }) => props.onLink(url)} />}
+            else={
+              // The room over a heading parts it from what it follows. The first one follows nothing, and stands beside Waka's mark.
+              <Words
+                document={text()} whole={props.whole} class={`${prose()} ${text()?.blocks[0]?.type === "heading" ? "-mt-1" : ""}`} classes={proseParts()} styles={{ tableCell: roomyCell() }}
+                renderCodeBlock={(code) => <CodeBlock of={code} whole={props.whole} />} onLinkPress={({ url }) => props.onLink(url)}
+              />
+            }
           >
-            {(of) => <Box class={lines()}><PointRows of={of()} onLink={props.onLink} /></Box>}
+            {(of) => <Box class={lines()}><PointRows of={of()} whole={props.whole} onLink={props.onLink} /></Box>}
           </If>
         );
       }}

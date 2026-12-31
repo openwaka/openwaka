@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 
-import { test } from "../harness.mjs";
+import { test, waitFor } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
@@ -100,8 +100,18 @@ test("web: connecting from chat lets the member name the account, add another, o
         const card = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
         await card.waitFor({ timeout: 60_000 });
         await beforeOpen?.();
+        // The conversation slides down to the card. Pressing a target that moves makes Playwright scroll by itself, which the
+        // page takes for a member who scrolls up to read, and it stops following.
+        const link = card.getByRole("link");
+        let place;
+        await waitFor(async () => {
+          const before = place;
+          place = await link.boundingBox();
+          return before?.y === place.y;
+        }, { timeout: 5_000, interval: 200, message: "the conversation to stop at the card" });
+        t.assert.ok(place.y + place.height < (await input.boundingBox()).y, "the whole button is in view without scrolling");
         const opened = page.context().waitForEvent("page");
-        await card.getByRole("link").click();
+        await link.click();
         return opened;
       };
       return { page, replies, ask };
@@ -122,6 +132,15 @@ test("web: connecting from chat lets the member name the account, add another, o
     t.assert.equal(await name.inputValue(), "Mia Silva's E2E GitHub");
     t.assert.equal(await first.getByRole("radio").count(), 0, "nothing to pick once the person said it is their own");
     t.assert.deepEqual(await connections(), []);
+    await first.getByText("Team · Northwind", { exact: true }).waitFor();
+    const switched = await t.page(admin);
+    await switched.goto(first.url());
+    await switched.getByText("Team · Northwind", { exact: true }).waitFor();
+    await switched.getByRole("button", { name: "Sign in with another account" }).waitFor();
+    t.assert.equal(await switched.getByLabel("Account name").count(), 0);
+    t.assert.deepEqual(await connections(), []);
+    await t.screenshot(switched, "connect-switch", { caption: "The team and intended person stay visible. A different login can only switch accounts." });
+    await switched.close();
     await t.screenshot(first, "connect-name-account", { caption: "The chat link stops here: the member names the account before signing in." });
     await name.fill("Work GitHub");
     // The link works once: an impatient second click must not replace the sign-in with "Link expired".
@@ -146,6 +165,10 @@ test("web: connecting from chat lets the member name the account, add another, o
     await first.close();
     await replies.filter({ hasText: "Done connect-first: Work GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await connections(), [{ accountLabel: "Work GitHub", status: "active" }]);
+    await page.reload();
+    await page.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').getByText("Work GitHub", { exact: false }).waitFor();
+    await replies.filter({ hasText: "Done connect-first: Work GitHub" }).waitFor();
+    t.assert.equal(await page.locator('[data-slot="chat-sign-in-card"][data-state="open"]').count(), 0);
 
     // Asked to add another: the page asks for the new account's name, and the one that works is a second choice below.
     const second = await ask("Connect another GitHub");
@@ -245,6 +268,7 @@ test("web: connecting from chat lets the member name the account, add another, o
     await other.replies.filter({ hasText: "Done connect-team: Shared GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(signedOut.errors, []);
     t.assert.deepEqual(other.page.errors, []);
+    await Promise.all([page, other.page, third, fourth, signedOut].map(tab => tab.close()));
   } finally {
     await web?.stop();
     fake.closeAllConnections();

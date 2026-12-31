@@ -7,19 +7,31 @@ import { sql } from "drizzle-orm";
 import type { JobRecord } from "./jobs";
 
 const FOUND = 30;
-const CHARS_BEFORE = 40, CHARS_FROM = 120;
+const CHARS_BEFORE = 24, CHARS_FROM = 120;
 /** What a card holds besides its words. */
 const MARKUP = "<!--[^>]*-->|<br>";
 
 const contains = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 
-/** Plain text around the first place where `query` stands. */
-function excerptOf(text: string, query: string) {
-  const words = text.replace(new RegExp(MARKUP, "g"), " ");
-  const plain = (isVerbatim(text) ? plainText(words) : words).replace(/\s+/g, " ").trim();
+const WORDS = new Intl.Segmenter(undefined, { granularity: "word" });
+
+/** Plain text around the first place where `query` stands, from the start of a word to the end of one. */
+export function excerptOf(text: string, query: string) {
+  const shown = text.replace(new RegExp(MARKUP, "g"), " ");
+  const plain = (isVerbatim(text) ? plainText(shown) : shown).replace(/\s+/g, " ").trim();
   const found = Math.max(0, plain.toLowerCase().indexOf(query.toLowerCase()));
-  const before = Array.from(plain.slice(0, found)), rest = Array.from(plain.slice(found));
-  return (before.length > CHARS_BEFORE ? "…" : "") + before.slice(-CHARS_BEFORE).join("") + rest.slice(0, CHARS_FROM).join("") + (rest.length > CHARS_FROM ? "…" : "");
+  const words = WORDS.segment(plain), last = found + query.length;
+  let from = Math.max(0, found - CHARS_BEFORE), to = Math.min(plain.length, found + CHARS_FROM);
+  if (from) {
+    const cut = words.containing(from)!, next = cut.index < from ? cut.index + cut.segment.length : from;
+    // Without the marks that ended what stood before. A word that reaches into the match is cut where it was.
+    if (next <= found) from = next + plain.slice(next, found).match(/^[\s.,;:!?…)\]}»”’、。，；：！？）】」』-]*/)![0].length;
+  }
+  if (to < plain.length) {
+    const cut = words.containing(to)!;
+    if (cut.index >= last) to = cut.index;
+  }
+  return (from ? "…" : "") + plain.slice(from, to).trimEnd() + (to < plain.length ? "…" : "");
 }
 
 /**

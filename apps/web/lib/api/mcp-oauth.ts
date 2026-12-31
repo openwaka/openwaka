@@ -78,6 +78,7 @@ export async function startMcpOAuth(
     | { kind: "not_oauth" | "not_found" | "forbidden" | "disabled" };
   try {
     const locked = await withMcpOAuthLock<LockOutcome>(actor.organizationId, id, async (raw, server) => {
+      if (server.pluginInstallationId !== null) return { value: { kind: "not_found" } };
       if (server.ownerMemberId !== null) {
         if (!actorMember || server.ownerMemberId !== actorMember.id) return { value: { kind: "not_found" } };
         if (!allowPersonal) return { value: { kind: "disabled" } };

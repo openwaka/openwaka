@@ -29,6 +29,7 @@ import { sessionIdentity } from "./identity";
 import { ACTION_TIPS, fitHints } from "./connector-search";
 import { SEARCH_INLINE_RESULT_CHARS } from "./external-output";
 import { CALL_FAILED, record } from "./tool-support";
+import { aisaApiRequest } from "./aisa-api";
 import dynamicAisa, { aisaTools } from "../tools/aisa";
 import { connectorTools } from "../integrations/connectors";
 import { mcpTools } from "../integrations/mcp";
@@ -2345,6 +2346,30 @@ test("the call that adds an account Waka can watch tells the model once that it 
       room[flag] = false;
     }
   });
+});
+
+test("AIsa REST distinguishes quota refusals from auth without logging error details", async t => {
+  const events = captureEvents(t);
+  const message = "Private provider message";
+  const param = "private_field";
+  const config = { apiKey: "fixture-secret", origin: "https://provider.test" };
+  for (const [code, reason] of [
+    ["user_quota_exceeded", "quota"], ["quota_exceeded", "quota"], ["denied", "auth"],
+    [undefined, "auth"], ["invalid code", "auth"],
+  ] as const) {
+    const fetch = t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ error: { code, message, param } }, { status: 403 }));
+    const expectedCode = code === "invalid code" ? undefined : code;
+    await assert.rejects(aisaApiRequest(config, {
+      service: "AIsa Social", method: "POST", path: "/apis/v1/social/profiles",
+      orgId: "org1", change: true, signal: new AbortController().signal,
+    }), { code: expectedCode ?? "http_403", message, param, outcome: "failed", httpStatus: 403 });
+    fetch.mock.restore();
+    assert.deepEqual(events.splice(0).map(e => e.attributes), [{
+      event: "upstream.failed", provider: "aisa", org_id: "org1", reason, http_status: 403,
+      ...(expectedCode && { code: expectedCode }),
+    }]);
+  }
 });
 
 test("AIsa reports HTTP, transport and embedded provider failures without logging tool inputs or responses", async t => {

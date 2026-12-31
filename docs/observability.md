@@ -98,7 +98,7 @@ Join tokens, invitation IDs, sealed connect tokens, [email approval](channels.md
 
 Both the Next.js web app and the separately built Eve service emit events. The logger provider is created on the first event in each Node process and never on Edge. On Vercel each event flushes its batch right away, and `waitUntil` keeps the function alive until the export settles. A long-lived server exports on the batch timer (one second). Export failures are swallowed and never affect a turn, a reply or a webhook.
 
-Each record's body and `eventName` are the event name. Attributes are an allowlist; strings are trimmed and cut to 64 characters (`detail` 100, `route_path` 128), booleans are kept, and anything else is dropped. Records never include message content, user text, tokens, emails or secrets.
+Each record's body and `eventName` are the event name. Attributes are an allowlist; except for provider codes below, strings are trimmed and cut to 64 characters (`detail` 100, `route_path` 128), booleans are kept, and anything else is dropped. Records never include message content, user text, tokens, emails or secrets.
 
 | Event | Severity | Emitted by | Attributes besides `event` |
 | --- | --- | --- | --- |
@@ -116,7 +116,7 @@ Each record's body and `eventName` are the event name. Attributes are an allowli
 | `email.send_failed` | ERROR | [Resend delivery](../apps/web/lib/email.ts) receives an unsuccessful response or the send request throws | `reason` (`http_<status>`, `network`, `timeout`) |
 | `sandbox.failed` | ERROR | Workspace image preparation, session open or workspace mounting fails, the [cloud browser's live view](agent.md#live-view-and-take-over) has no address, or a [sign-in the person keeps](agent.md#stay-signed-in) could not be stored | `reason` (`prepare_failed`, `open_failed`, `mount_failed`, `live_view_failed`, `sign_in_not_kept`), internal `org_id` when known |
 | `storage.failed` | ERROR | An [S3 workspace store operation](../apps/web/lib/api/blob-runtime.ts) fails, including memory reads and writes | `reason` (`read_failed`, `write_failed`), internal `org_id` when supplied by the caller |
-| `upstream.failed` | ERROR | OOMOL action or catalog calls, Plaid requests, AIsa HTTP requests, or individual items in an AIsa batch report provider failures | `provider` (`oomol`, `plaid`, `aisa`), `reason` (`auth`, `quota`, `rate_limit`, `timeout`, `network`, `server_error`), internal `org_id` when known |
+| `upstream.failed` | ERROR | OOMOL action or catalog calls, Plaid requests, AIsa HTTP requests, or individual items in an AIsa batch report provider failures | `provider` (`oomol`, `plaid`, `aisa`), `reason` (`auth`, `quota`, `rate_limit`, `timeout`, `network`, `server_error`), internal `org_id` when known and, for AIsa REST failures, `http_status` (integer 100–599) and provider `code` matching `^[A-Za-z0-9_.]{1,80}$` when supplied. `quota_exceeded` and codes ending in `_quota_exceeded` take precedence over HTTP status and set `reason` to `quota`. |
 | `model.failed` | ERROR | Eve retries a failed attempt or settles a model run as failed | `reason` (`rate_limit`, `timeout`, `server_error`, `error`), `org_id`, `platform`, `trigger` when available |
 | `trace.export_failed` | ERROR | [Agent trace export](../apps/web/agent/instrumentation/traces.ts) receives a non-2xx response or throws while sending a batch to `WAKA_AGENT_TRACES_ENDPOINT` | `reason` (`http_<status>`, `network`, `timeout`) |
 

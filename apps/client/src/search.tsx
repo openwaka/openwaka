@@ -4,7 +4,7 @@ import { Command, CommandDialog, Input, InputGroup, InputGroupAddon, InputGroupB
 
 import type { JobMatch, JobSearch } from "../../../packages/protocol/src/api";
 import { agoText, type Jobs, type OpenJob } from "./jobs";
-import { get, teamPath } from "./session";
+import { api, teamPath } from "./session";
 import { has, News, placeName, PLACES, says, type Place } from "./sidebar";
 import { dense, Icon, onOpening, TextButton } from "./ui";
 
@@ -14,6 +14,14 @@ const TYPED_MS = 300;
 const LONGEST = 200;
 
 const contains = (text: string | null, words: string) => Boolean(text?.toLowerCase().includes(words.toLowerCase()));
+
+/** What the server found, or null when it could not say. */
+async function ask(q: string): Promise<JobSearch | null> {
+  const response = await api(await teamPath("jobs/search"), { method: "POST", body: { q } });
+  // An older server has no such route, so only names are found. The words must not go into an address instead, which hosts log.
+  if (response.status === 405) return { items: [] };
+  return response.ok ? await response.json() as JobSearch : null;
+}
 
 /** Finds the member's conversations by what was said in them. Those whose name fits are there at once, and the server adds the others. */
 export function createFinder(jobs: Jobs) {
@@ -28,11 +36,10 @@ export function createFinder(jobs: Jobs) {
   async function read() {
     const mine = ++turn, asked = words();
     failed.set(false);
-    const answer = await teamPath(`jobs?${new URLSearchParams({ q: asked })}`).then((path) => get<Partial<JobSearch>>(path)).catch(() => null);
+    const answer = await ask(asked).catch(() => null);
     // The member has typed on since.
     if (mine !== turn) return;
-    // An older server answers with the list of the jobs.
-    if (answer) found.set({ words: asked, items: answer.items ?? [] });
+    if (answer) found.set({ words: asked, items: answer.items });
     else failed.set(true);
   }
   function write(next: string) {

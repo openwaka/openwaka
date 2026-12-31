@@ -33,7 +33,7 @@ Além do chat principal, você pode manter outros chats privados com a Waka da s
 - O chat principal não pode ser renomeado, fixado, arquivado nem excluído.
 - Um chat arquivado mantém as mensagens pelo mesmo tempo que os outros, e as automações dele continuam. Ele volta sozinho para a lista quando a Waka escreve nele. Um chat que espera a sua resposta não pode ser arquivado.
 - A busca lista até 30 chats com uma mensagem correspondente. Mensagens que expiraram não são encontradas.
-- Cada chat mostra as últimas 100 mensagens, que expiram após sete dias sem uma nova. O chat continua na lista.
+- Cada chat mostra as últimas 500 mensagens, que expiram após 90 dias sem uma nova. O chat continua na lista.
 - A Waka não lê um chat enquanto responde em outro. Seus arquivos, conexões e o que ela lembra sobre você valem em todos.
 - Texto e arquivos não enviados ficam no chat deles quando você troca. Sair da página "Chat" os apaga.
 - [Metas](slack-goals.md) têm páginas próprias e não aparecem na lista. As automações ficam na página "Automações".

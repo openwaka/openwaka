@@ -189,6 +189,7 @@ overrides:
   '@vercel/cli-config@0.3.1>zod': 4.6.7
   dompurify@3: ^3.5.0
   domutils@3: ^4.1.0
+  ws@8: ^8.23.2
 
 pnpmfileChecksum: sha256-ykIzg+7/vXeIf9cZLs82CokFplb5X4Gjqie5WddUjjs=
 
@@ -337,10 +338,10 @@ importers:
         version: 1.2.6
       '@vercel/flags-core':
         specifier: ^1.12.1
-        version: 1.12.1(@aws-sdk/credential-provider-web-identity@3.972.90)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(ws@8.23.1)
+        version: 1.12.1(@aws-sdk/credential-provider-web-identity@3.972.90)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(ws@8.23.4)
       '@vercel/functions':
         specifier: 3.11.2
-        version: 3.11.2(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.1)
+        version: 3.11.2(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.4)
       '@vercel/oidc-aws-credentials-provider':
         specifier: 3.3.18
         version: 3.3.18
@@ -3435,7 +3436,7 @@ packages:
     engines: {node: '>= 20'}
     peerDependencies:
       '@aws-sdk/credential-provider-web-identity': '*'
-      ws: '>=8'
+      ws: ^8.23.2
     peerDependenciesMeta:
       '@aws-sdk/credential-provider-web-identity':
         optional: true
@@ -7060,6 +7061,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-check@0.4.0:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}
@@ -7275,8 +7277,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -9303,7 +9305,7 @@ snapshots:
       '@types/node': 26.6.5
       '@types/ws': 8.18.2
       eventemitter3: 5.0.4
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - debug
@@ -10014,9 +10016,9 @@ snapshots:
 
   '@vercel/firewall@1.2.6': {}
 
-  '@vercel/flags-core@1.12.1(@aws-sdk/credential-provider-web-identity@3.972.90)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(ws@8.23.1)':
+  '@vercel/flags-core@1.12.1(@aws-sdk/credential-provider-web-identity@3.972.90)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(ws@8.23.4)':
     dependencies:
-      '@vercel/functions': 3.11.2(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.1)
+      '@vercel/functions': 3.11.2(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.4)
       '@vercel/oidc': 5.0.2
       dequal: 2.0.3
       jose: 5.10.0
@@ -10027,12 +10029,12 @@ snapshots:
       - '@aws-sdk/credential-provider-web-identity'
       - ws
 
-  '@vercel/functions@3.11.2(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.1)':
+  '@vercel/functions@3.11.2(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.4)':
     dependencies:
       '@vercel/oidc': 4.0.9
     optionalDependencies:
       '@aws-sdk/credential-provider-web-identity': 3.972.90
-      ws: 8.23.1
+      ws: 8.23.4
 
   '@vercel/oidc-aws-credentials-provider@3.3.18':
     dependencies:
@@ -10937,7 +10939,7 @@ snapshots:
       '@socket.io/component-emitter': 3.1.2
       debug: 4.4.3
       engine.io-parser: 5.2.3
-      ws: 8.23.1
+      ws: 8.23.4
       xmlhttprequest-ssl: 2.1.3
     transitivePeerDependencies:
       - bufferutil
@@ -10956,7 +10958,7 @@ snapshots:
       cors: 2.8.6
       debug: 4.4.3
       engine.io-parser: 5.2.3
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -13899,7 +13901,7 @@ snapshots:
   socket.io-adapter@2.5.9:
     dependencies:
       debug: 4.4.3
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -14508,7 +14510,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   xdg-app-paths@5.1.0:
     dependencies:

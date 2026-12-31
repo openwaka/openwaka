@@ -3,7 +3,7 @@ import { resolveBinding, type BindingRequest, type MoveAction } from "./channel-
 import * as tables from "./schema";
 import { transaction, db as database, hasDatabaseError, requireRow, type Database } from "./client";
 import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
-import { WHATSAPP_BIND_CODE_TTL_MS, hashWhatsappBindCode, newWhatsappBindCode, whatsappSenderAiChatAvailable } from "./whatsapp";
+import { WHATSAPP_BIND_CODE_TTL_MS, hashWhatsappBindCode, newWhatsappBindCode, whatsappSenderAiChatAvailable, whatsappSenderCountry } from "./whatsapp";
 
 /**
  * Members' WhatsApp links (whatsapp_binding). A member asks the web app for a one-time code and sends it
@@ -76,6 +76,8 @@ export type WhatsappBindingView = {
   linked: boolean;
   /** Null while no identity is linked. */
   aiChatAvailable: boolean | null;
+  /** ISO code of the linked number's country, if known. */
+  country: string | null;
   linkedAt: Date | null;
   /** A code that has not been used yet and has not expired. */
   pendingUntil: Date | null;
@@ -107,6 +109,7 @@ export async function whatsappBindingView(memberId: string, currentNumber: strin
   return {
     linked,
     aiChatAvailable: linked && row?.waUserId ? whatsappSenderAiChatAvailable(row.waUserId, { organizationId: row.member.organizationId }) : null,
+    country: linked && row?.waUserId ? whatsappSenderCountry(row.waUserId) : null,
     linkedAt: linked ? (row?.boundAt ?? null) : null,
     pendingUntil,
   };

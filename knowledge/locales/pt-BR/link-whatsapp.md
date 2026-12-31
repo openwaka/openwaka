@@ -14,6 +14,7 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 - O WhatsApp fica disponível depois de configurado para a sua instalação. Se não estiver, "Apps de mensagens" mostra o WhatsApp como não configurado.
 - Em algumas instalações, os admins de uma equipe nova só podem vincular o app depois de adicionar a Waka ao Slack ou ao Microsoft Teams e conectar uma ferramenta. Veja [Primeiros passos](getting-started.md).
 - As respostas de IA no WhatsApp são limitadas por região. Por padrão, só números da UE, Islândia, Liechtenstein, Noruega, Brasil e Turquia recebem respostas. Outros números podem vincular, mas recebem o aviso "unavailable for this number". O admin da instalação pode desativar essa verificação ou liberar uma equipe para que seus membros vinculados conversem de qualquer região. Enquanto a verificação está ativa, "Apps de mensagens" lista as regiões.
+- Às vezes, o WhatsApp deixa de entregar as respostas da Waka a um país inteiro por um tempo, mesmo quando você escreve primeiro. Se isso afetar seu número, a janela do WhatsApp em "Apps de mensagens" avisa. Até voltar ao normal, use o Telegram, o Slack ou o chat na web.
 
 ## Como usar
 

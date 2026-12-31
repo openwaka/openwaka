@@ -1,0 +1,54 @@
+{
+  "cssVars": {
+    "theme": {
+      "font-sans": "Inter", "radius": "10px", "radius-xs": "4px", "radius-sm": "6px", "radius-md": "8px", "radius-lg": "10px",
+      "radius-xl": "12px", "radius-2xl": "16px", "radius-3xl": "20px", "radius-4xl": "24px", "control-height": "36px",
+      "control-height-touch": "40px", "icon-stroke-width": "1.7", "ring-width": "2px", "button-round-radius": "9999px",
+      "dialog-radius": "16px", "dialog-presentation": "2", "sheet-radius": "20px", "popover-radius": "10px",
+      "card-padding": "16px", "card-gap": "12px", "item-padding-x-md": "20px", "item-gap-md": "12px", "item-content-gap": "2px",
+      "empty-title-font-size": "15px", "toast-placement": "4", "tabs-trigger-padding-x": "12px", "badge-font-size": "12px", "button-outline-shadow": "0", "input-shadow": "0",
+      "checkbox-shadow": "0", "switch-shadow": "0", "radio-group-item-shadow": "0", "card-shadow": "0",
+      "toggle-outline-shadow": "0"
+    },
+    "light": {
+      "background": "#fbfbfb", "foreground": "#111111", "card": "#ffffff", "card-foreground": "#111111", "popover": "#ffffff",
+      "popover-foreground": "#111111", "primary": "#1029d6", "primary-foreground": "#ffffff", "primary-deep": "#0c20b0",
+      "link": "#1029d6", "pale": "#e6eafd", "secondary": "#f4f4f4", "secondary-foreground": "#111111", "muted": "#f4f4f4",
+      "muted-foreground": "#5e5e5e", "subtle-foreground": "#767676", "accent": "#efefef", "accent-foreground": "#111111",
+      "destructive": "#b42318", "destructive-foreground": "#ffffff", "success": "#127a3a", "success-dot": "#1f9d55",
+      "warning": "#8a5300", "warning-bg": "#fff3dc", "warning-dot": "#e8a317", "info": "#1029d6", "border": "#e5e5e5",
+      "input": "#d6d6d6", "input-hover": "#bdbdbd", "row-hover": "#f7f7f7", "divider": "#ededed", "count": "#e2e2e2",
+      "count-foreground": "#3d3d3d", "ring": "#1029d6", "sidebar": "#f7f7f7", "sidebar-foreground": "#1a1a1a",
+      "sidebar-accent": "#e9e9e9", "sidebar-accent-foreground": "#111111", "sidebar-border": "#e5e5e5", "titlebar": "#ececec",
+      "bubble": "#f0f0f0", "overlay": "#00000066",
+      "tabs-list": "var(--accent)", "tabs-trigger-selected": "var(--card)", "tabs-trigger-foreground": "var(--muted-foreground)",
+      "badge-secondary-foreground": "var(--muted-foreground)", "badge-success-foreground": "var(--success)", "badge-warning": "var(--warning-bg)",
+      "badge-warning-foreground": "var(--warning)", "badge-info": "var(--pale)", "badge-info-foreground": "var(--link)",
+      "badge-destructive": "color-mix(in oklab, var(--destructive) 10%, transparent)", "badge-destructive-foreground": "var(--destructive)",
+      "button-outline": "var(--card)", "button-outline-border": "var(--input)", "button-default-hover": "var(--primary-deep)", "button-destructive": "var(--destructive)",
+      "button-link-foreground": "var(--link)", "input-background": "var(--card)", "checkbox": "var(--card)",
+      "radio-group-item": "var(--card)", "radio-group-item-checked-border": "var(--primary)", "dialog": "var(--card)",
+      "sheet": "var(--card)", "skeleton": "var(--accent)", "switch-thumb": "#ffffff", "switch-checked-thumb": "#ffffff"
+    },
+    "dark": {
+      "background": "#111111", "foreground": "#f4f4f4", "card": "#1a1a1a", "card-foreground": "#f4f4f4", "popover": "#1f1f1f",
+      "popover-foreground": "#f4f4f4", "primary": "#1b34dc", "primary-foreground": "#ffffff", "primary-deep": "#1529b0",
+      "link": "#8c9bff", "pale": "#262d57", "secondary": "#262626", "secondary-foreground": "#f4f4f4", "muted": "#262626",
+      "muted-foreground": "#a3a3a3", "subtle-foreground": "#8a8a8a", "accent": "#2a2a2a", "accent-foreground": "#f4f4f4",
+      "destructive": "#f97066", "destructive-foreground": "#111111", "success": "#4cc27f", "success-dot": "#22c55e",
+      "warning": "#fbbf24", "warning-bg": "#3a2c0f", "warning-dot": "#e8a317", "info": "#8c9bff", "border": "#2e2e2e",
+      "input": "#3d3d3d", "input-hover": "#5e5e5e", "row-hover": "#2a2a2a", "divider": "#2e2e2e", "count": "#262626",
+      "count-foreground": "#a3a3a3", "ring": "#8c9bff", "sidebar": "#161616", "sidebar-foreground": "#e5e5e5",
+      "sidebar-accent": "#262626", "sidebar-accent-foreground": "#f4f4f4", "sidebar-border": "#2e2e2e", "titlebar": "#1c1c1c",
+      "bubble": "#2a2a2a", "overlay": "#00000099",
+      "tabs-list": "var(--accent)", "tabs-trigger-selected": "var(--card)", "tabs-trigger-selected-border": "transparent", "tabs-trigger-foreground": "var(--muted-foreground)",
+      "badge-secondary-foreground": "var(--muted-foreground)", "badge-success-foreground": "var(--success)", "badge-warning": "var(--warning-bg)",
+      "badge-warning-foreground": "var(--warning)", "badge-info": "var(--pale)", "badge-info-foreground": "var(--link)",
+      "badge-destructive": "color-mix(in oklab, var(--destructive) 10%, transparent)", "badge-destructive-foreground": "var(--destructive)",
+      "button-outline": "var(--card)", "button-outline-border": "var(--input)", "button-default-hover": "var(--primary-deep)", "button-destructive": "var(--destructive)",
+      "button-link-foreground": "var(--link)", "input-background": "var(--card)", "checkbox": "var(--card)",
+      "radio-group-item": "var(--card)", "radio-group-item-checked-border": "var(--primary)", "dialog": "var(--card)",
+      "sheet": "var(--card)", "skeleton": "var(--accent)", "switch-thumb": "#ffffff", "switch-checked-thumb": "#ffffff"
+    }
+  }
+}

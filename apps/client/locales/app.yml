@@ -4254,6 +4254,12 @@ tasks.new:
   pt-BR: "Nova automação"
   de: "Neue Automatisierung"
 
+tasks.new_title:
+  en: "New automation"
+  zh: "新建自动任务"
+  pt-BR: "Nova automação"
+  de: "Neue Automatisierung"
+
 tasks.trigger:
   en: "Filter by trigger"
   zh: "按触发方式筛选"

@@ -659,7 +659,7 @@ function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; o
   }
 
   return (
-    <Panel open={props.open} title={t("tasks.new")} onClose={props.onClose}>
+    <Panel open={props.open} title={t("tasks.new_title")} onClose={props.onClose}>
       <Form action={t("tasks.create")} ready={ready()} busy={busy()} onAction={() => void create()} onClose={props.onClose}>
         <Field>
           <FieldLabel>{t("tasks.name")}</FieldLabel>

@@ -231,10 +231,14 @@ async function serviceFixture(url: string) {
 }
 
 test("a plugin login is bound to this admin, installation and grant, then requires a fresh tool review", async t => {
-  const tools = [{ name: "today" }, { name: "other" }];
+  const tools: Array<{ name: string; annotations: Record<string, boolean> }> = [
+    { name: "today", annotations: { readOnlyHint: true } },
+    { name: "other", annotations: { readOnlyHint: true, destructiveHint: true } },
+  ];
   const fake = await startFakeMcpServer({ tools, oauth: { dynamicRegistration: false } });
   t.after(fake.close);
   const f = await serviceFixture(fake.url);
+  t.after(async () => { if (await f.row()) await f.toggle(null); });
   const registration = { clientId: "inventory-test-app", clientSecret: "local-synthetic-secret" };
   const ready = async () => (await listReadyMcpServers(team)).some(s => s.id === f.id);
   const begin = async () => {
@@ -287,9 +291,17 @@ test("a plugin login is bound to this admin, installation and grant, then requir
   const first = await review();
   assert.deepEqual(first.tools.map((tool: { mode: string }) => tool.mode), ["off", "off"]);
   assert.equal(first.external, false);
+  assert.deepEqual(first.tools.map((tool: { impact: string }) => tool.impact), ["read", "destructive"]);
   const allow = { action: "allow", review: first.review, external: true, choices: [{ actionId: "today", mode: "auto" }] };
   assert.equal((await f.send({ ...allow, choices: [{ actionId: "unknown", mode: "ask" }] })).status, 400);
-  tools.push({ name: "tomorrow" });
+  // Changed declarations require another look, even if tool names have not changed.
+  tools[0].annotations = { readOnlyHint: false };
+  assert.equal((await f.send(allow)).status, 409);
+  assert.equal(await ready(), false);
+  assert.equal((await review()).tools[0].impact, "write");
+  tools[0].annotations = { readOnlyHint: true };
+  tools.push({ name: "tomorrow", annotations: {} });
+  assert.equal((await review()).tools[2].impact, "unknown");
   assert.equal((await f.send(allow)).status, 409);
   assert.equal((await f.send({ ...allow, review: (await review()).review })).status, 200);
   assert.equal(fake.calls.length, 0);
@@ -321,6 +333,7 @@ test("key changes are tested first, leave no old grant and cannot apply an old a
   const fake = await startFakeMcpServer({ tools: [{ name: "lookup", description: "Key " + value }], requireHeaders: { "x-api-key": value } });
   t.after(fake.close);
   const f = await serviceFixture(fake.url);
+  t.after(async () => { if (await f.row()) await f.toggle(null); });
   await db.update(service).set({ oauthCiphertext: "previous" }).where(eq(service.id, f.id));
   const events = captureProductEvents(t);
   const key = { action: "key", header: "X-API-Key", value };

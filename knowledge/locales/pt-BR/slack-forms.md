@@ -14,7 +14,7 @@ Use uma DM ou um canal ou DM em grupo que a Setall tenha verificado como interno
 
 ## Como usar
 
-- “Peça a cidade, as datas e o orçamento da minha viagem.” Só você pode abrir o formulário. Assim que você enviar a resposta, a Setall continua o pedido.
+- “Peça a cidade, as datas e o orçamento da minha viagem.” Só você pode abrir o formulário. Assim que você enviar a resposta, a Setall continua o pedido. Se ela ainda estiver esperando você na conversa, por exemplo por uma aprovação, suas respostas ficam lá. Conclua essa etapa e depois mencione a @Setall para continuar.
 - “Reúna aqui os pedidos de almoço da equipe.” Cada colega pode abrir o formulário e responder. O botão continua disponível. Quando quiser, peça à Setall na conversa para somar os pedidos.
 
 ## Limites

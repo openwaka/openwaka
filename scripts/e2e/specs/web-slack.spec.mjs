@@ -699,10 +699,15 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       // #e2e schedule in a mention asks for a reminder more than 7 days ahead, which needs approval. Unmentioned replies are answered only when
       // they ask for it (an edit's diff may repeat an earlier marker); otherwise the model stays quiet.
       const parts = latest.includes("clicked a suggested follow-up") ? text("Follow-up received.")
+        : latest.includes("Continue the original request.") ? text("Form received.")
         : answered("button-schedule") ? text("Digest saved.")
         : latest.includes("[Next-step schedule button clicked") ? [{
           type: "tool-call", toolCallId: "button-schedule", toolName: "schedule_task",
           input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", visibility: "org", title: "Monday digest", instruction: "Post the digest.", aisaBudgetUsd: 1 }),
+        }]
+        : latest.includes("#e2e form") && !unmentioned ? [{
+          type: "tool-call", toolCallId: `form-${modelRequests.length}`, toolName: "send_slack_form",
+          input: JSON.stringify({ message: "Where to?", title: "Trip", buttonLabel: "Fill in", submitLabel: "Send", respondents: "requester", fields: [{ type: "text", label: "City", required: true }] }),
         }]
         : lookup && !answered(lookup)
         ? [{ type: "tool-call", toolCallId: lookup, toolName: "read_slack_channel_history", input: JSON.stringify({ threadTs: lookupThread }) }]
@@ -1082,6 +1087,36 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     // Later turns can see the chatter in thread history, but never as their own input.
     t.assert.equal(modelRequests.filter(request => request.split("</slack_thread_context>").at(-1).includes("sounds good")).length, 0);
 
+    // A form for one person continues the request. While the thread waits for that person, the answers stay in the thread and withdraw nothing.
+    const formRoot = slackClock();
+    async function requestForm(count) {
+      await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> #e2e form", ts: slackClock(), thread_ts: formRoot });
+      return waitFor(() => posts(m => m.thread_ts === formRoot && JSON.stringify(m.blocks)?.includes("waka_slack_form"))[count - 1], { timeout: 50_000, message: `form ${count}` });
+    }
+    async function submitForm(form, city) {
+      const [, { elements: [{ value }] }] = typeof form.blocks === "string" ? JSON.parse(form.blocks) : form.blocks;
+      await interact({ type: "view_submission", user: { id: "UFIRST", team_id: followTeam }, view: {
+        id: "V1", callback_id: "waka_slack_form", private_metadata: JSON.stringify({ ...JSON.parse(value), messageTs: form.ts }),
+        state: { values: { f0: { f0: { type: "plain_text_input", value: city } } } },
+      } });
+      return waitFor(() => posts(m => m.thread_ts === formRoot && m.text?.includes(`City: ${city}`))[0], { message: "the answers in the thread" });
+    }
+    const continued = () => posts(m => m.thread_ts === formRoot && (m.text ?? m.markdown_text) === "Form received.").length;
+    await submitForm(await requestForm(1), "Lisbon");
+    await waitFor(() => continued() === 1, { timeout: 50_000, message: "the request to go on with the answers" });
+    const later = await requestForm(2);
+    const waiting = await requestReminder(formRoot);
+    await submitForm(later, "Porto");
+    await waitFor(() => outbound.some(m => m.operation === "chat.postEphemeral" && m.user === "UFIRST" && m.thread_ts === formRoot && m.text.includes("Your answers are in the thread")),
+      { message: "the private notice that the answers wait" });
+    t.assert.equal(settled(waiting), false, "the answers did not withdraw the approval");
+    await approve("UFIRST", waiting);
+    await waitFor(async () => (await reminders()).length === 2, { timeout: 50_000, message: "the reminder approved after the form" });
+    t.assert.equal(continued(), 1, "the answers started no turn");
+    await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> go on with the form", ts: slackClock(), thread_ts: formRoot });
+    const resumed = await waitFor(() => fullPrompts.find(prompt => prompt.includes("go on with the form")), { timeout: 50_000, message: "the mention after the approval" });
+    t.assert.ok(resumed.includes("City: Porto"), "the model reads the answers in the thread");
+
     // A scheduled result posted in a thread Waka never spoke in makes that thread followed.
     const scheduledRoot = slackClock();
     const [{ id: chatRow }] = await t.query(`INSERT INTO chat (id, "organizationId", platform, "channelId", "chatType", "threadRootId")
@@ -1106,7 +1141,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     await receive({ type: "agent_session_stopped", channel, user: "USECOND", thread_ts: stopRoot });
     await waitFor(() => posts((message) => message.thread_ts === stopRoot && message.text === "Stopped by <@USECOND>")[0],
       { timeout: 20_000, message: "the other member's signed Stop confirmation" });
-    t.assert.equal((await reminders()).length, 1);
+    t.assert.equal((await reminders()).length, 2);
   } finally {
     firstReply.resolve();
     historyStarted.resolve();

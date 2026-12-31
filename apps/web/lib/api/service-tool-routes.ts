@@ -6,6 +6,7 @@ import { policyMetric } from "./connector-tools";
 import { json, requireOrgMember } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 import { saveServiceTools, serviceTools, validChanges, type ServiceTarget } from "./service-tools";
+import { isMemberCustomToolsAllowed } from "./team-settings";
 
 /** The tools page of a social account, an ad account or an MCP server. Members can read it, admins can change it. */
 
@@ -17,12 +18,19 @@ async function access(request: Request, { orgId, source, targetId }: Target, wri
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   if (source !== "social" && source !== "ads" && source !== "mcp") return json({ error: "not_found" }, 404);
-  const canManage = isOrgAdminRole(ctx.actor.role);
-  if (write && !canManage) return json({ error: "forbidden_role" }, 403);
+  const isAdmin = isOrgAdminRole(ctx.actor.role);
+  if (write && source !== "mcp" && !isAdmin) return json({ error: "forbidden_role" }, 403);
   const target: ServiceTarget = { organizationId: orgId, source, targetId };
   try {
-    const state = await serviceTools(target, request.signal);
+    const state = await serviceTools(target, request.signal, process.env, ctx.actor.memberId);
     if (!state) return json({ error: "not_found" }, 404);
+    const isPersonal = "ownerMemberId" in state && Boolean(state.ownerMemberId);
+    const allowPersonal = isPersonal ? await isMemberCustomToolsAllowed(orgId) : true;
+    const canManage = isPersonal
+      ? state.ownerMemberId === ctx.actor.memberId && allowPersonal
+      : isAdmin;
+    if (write && isPersonal && !allowPersonal) return json({ error: "member_custom_tools_disabled" }, 403);
+    if (write && !canManage) return json({ error: "forbidden_role" }, 403);
     return { target, ...state, canManage, userId: ctx.actor.userId };
   } catch {
     return json({ error: "catalog_unavailable" }, 502);
@@ -55,7 +63,7 @@ export async function patchServiceTools(request: Request, params: Target) {
   const overrides = await saveServiceTools(target, userId, updates);
   if (!overrides) return json({ error: "forbidden_role" }, 403);
   captureProductEvent("waka_approval_policy_changed", { userId, orgId: target.organizationId }, {
-    channel: "web", scope: "team", mode: policyMetric(updates), entry_point: "tools",
+    channel: "web", scope: result.account.scope, mode: policyMetric(updates), entry_point: "tools",
   });
   return json({ ok: true, overrides });
 }

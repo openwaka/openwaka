@@ -1,0 +1,533 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "23263b46-d9b4-445c-b149-aa5ce9c8e8f5",
+  "prevIds": [
+    "17467cda-af45-4100-91a3-0882eb8abbc1",
+    "cd4865b4-98f3-4a95-885e-e9f6283a75cf"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "custom_api",
+        "custom_api_org_name_key"
+      ],
+      "writes": [
+        "s|idx|public.custom_api_org_name_key",
+        "n|idx|public.custom_api_org_name_key",
+        "e|idx|public.custom_api_org_name_key",
+        "n|rel|public.custom_api_org_name_key"
+      ],
+      "reads": [
+        "e|tbl|public.custom_api",
+        "n|sch|public",
+        "e|col|public.custom_api.organizationId"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "mcp_server",
+        "mcp_server_organizationId_name_key"
+      ],
+      "writes": [
+        "s|idx|public.mcp_server_organizationId_name_key",
+        "n|idx|public.mcp_server_organizationId_name_key",
+        "e|idx|public.mcp_server_organizationId_name_key",
+        "n|rel|public.mcp_server_organizationId_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public",
+        "e|col|public.mcp_server.organizationId",
+        "e|col|public.mcp_server.name"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.mcp_server.name.organizationId"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "custom_api",
+        "ownerMemberId"
+      ],
+      "writes": [
+        "s|col|public.custom_api.ownerMemberId",
+        "n|col|public.custom_api.ownerMemberId",
+        "e|col|public.custom_api.ownerMemberId"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "mcp_server",
+        "ownerMemberId"
+      ],
+      "writes": [
+        "s|col|public.mcp_server.ownerMemberId",
+        "n|col|public.mcp_server.ownerMemberId",
+        "e|col|public.mcp_server.ownerMemberId"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization",
+        "allowMemberCustomTools"
+      ],
+      "writes": [
+        "s|col|public.organization.allowMemberCustomTools",
+        "n|col|public.organization.allowMemberCustomTools",
+        "e|col|public.organization.allowMemberCustomTools"
+      ],
+      "reads": [
+        "n|tbl|public.organization",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "custom_api",
+        "custom_api_team_name_key"
+      ],
+      "writes": [
+        "s|idx|public.custom_api_team_name_key",
+        "n|idx|public.custom_api_team_name_key",
+        "e|idx|public.custom_api_team_name_key",
+        "n|rel|public.custom_api_team_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|col|public.custom_api.organizationId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "custom_api",
+        "custom_api_personal_name_key"
+      ],
+      "writes": [
+        "s|idx|public.custom_api_personal_name_key",
+        "n|idx|public.custom_api_personal_name_key",
+        "e|idx|public.custom_api_personal_name_key",
+        "n|rel|public.custom_api_personal_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|col|public.custom_api.organizationId",
+        "n|col|public.custom_api.ownerMemberId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "mcp_server",
+        "mcp_server_team_name_key"
+      ],
+      "writes": [
+        "s|idx|public.mcp_server_team_name_key",
+        "n|idx|public.mcp_server_team_name_key",
+        "e|idx|public.mcp_server_team_name_key",
+        "n|rel|public.mcp_server_team_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public",
+        "n|col|public.mcp_server.organizationId",
+        "n|col|public.mcp_server.name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "mcp_server",
+        "mcp_server_personal_name_key"
+      ],
+      "writes": [
+        "s|idx|public.mcp_server_personal_name_key",
+        "n|idx|public.mcp_server_personal_name_key",
+        "e|idx|public.mcp_server_personal_name_key",
+        "n|rel|public.mcp_server_personal_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public",
+        "n|col|public.mcp_server.organizationId",
+        "n|col|public.mcp_server.ownerMemberId",
+        "n|col|public.mcp_server.name"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "custom_api"
+      ],
+      "writes": [
+        "s|fk|public.custom_api.custom_api_ownerMemberId_fkey",
+        "n|fk|public.custom_api.custom_api_ownerMemberId_fkey",
+        "e|fk|public.custom_api.custom_api_ownerMemberId_fkey",
+        "n|con|public.custom_api.custom_api_ownerMemberId_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|tbl|public.member",
+        "n|sch|public",
+        "n|col|public.custom_api.ownerMemberId",
+        "n|col|public.member.id",
+        "e|uniqueness|public.member.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "mcp_server"
+      ],
+      "writes": [
+        "s|fk|public.mcp_server.mcp_server_ownerMemberId_fkey",
+        "n|fk|public.mcp_server.mcp_server_ownerMemberId_fkey",
+        "e|fk|public.mcp_server.mcp_server_ownerMemberId_fkey",
+        "n|con|public.mcp_server.mcp_server_ownerMemberId_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public",
+        "n|tbl|public.member",
+        "n|sch|public",
+        "n|col|public.mcp_server.ownerMemberId",
+        "n|col|public.member.id",
+        "e|uniqueness|public.member.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "custom_api"
+      ],
+      "writes": [
+        "s|ck|public.custom_api.custom_api_external_team_only_check",
+        "n|ck|public.custom_api.custom_api_external_team_only_check",
+        "e|ck|public.custom_api.custom_api_external_team_only_check",
+        "n|con|public.custom_api.custom_api_external_team_only_check"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|col|public.custom_api.ownerMemberId",
+        "n|col|public.custom_api.allowExternalChannels"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "mcp_server"
+      ],
+      "writes": [
+        "s|ck|public.mcp_server.mcp_server_external_team_only_check",
+        "n|ck|public.mcp_server.mcp_server_external_team_only_check",
+        "e|ck|public.mcp_server.mcp_server_external_team_only_check",
+        "n|con|public.mcp_server.mcp_server_external_team_only_check"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public",
+        "n|col|public.mcp_server.ownerMemberId",
+        "n|col|public.mcp_server.allowExternalChannels"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "ownerMemberId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "ownerMemberId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization",
+        "name": "allowMemberCustomTools",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_team_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lower(\"name\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "(\"ownerMemberId\" IS NULL)",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_personal_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "ownerMemberId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lower(\"name\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "(\"ownerMemberId\" IS NOT NULL)",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "mcp_server_team_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "(\"ownerMemberId\" IS NULL)",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "mcp_server_personal_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "ownerMemberId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "(\"ownerMemberId\" IS NOT NULL)",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_ownerMemberId_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "ownerMemberId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "member",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "mcp_server_ownerMemberId_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "ownerMemberId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "member",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_external_team_only_check",
+        "value": "((\"ownerMemberId\" IS NULL) OR (NOT \"allowExternalChannels\"))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "mcp_server_external_team_only_check",
+        "value": "((\"ownerMemberId\" IS NULL) OR (NOT \"allowExternalChannels\"))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"mcp_server_organizationId_name_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"custom_api_org_name_key\"]"
+    }
+  ]
+}

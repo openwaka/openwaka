@@ -60,6 +60,15 @@ test("a server that starts from the one build gets its own values, and none that
   assert.throws(() => assertPlaceholders({ ...env, NEXT_PUBLIC_NEW: "1" }), /NEXT_PUBLIC_NEW.*PLACEHOLDERS/);
 });
 
+test("the fake model has a million-token window unless a spec provides its own", () => {
+  const dev = { ...base.dev, WAKA_MODEL_CONTEXT_TOKENS: "200000" };
+  assert.equal(buildStackEnv({ ...base, dev }).WAKA_MODEL_CONTEXT_TOKENS, "1000000");
+  const extra = { WAKA_MODEL_CONTEXT_TOKENS: "8000", WAKA_COMPACTION_TOKENS: "4000" };
+  const env = buildStackEnv({ ...base, dev, extra });
+  assert.equal(env.WAKA_MODEL_CONTEXT_TOKENS, "8000");
+  assert.equal(env.WAKA_COMPACTION_TOKENS, "4000");
+});
+
 test("stack env blanks external services", () => {
   const env = buildStackEnv({ ...base });
   assert.equal(env.GOOGLE_CLIENT_ID, "");

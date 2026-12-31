@@ -2,12 +2,14 @@ import { batch, Scroll, signal, Text, untracked, View, windowSize, type ScrollRe
 import { Button, Dialog } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
+import { Field, FieldLabel, TimeField, ToggleGroup, ToggleGroupItem } from "nsh-ui";
 
 import type { SlackChannel, SlackChannels, TaskSchedule } from "../../../packages/protocol/src/api";
 import { Clock, MINUTES, timeParts, two } from "./clock";
-import { dayName, halfText, timeText } from "./jobs";
+import { dayName, halfText, scheduleText, timeText } from "./jobs";
+import { Form } from "./page-parts";
 import { get, teamPath } from "./session";
-import { android, Blank, Cta, onOpening, Option, Panel, panelHeight, SearchField, TextButton, Waiting } from "./ui";
+import { android, Blank, Cta, dense, Icon, onOpening, Option, Panel, panelHeight, SearchField, TextButton, Waiting } from "./ui";
 
 /** The days and the time of a repeating task. Weekdays run from 1, Monday, to 7. */
 export type When = { time: string; weekdays: number[] };
@@ -92,6 +94,19 @@ function TimeWheels(props: { time: string; onChange: (time: string) => void }) {
   );
 }
 
+/** A time of the day for a finger: wheels, or Android's clock. */
+export const TouchTime = (props: { time: string; onChange: (time: string) => void }) => (
+  <If when={android()} else={<TimeWheels time={props.time} onChange={props.onChange} />}><Clock time={props.time} onChange={props.onChange} /></If>
+);
+
+/** A time of the day for a keyboard. */
+export const TimeInput = (props: { value: string; onChange: (time: string) => void }) => (
+  <View>
+    <TimeField class="w-full" testID="time" accessibilityLabel={t("tasks.time")} value={props.value} onChange={({ value }) => props.onChange(value.slice(0, 5))} />
+    <View class="pointer-events-none absolute inset-y-0 right-3 justify-center"><Icon name="clock" size={16} class="tint-foreground" /></View>
+  </View>
+);
+
 /** When a task runs, in the words that go before its time. */
 function daysText(days: number[]) {
   if (days.length === 7) return t("when.daily");
@@ -99,7 +114,7 @@ function daysText(days: number[]) {
   return t("when.on", { days: days.map((day) => dayName(day, days.length > 1 ? "short" : "long")).join(t("common.list")) });
 }
 
-/** Asks for the days and the time. With `onOff` it can also end them. */
+/** Asks for the days and the time. With `onOff` it can also end them. A computer has a field for the time, a phone wheels or a clock. */
 export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; onClose: () => void; onSave: (when: When) => void; onOff?: () => void }) {
   const days = signal(props.when.weekdays);
   const time = signal(props.when.time);
@@ -123,18 +138,41 @@ export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; on
       </Each>
     </View>
   );
+  const fields = () => (
+    <Panel open={props.open} title={scheduleText(asSchedule({ time: time(), weekdays: days() }))} onClose={props.onClose}>
+      <Form
+        action={t("when.save", { time: timeText(time()) })} ready busy={props.busy} aside={props.onOff && { label: t("when.off"), onPress: props.onOff }}
+        onAction={save} onClose={props.onClose}
+      >
+        <Field>
+          <FieldLabel>{t("when.days")}</FieldLabel>
+          <ToggleGroup multiple class="w-full" variant="outline" accessibilityLabel={t("when.days")} value={days().map(String)} onChange={({ value }) => { if (value.length) days.set(value.map(Number).sort((a, b) => a - b)); }}>
+            <Each of={EVERY_DAY}>{(day) => <ToggleGroupItem value={String(day())} accessibilityLabel={dayName(day())} class={`flex-1 ${days().includes(day()) ? "bg-pale hover:bg-pale/80 active:bg-pale/80" : ""}`} labelClass={days().includes(day()) ? "text-link" : "text-muted-foreground"}>{dayName(day(), "short")}</ToggleGroupItem>}</Each>
+          </ToggleGroup>
+        </Field>
+        <Field><FieldLabel>{t("tasks.time")}</FieldLabel><TimeInput value={time()} onChange={time.set} /></Field>
+      </Form>
+    </Panel>
+  );
   return (
     <If
       when={android()}
       else={
-        <Panel open={props.open} title={daysText(days())} onClose={props.onClose}>
-          <View class="px-6 pb-3 pt-4">{week()}</View>
-          <TimeWheels time={props.when.time} onChange={time.set} />
-          <View class="gap-1 px-4 pt-3">
-            <Cta label={t("when.save", { time: timeText(time()) })} disabled={props.busy} onPress={save} />
-            <If when={props.onOff}>{(off) => <Cta look="plain" label={t("when.off")} disabled={props.busy} onPress={() => off()()} />}</If>
-          </View>
-        </Panel>
+        <If
+          when={dense()}
+          else={
+            <Panel open={props.open} title={daysText(days())} onClose={props.onClose}>
+              <View class="px-6 pb-3 pt-4">{week()}</View>
+              <TimeWheels time={props.when.time} onChange={time.set} />
+              <View class="gap-1 px-4 pt-3">
+                <Cta label={t("when.save", { time: timeText(time()) })} disabled={props.busy} onPress={save} />
+                <If when={props.onOff}>{(off) => <Cta look="plain" label={t("when.off")} disabled={props.busy} onPress={() => off()()} />}</If>
+              </View>
+            </Panel>
+          }
+        >
+          {fields()}
+        </If>
       }
     >
       <Dialog
@@ -178,17 +216,18 @@ export function WherePanel(props: { open: boolean; note: string; mine: boolean; 
   }
   onOpening(() => props.open, () => { query.set(""); if (props.rooms) void load(); });
   const found = () => channels()?.filter(({ name }) => name.toLowerCase().includes(query().trim().replace(/^#/, "").toLowerCase())) ?? [];
+  const size = (channel: SlackChannel) => channel.people === null ? undefined : t(channel.people === 1 ? "where.person" : "where.people", { count: channel.people });
   return (
     <Panel open={props.open} title={t("where.title")} note={props.note} onClose={props.onClose}>
-      <If when={(channels()?.length ?? 0) > FEW}><View class="px-4 pt-4"><SearchField label={t("where.search")} value={query()} onChange={query.set} class="h-12 rounded-[14px]" /></View></If>
-      <Scroll style={{ maxHeight: panelHeight() }} contentClass="gap-2.5 px-4 pt-4" keyboardShouldPersistTaps="handled">
+      <If when={(channels()?.length ?? 0) > FEW}><View class={dense() ? "px-5 pt-4" : "px-4 pt-4"}><SearchField label={t("where.search")} value={query()} onChange={query.set} class={dense() ? "" : "h-12"} /></View></If>
+      <Scroll style={{ maxHeight: panelHeight() }} contentClass={dense() ? "gap-2 px-5 pb-1 pt-4" : "gap-2.5 px-4 pt-4"} keyboardShouldPersistTaps="handled">
         <If when={props.mine && !query().trim()}><Option title={t("where.me")} detail={t("where.me_about")} disabled={props.busy} onPress={() => props.onPick(null)} /></If>
         <If when={props.rooms}>
           <If when={channels()} else={<If when={failed()} else={<Waiting class="px-2 py-4" />}><Blank text={t("where.failed")} onRetry={() => void load()} /></If>}>
             <Each of={found()} key={(channel) => channel.id}>
-              {(channel) => <Option title={`#${channel().name}`} detail={channel().people === null ? undefined : t(channel().people === 1 ? "where.person" : "where.people", { count: channel().people ?? 0 })} disabled={props.busy} onPress={() => props.onPick(channel())} />}
+              {(channel) => <Option title={`#${channel().name}`} detail={size(channel())} disabled={props.busy} onPress={() => props.onPick(channel())} />}
             </Each>
-            <Text class="select-text px-2 pt-1 text-sm leading-5 text-muted-foreground">{t("apps.channels_private")}</Text>
+            <Text class={`select-text pt-1 text-muted-foreground ${dense() ? "text-[13px] leading-[18px]" : "px-2 text-sm leading-5"}`}>{t("apps.channels_private")}</Text>
           </If>
         </If>
       </Scroll>

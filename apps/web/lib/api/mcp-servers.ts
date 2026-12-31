@@ -1,7 +1,7 @@
 import { captureProductEvent } from "../analytics/product-server";
 import {
   createMcpServer,
-  deleteMcpServer,
+  deleteMcpServerForActor,
   listMcpServers,
   memberPhotoUrl,
   normalizeMcpServerName,
@@ -24,8 +24,9 @@ import { redactDeep, withMcpServer } from "../mcp-session";
 import { defaultMcpToolMode } from "../mcp-tool-policy";
 import type { ConnectorTool } from "./connector-tools";
 import { mcpOAuthToken } from "./mcp-oauth";
-import type { OrgActor } from "./org-context";
+import { resolveActorMember, type OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
+import { isMemberCustomToolsAllowed } from "./team-settings";
 
 /**
  * Page API for custom team MCP. Members can view the list and test saved servers; only admins can add, edit, disable, delete, or test a new URL.
@@ -40,8 +41,11 @@ export type McpAuthType = "none" | "bearer" | "headers" | "oauth";
 export type McpServerView = {
   id: string;
   name: string;
-  /** The full URL for admins; only its origin for members, since URLs can carry keys. */
+  /** The full URL for managers (admins for team servers, owner for personal servers); only its origin for read-only members. */
   url: string;
+  scope: "team" | "personal";
+  canManage: boolean;
+  pausedByAdmin?: boolean;
   enabled: boolean;
   allowExternalChannels: boolean;
   /** authorized is set for OAuth servers only. */
@@ -54,6 +58,7 @@ export type McpServerView = {
 
 type McpApiError =
   | "forbidden_role"
+  | "member_custom_tools_disabled"
   | "invalid_input"
   | "invalid_name"
   | "invalid_url"
@@ -66,20 +71,46 @@ type McpApiError =
 
 type Failure = { ok: false; status: number; error: McpApiError };
 
-export async function listMcpServerViews(actor: OrgActor): Promise<{ canManage: boolean; externalPermissionsEnabled: boolean; servers: McpServerView[] }> {
-  const [rows, externalPermissionsEnabled] = await Promise.all([
-    listMcpServers(actor.organizationId),
+export async function listMcpServerViews(actor: OrgActor): Promise<{
+  canManage: boolean;
+  canAddPersonal: boolean;
+  allowMemberCustomTools: boolean;
+  externalPermissionsEnabled: boolean;
+  servers: McpServerView[];
+}> {
+  const member = await resolveActorMember(actor);
+  const viewerMemberId = member?.id;
+  const isAdmin = isOrgAdminRole(member?.role ?? actor.role);
+  const [rows, externalPermissionsEnabled, allowMemberCustomTools] = await Promise.all([
+    listMcpServers(actor.organizationId, viewerMemberId ? { viewerMemberId } : undefined),
     externalChannelsOffered(actor.organizationId),
+    isMemberCustomToolsAllowed(actor.organizationId),
   ]);
-  const canManage = isOrgAdminRole(actor.role);
-  return { canManage, externalPermissionsEnabled, servers: rows.map((row) => view(row, canManage)) };
+  return {
+    canManage: isAdmin,
+    canAddPersonal: allowMemberCustomTools,
+    allowMemberCustomTools,
+    externalPermissionsEnabled,
+    servers: rows.map((row) => view(row, { isAdmin, viewerMemberId, allowMemberCustomTools })),
+  };
 }
 
-/** Add a server. Admins only. */
+/** Add a team server (admins) or personal server (any member when allowMemberCustomTools is on). */
 export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok: true; server: McpServerView } | Failure> {
-  if (!isOrgAdminRole(actor.role)) return fail(403, "forbidden_role");
   const fields = record(body);
   if (!fields) return fail(400, "invalid_input");
+  const member = await resolveActorMember(actor);
+  const isAdmin = isOrgAdminRole(member?.role ?? actor.role);
+  if ("scope" in fields && fields.scope !== "team" && fields.scope !== "personal") return fail(400, "invalid_input");
+  const scope: "team" | "personal" = fields.scope === "personal" || fields.scope === "team"
+    ? fields.scope
+    : (isAdmin ? "team" : "personal");
+  if (scope === "team" && !isAdmin) return fail(403, "forbidden_role");
+  if (scope === "personal") {
+    if (!member) return fail(403, "forbidden_role");
+    if (!await isMemberCustomToolsAllowed(actor.organizationId)) return fail(403, "member_custom_tools_disabled");
+    if (fields.allowExternalChannels === true) return fail(400, "invalid_input");
+  }
   const name = normalizeMcpServerName(fields.name);
   if (!name) return fail(400, "invalid_name");
   const url = checkUrl(fields.url);
@@ -88,14 +119,15 @@ export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok
   const credentials = sealCredentials(fields.auth ?? { type: "none" });
   if (!credentials.ok) return credentials;
   if (!credentials.oauthCiphertext) captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-    kind: "connector", provider_class: "custom_mcp", method: credentials.headersCiphertext ? "headers" : "none", scope: "team", entry_point: "console",
+    kind: "connector", provider_class: "custom_mcp", method: credentials.headersCiphertext ? "headers" : "none", scope, entry_point: "console",
   });
   const created = await createMcpServer({
     organizationId: actor.organizationId,
     createdByUserId: actor.userId,
+    ownerMemberId: scope === "personal" ? member!.id : null,
     name,
     url: url.url,
-    ...(typeof fields.allowExternalChannels === "boolean" ? { allowExternalChannels: fields.allowExternalChannels } : {}),
+    ...(scope === "team" && typeof fields.allowExternalChannels === "boolean" ? { allowExternalChannels: fields.allowExternalChannels } : {}),
     headersCiphertext: credentials.headersCiphertext,
     oauthCiphertext: credentials.oauthCiphertext,
   });
@@ -105,20 +137,21 @@ export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok
     });
     return fail(409, "name_taken");
   }
-  // Analytics never gets the server's own name or URL. An OAuth server counts once an admin authorizes it (completeMcpOAuth).
+  // Analytics never gets the server's own name or URL. An OAuth server counts once authorized (completeMcpOAuth).
   if (!credentials.oauthCiphertext) {
     captureConversion("waka_connector_connected", actor.userId, undefined, {
-      org_id: actor.organizationId, connector: "custom_mcp", auth: credentials.headersCiphertext ? "headers" : "none", scope: "team", reconnect: false,
+      org_id: actor.organizationId, connector: "custom_mcp", auth: credentials.headersCiphertext ? "headers" : "none", scope, reconnect: false,
     });
   }
-  return readView(actor, created.id);
+  return readView(actor, created.id, { isAdmin, viewerMemberId: member?.id });
 }
 
-/** Update only supplied fields. Omitted auth preserves existing credentials; supplied auth replaces them entirely (values must be entered again). */
+/** Update only supplied fields. Team servers require an admin; personal servers require their owner. */
 export async function editMcpServer(actor: OrgActor, id: string, body: unknown): Promise<{ ok: true; server: McpServerView } | Failure> {
-  if (!isOrgAdminRole(actor.role)) return fail(403, "forbidden_role");
   const fields = record(body);
   if (!fields) return fail(400, "invalid_input");
+  const member = await resolveActorMember(actor);
+  const isAdmin = isOrgAdminRole(member?.role ?? actor.role);
   const patch: {
     name?: string;
     url?: string;
@@ -152,20 +185,30 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
     patch.oauthCiphertext = credentials.oauthCiphertext;
   }
   if (Object.keys(patch).length === 0) return fail(400, "invalid_input");
-  const updated = await updateMcpServer(actor.organizationId, id, patch);
+  const existing = await readMcpServer(actor.organizationId, id, member ? { viewerMemberId: member.id } : undefined);
+  if (!existing) return fail(404, "not_found");
+  if (existing.ownerMemberId !== null) {
+    if (!member || existing.ownerMemberId !== member.id) return fail(404, "not_found");
+    if (!await isMemberCustomToolsAllowed(actor.organizationId)) return fail(403, "member_custom_tools_disabled");
+    if (patch.allowExternalChannels === true) return fail(400, "invalid_input");
+  }
+  const updated = await updateMcpServer(actor.organizationId, id, patch, { memberId: member?.id ?? "", isAdmin });
   if (!updated.ok) {
-    const statuses = { name_taken: 409, not_found: 404, auth_required: 400, secret_unavailable: 500 };
+    const statuses = { name_taken: 409, not_found: 404, forbidden_role: 403, auth_required: 400, secret_unavailable: 500 };
     return fail(statuses[updated.error], updated.error);
   }
   if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
     kind: "custom_mcp", scope: "team", external_access: patch.allowExternalChannels,
   });
-  return readView(actor, id);
+  return readView(actor, id, { isAdmin, viewerMemberId: member?.id });
 }
 
 export async function removeMcpServer(actor: OrgActor, id: string): Promise<{ ok: true } | Failure> {
-  if (!isOrgAdminRole(actor.role)) return fail(403, "forbidden_role");
-  if (!await deleteMcpServer(actor.organizationId, id)) return fail(404, "not_found");
+  const member = await resolveActorMember(actor);
+  const isAdmin = isOrgAdminRole(member?.role ?? actor.role);
+  const removed = await deleteMcpServerForActor(actor.organizationId, id, { memberId: member?.id ?? "", isAdmin });
+  if (removed.status === "not_found") return fail(404, "not_found");
+  if (removed.status === "forbidden_role") return fail(403, "forbidden_role");
   captureConversion("waka_connector_disconnected", actor.userId, undefined, { org_id: actor.organizationId, connector: "custom_mcp" });
   return { ok: true };
 }
@@ -176,18 +219,28 @@ export type McpTestResult =
   | { ok: false; error: string; status?: number; detail?: string };
 
 /**
- * Test connection: handshake and list tools. With id, test a saved server (members may test too); with url or auth, admins can test new values before saving.
- * With id and no auth, reuse saved credentials (so edits that only change the URL can also be tested).
+ * Test connection: handshake and list tools.
+ * With id: tests a saved visible server (members may test team servers, owners may test their personal servers).
+ * With url or auth overrides: allowed for admins (team/new), owners editing their own personal server, or members creating a personal server while enabled.
  */
 export async function testMcpServer(actor: OrgActor, body: unknown): Promise<{ ok: true; result: McpTestResult } | Failure> {
   const fields = record(body);
   if (!fields) return fail(400, "invalid_input");
+  const member = await resolveActorMember(actor);
+  const isAdmin = isOrgAdminRole(member?.role ?? actor.role);
+  const viewerMemberId = member?.id;
   const id = typeof fields.id === "string" && fields.id ? fields.id : null;
   const overrides = "url" in fields || "auth" in fields;
-  if (overrides && !isOrgAdminRole(actor.role)) return fail(403, "forbidden_role");
-  const stored = id ? await readMcpServer(actor.organizationId, id) : null;
+  const stored = id ? await readMcpServer(actor.organizationId, id, viewerMemberId ? { viewerMemberId } : undefined) : null;
   if (id && !stored) return fail(404, "not_found");
   if (!stored && !overrides) return fail(400, "invalid_input");
+  if (stored?.ownerMemberId && !await isMemberCustomToolsAllowed(actor.organizationId)) {
+    return fail(403, "member_custom_tools_disabled");
+  }
+  const canManageTarget = stored
+    ? (stored.ownerMemberId ? Boolean(viewerMemberId && stored.ownerMemberId === viewerMemberId) : isAdmin)
+    : (isAdmin || Boolean(member && await isMemberCustomToolsAllowed(actor.organizationId)));
+  if (overrides && !canManageTarget) return fail(403, "forbidden_role");
   const url = checkUrl("url" in fields ? fields.url : stored?.url);
   if (!url.ok) return url;
   if (record(fields.auth)?.type === "oauth") return fail(400, "invalid_auth");
@@ -201,7 +254,7 @@ export async function testMcpServer(actor: OrgActor, body: unknown): Promise<{ o
   if (stored?.oauthCiphertext && !("auth" in fields)) {
     // OAuth servers are tested with their grant, which only exists for the saved URL.
     if (url.url !== stored.url) return tested({ ok: false, error: "not_authorized" }, "oauth");
-    return tested(await probeOAuth(actor, stored.id, url.url), "oauth");
+    return tested(await probeOAuth(actor, stored.id, url.url, canManageTarget), "oauth");
   }
   let headers: Record<string, string> | null;
   if ("auth" in fields) {
@@ -215,17 +268,17 @@ export async function testMcpServer(actor: OrgActor, body: unknown): Promise<{ o
       return fail(500, "secret_unavailable");
     }
   }
-  return tested(await probe(actor, url.url, headers), authSummary(headers).type);
+  return tested(await probe(url.url, headers, canManageTarget), authSummary(headers).type);
 }
 
-async function probe(actor: OrgActor, url: string, headers: Record<string, string>): Promise<McpTestResult> {
+async function probe(url: string, headers: Record<string, string>, includeDetail: boolean): Promise<McpTestResult> {
   const probed = await probeMcpServer(
     { url, headers },
     { timeoutMs: TEST_TIMEOUT_MS, signal: AbortSignal.timeout(TEST_TIMEOUT_MS * 2), allowPrivateNetwork: mcpAllowPrivateNetwork() },
   );
   if (!probed.ok) {
-    // Server details are admin-only: members can test saved servers, but details may contain content echoed by the server.
-    if (isOrgAdminRole(actor.role)) return probed;
+    // Server details are manager-only: members can test saved team servers, but details may contain content echoed by the server.
+    if (includeDetail) return probed;
     return { ok: false, error: probed.error, ...(probed.status !== undefined ? { status: probed.status } : {}) };
   }
   const icon = mcpDeclaredIcon(url, probed.server?.icons);
@@ -237,13 +290,13 @@ async function probe(actor: OrgActor, url: string, headers: Record<string, strin
 }
 
 /** Test a saved OAuth server with a usable access token; if the server refuses it, refresh once and test again. */
-async function probeOAuth(actor: OrgActor, id: string, url: string): Promise<McpTestResult> {
+async function probeOAuth(actor: OrgActor, id: string, url: string, includeDetail: boolean): Promise<McpTestResult> {
   try {
     const token = await mcpOAuthToken(actor.organizationId, id, undefined, url);
-    const first = await probe(actor, url, { Authorization: `Bearer ${token}` });
+    const first = await probe(url, { Authorization: `Bearer ${token}` }, includeDetail);
     if (first.ok || first.error !== "unauthorized") return first;
     const fresh = await mcpOAuthToken(actor.organizationId, id, token, url);
-    return fresh === token ? first : await probe(actor, url, { Authorization: `Bearer ${fresh}` });
+    return fresh === token ? first : await probe(url, { Authorization: `Bearer ${fresh}` }, includeDetail);
   } catch (error) {
     return { ok: false, error: credentialError(error) };
   }
@@ -257,10 +310,11 @@ function credentialError(error: unknown) {
 /** Why the tools of a saved server could not be read. `detail` can repeat what the server said, so only admins may see it. */
 type McpProbeError = { error: string; status?: number; detail?: string };
 
-/** A saved server's tools with the team's setting for each. While the server does not answer, only the tools someone set are known. */
-export async function mcpServerTools(organizationId: string, id: string, signal: AbortSignal) {
-  const row = await readMcpServer(organizationId, id);
+/** A saved server's tools with the saved setting for each. Pass `viewerMemberId` to enforce personal server visibility. */
+export async function mcpServerTools(organizationId: string, id: string, signal: AbortSignal, viewerMemberId?: string) {
+  const row = await readMcpServer(organizationId, id, viewerMemberId ? { viewerMemberId } : undefined);
   if (!row) return null;
+  if (!viewerMemberId && row.ownerMemberId) return null;
   let probeError: McpProbeError | undefined;
   const listed = await withMcpServer(organizationId, row, { source: "web", timeoutMs: TEST_TIMEOUT_MS, signal: AbortSignal.any([signal, AbortSignal.timeout(TEST_TIMEOUT_MS * 2)]) },
     async (session, secrets) => redactDeep(await session.listTools(), secrets)).catch((error: unknown) => {
@@ -279,8 +333,10 @@ export async function mcpServerTools(organizationId: string, id: string, signal:
     return { actionId, name: tool?.title ?? actionId, description: (tool?.description ?? "").slice(0, 300), available: !!tool,
       defaultMode, overrideMode, effectiveMode: overrideMode ?? defaultMode };
   });
+  const scope = row.ownerMemberId ? "personal" as const : "team" as const;
   return {
-    account: { source: "mcp" as const, targetId: id, label: row.name, scope: "team" as const, status: probeError ? "unreachable" : "active" },
+    account: { source: "mcp" as const, targetId: id, label: row.name, scope, status: probeError ? "unreachable" : "active" },
+    ownerMemberId: row.ownerMemberId,
     allowExternalChannels: row.allowExternalChannels, tools, overrides, probeError,
   };
 }
@@ -333,7 +389,10 @@ export function authSummary(headers: Readonly<Record<string, string>>): { type: 
   return { type: "headers", headerNames: names };
 }
 
-function view(row: McpServerRecord, canManage: boolean): McpServerView {
+function view(
+  row: McpServerRecord,
+  options: { isAdmin: boolean; viewerMemberId?: string; allowMemberCustomTools: boolean },
+): McpServerView {
   let auth: McpServerView["auth"];
   if (row.oauthCiphertext) {
     auth = { type: "oauth", headerNames: [], authorized: mcpReady(row) };
@@ -344,11 +403,16 @@ function view(row: McpServerRecord, canManage: boolean): McpServerView {
       auth = { type: "headers", headerNames: [] };
     }
   }
+  const scope = row.ownerMemberId ? "personal" : "team";
+  const canManage = scope === "personal" ? Boolean(options.viewerMemberId && row.ownerMemberId === options.viewerMemberId) : options.isAdmin;
   return {
     id: row.id,
     name: row.name,
-    // URLs can carry keys, in the query (Amap) or the path (Zapier). Only admins, who enter and edit them, get the full URL.
+    // URLs can carry keys, in the query (Amap) or the path (Zapier). Only managers (admins for team, owner for personal) get the full URL.
     url: canManage ? row.url : originOf(row.url),
+    scope,
+    canManage,
+    ...(scope === "personal" && !options.allowMemberCustomTools ? { pausedByAdmin: true } : {}),
     enabled: row.enabled,
     allowExternalChannels: row.allowExternalChannels,
     auth,
@@ -358,9 +422,16 @@ function view(row: McpServerRecord, canManage: boolean): McpServerView {
   };
 }
 
-async function readView(actor: OrgActor, id: string): Promise<{ ok: true; server: McpServerView } | Failure> {
-  const row = await readMcpServer(actor.organizationId, id);
-  return row ? { ok: true, server: view(row, isOrgAdminRole(actor.role)) } : fail(404, "not_found");
+async function readView(
+  actor: OrgActor,
+  id: string,
+  options: { isAdmin: boolean; viewerMemberId?: string },
+): Promise<{ ok: true; server: McpServerView } | Failure> {
+  const [row, allowMemberCustomTools] = await Promise.all([
+    readMcpServer(actor.organizationId, id, options.viewerMemberId ? { viewerMemberId: options.viewerMemberId } : undefined),
+    isMemberCustomToolsAllowed(actor.organizationId),
+  ]);
+  return row ? { ok: true, server: view(row, { ...options, allowMemberCustomTools }) } : fail(404, "not_found");
 }
 
 function checkUrl(raw: unknown): { ok: true; url: string } | Failure {

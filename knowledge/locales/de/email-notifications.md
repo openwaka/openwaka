@@ -19,14 +19,14 @@ E-Mails an Sie:
 - Wenn ein Admin Sie aus einem Team entfernt, wenn Ihre Rolle zwischen Admin und Mitglied wechselt oder wenn ein Team gelöscht wird, dem Sie angehören.
 - Wenn jemand eine Einladung annimmt, die Sie gesendet haben.
 - Für Ihre Automatisierungen nach Zeitplan, die in den Web-Chat liefern: den Anfang jedes neuen Ergebnisses, einen Hinweis mit Link zum Lauf, wenn einer fehlschlägt, und die Frage, ob Sie sie noch brauchen, wenn anscheinend niemand die Ergebnisse liest.
-- Wenn eines Ihrer eigenen verbundenen Konten abläuft und neu verbunden werden muss.
+- Wenn eines Ihrer eigenen verbundenen Konten abläuft oder einer Ihrer persönlichen MCP-Server eine neue Anmeldung braucht.
 - Wenn ein Teammitglied ein von Ihnen erstelltes Doc sehen möchte und Waka Sie in Slack, Teams, Telegram und iMessage nicht erreicht. Ist die erstellende Person nicht mehr im Team, erhalten stattdessen bis zu fünf Admins diese E-Mail.
 - Wenn Sie Zugriff auf ein angefragtes Doc bekommen und Waka Sie in diesen Apps nicht erreicht.
 
 E-Mails an die Admins des Teams:
 
 - Wenn jemand dem Team über den Einladungslink beitritt.
-- Wenn ein verbundenes Teamkonto abläuft oder ein eigener MCP-Server eine neue Anmeldung braucht.
+- Wenn ein verbundenes Teamkonto abläuft oder ein eigener Team-MCP-Server eine neue Anmeldung braucht.
 - Abrechnung: Zahlung erhalten (Tarif-Guthaben oder aufgeladenes Guthaben), eine fehlgeschlagene Verlängerung, eine Erinnerung etwa einen Tag bevor die Kulanzfrist einer unbezahlten Verlängerung endet, ein beendetes Abonnement, Rechnungen und Erinnerungen zum Aufladen, Budget- und Verbrauchswarnungen sowie Anfragen von Mitgliedern nach mehr Guthaben.
 
 ## Verfügbarkeit und Voraussetzungen

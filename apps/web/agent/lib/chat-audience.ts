@@ -1,6 +1,6 @@
-import { db } from "@waka/db";
+import { db, parseWebThreadId } from "@waka/db";
 
-import { cloudBrowserSwitch } from "../../lib/api/team-settings";
+import { cloudBrowserSwitch, isMemberCustomToolsAllowed } from "../../lib/api/team-settings";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { patientTeamsCheck, teamsChecked, teamsUnanswered, teamsVerificationDeadline } from "./teams-channel-members";
@@ -526,6 +526,28 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
 export async function connectionRoom(auth: MemberAuth, turn?: TurnAudienceContext): Promise<ChatAudience> {
   const room = turn ? await turnChatAudience(turn) : await chatAudience(auth);
   return room.connectionsAllowed ? { ...room, teamAllowed: true } : room;
+}
+
+/**
+ * Returns the owner's `memberId` when this turn may discover or use their personal MCP servers and custom REST APIs.
+ * Phase 1 allows only verified 1:1 direct chats (excluding Goals and event triggers) and personal scheduled tasks
+ * delivering to the owner's 1:1 direct chat, while the team's `allowMemberCustomTools` switch is on.
+ */
+export async function personalCustomToolsMember(auth: MemberAuth, room: ChatAudience): Promise<string | undefined> {
+  if (!room.teamAllowed || room.audience !== "direct" || room.personalAccountsOnly) return undefined;
+  if (isExternalSlackSender(auth)) return undefined;
+  const scope = memberScope(auth);
+  if (!scope?.orgId || !scope.memberId || !scope.userId) return undefined;
+  const attrs = auth.current?.attributes;
+  if (attrs?.goalId || attrs?.webAudience || attrs?.eventRunId) return undefined;
+  if (auth.current?.authenticator === "waka-web") {
+    const parsed = parseWebThreadId(attrs?.webThreadId);
+    if (!parsed || parsed.conversation) return undefined;
+  }
+  const isScheduled = Boolean(attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId || attrs?.scheduledTurnId);
+  if (isScheduled && attrs?.scheduledVisibility !== "personal") return undefined;
+  if (!await isMemberCustomToolsAllowed(scope.orgId)) return undefined;
+  return scope.memberId;
 }
 
 export function sharedTeamsChat(auth: MemberAuth) {

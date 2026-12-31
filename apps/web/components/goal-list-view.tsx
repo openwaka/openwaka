@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { Check, ChevronRight, Copy, ExternalLink, Plus } from "lucide-react";
 import { cn } from "cn";
 
-import { Clauses, GOAL_NOW, GoalTrack, goalEnded, useGoalWhen, useNow } from "@/components/goal-parts";
+import { Clauses, GOAL_NOW, GoalTrack, goalEnded, useGoalWhen } from "@/components/goal-parts";
 import { NewGoalView } from "@/components/goal-view";
 import { PageLoadError } from "@/components/page-header";
 import { useCredits } from "@/components/starter-reward";
@@ -15,6 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
 import { GoalListSkeleton } from "@/components/workbench-loading";
 import { useChannelGoals, useGoals, useTeamGoals } from "@/hooks/use-goals";
+import { useNow } from "@/hooks/use-now";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { isOrgAdminRole } from "@/lib/api/org-role";

@@ -8,6 +8,7 @@ import { apiAuthTypes, apiMethods, type CustomApiView } from "../custom-api";
 import { externalChannelsOffered } from "../teams-config";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
+import { isMemberCustomToolsAllowed } from "./team-settings";
 
 const header = z.string().trim().regex(/^[A-Za-z][A-Za-z0-9_-]{0,99}$/)
   .refine(name => !!normalizeMcpHeaders({ [name]: "value" }) && !/^(cookie|set-cookie|origin|referer|forwarded|x-forwarded-.*|proxy-.*|sec-.*)$/i.test(name));
@@ -27,8 +28,8 @@ export const draftSchema = z.object({
 
 const credential = z.string().max(4096).regex(/^[^\p{Cc}]*$/u);
 export const credentialsSchema = z.object({ secret: credential, username: credential.optional() }).strict();
-const configSchema = draftSchema.extend({ credentials: credentialsSchema.optional() });
-const patchSchema = configSchema.partial().extend({ enabled: z.boolean().optional(), allowExternalChannels: z.boolean().optional() }).strict();
+const configSchema = draftSchema.extend({ credentials: credentialsSchema.optional(), scope: z.enum(["team", "personal"]).optional() });
+const patchSchema = draftSchema.extend({ credentials: credentialsSchema.optional() }).partial().extend({ enabled: z.boolean().optional(), allowExternalChannels: z.boolean().optional() }).strict();
 
 export function checkedBase(raw: string) {
   if (!/^https:\/\/[^/?#@\\]+(?:\/[^?#\\]*)?$/.test(raw) || /\s/.test(raw)) return null;
@@ -54,30 +55,49 @@ export function sealCredentials(authType: CustomApi["authType"], credentials?: z
   return sealChannelSecret(JSON.stringify({ secret, username }));
 }
 
-export function apiView(row: CustomApi): CustomApiView {
+export function apiView(
+  row: CustomApi,
+  options?: { isAdmin?: boolean; viewerMemberId?: string | null; allowMemberCustomTools?: boolean },
+): CustomApiView {
   const { id, name, baseUrl, allowedMethods, authType, authMeta, docsUrl, enabled, allowExternalChannels } = row;
-  return { id, name, baseUrl, allowedMethods, authType, authMeta, docsUrl, enabled, allowExternalChannels, connected: !!row.credentialsSealed };
+  const scope = row.ownerMemberId ? "personal" : "team";
+  const canManage = scope === "personal"
+    ? Boolean(options?.viewerMemberId && row.ownerMemberId === options.viewerMemberId)
+    : Boolean(options?.isAdmin);
+  return {
+    id, name, baseUrl, allowedMethods, authType, authMeta, docsUrl, enabled, allowExternalChannels,
+    connected: !!row.credentialsSealed,
+    scope,
+    canManage,
+    ...(scope === "personal" && options?.allowMemberCustomTools === false ? { pausedByAdmin: true } : {}),
+  };
 }
 
-export function connected(actor: OrgActor, auth: string) {
+export function connected(actor: OrgActor, auth: string, scope: "team" | "personal" = "team") {
   captureConversion("waka_connector_connected", actor.userId, undefined, {
-    org_id: actor.organizationId, connector: "custom_api", auth, scope: "team", reconnect: false,
+    org_id: actor.organizationId, connector: "custom_api", auth, scope, reconnect: false,
   });
 }
 
 export async function createCustomApi(actor: OrgActor, body: unknown, entry: "console" | "chat") {
   const { userId, organizationId } = actor;
-  const member = await db.query.member.findFirst({ where: { userId, organizationId }, columns: { role: true } });
-  if (!isOrgAdminRole(member?.role)) return { error: "forbidden_role", status: 403 } as const;
+  const member = await db.query.member.findFirst({ where: { userId, organizationId }, columns: { id: true, role: true } });
+  if (!member) return { error: "forbidden_role", status: 403 } as const;
+  const isAdmin = isOrgAdminRole(member.role);
+  const parsed = configSchema.safeParse(body);
+  const requestedScope = parsed.success ? parsed.data.scope : undefined;
+  const scope: "team" | "personal" = requestedScope ?? (isAdmin ? "team" : "personal");
+  if (scope === "team" && !isAdmin) return { error: "forbidden_role", status: 403 } as const;
+  const allowMemberCustomTools = await isMemberCustomToolsAllowed(organizationId);
+  if (scope === "personal" && !allowMemberCustomTools) return { error: "member_custom_tools_disabled", status: 403 } as const;
   const metric = { userId, orgId: organizationId, source: entry === "chat" ? "agent" as const : "web" as const };
   captureProductEvent("waka_connection_started", metric, {
-    kind: "connector", provider_class: "custom_api", method: "custom", scope: "team", entry_point: entry,
+    kind: "connector", provider_class: "custom_api", method: "custom", scope, entry_point: entry,
   });
   const fail = (error: string, reason: "configuration" | "credential" | "conflict") => {
     captureProductEvent("waka_connection_failed", metric, { kind: "connector", provider_class: "custom_api", phase: "submit", reason });
     return { error, status: reason === "conflict" ? 409 : 400 };
   };
-  const parsed = configSchema.safeParse(body);
   if (!parsed.success || (entry === "chat" && parsed.data.credentials)) return fail("invalid_input", "configuration");
   const config = await normalizeConfig(parsed.data);
   if (!config) return fail("invalid_url_or_auth", "configuration");
@@ -86,25 +106,41 @@ export async function createCustomApi(actor: OrgActor, body: unknown, entry: "co
   const stem = config.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 24);
   const slug = stem + "_" + randomBytes(6).toString("hex");
   try {
-    const { row, token } = await insertCustomApi({ ...config, organizationId, createdByUserId: userId, slug, credentialsSealed });
-    if (credentialsSealed) connected(actor, row.authType);
-    return { api: apiView(row), token };
+    const { row, token } = await insertCustomApi({
+      ...config,
+      organizationId,
+      ownerMemberId: scope === "personal" ? member.id : null,
+      allowExternalChannels: false,
+      createdByUserId: userId,
+      slug,
+      credentialsSealed,
+    });
+    if (credentialsSealed) connected(actor, row.authType, scope);
+    return { api: apiView(row, { isAdmin, viewerMemberId: member.id, allowMemberCustomTools }), token };
   } catch (error) {
     if (hasDatabaseError(error, "23505")) return fail("name_taken", "conflict");
     throw error;
   }
 }
 
-/** Change the supplied fields of a custom API. The caller has checked that the actor is an admin. */
+/** Change the supplied fields of a custom API. Team APIs require an admin; personal APIs require their owner. */
 export async function editCustomApi(actor: OrgActor, id: string, body: unknown) {
-  const { organizationId } = actor;
+  const { organizationId, userId } = actor;
   const fail = (error: string, status: number) => ({ error, status });
   const parsed = patchSchema.safeParse(body);
   if (!parsed.success || !Object.keys(parsed.data).length) return fail("invalid_input", 400);
   const { enabled, allowExternalChannels, credentials, ...fields } = parsed.data;
-  if (allowExternalChannels && !await externalChannelsOffered(organizationId)) return fail("forbidden_role", 403);
-  const before = await db.query.customApi.findFirst({ where: { ...ownApis, id, organizationId } });
+  const member = await db.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true, role: true } });
+  if (!member) return fail("not_found", 404);
+  const isAdmin = isOrgAdminRole(member.role);
+  const before = await db.query.customApi.findFirst({
+    where: { ...ownApis, id, organizationId, OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: member.id }] },
+  });
   if (!before) return fail("not_found", 404);
+  const isPersonal = before.ownerMemberId !== null;
+  if (!isPersonal && !isAdmin) return fail("forbidden_role", 403);
+  if (isPersonal && !await isMemberCustomToolsAllowed(organizationId)) return fail("member_custom_tools_disabled", 403);
+  if (allowExternalChannels && (isPersonal || !await externalChannelsOffered(organizationId))) return fail("forbidden_role", 403);
   // Disable and revoke access even if the remote hostname is no longer resolvable.
   const editing = Object.keys(fields).length > 0 || !!credentials || enabled === true;
   const config = editing ? await normalizeConfig({
@@ -125,12 +161,12 @@ export async function editCustomApi(actor: OrgActor, id: string, body: unknown) 
       const current = await lockCustomApi(tx, actor, id);
       if (!current || current.updatedAt.getTime() !== before.updatedAt.getTime()) return null;
       return updateCustomApi(tx, current, {
-        ...config, enabled, allowExternalChannels,
+        ...config, enabled, ...(isPersonal ? {} : { allowExternalChannels }),
         ...(replacement && { credentialsSealed: replacement, ...(current.setupTokenHash && !current.setupTokenConsumedAt && { setupTokenConsumedAt: new Date() }) }),
       });
     });
     if (!row) return fail("conflict", 409);
-    if (!before.credentialsSealed && replacement) connected(actor, row.authType);
+    if (!before.credentialsSealed && replacement) connected(actor, row.authType, isPersonal ? "personal" : "team");
     if (row.allowExternalChannels !== before.allowExternalChannels) {
       captureProductEvent("waka_connection_scope_changed", { orgId: organizationId, userId: actor.userId, source: actor.source }, {
         kind: "custom_api", scope: "team", external_access: row.allowExternalChannels,

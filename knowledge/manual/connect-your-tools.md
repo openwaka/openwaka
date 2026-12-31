@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-Once an account is connected, Waka can work inside outside services such as shops, ad networks and business apps. When you ask for something, it finds the right action, checks its inputs, and runs it with an account you can use. For most social media and ad platforms, a team admin signs in for the whole team; app accounts connected earlier still work.
+Waka checks inputs and uses accounts you can access in shops, ad networks and apps. Admins sign in for the team on most social and ad platforms. Existing app accounts still work.
 
 ## Availability and prerequisites
 
@@ -22,6 +22,8 @@ Open Integrations in the web console. If you see "The integration catalog isn't 
 Any member can connect a private account or one for the whole team, and can share a private account later. You manage the accounts you connect. Admins manage every team account. See [Private, shared and team accounts](connected-accounts.md).
 
 ## How to use it
+
+Choose **Connect** on a [skill](skills.md). Admins can **Reconnect** expired social accounts, choosing one if several match.
 
 Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 

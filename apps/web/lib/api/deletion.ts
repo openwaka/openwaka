@@ -796,7 +796,11 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
     (key_prefix = 'skill-refine-file:' AND split_part(cache_key, ':', 1) = ${orgId})`);
 
   // Keep the storage targets with the deletion, so a failed sweep or interrupted request can be retried.
-  const memberIds = snapshot.members.map((m) => m.id);
+  // Memberships that ended before left data behind too. Their private chats still name them.
+  const memberIds = [...new Set([
+    ...snapshot.members.map((m) => m.id),
+    ...snapshot.chats.flatMap(({ chatType, threadRootId }) => chatType === "p2p" && threadRootId ? [threadRootId] : []),
+  ])];
   const res = await deleteOrganizationDatabaseRecords(snapshot.id, {
     memberIds,
     waUserIds: snapshot.waUserIds,

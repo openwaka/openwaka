@@ -8,7 +8,7 @@ import { cn } from "cn";
 
 import { ChannelLogo } from "@/components/brand-icons";
 import { channelName } from "@/components/channel-card";
-import { useNow } from "@/components/goal-parts";
+import { useNow } from "@/hooks/use-now";
 import { PageHeader, PageLoadError } from "@/components/page-header";
 import { MetaDot, runStatusKey } from "@/components/reminder-parts";
 import { RevealMore } from "@/components/reveal-more";

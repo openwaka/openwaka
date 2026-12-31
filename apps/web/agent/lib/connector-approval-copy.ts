@@ -551,12 +551,9 @@ const fileLabels = {
 };
 
 // Only these catalog operations have the reviewed one-path, one-commit contract.
-export function repositoryFileAction(actionId: string) {
-  return actionId === "github.create_or_update_file" || actionId === "github.delete_file";
-}
-
 export function repositoryBatch({ service, items }: ConnectorBatch) {
-  return service === "github" && items.every(({ actionId }) => repositoryFileAction(actionId));
+  return service === "github" && items.every(({ actionId }) =>
+    actionId === "github.create_or_update_file" || actionId === "github.delete_file");
 }
 
 function fileReview(items: ConnectorBatch["items"], locale: Locale, web: boolean) {

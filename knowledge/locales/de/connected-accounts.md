@@ -33,9 +33,9 @@ Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre
 
 Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten dort oder im Chat erneut. Bei anderen nennt Waka die zuständige Person und den Link zur Seite. Das einzige abgelaufene Konto behält Namen und Zugriff, außer Sie wünschen ein weiteres. Bei mehreren wählen Sie eines. Anmeldung binnen einer Stunde abschließen. Brauchen nur einige Punkte einer Anfrage ein nicht verbundenes Konto, liefert Waka zuerst die übrigen und bietet dann die Verbindung an. Verbinden Sie Chatdienste unter „Chat-Apps“. Für abgelaufene [alte Chat-Verbindungen](old-chat-connections.md) unter „Integrationen“ ist keine erneute Anmeldung möglich. Nach dem Trennen können Sie sie weder erneut hinzufügen noch über „Chat-Apps“ wiederherstellen.
 
-Waka fragt Sie bei Bedarf nach der Projekt-ID. Fehlt eine Berechtigung, kann Waka einen Anmeldelink senden oder die zuständige Person nennen. Fordert die App die Berechtigung nicht an, kann ein Admin sie in der eigenen App des Teams aktivieren. Fügen Sie das Konto danach neu hinzu.
+Waka fragt bei Bedarf nach Angaben wie der Projekt-ID. Fehlt eine Berechtigung, kann Waka einen Anmeldelink senden oder die zuständige Person nennen.
 
-Um GitHub Actions-Workflows zu ändern, hilft eine erneute Anmeldung über die Standard-App nicht. Bitten Sie Waka um die Datei und führen Sie den Commit selbst aus.
+Eine erneute Anmeldung hilft nur bei Berechtigungen, die die App anfordert. Bitten Sie Waka um die Inhalte, um die Änderung selbst vorzunehmen. Oder lassen Sie die Berechtigung von einem Admin in der App Ihres Teams aktivieren und fügen Sie das Konto neu hinzu.
 
 Im Einzelchat können Sie Waka bitten, einer Person den Zugriff auf Ihr Konto zu entziehen, Ihr Konto für alle freizugeben oder ein von Ihnen verwaltetes Teamkonto zu übernehmen. Admins können auch die externe Nutzung im Chat erlauben. Prüfen Sie vorher, wer Zugriff bekommt. Über Waka sehen diese Personen alles in dem Konto: in einem Postfach auch Anmeldecodes und E-Mails zum Zurücksetzen von Passwörtern, in [SharePoint](sharepoint.md) alle Websites, die Sie öffnen können.
 

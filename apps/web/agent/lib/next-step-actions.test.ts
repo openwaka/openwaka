@@ -524,6 +524,7 @@ test("ended session handling works across web, Slack, and Teams (plus non-reques
     responseUrl: "https://hooks.slack.com/actions/TS1/1/test",
     connection: { id: "c1", organizationId: orgId, slackTeamId: "TS1", appId: "A1", botUserId: "UB", botToken: "xoxb-test", botTokenSealed: "s" } as never,
     args: { attachSession: () => { throw new Error("unused"); } } as never,
+    waitsFor: () => { throw new Error("unused"); },
   });
   assert.equal(slackNotices.length, 1);
   assert.match(slackNotices[0]!, /ephemeral/);

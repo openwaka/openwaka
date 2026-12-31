@@ -27,8 +27,8 @@ const HEADERS = {
   "x-robots-tag": DOC_ROBOTS_HEADER,
 };
 const DOC_ERROR_CSP = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
-/** `frame` is the snapshot inside the reader page; `inline` and `attachment` are the stored bytes unchanged. */
-export type DocFileMode = "frame" | "inline" | "attachment";
+/** Only the reader frame displays HTML. Downloads return the stored file or, for live data, a PDF. */
+export type DocFileMode = "frame" | "attachment";
 
 export function docContentCsp(origin?: string, publishingOrigin = appBaseURL(), frame = false) {
   const sources = new Set<string>();
@@ -262,7 +262,7 @@ export async function docFileResponse(input: DocFileInput) {
   if (live) return docLiveFileResponse(input, f, live.sources);
   return new Response(frame ? withDocFrameScript(f.body, interactive ? f.version.size : undefined) : f.body, {
     headers: {
-      ...docFileHeaders(f.doc.title, f.version.number, "html", input.mode === "attachment" || !input.mode ? "attachment" : "inline"),
+      ...docFileHeaders(f.doc.title, f.version.number, "html", frame ? "inline" : "attachment"),
       ...(frame ? {} : { "content-length": String(f.version.size) }),
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": interactive ? docHtmlContentCsp(input.origin, frame) : docContentCsp(input.origin, undefined, frame),

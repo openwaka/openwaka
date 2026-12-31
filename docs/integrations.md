@@ -557,7 +557,7 @@ A server has a name (1 to 40 characters, unique per team for team servers and pe
 
 ### OAuth
 
-For a server that uses OAuth, an admin presses **Authorize** on its detail page. Setall registers itself with the server's authorization server, or presents its client metadata document at `/oauth/mcp-client` on HTTPS deployments, and uses PKCE. The authorization server returns to `/api/mcp-oauth/callback`, which exchanges the code, stores the grant and sends the popup to `/connector/callback`. Servers that require an app registered by hand in a developer console are not supported.
+For a server that uses OAuth, an admin presses **Authorize** on its detail page. Setall registers itself with the server's authorization server, or presents its client metadata document at `/oauth/mcp-client` on HTTPS deployments, and uses PKCE. The authorization server returns to `/api/mcp-oauth/callback`, which exchanges the code, stores the grant and sends the popup to `/connector/callback`. Only [plugin service setup](skills.md#plugin-service-sign-in) accepts an app registered by hand. The admin enters its Client ID and Client Secret on the plugin page. The secret stays in the encrypted grant record and is never returned to the page or put in the authorization URL.
 
 Each flow has its own encrypted, ten-minute `HttpOnly` cookie binding the verifier and state to the admin and server. Other tabs can authorize different servers. Starting again for the same server supersedes its previous pending state. Starts and edits lock the server before reading its URL and authentication. The callback checks the pending state and URL in the existing encrypted OAuth record under lock before exchanging a code.
 

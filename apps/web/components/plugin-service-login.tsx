@@ -1,0 +1,207 @@
+"use client";
+
+import * as React from "react";
+import { LoaderCircle } from "lucide-react";
+import { toast } from "sonner";
+import type { ToolPolicyMode } from "@waka/db";
+
+import type { PluginServiceStatus } from "@/lib/api/plugin-service-status";
+import { sendJson } from "@/lib/api/real-client";
+import { receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { Button } from "./ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
+import { Input } from "./ui/input";
+
+export type ServiceAdmin = { id: string; version: number; enabled: boolean; redirectUrl?: string };
+type Review = {
+  tools: { actionId: string; description: string; mode: ToolPolicyMode }[];
+  review: string; externalOffered: boolean; external: boolean;
+};
+type Screen = "login" | "tools" | "disable";
+const methods = { oauth: "pluginBrowserLogin", registered: "pluginRegistered", bearer: "mcpAuthBearer", header: "pluginKey" } as const;
+const modes = { off: "connectorToolOff", ask: "connectorToolAsk", auto: "connectorToolAuto" } as const;
+const selectStyle = "h-9 min-w-0 rounded-lg border bg-background px-2 text-sm";
+
+export function PluginServiceAction({ orgId, installationId, service, status, name, domain, reload }: {
+  orgId: string; installationId: string; service: ServiceAdmin; status: PluginServiceStatus;
+  name: string; domain: string; reload: () => void;
+}) {
+  const { t } = useLocale();
+  const [screen, setScreen] = React.useState<Screen>();
+  const [method, setMethod] = React.useState<keyof typeof methods>("oauth");
+  const [identifier, setIdentifier] = React.useState("");
+  const [secret, setSecret] = React.useState("");
+  const [view, setView] = React.useState<Review>();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<TranslationKey>();
+  const cancel = React.useRef<(() => void) | null>(null);
+  React.useEffect(() => () => cancel.current?.(), []);
+  const endpoint = "/api/orgs/" + orgId + "/plugins/" + installationId + "/services/" + service.id;
+  const post = (body: object) => sendJson(endpoint, "POST", body);
+  const reviewable = status === "review" || status === "enabled";
+  const browser = method === "oauth" || method === "registered";
+  const field = method === "registered" || method === "header";
+
+  function resetFields() {
+    setIdentifier("");
+    setSecret("");
+  }
+  function close() {
+    if (busy && !cancel.current) return;
+    cancel.current?.();
+    setBusy(false);
+    setScreen(undefined);
+    setView(undefined);
+    setError(undefined);
+    setMethod("oauth");
+    resetFields();
+    reload();
+  }
+  function fail(reason: unknown) {
+    setBusy(false);
+    if (reason === "registration_required") setMethod("registered");
+    setError(reason === "registration_required" ? "pluginRegistrationNeeded"
+      : reason === "sign_in_required" ? "pluginLoginIncomplete"
+      : reason === "service_changed" || reason === "not_found" || reason === "forbidden_role" ? "pluginServiceChanged"
+      : "pluginLoginFailed");
+    reload();
+  }
+  async function review() {
+    setBusy(true);
+    setError(undefined);
+    const { status, body } = await post({ action: "review" });
+    if (status !== 200 || !Array.isArray(body.tools)) return fail(body.error);
+    setView(body as Review);
+    setScreen("tools");
+    setBusy(false);
+    reload();
+  }
+
+  function authorize() {
+    setError(undefined);
+    const popup = window.open("about:blank", "_blank", "popup,width=500,height=700");
+    if (!popup) {
+      resetFields();
+      return setError("pluginPopupBlocked");
+    }
+    setBusy(true);
+    let started = false;
+    function stop() {
+      window.clearInterval(watch);
+      window.clearTimeout(expiry);
+      window.removeEventListener("message", returned);
+      cancel.current = null;
+      popup?.close();
+    }
+    function finish() {
+      if (cancel.current !== stop) return;
+      stop();
+      // The callback and a manually closed popup look alike. Only the stored grant proves consent.
+      void review();
+    }
+    function returned(event: MessageEvent) {
+      if (started && popup && receiveOauthPopupMessage(event, popup, window.location.origin)) finish();
+    }
+    const watch = window.setInterval(() => { if (started && popup.closed) finish(); }, 400);
+    const expiry = window.setTimeout(() => {
+      stop();
+      setBusy(false);
+      setError("pluginLoginExpired");
+      reload();
+    }, 10 * 60_000);
+    cancel.current = stop;
+    window.addEventListener("message", returned);
+    void post({ action: "oauth", version: service.version,
+      ...(method === "registered" && { registration: { clientId: identifier, clientSecret: secret } }),
+    }).then(({ status, body }) => {
+      if (cancel.current !== stop) return reload();
+      if (status !== 200 || typeof body.authorizationUrl !== "string" || !/^https?:\/\//.test(body.authorizationUrl)) {
+        stop();
+        return fail(body.error);
+      }
+      started = true;
+      if (popup.closed) return finish();
+      popup.location.href = body.authorizationUrl;
+    });
+    resetFields();
+  }
+
+  async function save() {
+    if (screen === "login" && browser) return authorize();
+    setBusy(true);
+    setError(undefined);
+    const payload = screen === "login" ? { action: "key", version: service.version, value: secret, ...(field && { header: identifier }) }
+      : screen === "disable" ? { action: "disable", version: service.version }
+      : { action: "allow", review: view?.review, external: view?.external,
+        choices: view?.tools.filter(tool => tool.mode !== "off").map(({ actionId, mode }) => ({ actionId, mode })) };
+    resetFields();
+    const result = await post(payload);
+    if (result.status !== 200) return fail(result.body.error);
+    if (screen === "login") return review();
+    toast.success(t(screen === "disable" ? "pluginServiceOff" : "pluginServiceEnabled"));
+    close();
+  }
+
+  const submit = screen === "tools" ? "pluginAllowTools" : screen === "disable" ? "pluginStopService"
+    : browser ? "pluginSignInNow" : "pluginSelectTools";
+  const valid = screen === "tools" ? view?.tools.some(tool => tool.mode !== "off")
+    : screen !== "login" || method === "oauth" || (secret.trim() && (!field || identifier.trim()));
+  return <div className="mt-2 flex flex-wrap gap-2">
+    {reviewable && <Button size="sm" onClick={() => { setScreen("tools"); void review(); }}>{t("pluginSelectTools")}</Button>}
+    {status !== "enabled" && <Button size="sm" variant={reviewable ? "outline" : "default"}
+      onClick={() => setScreen("login")}>{t(reviewable ? "pluginChangeLogin" : "pluginSignInNow")}</Button>}
+    {service.enabled && <Button size="sm" variant="outline" onClick={() => setScreen("disable")}>{t("pluginStopService")}</Button>}
+    <Dialog open={!!screen} onOpenChange={open => { if (!open) close(); }}>
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto [overflow-wrap:anywhere] sm:max-w-lg">
+        <DialogHeader className="pr-8">
+          <DialogTitle>{name}</DialogTitle>
+          <DialogDescription><bdi className="font-medium text-foreground">{domain}</bdi><br />
+            {t(screen === "disable" ? "pluginStopNote" : screen === "tools" ? "pluginToolNote" : "pluginLoginNote")}
+          </DialogDescription>
+        </DialogHeader>
+        {screen === "login" && <fieldset className="grid min-w-0 gap-3" disabled={busy}>
+          <label className="grid gap-1">{t("mcpAuth")}
+            <select className={selectStyle} value={method} onChange={e => {
+              resetFields();
+              setError(undefined);
+              setMethod(e.currentTarget.value as keyof typeof methods);
+            }}>
+              {Object.entries(methods).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+            </select>
+          </label>
+          {method === "registered" && <p className="text-muted-foreground">{t("pluginRedirect")}<br />
+            <code className="select-all text-foreground">{service.redirectUrl}</code></p>}
+          {field && <label className="grid gap-1">{method === "registered" ? "Client ID" : t("mcpHeaderName")}
+            <Input autoComplete="off" value={identifier} placeholder={method === "header" ? "X-API-Key" : undefined}
+              onChange={e => setIdentifier(e.target.value)} /></label>}
+          {method !== "oauth" && <label className="grid gap-1">{method === "registered" ? "Client Secret" : t(method === "header" ? "pluginKey" : "mcpToken")}
+            <Input type="password" autoComplete="new-password" value={secret} onChange={e => setSecret(e.target.value)} /></label>}
+        </fieldset>}
+        {screen === "tools" && view && <>
+          {!view.tools.length && <p>{t("pluginNoTools")}</p>}
+          <ul className="divide-y rounded-xl border">{view.tools.map(tool =>
+            <li className="flex flex-wrap items-center gap-2 p-3" key={tool.actionId}>
+              <span className="min-w-0 flex-[1_1_12rem]"><bdi className="font-medium">{tool.actionId}</bdi>
+                {tool.description && <bdi className="mt-1 block text-2sm text-muted-foreground">{tool.description}</bdi>}</span>
+              <select className={selectStyle} disabled={busy} aria-label={tool.actionId} value={tool.mode}
+                onChange={e => setView({ ...view, tools: view.tools.map(item => item === tool
+                  ? { ...item, mode: e.currentTarget.value as ToolPolicyMode } : item) })}>
+                {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+              </select>
+            </li>)}</ul>
+          {view.externalOffered && <label className="flex items-center gap-2">
+            <input type="checkbox" disabled={busy} checked={view.external} onChange={e => setView({ ...view, external: e.target.checked })} />
+            {t("mcpExternalChannelsLabel")}</label>}
+        </>}
+        {error && <p role="alert" className="text-destructive">{t(error)}</p>}
+        <DialogFooter>
+          <Button variant="outline" disabled={busy && (screen !== "login" || !browser)} onClick={close}>{t("cancel")}</Button>
+          <Button disabled={busy || !valid} onClick={() => void save()}>
+            {busy && <LoaderCircle className="animate-spin" />}{t(submit)}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </div>;
+}

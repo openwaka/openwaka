@@ -21,6 +21,7 @@ import { placeholderEmail } from "./slack-member";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { rememberProactivePost, rememberSlackRelay } from "./slack-proactive-cache";
 import { slackWorkspace } from "./slack-room-fixture";
+import { selectTaskTools } from "./task-rollout";
 import { webGoalRoom } from "./web-conversation";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -177,11 +178,16 @@ test("private web goal prompt returns unchanged, shared speakers have the same t
   const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
   const first = f.makeContext("CROOM");
   const initiator = memberAuth("waka-web", f, { webThreadId: threadId });
-  async function prefix(identity: typeof f | { orgId: string; userId: string; memberId: string }) {
+  async function prefix(identity: typeof f | { orgId: string; userId: string; memberId: string }, unified = false) {
     const room = await webGoalRoom(identity, threadId);
     const current = memberAuth("waka-web", identity, { webThreadId: threadId,
       ...(room && { webAudience: room.audience, webGoalOwner: room.owner }), ...(room?.participant && { webParticipant: "true" }) });
-    return promptPrefix({ ...first, session: { ...first.session, auth: { current, initiator } }, channel: { metadata: { threadId } } });
+    const ctx = { ...first, session: { ...first.session, auth: { current, initiator } }, channel: { metadata: { threadId } } };
+    if (!unified) return promptPrefix(ctx);
+    return contextStorage.run(new ContextContainer(), async () => {
+      await selectTaskTools(ctx.turn.id, ctx.session.auth);
+      return readPrefix({ ...ctx, view: emptySessionView() });
+    }) as Promise<Record<string, unknown>>;
   }
   const original = await prefix(f);
   await setGoalPeople(actor, row.id, [memberId]);
@@ -193,6 +199,10 @@ test("private web goal prompt returns unchanged, shared speakers have the same t
   // What the owner wrote to Waka in other chat apps stays out of a conversation that colleagues read.
   assert.ok(original["other_chats.ts:read_other_chat"] && !owner["other_chats.ts:read_other_chat"]);
   assert.deepEqual(Object.keys(owner).filter(key => /:delete_doc|:manage_doc|:publish_site|:use_browser|:schedule_task|:list_scheduled_tasks|:create_event_trigger|:list_app_triggers|:connector_manage_account/.test(key)), []);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = f.orgId;
+  const combined = await prefix(f, true);
+  assert.ok(combined["tasks.ts:tasks"] && combined["tasks.ts:goal"]);
+  assert.deepEqual(await prefix({ orgId: f.orgId, userId, memberId }, true), combined);
   await setGoalPeople(actor, row.id, []);
   assert.deepEqual(await prefix(f), original);
 });

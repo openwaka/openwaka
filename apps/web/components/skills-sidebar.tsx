@@ -11,6 +11,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Upload, UserRound } from "lucid
 import { cn } from "cn";
 
 import { SearchInput } from "@/components/page-header";
+import { useNavRows } from "@/components/sidebar-rail";
 import { useOpenSkillFile, useSkillsWorkspace } from "@/components/skills-workspace";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,8 +25,8 @@ import { filterSkillTree, resolveSkillFile } from "@/lib/skills-model";
 import { skillHref, skillNameFromPath, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
 
 /**
- * What the shell shows beside the sidebar on the Skills pages, and in the drawer on a narrow screen: the title (in the drawer
- * it is the way back to the main navigation), a search box, the upload row (admins),
+ * What the shell shows on the Skills pages in place of the main navigation, or beside a narrow sidebar: the title (in place of
+ * the navigation it is the way back to it), a search box, the upload row (admins),
  * the member's own preferences and the tree of the team's skills with their files (one flat list of paths per skill).
  * Reads `?file=` from the URL, so it must sit inside a Suspense boundary.
  */
@@ -33,7 +34,8 @@ export function SkillsSidebarContent() {
   const { t } = useLocale();
   const pathname = usePathname() ?? "";
   const searchParams = useSearchParams();
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { setOpenMobile } = useSidebar();
+  const rows = useNavRows();
   const workspace = useSkillsWorkspace();
   const { state } = useSkillsList();
   const [query, setQuery] = React.useState("");
@@ -56,11 +58,11 @@ export function SkillsSidebarContent() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 pt-3 pb-4 [&_svg]:stroke-[1.7]">
-      {isMobile ? (
+      {rows ? (
         <button
           type="button"
           onClick={() => workspace.confirmLeave(workspace.showMainNav)}
-          className="flex min-h-11 items-center gap-2 rounded-md px-2 text-left text-md font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="flex min-h-10 items-center gap-2 rounded-md px-2 text-left text-md font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11"
         >
           <ChevronLeft className="size-[18px] shrink-0 text-foreground/80" aria-hidden />
           {t("skillsTitle")}

@@ -41,7 +41,8 @@ import { SessionNotActiveError, type Delivery } from "eve/sessions";
 import type { ChatHistory, NewJob, NextStepActionReply, NextStepReply, NextStepStateReply, NextStepUse, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
+import { jobTitle } from "../../lib/job-title";
+import { markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
 import { appleKey, pushMessage } from "../../lib/push";
 import { continueRun } from "../lib/continued-run";
 import { installReminderHistory, recentReminderContext } from "../lib/recent-reminders";

@@ -27,7 +27,7 @@ Você pode mudar isso em cada ferramenta de uma conta conectada:
 
 Para ver as configurações das ferramentas de uma conta, abra-a em Integrações e escolha **Ferramentas**, ou peça à Waka. Um admin pode alterá-las ou restaurar os padrões ali, ou no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Waka pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação de um admin no cartão. Automações só podem ler.
 
-Em [servidores MCP personalizados](custom-mcp-servers.md), um admin define cada ferramenta da mesma forma.
+Em [servidores MCP personalizados](custom-mcp-servers.md), um admin define cada ferramenta nos servidores da equipe e o dono define nos servidores pessoais da mesma forma.
 
 ## Disponibilidade e pré-requisitos
 

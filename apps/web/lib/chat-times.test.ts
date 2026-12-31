@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { momentLabel, pauses } from "./chat-times";
+import { momentLabel, pauses, shortMoment } from "./chat-times";
 
 const NOW = Date.parse("2026-12-30T12:00:00Z");
 
@@ -22,4 +22,6 @@ test("a moment reads in the member's words", () => {
   assert.equal(label("2026-12-30T09:41:00Z", "zh"), "今天 9:41");
   assert.equal(label("2026-12-29T16:05:00Z", "pt-BR"), "Ontem 16:05");
   assert.equal(label("2026-12-29T16:05:00Z", "de"), "Gestern 16:05");
+  const short = ["2026-12-30T09:41:00Z", "2026-12-29T16:05:00Z", "2026-12-20T16:05:00Z"].map((at) => shortMoment(at, NOW, "UTC", "en").replace(/\s/g, " "));
+  assert.deepEqual(short, ["9:41 AM", "Yesterday", "Dec 20"]);
 });

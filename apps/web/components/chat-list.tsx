@@ -2,34 +2,28 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Ellipsis, Loader2, MessageCircle, MessagesSquare, Plus, SquarePen, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { ChevronRight, Loader2, MessageCircle, MessagesSquare, Plus, Search, SquarePen } from "lucide-react";
 import { cn } from "cn";
 
+import { useChatActions } from "@/components/chat-actions";
 import { useChats, useChatWorkspace, MAIN_CHAT } from "@/components/chat-workspace";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WakaMark } from "@/components/waka-mark";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { sendJson } from "@/lib/api/real-client";
-import { chatHref, waitingMark, type ChatMark, type ChatRow } from "@/lib/conversations";
+import { chatHref, waitingMark, type ChatGroups, type ChatMark, type ChatRow } from "@/lib/conversations";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import type { Job } from "@waka/protocol/api";
 
-/** Where a conversation was opened from: the sidebar or its drawer, the sheet beside a narrow sidebar, or the bar over the chat. */
-type Surface = "sidebar" | "sheet" | "header";
+/** Where the member did it: the sidebar or its drawer, the sheet beside a narrow sidebar, the bar over the chat, the search or a key. */
+type Surface = "sidebar" | "sheet" | "header" | "search" | "keyboard";
 
 const MARK = { working: "chatMarkWorking", asks: "chatMarkAsks", unread: "chatMarkUnread" } as const satisfies Record<ChatMark, TranslationKey>;
 
 /** Waka works there, waits for the member, or wrote something new. The spinner differs in shape, so the dots need no legend. */
-function Mark({ mark, className }: { mark: ChatMark; className?: string }) {
+export function Mark({ mark, className }: { mark: ChatMark; className?: string }) {
   const { t } = useLocale();
   if (mark === "working") return <Loader2 role="img" aria-label={t(MARK.working)} className={cn("size-3.5! shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none", className)} />;
   return <span role="img" aria-label={t(MARK[mark])} className={cn("mx-0.5 size-2 shrink-0 rounded-full", mark === "asks" ? "bg-warning-dot" : "bg-primary", className)} />;
@@ -41,10 +35,17 @@ function useMainMark(open: boolean) {
   return live.get(MAIN_CHAT)?.running ? "working" : open ? null : mainMark;
 }
 
-function useChatEvents(surface: Surface) {
+const groupOf = ({ archivedAt, pinnedAt }: ChatRow): keyof ChatGroups => archivedAt ? "archived" : pinnedAt ? "pinned" : "recent";
+
+/** `opened` is the row of a conversation, or its mark for the main chat. Renaming, pinning and archiving are counted by the server. */
+export function useChatEvents(surface: Surface) {
   const { orgId } = useWorkbenchOrg();
-  return (action: "new" | "open" | "delete", target?: "main" | "other", mark: ChatMark | null = null) =>
-    trackProductEvent("waka_chat_list_used", { org_id: orgId, action, surface, ...(target && { target, indicator: mark ?? "none" }) });
+  return (action: "new" | "open" | "delete" | "search", opened?: { row: ChatRow | null } | { main: ChatMark | null }) => {
+    const row = opened && "row" in opened ? opened.row : null, mark = opened && "main" in opened ? opened.main : row?.mark;
+    trackProductEvent("waka_chat_list_used", {
+      org_id: orgId, action, surface, ...(opened && { target: "main" in opened ? "main" : "other", indicator: mark ?? "none" }), ...(row && { group: groupOf(row) }),
+    });
+  };
 }
 
 type NavItemProps = { icon: React.ReactNode; name: string; row: string; surface?: Surface; onNavigate?: () => void };
@@ -74,7 +75,7 @@ function ChatNavRow({ icon, name, row, surface = "sidebar", onNavigate, here = f
     <SidebarMenuItem>
       <SidebarMenuButton className={cn(row, "pr-10")} isActive={open} aria-current={open ? "page" : undefined}
         render={<Link href="/chat" {...warm} onNavigate={(event) => {
-          if (here && !open) track("open", "main", mark);
+          if (here && !open) track("open", { main: mark });
           follow(event, { fresh: false }, { inSheet });
           close();
         }} />}>
@@ -102,20 +103,44 @@ function ChatNavRow({ icon, name, row, surface = "sidebar", onNavigate, here = f
 /** A list fades out where it goes on. At its end the fade covers only the room below the last row. */
 export const LIST_END = "[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)] [scrollbar-color:var(--input-hover)_transparent] [scrollbar-width:thin]";
 
-/** The member's other conversations, the latest first. Reads the address, so it must sit inside a Suspense boundary. */
+const LABEL = "text-2sm font-medium text-muted-foreground";
+
+/**
+ * The member's other conversations: the pinned ones, the others from the latest on, and closed at the end those they archived.
+ * Reads the address, so it must sit inside a Suspense boundary.
+ */
 export function RecentChats({ surface, className, onNavigate }: { surface: "sidebar" | "sheet"; className?: string; onNavigate?: () => void }) {
   const { t } = useLocale();
   const { isMobile, setOpenMobile } = useSidebar();
   const workspace = useChatWorkspace();
-  const chats = useChats();
-  const { open, rows, jobs, failed, reload } = chats;
+  const { open, groups: { pinned, recent, archived }, jobs, loaded, failed, reload, reloadArchive } = useChats();
   const track = useChatEvents(surface);
-  const [deleting, setDeleting] = React.useState<ChatRow | null>(null);
-  const list = React.useRef<HTMLUListElement>(null);
-  const label = React.useId();
+  const list = React.useRef<HTMLDivElement>(null);
+  const actions = useChatActions({
+    onDeleted: (row) => track("delete", { row }),
+    focus: (id) => {
+      const find = (what: string) => list.current?.querySelector<HTMLElement>(what);
+      return find(`a[data-chat="${id}"]`) ?? find('a[data-chat][tabindex="0"]') ?? find("h2 button");
+    },
+  });
+  // Closed, unless the conversation that is open is in there.
+  const [aside, setAside] = React.useState<boolean | null>(null);
+  const showArchived = aside ?? archived.some(({ id }) => id === open?.id);
+  const inSheet = isMobile || surface === "sheet";
+  const leave = () => { setOpenMobile(false); onNavigate?.(); };
+
   // The rows are one stop for Tab, and the arrow keys move between them. The row that had the focus last keeps the stop.
   const [stop, setStop] = React.useState<string | null>(null);
-  const tabStop = [stop, open?.id].find((id) => rows.some((row) => row.id === id)) ?? rows[0]?.id;
+  const shown = [...pinned, ...recent, ...showArchived ? archived : []];
+  const tabStop = [stop, open?.id].find((id) => shown.some((row) => row.id === id)) ?? shown[0]?.id;
+
+  // One that left the list was archived in its own conversation or on another device, or it is gone.
+  const known = React.useRef<string[]>([]);
+  React.useEffect(() => {
+    const ids = jobs.map(({ id }) => id);
+    if (known.current.some((id) => !ids.includes(id) && !workspace.gone.has(id))) void reloadArchive();
+    known.current = ids;
+  }, [jobs, workspace.gone, reloadArchive]);
 
   function onKeyDown(event: React.KeyboardEvent) {
     const links = [...list.current?.querySelectorAll<HTMLElement>("a[data-chat]") ?? []], at = links.indexOf(event.target as HTMLElement);
@@ -126,34 +151,71 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
     links[Math.max(0, Math.min(next, links.length - 1))]!.focus();
   }
 
+  const rows = (chats: ChatRow[]) => chats.map((row) => (
+    <Row key={row.id} row={row} current={row.id === open?.id} stop={row.id === tabStop} onFocus={() => setStop(row.id)} menu={actions.menu}
+      onOpen={(event, write) => {
+        if (row.id !== open?.id) track("open", { row });
+        workspace.follow(event, { id: row.id, fresh: false }, { write, inSheet });
+        leave();
+      }} />
+  ));
+
   return (
-    <section aria-labelledby={label} className={cn("flex min-h-0 flex-col", className)}>
-      <h2 id={label} className="flex h-8 shrink-0 items-center px-2 text-2sm font-medium text-muted-foreground">{t("chatRecent")}</h2>
-      {failed ? (
-        <div role="alert" className="flex flex-col items-start gap-2 px-2 pt-1 pb-5 text-2sm text-muted-foreground">
-          {t("chatListError")}
-          <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>{t("retry")}</Button>
-        </div>
-      ) : !jobs && !rows.length ? (
-        <div aria-busy="true" className="flex flex-col gap-0.5 pb-5">
-          {["w-36", "w-44", "w-28"].map((width) => <div key={width} className="flex h-9 items-center px-2"><Skeleton className={cn("h-3.5", width)} /></div>)}
-        </div>
-      ) : rows.length ? (
-        <ul ref={list} onKeyDown={onKeyDown} className={cn("-mx-3 flex min-h-0 flex-col gap-0.5 overflow-y-auto px-3 pb-5", LIST_END)}>
-          {rows.map((row) => (
-            <Row key={row.id} row={row} current={row.id === open?.id} stop={row.id === tabStop} onFocus={() => setStop(row.id)}
-              onDelete={() => setDeleting(row)}
-              onOpen={(event, write) => {
-                if (row.id !== open?.id) track("open", "other", row.mark);
-                workspace.follow(event, { id: row.id, fresh: false }, { write, inSheet: isMobile || surface === "sheet" });
-                setOpenMobile(false);
-                onNavigate?.();
-              }} />
-          ))}
-        </ul>
-      ) : <p className="px-2 pt-1 pb-5 text-2sm text-muted-foreground">{t("chatListEmpty")}</p>}
-      <DeleteChat chats={chats} row={deleting} onClose={() => setDeleting(null)} onDeleted={(row) => track("delete", "other", row.mark)}
-        focusAfter={() => list.current?.querySelector<HTMLElement>("a[data-chat]") ?? null} />
+    <div className={cn("relative flex min-h-0 flex-col", className)}>
+      <button type="button" aria-label={t("chatSearch")} title={t("chatSearch")} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
+        onClick={() => {
+          track("search");
+          workspace.search(true);
+          leave();
+        }}
+        className="absolute top-0.5 right-1 z-2 flex size-7 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:-top-0.5 max-md:size-9">
+        <Search aria-hidden className="size-4" strokeWidth={1.7} />
+      </button>
+      <div ref={list} onKeyDown={onKeyDown} className={cn("-mx-3 flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-5", LIST_END)}>
+        {pinned.length ? <Group name={t("chatPinned")}>{rows(pinned)}</Group> : null}
+        {failed ? (
+          <Group name={t("chatRecent")} note>
+            <div role="alert" className="flex flex-col items-start gap-2 px-2 pt-1 text-2sm text-muted-foreground">
+              {t("chatListError")}
+              <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>{t("retry")}</Button>
+            </div>
+          </Group>
+        ) : !loaded && !shown.length ? (
+          <Group name={t("chatRecent")} note>
+            <div aria-busy="true" className="flex flex-col gap-0.5">
+              {["w-36", "w-44", "w-28"].map((width) => <div key={width} className="flex h-9 items-center px-2"><Skeleton className={cn("h-3.5", width)} /></div>)}
+            </div>
+          </Group>
+        ) : recent.length ? <Group name={t("chatRecent")}>{rows(recent)}</Group>
+          : pinned.length ? null : <Group name={t("chatRecent")} note><p className="px-2 pt-1 text-2sm text-muted-foreground">{t("chatListEmpty")}</p></Group>}
+        {archived.length ? (
+          <section>
+            <h2>
+              <button type="button" aria-expanded={showArchived} onClick={() => {
+                setAside(!showArchived);
+                if (!showArchived) void reloadArchive();
+              }}
+                className={cn("flex h-8 w-full items-center gap-1 rounded-md px-2 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:h-11", LABEL)}>
+                {t("chatArchived")}
+                <ChevronRight aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", showArchived && "rotate-90")} />
+              </button>
+            </h2>
+            {showArchived ? <ul aria-label={t("chatArchived")} className="flex flex-col gap-0.5">{rows(archived)}</ul> : null}
+          </section>
+        ) : null}
+      </div>
+      {actions.dialogs}
+    </div>
+  );
+}
+
+/** A part of the list under its name, which stays in view while the part scrolls. A `note` stands there in place of rows. */
+function Group({ name, note = false, children }: { name: string; note?: boolean; children: React.ReactNode }) {
+  const label = React.useId();
+  return (
+    <section>
+      <h2 id={label} className={cn("sticky top-0 z-1 flex h-8 items-center bg-sidebar px-2", LABEL)}>{name}</h2>
+      {note ? children : <ul aria-labelledby={label} className="flex flex-col gap-0.5">{children}</ul>}
     </section>
   );
 }
@@ -161,10 +223,9 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
 /** Whether the mouse made this click, not a key. Firefox counts Enter on a link as one click in `detail`, which only a browser without `pointerType` needs. */
 const byMouse = (event: MouseEvent) => "pointerType" in event ? event.pointerType === "mouse" : event.detail > 0;
 
-function Row({ row, current, stop, onFocus, onOpen, onDelete }: {
-  row: ChatRow; current: boolean; stop: boolean; onFocus: () => void; onOpen: (event: { preventDefault(): void }, write: boolean) => void; onDelete: () => void;
+function Row({ row, current, stop, onFocus, onOpen, menu }: {
+  row: ChatRow; current: boolean; stop: boolean; onFocus: () => void; onOpen: (event: { preventDefault(): void }, write: boolean) => void; menu: ReturnType<typeof useChatActions>["menu"];
 }) {
-  const { t } = useLocale();
   const link = React.useRef<HTMLAnchorElement>(null);
   // Opened from elsewhere, such as a link or the Back button, the row can be further down. The setup card below may take room later.
   React.useEffect(() => {
@@ -186,7 +247,7 @@ function Row({ row, current, stop, onFocus, onOpen, onDelete }: {
         onClick={(event) => { clicked.current = byMouse(event.nativeEvent) && window.matchMedia("(pointer: fine)").matches; }}
         onNavigate={(event) => onOpen(event, clicked.current)}
         className={cn(
-          "flex min-h-9 scroll-mb-5 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-has-data-popup-open/chat:bg-accent max-md:min-h-11",
+          "flex min-h-9 scroll-mt-8 scroll-mb-5 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-has-data-popup-open/chat:bg-accent max-md:min-h-11",
           (row.mark === "unread" || current) && "font-medium text-foreground",
           current && "bg-sidebar-accent hover:bg-sidebar-accent group-has-data-popup-open/chat:bg-sidebar-accent",
           // The menu takes the place of the mark, and room from the title, only while it shows. A touch screen shows both.
@@ -196,88 +257,36 @@ function Row({ row, current, stop, onFocus, onOpen, onDelete }: {
         {row.mark ? <Mark mark={row.mark} className="pointer-fine:group-focus-within/chat:hidden pointer-fine:group-hover/chat:hidden pointer-fine:group-has-data-popup-open/chat:hidden" /> : null}
       </Link>
       <div className="absolute inset-y-0 right-1 flex items-center opacity-0 group-focus-within/chat:opacity-100 group-hover/chat:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger aria-label={t("chatRowActions", { title: row.title })} tabIndex={stop ? 0 : -1}
-            className="flex size-7 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-popup-open:text-foreground max-md:size-9">
-            <Ellipsis aria-hidden className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuItem variant="destructive" onClick={onDelete}><Trash2 />{t("delete")}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {menu(row, {
+          tabIndex: stop ? 0 : -1,
+          className: "flex size-7 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-popup-open:text-foreground max-md:size-9",
+        })}
       </div>
     </li>
   );
 }
 
-/** Asks first and says what else ends. The server cancels the member's own scheduled tasks with the conversation. */
-function DeleteChat({ chats: { open, update, reload }, row, onClose, onDeleted, focusAfter }: {
-  chats: ReturnType<typeof useChats>; row: ChatRow | null; onClose: () => void; onDeleted: (row: ChatRow) => void; focusAfter: () => HTMLElement | null;
-}) {
-  const { t } = useLocale();
-  const { orgId } = useWorkbenchOrg();
-  const workspace = useChatWorkspace();
-  const [busy, setBusy] = React.useState(false);
-  // The words stay while the dialog closes.
-  const [shown, setShown] = React.useState(row);
-  if (row && row !== shown) setShown(row);
-  const tasks = shown?.job?.cancels ?? 0;
-  const removed = React.useRef(false);
-
-  async function remove() {
-    if (!row || busy) return;
-    removed.current = false;
-    setBusy(true);
-    const { status } = await sendJson(`/api/orgs/${orgId}/jobs/${row.id}`, "DELETE");
-    setBusy(false);
-    // Another tab may have deleted it before.
-    if (status !== 200 && status !== 404) {
-      toast.error(t("chatDeleteError"));
-      return;
-    }
-    if (status === 200) onDeleted(row);
-    removed.current = true;
-    onClose();
-    if (open?.id === row.id) window.history.replaceState(null, "", chatHref({ fresh: false }));
-    workspace.forget(row.id);
-    const others = (jobs: Job[]) => jobs.filter(({ id }) => id !== row.id);
-    await update((list) => list && { mine: others(list.mine), team: others(list.team) });
-    // A teammate's task goes on without the conversation about it.
-    void reload();
-  }
-
-  return (
-    <AlertDialog open={row !== null} onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
-      <AlertDialogContent finalFocus={() => removed.current ? focusAfter() ?? true : true}>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="[overflow-wrap:anywhere]">{t("chatDeleteTitle", { title: shown?.title ?? "" })}</AlertDialogTitle>
-          <AlertDialogDescription>{t(tasks > 1 ? "chatDeleteTasks" : tasks ? "chatDeleteTask" : "chatDeleteBody", { count: tasks })}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction className="bg-destructive text-destructive-foreground" disabled={busy} onClick={() => void remove()}>{t("delete")}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
 /**
- * Over the chat where the sidebar does not show the conversations: what is open and a new chat. `menu` opens the drawer on a
+ * Over the chat where the sidebar does not show the conversations: what is open, what to do with it, and a new chat. `menu` opens the drawer on a
  * phone, which has the conversations too. Beside a narrow sidebar they get a button and a sheet of their own.
  */
 export function ChatBar({ menu }: { menu: React.ReactNode }) {
   const { t } = useLocale();
   const { follow, newChat, afterSheet } = useChatWorkspace();
-  const { open, title, rows } = useChats();
+  const { open, title, row, groups } = useChats();
   const track = useChatEvents("header");
   const [listing, setListing] = React.useState(false);
-  const waiting = waitingMark([useMainMark(!open?.id), ...rows.map(({ mark }) => mark)]);
+  const bar = React.useRef<HTMLElement>(null);
+  const actions = useChatActions({
+    onDeleted: (gone) => track("delete", { row: gone }),
+    focus: () => bar.current?.querySelector<HTMLElement>("[data-slot=dropdown-menu-trigger]") ?? bar.current?.querySelector<HTMLElement>("a"),
+  });
+  const waiting = waitingMark([useMainMark(!open?.id), ...[...groups.pinned, ...groups.recent].map(({ mark }) => mark)]);
   const icon = cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-foreground/80 [&_svg]:size-5 [&_svg]:stroke-[1.7]");
   const close = () => setListing(false);
   const dot = <span role="img" aria-label={waiting ? t(MARK[waiting]) : undefined} className={cn("pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-background", waiting === "asks" ? "bg-warning-dot" : "bg-primary")} />;
   return (
-    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4">
+    <header ref={bar} className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4">
       {menu ? <><span className="relative flex">{menu}{waiting ? dot : null}</span><WakaMark className="size-6" /></> : (
         <button type="button" className={cn(icon, "relative -ml-2")} aria-haspopup="dialog" aria-expanded={listing}
           aria-label={t("chatListTitle")} title={t("chatListTitle")} onClick={() => setListing(true)}>
@@ -286,10 +295,12 @@ export function ChatBar({ menu }: { menu: React.ReactNode }) {
         </button>
       )}
       <span className="min-w-0 flex-1 truncate text-md font-semibold" title={title}>{title}</span>
+      {row ? actions.menu(row, { className: cn(icon, "-mr-2") }) : null}
       <Link href={chatHref({ fresh: true })} prefetch={false} aria-label={t("chatNew")} title={t("chatNew")} className={cn(icon, "-mr-2")}
         onNavigate={(event) => { track("new"); follow(event, newChat(), { write: true }); }}>
         <SquarePen aria-hidden />
       </Link>
+      {actions.dialogs}
       <Sheet open={listing} onOpenChange={setListing}>
         <SheetContent side="left" showCloseButton={false} finalFocus={afterSheet} className="w-72 gap-0 bg-sidebar px-3 pt-3 pb-0 text-sidebar-foreground data-[side=left]:w-72">
           <SheetTitle className="flex h-10 shrink-0 items-center px-2 text-md font-semibold">{t("chatListTitle")}</SheetTitle>

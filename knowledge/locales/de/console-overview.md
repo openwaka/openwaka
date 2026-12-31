@@ -15,7 +15,7 @@ Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neb
 - [Automatisierungen](scheduled-tasks.md): eigene und die des Teams in einer Liste, geplante auch als Kalender. Nach Auslöser filtern. Unter Neue Automatisierung eine [Vorlage](automation-templates.md) oder einen eigenen Auftrag wählen. Geplante lassen sich bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen, durch Ereignisse gestartete pausieren, fortsetzen oder löschen. Mit **Webhook** startet eine Automatisierung bei einem [Webhook](event-triggers.md). Für Apps, Slack-Kanäle und [Webseiten](watch-pages.md) fragen Sie im Chat. Der Filter [Systemroutinen](proactive-updates.md) zeigt, was Waka von sich aus prüft.
 - Integrationen: Dienste verbinden, Zugriff pro Konto wählen, eigene APIs und MCP-Server sehen. Admins verbinden Werbe- und Social-Media-Konten dort oder im Chat; siehe [Werbekampagnen](ad-campaigns.md) und [Social-Media-Beiträge](social-media.md).
 - Docs: veröffentlichte Team-Docs, [Websites](sites.md) und [Websites mit Anmeldung](sites-with-sign-in.md) suchen, filtern, öffnen, herunterladen oder teilen.
-- Skills: integrierte und Teamskills ansehen und herunterladen. Admins sehen auch die letzte Nutzung. Unter Meine Präferenzen sehen Sie Ihre persönlichen Erinnerungen und Profilnotizen.
+- Skills: integrierte und Teamskills ansehen, herunterladen und benötigte Konten verbinden. Admins sehen auch die letzte Nutzung. Unter Meine Präferenzen sehen Sie Ihre persönlichen Erinnerungen und Profilnotizen.
 
 Einstellungen:
 
@@ -40,7 +40,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 - Chat-Apps: Eigene Konten selbst verbinden oder trennen. Nur Admins verbinden das Slack des Teams. Einstellungen und Trennen stehen bei jeder App unter **Verwalten**.
 - Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bei eigener Installation den Bot einrichten. Installation oder Update fragt nach der Zustimmung zum Nachrichtenzugriff. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
 - Eigene Automatisierungen verwalten und geplante Team-Automatisierungen pausieren. Andere Änderungen an Team-Automatisierungen nur durch Ersteller oder Admins.
-- Integrationen: eigene Konten hinzufügen, verwalten und mit Einzelnen oder dem Team teilen. Nur Admins verwalten eigene APIs, MCP-Server und sämtliche Teamkonten.
+- Integrationen: eigene Konten hinzufügen, verwalten und mit Einzelnen oder dem Team teilen — sowie persönliche eigene APIs und MCP-Server hinzufügen und verwalten, wenn unter Mitglieder → Einstellungen erlaubt. Nur Admins verwalten Team-APIs, Team-MCP-Server und sämtliche Teamkonten.
 - Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.
 - Nur Admins erstellen, importieren, bearbeiten, schalten oder löschen Teamskills, veröffentlichen [eingereichte Skills](skill-submissions.md) und schalten integrierte Skills.
 - Team: [Persönliches Modell](model-selection.md) (falls freigeschaltet) frei wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen Adminrechte oder löschen das Team.

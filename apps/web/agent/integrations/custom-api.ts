@@ -37,14 +37,14 @@ export function customApiTools(targets: ApiTarget[], session?: OutputSession, fe
     if (!target || !method || !target.allowedMethods.includes(method)) throw new Error(unavailable);
     return { target, method };
   }
-  const describe = ({ id, name, slug, baseUrl, docsUrl }: ApiTarget, method: string, chosen: string | undefined) => ({
-    actionId: `api:${id}:${method}`, source: "custom_api", apiName: name, slug, baseUrl, docsUrl, method,
+  const describe = ({ id, name, slug, baseUrl, docsUrl, scope, ownerMemberId }: ApiTarget, method: string, chosen: string | undefined) => ({
+    actionId: `api:${id}:${method}`, source: "custom_api", scope: scope ?? (ownerMemberId ? "personal" : "team"), apiName: name, slug, baseUrl, docsUrl, method,
     effect: method === "GET" ? "read" : "change", permission: chosen ?? defaultApiMode(method),
   });
 
   return {
     custom_api_search: defineTool({
-      description: "Find the team's REST APIs", inputSchema: searchInput,
+      description: "Find visible REST APIs", inputSchema: searchInput,
       async execute({ query, service, limit, only }, ctx: ToolContext) {
         await requireRoom(ctx.session.auth);
         const apis = service ? targets.filter(({ id, name, slug }) => namesConnection(service, name, id, slug)) : targets;
@@ -56,7 +56,9 @@ export function customApiTools(targets: ApiTarget[], session?: OutputSession, fe
         }))).flat().filter(action => action.permission !== "off") : [];
         const actions = matchedActions.slice(0, limit);
         return {
-          accounts: apis.map(({ id, name, slug, baseUrl }) => ({ source: "custom_api", targetId: id, label: name, slug, baseUrl, scope: "team", status: "active" })),
+          accounts: apis.map(({ id, name, slug, baseUrl, scope, ownerMemberId }) => ({
+            source: "custom_api", targetId: id, label: name, slug, baseUrl, scope: scope ?? (ownerMemberId ? "personal" : "team"), status: "active",
+          })),
           actions, remaining: Math.max(0, matchedActions.length - actions.length), unavailable: [],
         };
       },

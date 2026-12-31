@@ -34,7 +34,7 @@ You can change this for each tool of a connected account:
 
 To see the tool settings of one account, open it in Integrations and choose **Tools**, or ask Waka. A team admin can change or reset them there, or in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need an admin's card approval. Automations can only read.
 
-For [custom MCP servers](custom-mcp-servers.md), an admin sets them for each tool in the same way.
+For [custom MCP servers](custom-mcp-servers.md), an admin sets them for each tool on team servers and the owner sets them on personal servers in the same way.
 
 ## Availability and prerequisites
 

@@ -57,7 +57,7 @@ import {
 import { lockManagedAccount } from "./connector-tools";
 import type { OrgActor } from "./org-context";
 import { canManageAccount, isOrgAdminRole } from "./org-role";
-import { appBaseURL } from "../auth/origin";
+import { appBaseURL, oauthCallbackOrigin } from "../auth/origin";
 import { isTeamPlaceholderEmail } from "../auth/placeholder-email";
 import {
   appClientConfigFields,
@@ -1752,7 +1752,7 @@ function failure(error: unknown, orgId?: string): Failure {
 function canonicalConnectorReturnUri(pathname: "/connector/callback" | "/connect/callback" | "/connect/app" | "/api/connector-oauth/callback" = "/connector/callback"):
   | { ok: true; uri: string }
   | { ok: false; error: "canonical_origin_missing" | "canonical_origin_invalid" } {
-  const base = appBaseURL();
+  const base = pathname === "/api/connector-oauth/callback" ? oauthCallbackOrigin() : appBaseURL();
   if (process.env.NODE_ENV === "production" && base === undefined) {
     return { ok: false, error: "canonical_origin_missing" };
   }

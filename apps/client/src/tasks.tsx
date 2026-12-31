@@ -35,6 +35,20 @@ const ASK_MAX = 2_000;
 /** The Monday of the week that `at` is in, on this device. */
 const monday = (at: Date) => dayStart(at, -((at.getDay() + 6) % 7));
 
+/**
+ * Which answers to one list count. A slow one still does while the page asks again every so often, unless a later one was faster. `anew` is
+ * for when what is on its way has become wrong, as after a change, and leaves all of that out.
+ */
+function inTurn() {
+  let asked = 0;
+  let from = 1;
+  return (anew = false) => {
+    const mine = ++asked;
+    if (anew) from = mine;
+    return { late: () => mine < from, take: () => { from = mine + 1; } };
+  };
+}
+
 /** The automations that the member can see. `onChange` follows what the member did to one with a schedule. */
 export function createTasks(onChange: (taskId?: string) => void) {
   /** Those with a schedule. */
@@ -43,6 +57,9 @@ export function createTasks(onChange: (taskId?: string) => void) {
   /** Those that start with an event. They are read on their own, so one list that fails leaves the other. */
   const events = signal<EventAutomation[] | null>(null);
   const eventsFailed = signal(false);
+  /** The server took a change to one of them, and then did not give the list again. */
+  const behind = signal(false);
+  const eventsBehind = signal(false);
   /** The one whose change the server did not take, and why. */
   const unsaved = signal<{ id: string; text: string } | null>(null);
   /** Those that the member started just now, and those whose change is on its way. */
@@ -52,43 +69,66 @@ export function createTasks(onChange: (taskId?: string) => void) {
   const week = signal<Date | null>(null);
   /** When the active tasks run in the week that begins at `from`. An older server does not say it, and then this has only the next run of each (`next`). */
   const planned = signal<{ from: number; of: NonNullable<TaskList["upcoming"]>; next: boolean } | null>(null);
-  let turn = 0;
-  let eventTurn = 0;
+  const ask = inTurn();
+  const askEvents = inTurn();
   let closed = false;
 
-  async function load() {
-    const mine = ++turn;
+  /** Gives whether the list is here, and null when this answer does not count. */
+  async function load(anew = false) {
+    const answer = ask(anew);
     const from = untracked(week);
     const query = from ? `?${new URLSearchParams({ from: from.toISOString(), to: dayStart(from, 7).toISOString() })}` : "";
     const next = await teamPath(`reminders${query}`).then((path) => get<TaskList>(path)).catch(() => null);
-    // A later answer, such as that of another week, counts instead.
-    if (closed || mine !== turn) return;
+    if (closed || answer.late()) return null;
     batch(() => {
       failed.set(!next);
       if (!next) return;
+      answer.take();
+      behind.set(false);
       list.set(next);
       if (from) planned.set({
         from: from.getTime(), next: !next.upcoming,
         of: next.upcoming ?? next.items.flatMap(({ id, status, nextRunAt }) => status === "active" && nextRunAt ? [{ id, at: [nextRunAt] }] : []),
       });
     });
+    return Boolean(next);
   }
 
-  async function loadEvents() {
-    const mine = ++eventTurn;
+  async function loadEvents(anew = false) {
+    const answer = askEvents(anew);
     const response = await teamPath("event-triggers").then((path) => api(path)).catch(() => null);
     // An older server has none, and says that it does not know the address.
     const next = response?.status === 404 ? [] : response?.ok ? (await response.json().catch(() => null) as EventList | null)?.items ?? null : null;
-    if (closed || mine !== eventTurn) return;
+    if (closed || answer.late()) return null;
     batch(() => {
       eventsFailed.set(!next);
-      if (next) events.set(next);
+      if (!next) return;
+      answer.take();
+      eventsBehind.set(false);
+      events.set(next);
     });
+    return Boolean(next);
+  }
+
+  /** Reads a list again after the server took a change. */
+  async function follow(event = false) {
+    if (await (event ? loadEvents(true) : load(true)) === false) (event ? eventsBehind : behind).set(true);
   }
 
   function show(next: Date | null) {
     week.set(next);
-    void load();
+    void load(true);
+  }
+
+  /** Shows at once what the server made of one, or with null that it is gone. So the row is right also when the list does not come again. */
+  function put(item: Automation, now: Partial<Automation> | null) {
+    const apply = <T extends Automation>(items: T[]) => now ? items.map((one) => one.id === item.id ? { ...one, ...now } : one) : items.filter(({ id }) => id !== item.id);
+    batch(() => {
+      if (isEvent(item)) return events.update((items) => items && apply(items));
+      list.update((current) => current && { ...current, items: apply(current.items) });
+      // The calendar reads again when it runs.
+      planned.set(null);
+    });
   }
 
   const refuse = (id: string, text: string) => {
@@ -98,14 +138,24 @@ export function createTasks(onChange: (taskId?: string) => void) {
 
   /** Changes one, or with no `body` ends it for good. Gives what went wrong, or null. */
   async function change(item: Automation, body?: Record<string, unknown>) {
+    const event = isEvent(item);
+    const done = () => changing.update((ids) => ids.filter((id) => id !== item.id));
     batch(() => { unsaved.set(null); changing.update((ids) => [...ids, item.id]); });
-    const path = `${isEvent(item) ? "event-triggers/handlers" : "reminders"}/${item.id}`;
-    const response = await teamPath(path).then((path) => api(path, { method: body ? "PATCH" : "DELETE", body })).catch(() => null);
-    const otherwise = body ? undefined : "tasks.delete_failed";
-    const why = response?.ok ? null : isEvent(item) ? await eventRefusal(response, item, body?.status === "active", otherwise) : await refusalText(response, otherwise);
-    await (isEvent(item) ? loadEvents() : load());
-    changing.update((ids) => ids.filter((id) => id !== item.id));
-    if (!isEvent(item)) onChange(item.id);
+    const response = await teamPath(`${event ? "event-triggers/handlers" : "reminders"}/${item.id}`).then((path) => api(path, { method: body ? "PATCH" : "DELETE", body })).catch(() => null);
+    let why: string | null = null;
+    if (response?.ok) {
+      const { handler, reminder } = await response.json().catch(() => null) as { handler?: Partial<EventAutomation>; reminder?: Partial<ScheduledTask> } | null ?? {};
+      // Its runs are only in the list.
+      const { runs: _, ...task } = reminder ?? {};
+      batch(() => { put(item, body ? { ...(body.status ? { status: body.status } : {}), ...(event ? handler : task) } as Partial<Automation> : null); done(); });
+      void follow(event);
+    } else {
+      const otherwise = body ? undefined : "tasks.delete_failed";
+      why = event ? await eventRefusal(response, item, body?.status === "active", otherwise) : await refusalText(response, otherwise);
+      await (event ? loadEvents(true) : load(true));
+      done();
+    }
+    if (!event) onChange(item.id);
     return why;
   }
 
@@ -124,8 +174,12 @@ export function createTasks(onChange: (taskId?: string) => void) {
     if (!begun) {
       const { error } = await response?.json().catch(() => null) as { error?: string } | null ?? {};
       refuse(task.id, error === "channel_not_connected" ? runProblemText(error, task.channel, t("common.language") as Locale) : t("tasks.run_failed"));
-    } else Haptics.notification("success");
-    await load();
+      await load(true);
+    } else {
+      Haptics.notification("success");
+      if (!begun.reused) put(task, { runs: [{ id: begun.occurrenceId, status: begun.status, reason: null, trigger: "manual", runAt: new Date().toISOString() }, ...task.runs] });
+      await follow();
+    }
     starting.update((ids) => ids.filter((id) => id !== task.id));
     onChange(task.id);
   }
@@ -135,7 +189,7 @@ export function createTasks(onChange: (taskId?: string) => void) {
     const response = await teamPath("reminders").then((path) => api(path, { method: "POST", body: task })).catch(() => null);
     const made = response?.ok ? await response.json().catch(() => null) as NewTask | null : null;
     const why = made ? null : await refusalText(response, "tasks.create_failed");
-    await load();
+    await (made ? follow() : load(true));
     onChange();
     return why;
   }
@@ -143,7 +197,7 @@ export function createTasks(onChange: (taskId?: string) => void) {
   const find = (id: string) => list()?.items.find((task) => task.id === id) ?? null;
   cleanup(() => { closed = true; });
 
-  return { list, failed, events, eventsFailed, unsaved, starting, changing, week, planned, load, loadEvents, show, change, refuse, save, run, add, find };
+  return { list, failed, behind, events, eventsFailed, eventsBehind, unsaved, starting, changing, week, planned, load, loadEvents, show, change, refuse, save, run, add, find };
 }
 
 export type Tasks = ReturnType<typeof createTasks>;
@@ -219,8 +273,8 @@ export function TasksPage(props: {
   /** The lists that the server did not give, and of which nothing is known from before. */
   const noTasks = () => !tasks.list() && tasks.failed();
   const noEvents = () => !tasks.events() && tasks.eventsFailed();
-  /** Both have answered, or one that shows alone. */
-  const ready = () => Boolean(tasks.list() || noTasks()) && Boolean(tasks.events() || noEvents());
+  /** One that would show here is still on its way. The other does not wait for it. */
+  const waits = () => trigger() !== "event" && !tasks.list() && !tasks.failed() || trigger() !== "schedule" && !tasks.events() && !tasks.eventsFailed();
   const all = () => [...tasks.list()?.items ?? [], ...tasks.events() ?? []].sort(newest);
   const shown = () => all().filter((item) => trigger() === "all" || isEvent(item) === (trigger() === "event"));
   const matches = (item: Automation, of: ReturnType<typeof status>) => of === "all" ? lives(item) : item.status === (of === "finished" ? "completed" : of);
@@ -354,6 +408,7 @@ export function TasksPage(props: {
   return (
     <Page testID="tasks" title={t("tasks.title")} back={props.back} actions={actions()} bar={bar()} pull={pull}>
       <If when={!dense() && !wide()}><View class="items-start pt-4">{views()}</View></If>
+      <If when={tasks.behind() && tasks.list() || tasks.eventsBehind()}><Missing text={t("tasks.behind")} onRetry={read} /></If>
       <If
         when={tasks.week()}
         else={
@@ -363,41 +418,40 @@ export function TasksPage(props: {
                 <View class="flex-row items-center gap-2.5 pb-4 pt-7">{states()}<View class="flex-1" /><If when={many()}>{search("w-80 shrink")}</If></View>
               </If>
             </If>
-            <If when={ready()} else={<WaitingRows loose round tagged />}>
-              <If when={!noTasks() || !noEvents()} else={<Blank text={t("common.load_failed")} onRetry={() => void read()} />}>
-                <If when={noTasks() && trigger() !== "event"}><Missing text={t("tasks.missing")} onRetry={tasks.load} /></If>
-                <If when={noEvents() && trigger() !== "schedule"}><Missing text={t("events.missing")} onRetry={tasks.loadEvents} /></If>
-                <If
-                  when={found().length}
-                  else={
-                    <>
-                      <If when={empty() === "first"}>
-                        <Nothing title={t("tasks.empty")} about={t("tasks.empty_about")}>
-                          <Button onPress={create}>{t("tasks.new")}</Button>
-                          <Button variant="outline" onPress={templates}>{t("tasks.templates")}</Button>
-                        </Nothing>
-                      </If>
-                      <If when={empty() === "finished"}><Nothing title={t("tasks.finished_empty")} /></If>
-                      <If when={empty() === "filtered"}><Nothing title={t("tasks.none")}><Chip label={t("tasks.clear")} onPress={clear} /></Nothing></If>
-                    </>
-                  }
-                >
-                  <Card testID="task-list">
-                    <Each of={found()} key={(item) => item.id}>
-                      {(item, index) => {
-                        const now = () => ({ class: divided(index()), changing: tasks.changing().includes(item().id), trouble: tasks.unsaved()?.id === item().id ? tasks.unsaved()!.text : null });
-                        // No ID goes from one kind to the other.
-                        const event = () => item() as EventAutomation;
-                        const task = () => item() as ScheduledTask;
-                        return isEvent(untracked(item))
-                          ? <EventRow item={event()} choices={eventChoices(event())} {...now()} />
-                          : <TaskRow task={task()} room={room(task())} choices={choices(task())} starting={tasks.starting().includes(task().id)} {...now()} onRun={() => void tasks.run(task())} onOpen={() => props.onOpenTask(task().id)} />;
-                      }}
-                    </Each>
-                  </Card>
-                  <If when={status() === "finished" && tasks.list()?.hasMore}><Text class="px-1 pt-3 text-[13px] leading-5 text-muted-foreground">{t("tasks.older")}</Text></If>
-                </If>
+            <If when={!noTasks() || !noEvents()} else={<Blank text={t("common.load_failed")} onRetry={() => void read()} />}>
+              <If when={noTasks() && trigger() !== "event"}><Missing text={t("tasks.missing")} onRetry={tasks.load} /></If>
+              <If when={noEvents() && trigger() !== "schedule"}><Missing text={t("events.missing")} onRetry={tasks.loadEvents} /></If>
+              <If
+                when={found().length}
+                else={
+                  <If when={!waits()}>
+                    <If when={empty() === "first"}>
+                      <Nothing title={t("tasks.empty")} about={t("tasks.empty_about")}>
+                        <Button onPress={create}>{t("tasks.new")}</Button>
+                        <Button variant="outline" onPress={templates}>{t("tasks.templates")}</Button>
+                      </Nothing>
+                    </If>
+                    <If when={empty() === "finished"}><Nothing title={t("tasks.finished_empty")} /></If>
+                    <If when={empty() === "filtered"}><Nothing title={t("tasks.none")}><Chip label={t("tasks.clear")} onPress={clear} /></Nothing></If>
+                  </If>
+                }
+              >
+                <Card testID="task-list">
+                  <Each of={found()} key={(item) => item.id}>
+                    {(item, index) => {
+                      const now = () => ({ class: divided(index()), changing: tasks.changing().includes(item().id), trouble: tasks.unsaved()?.id === item().id ? tasks.unsaved()!.text : null });
+                      // No ID goes from one kind to the other.
+                      const event = () => item() as EventAutomation;
+                      const task = () => item() as ScheduledTask;
+                      return isEvent(untracked(item))
+                        ? <EventRow item={event()} choices={eventChoices(event())} {...now()} />
+                        : <TaskRow task={task()} room={room(task())} choices={choices(task())} starting={tasks.starting().includes(task().id)} {...now()} onRun={() => void tasks.run(task())} onOpen={() => props.onOpenTask(task().id)} />;
+                    }}
+                  </Each>
+                </Card>
+                <If when={status() === "finished" && tasks.list()?.hasMore}><Text class="px-1 pt-3 text-[13px] leading-5 text-muted-foreground">{t("tasks.older")}</Text></If>
               </If>
+              <If when={waits()}><WaitingRows loose round tagged rows={found().length ? 1 : undefined} class={found().length ? "mt-3" : undefined} /></If>
             </If>
           </>
         }
@@ -425,7 +479,7 @@ export function TasksPage(props: {
   );
 }
 
-/** Says that one of the two lists is not here. The other one shows under it. */
+/** Says that one of the two lists is not here, or may be old. What there is shows under it. */
 function Missing(props: { text: string; onRetry: () => Promise<unknown> }) {
   const busy = signal(false);
   const retry = async () => { busy.set(true); await props.onRetry(); busy.set(false); };

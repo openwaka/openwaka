@@ -4482,6 +4482,12 @@ tasks.older:
   pt-BR: "Automações encerradas mais antigas não são exibidas."
   de: "Ältere beendete Automatisierungen werden nicht angezeigt."
 
+tasks.behind:
+  en: "Your change is done, but the list didn't refresh."
+  zh: "改动已生效，但列表没有刷新成功。"
+  pt-BR: "A alteração foi feita, mas a lista não foi atualizada."
+  de: "Die Änderung ist übernommen, aber die Liste wurde nicht aktualisiert."
+
 tasks.missing:
   en: "Couldn't load automations that run on a schedule."
   zh: "按时间运行的任务没有加载出来。"

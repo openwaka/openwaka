@@ -61,7 +61,7 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
         calls.push({ call: `PATCH event ${id}`, body });
         if (server.refuses) return { status: server.refuses === "app_resume_unavailable" ? 409 : 404, body: { error: server.refuses } };
         server.events = server.events.map((item) => item.id === id ? { ...item, ...body } : item);
-        return { body: { handler: {} } };
+        return { body: { handler: server.events.find((item) => item.id === id) } };
       },
       [`DELETE ${ORG}/event-triggers/handlers/*`]: ({ url }: Request) => {
         calls.push({ call: `DELETE event ${url.split("/").at(-1)}` });
@@ -87,7 +87,8 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
         calls.push({ call: `PATCH ${id}`, body });
         if (server.refuses) return { status: 403, body: { error: server.refuses } };
         server.items = server.items.map((item) => item.id === id ? { ...item, ...body } as ScheduledTask : item);
-        return { body: { ok: true } };
+        // The answer has no runs, which are only in the list.
+        return { body: { reminder: { ...server.items.find((item) => item.id === id), runs: [] } } };
       },
       [`DELETE ${ORG}/reminders/*`]: ({ url }: Request) => {
         calls.push({ call: `DELETE ${url.split("/").at(-1)}` });
@@ -723,6 +724,90 @@ test("shows one kind when the other did not load, says which, and reads that one
   Object.assign(down, { tasks: false, events: false });
   await neither.press("role:button[Try again]");
   await neither.waitFor("role:radio[All 4]");
+});
+
+test("shows what is here while the other list takes longer than the page waits to ask again", async () => {
+  const server = team(DAYS.slice(0, 1), { events: EVENTS });
+  const [tasks, events] = [server.network[`GET ${ORG}/reminders*`] as (request: Request) => object, server.network[`GET ${ORG}/event-triggers`] as () => object];
+  const app = await show("tasks", { ...server.network, [`GET ${ORG}/event-triggers`]: () => ({ ...events(), delay: 36_000 }) });
+  await app.waitFor("id:task >> text:Store sales");
+  expect([app.count("id:task"), app.count("id:skeleton"), app.count("id:missing")]).toEqual([1, 1, 0]);
+  // Nobody knows yet that there is none.
+  await app.type("id:find", "nothing like this");
+  await app.waitFor("id:task-list", { state: "gone" });
+  expect([app.count("text:No matching automations"), app.count("id:skeleton")]).toEqual([0, 1]);
+  await app.clear("id:find");
+  // The page has asked again meanwhile, and the first answer still counts.
+  await app.wait(37_000);
+  await app.waitFor("role:radio[All 4]");
+  expect(app.count("id:skeleton")).toBe(0);
+
+  const other = await show("tasks", { ...server.network, [`GET ${ORG}/reminders*`]: (request: Request) => ({ ...tasks(request), delay: 36_000 }) }, PHONE);
+  await other.waitFor("text:New orders");
+  expect(other.count("text:Store sales")).toBe(0);
+  await other.wait(37_000);
+  await other.waitFor("text:Store sales");
+});
+
+test("shows a change that the server took, and says so when the list does not come again after it", async () => {
+  const server = team([DAYS[0]!, { ...DAYS[2]!, status: "active" }], { events: EVENTS });
+  let down = false;
+  const [tasks, events] = [server.network[`GET ${ORG}/reminders*`] as (request: Request) => object, server.network[`GET ${ORG}/event-triggers`] as () => object];
+  const app = await show("tasks", { ...server.network, [`GET ${ORG}/reminders*`]: (request: Request) => down ? { status: 503 } : tasks(request), [`GET ${ORG}/event-triggers`]: () => down ? { status: 503 } : events() });
+  const pick = async (name: string, choice: string) => {
+    await app.waitUntil(() => app.enabled(`role:button[More ${name}]`));
+    await app.press(`role:button[More ${name}]`);
+    await app.press(`role:menuitem[${choice}]`);
+    await app.wait(300);
+  };
+  const behind = "id:missing >> text:Your change is done, but the list didn't refresh.";
+  await app.waitFor("role:radio[Active 4]");
+  down = true;
+  await pick("New orders", "Pause");
+  await app.waitFor("role:radio[Active 3]");
+  await app.waitFor(behind);
+  // A later reading that fails takes nothing back.
+  await app.wait(31_000);
+  expect([app.count("role:radio[Active 3]"), app.count(behind)]).toEqual([1, 1]);
+  await pick("New orders", "Turn on again");
+  await app.waitFor("role:radio[Active 4]");
+  await pick("Price watch", "Delete");
+  await app.press("role:button[Delete]");
+  await app.waitFor("role:radio[All 4]");
+  expect(app.count("id:tasks >> text:Price watch")).toBe(0);
+  await pick("Ad spend", "Pause");
+  await app.waitFor("role:radio[Paused 1]");
+  await app.press("role:button[Run now Store sales]");
+  await app.waitFor("id:task >> text:Running now");
+  await pick("Store sales", "Delete");
+  await app.press("role:button[Delete]");
+  await app.waitFor("role:radio[All 3]");
+  // One line for both lists, which reads both.
+  expect(app.count("id:missing")).toBe(1);
+  await app.press("id:missing >> role:button[Try again]");
+  await app.wait(300);
+  expect(app.count(behind)).toBe(1);
+  down = false;
+  await app.press("id:missing >> role:button[Try again]");
+  await app.waitFor("id:missing", { state: "gone" });
+  expect(app.count("id:task")).toBe(3);
+});
+
+test("does not go back to what a list said before a change", async () => {
+  const server = team([], { events: EVENTS.slice(0, 1) });
+  const events = server.network[`GET ${ORG}/event-triggers`] as () => object;
+  let delay = 0;
+  const app = await show("tasks", { ...server.network, [`GET ${ORG}/event-triggers`]: () => ({ ...events(), delay }) });
+  await app.waitFor("role:radio[Active 1]");
+  // This reading began before the change, and its answer comes after that of the reading that follows the change.
+  delay = 5_000;
+  await app.wait(30_500);
+  delay = 0;
+  await app.press("role:button[More New orders]");
+  await app.press("role:menuitem[Pause]");
+  await app.waitFor("role:radio[Paused 1]");
+  await app.wait(6_000);
+  expect([app.count("role:radio[Paused 1]"), app.count("role:radio[Active 1]")]).toEqual([1, 0]);
 });
 
 test("shows only those with a schedule, without a word, with a server that has no events yet", async () => {

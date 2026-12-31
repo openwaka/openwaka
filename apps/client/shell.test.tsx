@@ -1,6 +1,6 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, DocRequests, Goal, GoalList, Job, JobList, MemberContext, SetupState, Waiting } from "../../packages/protocol/src/api";
+import type { ChatHistory, DocRequests, Goal, GoalList, Job, JobList, JobSearch, MemberContext, SetupState, Waiting } from "../../packages/protocol/src/api";
 
 // Headless only: the platforms' test hosts have no size of their own to change.
 const SERVER = "https://waka.test";
@@ -178,42 +178,42 @@ test("deletes a conversation from its row's menu once the member has said yes, a
   await app.press("id:job-stock");
   await app.waitFor("text:This is stock.");
   await app.rightClick("id:job-stock");
-  await app.press("role:menuitem[Delete job]");
+  await app.press("role:menuitem[Delete]");
   await app.press("role:alertdialog >> role:button[Cancel]");
   await app.waitFor("role:alertdialog", { state: "gone" });
   // The same menu stands behind a button, for whoever has no right button or only the keyboard.
   await app.press("role:button[More for “Stock check”]");
-  await app.press("role:menuitem[Delete job]");
-  await app.press("role:alertdialog >> role:button[Delete job]");
+  await app.press("role:menuitem[Delete]");
+  await app.press("role:alertdialog >> role:button[Delete]");
   await app.waitFor("role:alert");
   expect(app.count("id:job-stock")).toBe(1);
   refuse = false;
   await app.rightClick("id:job-stock");
-  await app.press("role:menuitem[Delete job]");
-  await app.press("role:alertdialog >> role:button[Delete job]");
+  await app.press("role:menuitem[Delete]");
+  await app.press("role:alertdialog >> role:button[Delete]");
   await app.waitFor("id:job-stock", { state: "gone" });
   // Its page goes with it.
   await app.waitFor("text:This is chat.");
   // A teammate's is not the member's to delete here.
   await app.rightClick("id:job-ads");
   await app.wait(300);
-  expect([app.count("role:menuitem[Delete job]"), app.count("role:button[More for “Ad spend”]")]).toEqual([0, 0]);
+  expect([app.count("role:menuitem[Delete]"), app.count("role:button[More for “Ad spend”]")]).toEqual([0, 0]);
 });
 
 test("keeps the menu of a conversation open while the list is read again", async () => {
   let state: Job["state"] = "working";
   const app = await start({ [`GET ${ORG}/jobs`]: () => ({ body: { mine: [job("plan", "Weekly plan"), job("stock", "Stock check", { state }), ...(state === "ready" ? [job("new", "Another")] : [])], team: [] } satisfies JobList }) });
   await app.press("role:button[More for “Stock check”]");
-  await app.waitFor("role:menuitem[Delete job]");
+  await app.waitFor("role:menuitem[Delete]");
   state = "ready";
   await app.wake();
   await app.waitFor("id:job-new");
   expect(app.accessibility("id:job-stock")?.name).toBe("Stock check, Ready for you to check");
-  expect(app.count("role:menuitem[Delete job]")).toBe(1);
+  expect(app.count("role:menuitem[Delete]")).toBe(1);
 });
 
 test("finds a conversation, a page and the settings with the keyboard alone", async () => {
-  const app = await start();
+  const app = await start({ [`GET ${ORG}/jobs?q=*`]: { body: { items: [] } satisfies JobSearch } });
   const search = async (words: string) => {
     await app.keyboard.press("mod+k");
     await app.waitFor("id:search");
@@ -274,11 +274,57 @@ test("keeps the sidebar's setup away from members, who can do none of its steps"
   expect(app.count("id:setup-meter")).toBe(0);
 });
 
+test("draws a line at each end of the conversations behind which there are more", async () => {
+  const many = Array.from({ length: 40 }, (_, index) => job(`j${index}`, `Conversation ${index}`));
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } });
+  await app.waitFor("id:job-j0");
+  const lines = () => [app.count("id:recent-over"), app.count("id:recent-under")].join();
+  await app.waitUntil(() => lines() === "0,1");
+  await app.scroll("id:recent", 300);
+  await app.waitUntil(() => lines() === "1,1");
+  await app.scroll("id:recent", 5000);
+  await app.waitUntil(() => lines() === "1,0");
+  const few = await start({});
+  await few.waitFor("id:job-stock");
+  await few.wait(300);
+  expect([few.count("id:recent-over"), few.count("id:recent-under")]).toEqual([0, 0]);
+});
+
 test("has one page over the other on a phone, whose home page takes a new job only in the panel for it", async () => {
   const app = await start({}, { platform: "ios", width: 390, height: 844 });
   await app.waitFor("id:job-stock >> text:Needs your answer");
   expect([app.count("id:sidebar"), app.count("role:textbox"), app.count("role:button[New job]")]).toEqual([0, 0, 1]);
   expect(app.layout("id:job-stock")!.height).toBeGreaterThanOrEqual(44);
   await app.longPress("id:job-stock");
-  await app.waitFor("role:menuitem[Delete job]");
+  await app.waitFor("role:button[Delete]");
+});
+
+test("names the open conversation at the top of a computer's window, with what can be done with it and the way to a new one", async () => {
+  const plan = job("plan", "Weekly plan", { conversation: true });
+  const saved: unknown[] = [];
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [plan], team: [] } satisfies JobList },
+    [`PATCH ${ORG}/jobs/plan`]: ({ body }: { body?: string | null }) => { saved.push(JSON.parse(body!)); return { body: { ...plan, pinnedAt: "2026-12-21T08:00:00Z" } }; },
+  });
+  // The member's main chat can be neither renamed nor put away.
+  await app.waitFor("text:This is chat.");
+  expect(app.texts("id:top-bar")).toEqual(["Chat"]);
+  expect(app.count("id:bar")).toBe(0);
+  expect(top(app, "id:messages")).toBeGreaterThanOrEqual(app.layout("id:top-bar")!.height);
+  await app.press("id:job-plan");
+  await app.waitFor("text:This is plan.");
+  await app.press("id:bar");
+  await app.press("role:menuitem[Pin]");
+  await app.waitUntil(() => saved.length > 0);
+  expect(saved).toEqual([{ pinned: true }]);
+  await app.press("id:bar-new");
+  await app.waitFor("id:top-bar >> text:New chat");
+  // It is new already, and the server knows nothing about it that could be changed.
+  expect([app.count("id:bar-new"), app.count("id:bar")]).toEqual([0, 0]);
+});
+
+test("opens the search from the button beside the conversations", async () => {
+  const app = await start();
+  await app.press("id:find");
+  await app.waitFor("id:search");
 });

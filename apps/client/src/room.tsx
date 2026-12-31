@@ -3,9 +3,10 @@ import {
   type InputRef, type JSX, type ListRef, type MotionSpec, type PasteEvent, type ScrollEvent,
 } from "nsh";
 import { Button, TextView } from "nsh/base";
+import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Alert, AlertTitle, Button as LibraryButton, Spinner } from "nsh-ui";
+import { Alert, AlertTitle, Button as LibraryButton, DropdownMenu, Spinner } from "nsh-ui";
 
 import type { JobResult } from "../../../packages/protocol/src/api";
 import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
@@ -21,10 +22,11 @@ import { Ideas } from "./chat-ideas";
 import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, rowsOf, ToLatest, Working, type ChatRow } from "./chat-parts";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
 import type { NextStepController } from "./next-step";
+import { Choices, type Choice } from "./page-parts";
 import type { AwayRequest, Requests } from "./requests";
 import { Logo } from "./services";
 import { openLink, serverUrl } from "./session";
-import { android, barItem, dense, Icon, Idea, Mark, RIPPLE, RoundBack, TextButton, topSpace, wide, type Mood } from "./ui";
+import { android, barItem, barred, dense, Icon, IconButton, Idea, Mark, RIPPLE, RoundBack, TextButton, TOP, topSpace, updateReady, wide, type Mood } from "./ui";
 import { CodeBlock, Parts, partsOf, prose, proseParts, ReportCard, ReportFoot, roomyCell } from "./update";
 import { createUploads } from "./uploads";
 import { createVoice } from "./voice";
@@ -49,8 +51,6 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
   const atEnd = signal(true);
   /** Something came while they read further up. */
   const fresh = signal(false);
-  /** A bar stands over the messages. */
-  const headed = signal(true);
 
   effect(() => {
     if (!chat.sending()) return;
@@ -261,7 +261,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
 
   return {
     chat, requests, draft, uploads, pictures, voice, card, mood, news, follow, pick, visit, write, take, ready, send, attach, paste, answer, stop,
-    work, reload, rows, empty, offered, again, edit, atEnd, fresh, headed, latest, scrolled,
+    work, reload, rows, empty, offered, again, edit, atEnd, fresh, latest, scrolled,
     bind: (ref: InputRef) => { input = ref; },
     bindList: (ref: ListRef) => { list = ref; },
     /** How the window shows a doc. */
@@ -271,12 +271,14 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
 
 export type Room = ReturnType<typeof createRoom>;
 
-/** The bar's height. On a phone it is as tall as a finger is wide and a little more. */
-const BAR = dense() ? 40 : 47;
-
-/** How far the messages keep from the top of the window, under a bar or without one. */
+/** The height of the bar that floats over a conversation on a phone or a tablet: as tall as a finger is wide and a little more. */
+const BAR = 47;
 const barSpace = () => topSpace() + BAR + 14;
-const headSpace = (headed: boolean) => headed ? barSpace() + (android() ? 14 : 0) : 32;
+/** How far the first message keeps from the top of the list, which on a computer begins under the bar. */
+const headSpace = () => dense() ? 28 : barSpace() + (android() ? 14 : 0);
+
+/** How far above the composer messages begin to fade. The last one ends above that. */
+const FADE = 20;
 
 /** How wide the sidebar of a desktop window is. */
 export const SIDEBAR = 248;
@@ -304,11 +306,13 @@ const NOD: MotionSpec = {
   },
 };
 
+type BarProps = { room: Room; onBack?: () => void; tile: JSX.Element; title: string; about: string; children?: JSX.Element };
+
 /**
- * What floats over a conversation: the way back, what it is about, and beside it what belongs to it. The line under the name
- * gives way to news. `opens` says what a press does when it does more than bring the news on screen.
+ * What floats over a conversation on a phone: the way back, what it is about, and beside it what belongs to it. The line under
+ * the name gives way to news. `opens` says what a press does when it does more than bring the news on screen.
  */
-export function Bar(props: { room: Room; onBack?: () => void; tile: JSX.Element; title: string; about: string; opens?: { label: string; onPress: () => void }; children?: JSX.Element }) {
+export function Bar(props: BarProps & { opens?: { label: string; onPress: () => void } }) {
   const motion = createMotion();
   let felt = props.room.mood();
   effect(() => {
@@ -317,13 +321,9 @@ export function Bar(props: { room: Room; onBack?: () => void; tile: JSX.Element;
     felt = next;
   });
   const news = () => props.room.news();
-  // The sidebar of a wide window names the member's own conversation already.
-  const shown = () => !wide() || Boolean(props.onBack) || props.room.chat.place !== "chat";
-  effect(() => props.room.headed.set(shown()));
   return (
-    <If when={shown()}>
     <View class="absolute inset-x-0 top-0 z-10" style={{ height: barSpace(), pointerEvents: "box-none" }}>
-      <View class={`pointer-events-none absolute inset-x-0 top-0 ${android() ? "bottom-0.5 border-b border-border bg-card" : `bottom-0 bg-linear-to-b from-80% ${dense() ? "from-background to-background/0" : "from-card to-card/0"}`}`} />
+      <View class={`pointer-events-none absolute inset-x-0 top-0 ${android() ? "bottom-0.5 border-b border-border bg-card" : "bottom-0 bg-linear-to-b from-card from-80% to-card/0"}`} />
       <View class="w-full flex-row items-center justify-between gap-2.5" style={{ marginTop: topSpace(), height: BAR, paddingHorizontal: side(16), pointerEvents: "box-none" }}>
         <If when={props.onBack}>{(back) => <RoundBack onPress={() => back()()} />}</If>
         <Button
@@ -331,19 +331,53 @@ export function Bar(props: { room: Room; onBack?: () => void; tile: JSX.Element;
           accessibilityLabel={props.opens ? `${props.title}, ${news() || props.about}, ${props.opens.label}` : undefined}
           onPress={() => props.opens ? props.opens.onPress() : props.room.follow()}
           android={RIPPLE}
-          class={`h-full flex-1 flex-row items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-link ${dense() ? "rounded-lg pl-1 pr-3 hover:bg-row-hover" : android() ? "rounded-xl px-0.5" : "rounded-full pl-1.5 pr-4"} ${wide() ? "max-w-[360px]" : ""} ${barItem()}`}
+          class={`h-full flex-1 flex-row items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-link ${android() ? "rounded-xl px-0.5" : "rounded-full pl-1.5 pr-4"} ${wide() ? "max-w-[360px]" : ""} ${barItem()}`}
         >
           <View style={motion.style}>{props.tile}</View>
           <View class="shrink flex-1">
-            <Text maxFontSizeMultiplier={1.2} class={`truncate text-foreground ${dense() ? "text-sm font-medium leading-[18px]" : "text-base font-semibold leading-5"}`}>{props.title}</Text>
-            <Text testID="news" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} class={`truncate ${dense() ? "text-xs leading-[15px]" : "text-[13px] leading-4"} ${news() && props.room.mood() !== "working" ? "font-medium text-link" : "text-muted-foreground"}`}>{news() || props.about}</Text>
+            <Text maxFontSizeMultiplier={1.2} class="truncate text-base font-semibold leading-5 text-foreground">{props.title}</Text>
+            <Text testID="news" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} class={`truncate text-[13px] leading-4 ${news() && props.room.mood() !== "working" ? "font-medium text-link" : "text-muted-foreground"}`}>{news() || props.about}</Text>
           </View>
-          <If when={props.opens}><Icon name="chevronDown" size={dense() ? 16 : 18} class="tint-muted-foreground" /></If>
+          <If when={props.opens}><Icon name="chevronDown" size={18} class="tint-muted-foreground" /></If>
         </Button>
         {props.children}
       </View>
     </View>
-    </If>
+  );
+}
+
+/**
+ * The same at the top of a computer's window, on one line with the window's own buttons, which it keeps clear of. Its name opens
+ * what can be done with the conversation. News stands over the composer there. `onNew` begins another conversation.
+ */
+export function TopBar(props: Omit<BarProps, "tile" | "room"> & { choices?: Choice[]; onNew?: () => void }) {
+  barred.update((bars) => bars + 1);
+  cleanup(() => barred.update((bars) => bars - 1));
+  const left = () => wide() ? 12 : (updateReady() ? 0 : titleBar().left) + 8;
+  const right = () => (updateReady() ? 0 : titleBar().right) + 12;
+  const name = () => <Text role="header" class="shrink truncate text-sm font-medium leading-5 text-foreground">{props.title}</Text>;
+  return (
+    <View testID="top-bar" desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0 z-10 flex-row items-center gap-1 border-b border-border bg-background" style={{ height: TOP, paddingLeft: left(), paddingRight: right() }}>
+      <If when={props.onBack}>{(back) => <IconButton icon="chevronLeft" label={t("common.back")} onPress={() => back()()} />}</If>
+      <View class="shrink flex-1 flex-row items-center gap-2" style={{ pointerEvents: "box-none" }}>
+        <If when={props.choices?.length} else={<View class="shrink px-2">{name()}</View>}>
+          <DropdownMenu
+            contentClass="min-w-52"
+            trigger={
+              <View testID="bar" role="button" accessibilityLabel={`${props.title}, ${t("job.options")}`} class="h-8 shrink flex-row items-center gap-1 rounded-md px-2 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link aria-expanded:bg-muted">
+                {name()}
+                <Icon name="chevronDown" size={14} class="tint-muted-foreground" />
+              </View>
+            }
+          >
+            <Choices of={props.choices ?? []} />
+          </DropdownMenu>
+        </If>
+        <If when={props.about}><Text class="shrink truncate text-xs leading-4 text-muted-foreground">{props.about}</Text></If>
+      </View>
+      {props.children}
+      <If when={props.onNew}>{(begin) => <IconButton testID="bar-new" icon="squarePen" label={t("chat.new")} keys="mod+n" onPress={() => begin()()} />}</If>
+    </View>
   );
 }
 
@@ -524,6 +558,7 @@ export function Conversation(props: { room: Room; testID: string; children: JSX.
   return (
     <View
       testID={props.testID}
+      style={{ paddingTop: dense() ? TOP : 0 }}
       // On a computer the composer keeps the keyboard when the person clicks somewhere on the page.
       focusable={platform.desktop ? false : undefined}
       class={`flex-1 pb-[env(keyboard-inset-height)] ${dense() ? "bg-background" : "bg-card"}`}
@@ -644,7 +679,7 @@ export function Stream(props: {
       <If
         when={chat.loaded() || rows().length}
         else={
-          <If when={chat.failed()} else={<View class="flex-1 overflow-hidden" style={{ paddingTop: headSpace(room.headed()), paddingHorizontal: side(20) }}><Loading marked={gutter() > 0} /></View>}>
+          <If when={chat.failed()} else={<View class="flex-1 overflow-hidden" style={{ paddingTop: headSpace(), paddingHorizontal: side(20) }}><Loading marked={gutter() > 0} /></View>}>
             <Middle testID="load-failed" problem text={t("common.load_failed")}><Act label={t("common.retry")} onPress={room.reload} /></Middle>
           </If>
         }
@@ -664,7 +699,7 @@ export function Stream(props: {
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           class={rows().length || asked() || chat.place !== "chat" ? "flex-1" : "h-0"}
-          contentStyle={{ paddingTop: headSpace(room.headed()), paddingBottom: 8, paddingHorizontal: side(20) }}
+          contentStyle={{ paddingTop: headSpace(), paddingBottom: FADE, paddingHorizontal: side(20) }}
           // What waits stands at the end. Unlike a row, the footer is never reused, so what was unticked stays so when it scrolls away.
           // Next-step schedule status stays visible outside `!chat.sending()` and `asked()` so "setting" and "waiting_confirmation" are never hidden.
           footer={
@@ -690,6 +725,8 @@ export function Stream(props: {
             />
           )}
         </List>
+        {/* Messages go out of sight over the composer, and are not cut there. */}
+        <View class={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t ${dense() ? "from-background to-background/0" : "from-card to-card/0"}`} style={{ height: FADE }} />
         <ToLatest shown={!room.atEnd() && rows().length > 0} fresh={room.fresh()} onPress={room.latest} />
       </If>
     </View>
@@ -708,8 +745,8 @@ export function Dock(props: { room: Room; next?: NextStepController; ideas?: str
   const trouble = () => chat.sending() ? chat.stopFailed() && t("chat.stop_failed") : chat.failed() && chat.loaded() && !chat.unsent().length && t("chat.failed");
   /** Only the latest of the open requests stands in full. */
   const several = () => Math.max(chat.waiting().length, room.requests?.items().length ?? 0) > 1;
-  /** News without a place of their own in the messages. A bar shows them where there is one. */
-  const news = () => room.headed() ? null : chat.sending() || chat.failed() ? null : room.requests?.note() || (several() || chat.stopped() && !chat.open() ? room.news() : null);
+  /** News without a place of their own in the messages. A phone's bar shows them. */
+  const news = () => !dense() ? null : chat.sending() || chat.failed() ? null : room.requests?.note() || (several() || chat.stopped() && !chat.open() ? room.news() : null);
   const begins = () => Boolean(props.ideas?.length) || chat.begins && chat.loaded() && !chat.sending() && !room.rows().length && !room.card();
   return (
     <View class={`w-full ${dense() ? "gap-4 pt-2" : "gap-2.5 pt-1"}`} style={{ paddingBottom: rest(), paddingHorizontal: side(dense() ? 20 : 12) }}>

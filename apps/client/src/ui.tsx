@@ -1,9 +1,9 @@
-import { cleanup, createMotion, effect, fontScale, Image, keyboardFrame, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
+import { cleanup, createMotion, effect, fontScale, Image, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
 import { Button as Press, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
-  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, Skeleton, Tooltip,
+  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, Kbd, Skeleton, Tooltip,
 } from "nsh-ui";
 
 import arrowLeft from "../assets/arrow-left.svg";
@@ -33,12 +33,13 @@ import plus from "../assets/plus.svg";
 import retry from "../assets/rotate-cw.svg";
 import search from "../assets/search.svg";
 import send from "../assets/send.svg";
+import squarePen from "../assets/square-pen.svg";
 import stop from "../assets/stop.svg";
 import userPlus from "../assets/user-plus.svg";
 import x from "../assets/x.svg";
 
 const ICONS = {
-  arrowLeft, arrowUp, arrowUpLeft, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, loader, lock, mail, messageCircle, mic, paperclip, plug, plus, retry, search, send, stop,
+  arrowLeft, arrowUp, arrowUpLeft, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, loader, lock, mail, messageCircle, mic, paperclip, plug, plus, retry, search, send, squarePen, stop,
   userPlus, x,
 };
 const EYES = { needs: eyesNeeds, working: eyesWorking, done: eyesDone, paused: eyesPaused, problem: eyesProblem };
@@ -225,15 +226,16 @@ export const Idea = (props: { text: string; onPress: () => void }) => (
   </Press>
 );
 
-/** A button with only an icon. `label` is its name, which a computer also shows beside the pointer. */
-export function IconButton(props: { icon: IconName; label: string; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
+/** A button with only an icon. `label` is its name, which a computer also shows beside the pointer, with the `keys` that do the same. */
+export function IconButton(props: { testID?: string; icon: IconName; label: string; keys?: string; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
   return (
     <Button
+      testID={props.testID}
       variant="ghost"
       iconOnly
       size="sm"
       accessibilityLabel={props.label}
-      tooltip={platform.desktop ? <Tooltip>{props.label}</Tooltip> : undefined}
+      tooltip={platform.desktop ? <Tooltip>{props.label}<If when={props.keys}>{(keys) => <Kbd>{keymap.label(keys())}</Kbd>}</If></Tooltip> : undefined}
       disabled={props.disabled}
       onPress={() => props.onPress()}
       class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.class ?? ""}`}
@@ -359,6 +361,14 @@ export function Waiting(props: { class?: string }) {
 
 /** A newer version waits for a restart. The bar that says so takes the top of the window. */
 export const updateReady = signal(false);
+
+/**
+ * The top of a computer's window: its own buttons, and beside them the bar of an open conversation. Messages scroll under that
+ * bar and not under the edge of the window.
+ */
+export const TOP = 48;
+/** How many conversations have their bar there, two of them while one takes the other's place. The bar moves the window itself. */
+export const barred = signal(0);
 
 /** The window's own buttons stand over the page beside the sidebar, as those of Windows do. macOS has them over the sidebar. */
 export const buttonsOverPage = () => wide() && titleBar().right > 0 && !updateReady();

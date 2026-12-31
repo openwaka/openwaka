@@ -1,4 +1,4 @@
-import { batch, cleanup, signal, Text, View, WebView, type WebViewRef } from "nsh";
+import { batch, cleanup, signal, Text, View, WebView, type ViewRef, type WebViewRef } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -119,6 +119,31 @@ export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void
   );
 }
 
+/** What stands over a doc or a picture that has the page to itself: the way back, its name with one line about it, and what to do with it. */
+export const ReaderHead = (props: { ref?: (back: ViewRef) => void; back: Back; title: string; note?: string; action?: string; busy?: boolean; onAction: () => void }) => (
+  <If
+    when={dense()}
+    else={
+      <View class="border-b border-border px-4 pb-4" style={{ paddingTop: topSpace() }}>
+        <View class="flex-row items-center justify-between gap-3 pr-1">
+          <BackLink ref={props.ref} back={props.back} />
+          <If when={props.action}>{(action) => <TextButton label={action()} busy={props.busy} onPress={props.onAction} />}</If>
+        </View>
+        <Text role="header" class="px-1 pt-1 text-pretty text-[22px] font-bold leading-7 text-foreground">{props.title}</Text>
+        <If when={props.note}><Text class={`px-1 pt-1 text-muted-foreground ${small()}`}>{props.note}</Text></If>
+      </View>
+    }
+  >
+    {/* As the head of every other page has it. */}
+    <View class="border-b border-border pb-4" style={{ paddingTop: topSpace() }}>
+      <View class="w-full max-w-[1016px] self-center px-5">
+        <BackLink ref={props.ref} back={props.back} />
+        <View class="pt-2"><PageHeader title={props.title} note={props.note}><If when={props.action}>{(action) => <Chip label={action()} busy={props.busy} onPress={props.onAction} />}</If></PageHeader></View>
+      </View>
+    </View>
+  </If>
+);
+
 /** One doc, on white paper of its own. */
 export function DocPage(props: { doc: Doc; back: Back; onAsk: () => void }) {
   const failed = signal(false);
@@ -129,27 +154,10 @@ export function DocPage(props: { doc: Doc; back: Back; onAsk: () => void }) {
   };
   return (
     <View testID="doc" class={`flex-1 ${dense() ? "bg-background" : "bg-card"}`}>
-      <If
-        when={dense()}
-        else={
-          <View class="border-b border-border px-4 pb-4" style={{ paddingTop: topSpace() }}>
-            <View class="flex-row items-center justify-between gap-3 pr-1">
-              <BackLink back={props.back} />
-              <TextButton label={t("docs.ask")} onPress={props.onAsk} />
-            </View>
-            <Text role="header" class="px-1 pt-1 text-pretty text-[22px] font-bold leading-7 text-foreground">{props.doc.title}</Text>
-            <If when={about(props.doc)}>{(text) => <Text class={`px-1 pt-1 text-muted-foreground ${small()}`}>{text()}</Text>}</If>
-          </View>
-        }
-      >
-        {/* As the head of every other page has it. */}
-        <View class="border-b border-border pb-4" style={{ paddingTop: topSpace() }}>
-          <View class="w-full max-w-[1016px] self-center px-5">
-            <BackLink back={{ ...props.back, onPress: () => { returns = left?.opened === props.doc.id; props.back.onPress(); } }} />
-            <View class="pt-2"><PageHeader title={props.doc.title} note={about(props.doc) || undefined}><Chip label={t("docs.ask")} onPress={props.onAsk} /></PageHeader></View>
-          </View>
-        </View>
-      </If>
+      <ReaderHead
+        title={props.doc.title} note={about(props.doc) || undefined} action={t("docs.ask")} onAction={props.onAsk}
+        back={dense() ? { ...props.back, onPress: () => { returns = left?.opened === props.doc.id; props.back.onPress(); } } : props.back}
+      />
       <If when={failed()}>
         <View class="flex-1"><Blank text={t("common.load_failed")} onRetry={load} /></View>
       </If>

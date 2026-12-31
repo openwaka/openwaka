@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
+import { cn } from "cn";
 import { toast } from "sonner";
 
 import { PageHeader, PageLoadError } from "@/components/page-header";
@@ -114,13 +115,19 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
   const autoLimit = savedAutoTopUpLimit(auto);
   // Automatic top-up (card only) is on and the next pack would pass this period's limit.
   const capped = Boolean(!pix && autoLimit?.capped);
+  const autoTopUp = orgId && stripe && !trialPlan && (stripe.autoTopUp || free) ? (
+    <AutoTopUpSection
+      key={`${orgId}-${restored}-${auto?.mode ?? "free"}-${subscription?.plan ?? ""}`}
+      orgId={orgId} format={format} data={stripe} pix={pix} reload={reload} creditUsd={creditUsd}
+    />
+  ) : null;
   const openPlan = (plan: string) => {
     setTarget(plan);
     setDialog("plan");
   };
 
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-8">
+    <div className="w-full space-y-8">
       <div className="space-y-6">
         <PageHeader title={copy.title} actions={
           <Tabs value={tab} onValueChange={changeTab}>
@@ -146,26 +153,23 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
       ) : report && orgId ? (
         <>
           <div className="space-y-6">
-            <div className={stripe || (!admin && report.subscription) ? "grid gap-6 lg:grid-cols-2" : "grid gap-6"}>
+            {/* The free plan's card holds a whole order, so what is short beside it stacks instead of stretching. */}
+            <div className={cn("grid gap-6", (stripe || (!admin && report.subscription)) && "lg:grid-cols-2", free && "items-start lg:grid-rows-[auto_1fr]")}>
               <CreditsCard
                 format={format} report={report} stripe={stripe} admin={admin} free={free} pix={pix} orgId={orgId} capped={capped}
                 onTopUp={canTopUp ? () => setDialog("topUp") : undefined}
               />
-              {stripe ? (
+              {stripe ? <div className={cn("grid min-w-0", free && "lg:row-span-2")}>
                 <PlanCard
                   key={`${orgId}-${restored}`} orgId={orgId} format={format} data={stripe} pix={pix} waiting={waiting} reload={reload}
                   starterMicros={report.starter?.totalMicros} teamTrial={trialPlan} freeMicros={report.breakdown.freeMicros}
                   target={selectedPlan ?? undefined} onTarget={setTarget} onChange={openPlan}
                 />
-              ) : !admin && report.subscription ? <MemberPlanCard format={format} subscription={report.subscription} /> : null}
+              </div> : !admin && report.subscription ? <MemberPlanCard format={format} subscription={report.subscription} /> : null}
+              {free ? autoTopUp : null}
             </div>
             {stopped || report.continuing.others ? <StoppedRequests format={format} continuing={report.continuing} /> : null}
-            {stripe && !trialPlan && (stripe.autoTopUp || free) ? (
-              <AutoTopUpSection
-                key={`${orgId}-${restored}-${auto?.mode ?? "free"}-${subscription?.plan ?? ""}`}
-                orgId={orgId} format={format} data={stripe} pix={pix} reload={reload} creditUsd={creditUsd}
-              />
-            ) : null}
+            {free ? null : autoTopUp}
           </div>
           {stripe?.invoices.length ? <BillingInvoices orgId={orgId} format={format} data={stripe} /> : null}
           {dialog === "topUp" && packs && canTopUp ? (
@@ -358,7 +362,7 @@ function StarterUnlocks({ format, locked }: { format: BillingFormat; locked: Non
           <li key={stage}>
             <Link
               href={UNLOCK_LINKS[stage].href}
-              className="grid min-h-[30px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-2sm text-foreground underline-offset-4 hover:underline"
+              className="grid min-h-[30px] cursor-default grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-2sm text-foreground underline-offset-4 hover:underline"
             >
               <span className="min-w-0">{copy[UNLOCK_LINKS[stage].label]}</span>
               <span className="text-muted-foreground tabular-nums">{fill(copy.unlockAmount, { credits: format.credits(amountMicros) })}</span>

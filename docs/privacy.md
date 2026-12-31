@@ -80,8 +80,8 @@ These are not telemetry: they carry the data a feature needs. Each is used only 
 | AIsa Social | Social media requests the agent makes for a team (post text, media links, schedules, replies, reads of posts, comments, messages and analytics); holds the team's social media sign-ins under the same per-team AIsa profile and passes requests on to the platforms | `AISA_API_KEY` |
 | OOMOL connectors | Actions in third-party apps a member connected | `OOMOL_*` variables |
 | [Plaid](integrations.md#bank-accounts-plaid) | Connecting US bank accounts and reading their balances and transactions. Plaid receives an internal member or team ID, never a name or email from Setall, and the bank login the person types on its page. Setall stores no balances or transactions of its own. When somebody asks about them, they reach the model provider and stay in that conversation like any other tool result. | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` and the `bank-accounts` flag |
-| [Custom REST APIs](integrations.md#custom-rest-apis) | Receive the selected method, path, query, body and authentication. Query keys may be recorded by the receiving service. | Admin setup in the console or by private link |
-| Custom MCP servers | Tools an admin added for the team; receive the tool calls | Added in the console |
+| [Custom REST APIs](integrations.md#custom-rest-apis) | Receive the selected method, path, query, body and authentication. Query keys may be recorded by the receiving service. | Set up in the console or by private link: by an admin for the team, or by a member for themselves |
+| Custom MCP servers | Tools an admin added for the team, or a member for themselves; receive the tool calls | Added in the console |
 | Stripe | Subscriptions and payments | `WAKA_BILLING=1` with `STRIPE_SECRET_KEY` |
 | Vercel Sandbox, BotID, Firewall | Running agent commands, bot checks on sign-in, rate limits | Vercel deployments only |
 | Web pages the agent fetches | `web_fetch` requests the URL the agent chose | Always available to the agent |

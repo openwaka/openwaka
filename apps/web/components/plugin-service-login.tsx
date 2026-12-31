@@ -1,21 +1,23 @@
 "use client";
 
 import * as React from "react";
-import { LoaderCircle } from "lucide-react";
+import { CircleHelp, Eye, LoaderCircle, Pencil, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import type { ToolPolicyMode } from "@waka/db";
 
 import type { PluginServiceStatus } from "@/lib/api/plugin-service-status";
 import { sendJson } from "@/lib/api/real-client";
 import { receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
+import type { pluginToolImpact } from "@/lib/mcp-tool-policy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
 
 export type ServiceAdmin = { id: string; version: number; enabled: boolean; redirectUrl?: string };
+type Impact = ReturnType<typeof pluginToolImpact>;
 type Review = {
-  tools: { actionId: string; description: string; mode: ToolPolicyMode }[];
+  tools: { actionId: string; description: string; impact?: Impact; mode: ToolPolicyMode }[];
   review: string; externalOffered: boolean; external: boolean;
 };
 type Screen = "login" | "tools" | "disable";
@@ -180,16 +182,9 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
         </fieldset>}
         {screen === "tools" && view && <>
           {!view.tools.length && <p>{t("pluginNoTools")}</p>}
-          <ul className="divide-y rounded-xl border">{view.tools.map(tool =>
-            <li className="flex flex-wrap items-center gap-2 p-3" key={tool.actionId}>
-              <span className="min-w-0 flex-[1_1_12rem]"><bdi className="font-medium">{tool.actionId}</bdi>
-                {tool.description && <bdi className="mt-1 block text-2sm text-muted-foreground">{tool.description}</bdi>}</span>
-              <select className={selectStyle} disabled={busy} aria-label={tool.actionId} value={tool.mode}
-                onChange={e => setView({ ...view, tools: view.tools.map(item => item === tool
-                  ? { ...item, mode: e.currentTarget.value as ToolPolicyMode } : item) })}>
-                {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
-              </select>
-            </li>)}</ul>
+          <ToolChoices tools={view.tools} busy={busy} onChange={(tool, mode) => {
+            setView({ ...view, tools: view.tools.map(item => item === tool ? { ...item, mode } : item) });
+          }} />
           {view.externalOffered && <label className="flex items-center gap-2">
             <input type="checkbox" disabled={busy} checked={view.external} onChange={e => setView({ ...view, external: e.target.checked })} />
             {t("mcpExternalChannelsLabel")}</label>}
@@ -204,4 +199,36 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
       </DialogContent>
     </Dialog>
   </div>;
+}
+
+const groups = [
+  ["read", "pluginToolRead", Eye],
+  ["write", "pluginToolWrite", Pencil],
+  ["destructive", "pluginToolDestructive", TriangleAlert],
+  ["unknown", "pluginToolUnknown", CircleHelp],
+] as const;
+
+function ToolChoices({ tools, busy, onChange }: {
+  tools: Review["tools"]; busy: boolean; onChange: (tool: Review["tools"][number], mode: ToolPolicyMode) => void;
+}) {
+  const { t } = useLocale();
+  return groups.map(([impact, title, Icon]) => {
+    const items = tools.filter(tool => (tool.impact ?? "unknown") === impact);
+    if (!items.length) return null;
+    return <section key={impact} className="min-w-0 space-y-2" aria-label={t(title)}>
+      <h3 className="flex items-center gap-2 font-semibold">
+        <Icon aria-hidden className="size-4 shrink-0" />{t(title)}
+        <span className="ml-auto font-normal text-muted-foreground">{items.length}</span>
+      </h3>
+      <ul className="divide-y rounded-xl border">{items.map(tool =>
+        <li className="flex flex-wrap items-center gap-2 p-3" key={tool.actionId}>
+          <span className="min-w-0 flex-[1_1_12rem]"><bdi className="font-medium">{tool.actionId}</bdi>
+            {tool.description && <bdi className="mt-1 block text-2sm text-muted-foreground">{tool.description}</bdi>}</span>
+          <select className={selectStyle} disabled={busy} aria-label={tool.actionId} value={tool.mode}
+            onChange={e => onChange(tool, e.currentTarget.value as ToolPolicyMode)}>
+            {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+          </select>
+        </li>)}</ul>
+    </section>;
+  });
 }

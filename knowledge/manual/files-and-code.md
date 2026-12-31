@@ -42,7 +42,7 @@ Up to 25 MB each, with no separate time limit. App and model limits apply. Trans
 
 ## How to use it
 
-Open **Files** in the sidebar. **Team files** shows saved attachments and finished files that every current team member can download. **Only you** shows your own, never a colleague's, even if you are an admin. Select a file to download it, and use the breadcrumbs to go back. In large folders, use **Next** to see more. If storage is unavailable, ask your deployment admin to enable it.
+Open **Files** in the sidebar. **Team files** has attachments and finished files that every team member can download. **Only you** has your own, never a colleague's, even for admins. **Received** holds what was sent, **Made by Waka** what it finished. Select a file to download it. Each folder has its own link. Large folders have **Next**. If storage is off, ask your deployment admin.
 
 - "Find the contact email in the Markdown notes in my project folder."
 - "Turn this CSV into a chart and send it to me."

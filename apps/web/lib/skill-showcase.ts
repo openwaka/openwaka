@@ -46,6 +46,7 @@ export type SkillShowcaseCard = {
   shadowed: boolean;
   title: string;
   tagline: string;
+  /** Empty for a team skill, whose result only its own text knows. */
   deliverable: string;
   prompts: readonly string[];
   filesCount: number;
@@ -113,6 +114,11 @@ export function humanizeSkillName(name: string): string {
   const words = name.split(/[-_]+/).filter(Boolean);
   if (words.length === 0) return name;
   return words.map((word, index) => (index === 0 ? word[0]!.toUpperCase() + word.slice(1) : word)).join(" ");
+}
+
+/** The name people read: the written title of a Waka playbook, or the words of the skill's own name. */
+export function skillTitle(name: string, source: "managed" | "team", locale: Locale): string {
+  return (source === "managed" ? managedShowcaseOf(name)?.title[locale] : undefined) ?? humanizeSkillName(name);
 }
 
 /** Build a `/chat?prompt=...` URL that prefills the Web Chat composer with `/<skill-name> <request>`. */
@@ -281,9 +287,9 @@ export function showcaseForSkill(input: {
     featured: false,
     enabled: input.enabled,
     shadowed: Boolean(input.shadowed),
-    title: humanizeSkillName(input.name),
+    title: skillTitle(input.name, input.source, locale),
     tagline: input.description,
-    deliverable: locale === "zh" ? "按团队技能约定交付" : locale === "pt-BR" ? "Entregável definido pela equipe" : locale === "de" ? "Vom Team festgelegtes Ergebnis" : "Team-defined output",
+    deliverable: "",
     prompts: [],
     filesCount: input.filesCount,
   };

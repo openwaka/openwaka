@@ -3,11 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 
 import { CHANNEL_NAMES, ChannelConnected } from "@/components/channel-card";
 import { DisconnectButton } from "@/components/disconnect-button";
-import { PageHeader, PageLoadError } from "@/components/page-header";
+import { Breadcrumb, PageHeader, PageLoadError } from "@/components/page-header";
 import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,13 +37,9 @@ export function ChannelSettingsPage<T extends Connection>({ id, read, parse, not
   const { t } = useLocale();
   const { connection, loadError, retry, update } = useTeamConnection(canManageOrg ? organizationId : null, read, parse);
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-8">
+    <div className="w-full space-y-8">
       <div className="space-y-3">
-        <Link href="/channels"
-          className="inline-flex items-center gap-1.5 text-2sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground">
-          <ArrowLeft className="size-3.5" aria-hidden />
-          <span>{t("botsTitle")}</span>
-        </Link>
+        <Breadcrumb items={[{ href: "/channels", label: t("botsTitle") }]} current={CHANNEL_NAMES[id]} />
         <PageHeader title={CHANNEL_NAMES[id]} />
       </div>
       {notice}

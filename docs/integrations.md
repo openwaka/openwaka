@@ -382,7 +382,7 @@ Full schemas never reach the model through search; `integration_describe` return
 
 ## Custom REST APIs
 
-Admins use **Integrations → Add Custom → API** to add **Team** or **Only me** personal APIs, and regular members can add **Only me** personal APIs when the team switch `organization.allowMemberCustomTools` is on (default `true`, toggled by admins in **Members → Settings** or `workspace_settings`). The **Custom** tab lists team APIs plus the caller's own personal APIs alongside MCP servers even without a catalog. Members can inspect team APIs at `/connector/api/{id}` and manage their own personal APIs; teammates and team admins cannot see or access another member's personal APIs. If an admin turns `allowMemberCustomTools` off, existing personal APIs pause immediately in runtime, editing and permission updates while remaining visible to their owner so they can still view or delete them. Only admins manage team APIs and external access (personal APIs reject `allowExternalChannels = true` in both API validation and a DB check constraint). The page and chat save through [`editCustomApi`](../apps/web/lib/api/custom-api-config.ts).
+Admins use **Integrations → Add custom → API** to add **Team** or **Only me** personal APIs, and regular members can add **Only me** personal APIs when the team switch `organization.allowMemberCustomTools` is on (default `true`, toggled by admins in **Members → Settings** or `workspace_settings`). The **Custom** tab lists team APIs plus the caller's own personal APIs alongside MCP servers even without a catalog. Members can inspect team APIs at `/connector/api/{id}` and manage their own personal APIs; teammates and team admins cannot see or access another member's personal APIs. If an admin turns `allowMemberCustomTools` off, existing personal APIs pause immediately in runtime, editing and permission updates while remaining visible to their owner so they can still view or delete them. Only admins manage team APIs and external access (personal APIs reject `allowExternalChannels = true` in both API validation and a DB check constraint). The page and chat save through [`editCustomApi`](../apps/web/lib/api/custom-api-config.ts).
 
 The [organization endpoints](../apps/web/app/api/orgs/%5BorgId%5D/custom-apis/route.ts) support list/create, read/patch/delete by ID and read/patch at `/{id}/tools`. Names are unique per team for team APIs and per owner for personal APIs, so a personal API can share a name with a team API. The tools route accepts the same action updates and reset as connector tools, using the uppercase method as `actionId`. Removing a method clears its override. Deletion cascades to all overrides and deletes the sealed credential, and member removal/account deletion deletes the member's personal APIs and policies. Disabling keeps both. Blank credentials preserve an existing secret for an unchanged target and auth configuration. Changes to the base URL or authentication require a replacement.
 
@@ -535,7 +535,7 @@ Team admins can add shared **Team** [MCP](https://modelcontextprotocol.io) serve
 
 ### Adding and managing
 
-Choose **Add Custom → MCP Server** in Integrations. Saved servers appear under **Custom**.
+Choose **Add custom → MCP server** in Integrations. Saved servers appear under **Custom**.
 
 | Action | Who |
 | --- | --- |

@@ -21,7 +21,9 @@ test("workbench: a failed first load shows Retry instead of skeletons", async (t
 
   await page.route(list, proxyError);
   await page.goto("/reminders");
-  await page.getByRole("alert").filter({ hasText: "Sync failed: Something went wrong on our side." }).waitFor({ timeout: 60_000 });
+  await page.getByRole("alert").filter({ hasText: "Couldn't load this page. Try again in a moment." }).waitFor({ timeout: 60_000 });
+  // Nothing was read, so no tab says that there are 0.
+  await page.getByRole("tab", { name: "Active", exact: true }).waitFor();
   await t.screenshot(page, "reminders-proxy-error", { caption: "定时任务页：代理返回 HTML 的 502（不是 JSON）时同样显示错误和「Retry」。" });
   await page.unroute(list, proxyError);
   await page.getByRole("button", { name: "Retry" }).click();
@@ -30,7 +32,7 @@ test("workbench: a failed first load shows Retry instead of skeletons", async (t
 
   await page.route(list, offline);
   await page.goto(`/reminders/${task.id}`);
-  await page.getByRole("alert").filter({ hasText: "Sync failed: Can't reach the server." }).waitFor({ timeout: 60_000 });
+  await page.getByRole("alert").filter({ hasText: "Couldn't load this page. Can't reach the server." }).waitFor({ timeout: 60_000 });
   await t.screenshot(page, "task-offline", { caption: "任务详情页：工作台第一次读取失败时显示错误和「Retry」，不再一直是骨架。" });
   await page.unroute(list, offline);
   await page.getByRole("button", { name: "Retry" }).click();
@@ -43,9 +45,9 @@ test("workbench: a failed first load shows Retry instead of skeletons", async (t
   const zh = await t.page(lin, { locale: "zh" });
   await zh.route(new RegExp(`/api/orgs/${linTeam.id}/reminders$`), offline);
   await zh.goto("/reminders");
-  await zh.getByRole("alert").filter({ hasText: "同步失败：连不上服务器" }).waitFor({ timeout: 60_000 });
+  await zh.getByRole("alert").filter({ hasText: "页面没有加载出来。连不上服务器" }).waitFor({ timeout: 60_000 });
   await zh.getByRole("button", { name: "重试" }).waitFor();
-  await t.screenshot(zh, "reminders-offline-zh", { caption: "中文：「同步失败：连不上服务器，请检查网络后再试。」和「重试」。" });
+  await t.screenshot(zh, "reminders-offline-zh", { caption: "中文：「页面没有加载出来。连不上服务器，请检查网络后再试。」和「重试」。" });
 
   // The 502 is the injected proxy error; nothing else may fail on the pages.
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context|HTTP 502 \/api\/orgs\/[^/]+\/reminders$/.test(e)), []);
@@ -122,7 +124,7 @@ test("members: a failed invite-link read offers Retry, not Create", async (t) =>
   await page.getByRole("button", { name: "Invite people" }).first().click({ timeout: 60_000 });
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("tab", { name: "Invite link" }).click();
-  await dialog.getByRole("alert").filter({ hasText: "Sync failed: Can't reach the server." }).waitFor({ timeout: 30_000 });
+  await dialog.getByRole("alert").filter({ hasText: "Couldn't load the invite link. Can't reach the server." }).waitFor({ timeout: 30_000 });
   t.assert.equal(await dialog.getByRole("button", { name: "Create link" }).count(), 0);
   await page.waitForTimeout(400);
   await t.screenshot(page, "invite-link-offline", { caption: "读邀请链接时断网：显示错误和「Retry」，没有「Create link」。之前当成没有链接，点「Create link」会把已经发出去的链接换掉。" });
@@ -145,8 +147,8 @@ test("members: a failed invite-link read offers Retry, not Create", async (t) =>
   await zh.goto("/members");
   await zh.getByRole("button", { name: "邀请成员" }).first().click({ timeout: 60_000 });
   await zh.getByRole("dialog").getByRole("tab", { name: "邀请链接" }).click();
-  await zh.getByRole("dialog").getByRole("alert").filter({ hasText: "同步失败：连不上服务器" }).waitFor({ timeout: 30_000 });
-  await t.screenshot(zh, "invite-link-offline-zh", { caption: "中文：邀请链接读取失败时是「同步失败：连不上服务器…」和「重试」。" });
+  await zh.getByRole("dialog").getByRole("alert").filter({ hasText: "没能读取邀请链接。连不上服务器" }).waitFor({ timeout: 30_000 });
+  await t.screenshot(zh, "invite-link-offline-zh", { caption: "中文：邀请链接读取失败时是「没能读取邀请链接。连不上服务器…」和「重试」。" });
   t.assert.deepEqual(writes, []);
   for (const each of [page, zh]) t.assert.deepEqual(each.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
 }, { timeout: 120_000 });

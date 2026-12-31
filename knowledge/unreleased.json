@@ -25,6 +25,11 @@
     "terms": ["Connect a tool that isn't listed", "Someone else runs it? Ask them"]
   },
   {
+    "id": "waka-app-files",
+    "reason": "It is part of the app for phones and computers, which is awaiting release.",
+    "terms": ["Files in the Waka app"]
+  },
+  {
     "id": "pix-charges",
     "reason": "Pix charges with Asaas are behind a flag and tested only in the Asaas sandbox, not in production.",
     "terms": ["Asaas", "Pix charge"]

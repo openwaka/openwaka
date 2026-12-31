@@ -1,22 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
+import { EmptyState } from "@/components/empty-state";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
-import { ArrowDownWideNarrow, ChevronLeft, ChevronRight, Download, FileDown, MoreHorizontal, Pencil, Share2, Trash2, X } from "lucide-react";
+import { ArrowDownWideNarrow, ChevronLeft, ChevronRight, Download, FileDown, MoreHorizontal, Pencil, Share2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { DocManageDialog } from "@/components/doc-actions";
 import { DocShareDialog } from "@/components/doc-share-dialog";
-import { DocCreator, DocVisibility, formatDocDate, formatDocTime, hasSignIn, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
+import { DocCreator, DocVisibility, hasSignIn, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkbenchOrg } from "@/components/workbench-state";
+import { dayText, momentText } from "@/lib/dates";
 import { docsRequest, type DocRow } from "@/lib/docs-client";
 import { useOrgResource } from "@/lib/org-data";
 import { docReaderPath } from "@/lib/doc-path";
@@ -24,7 +27,7 @@ import { docReaderPath } from "@/lib/doc-path";
 /** Server page size (listDocs default). */
 const PAGE = 30;
 /** Desktop columns: document, creator, sharing, created, actions. Mobile stacks the same cells. */
-const GRID = "xl:grid-cols-[minmax(0,1fr)_168px_160px_190px_72px]";
+const GRID = "xl:grid-cols-[minmax(0,1fr)_150px_170px_110px_72px]";
 const ALL = "all";
 
 type Sort = "updated" | "created";
@@ -90,6 +93,13 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
   const { data, error, reload } = useOrgResource({ key: url, load: () => docsRequest<Listing>(url) }, { keepPreviousData: true });
   const rows = data?.items ?? [];
   const filtered = Boolean(query || visibility || creator);
+  const clearFilters = () => {
+    setQuery("");
+    setSearch("");
+    setVisibility("");
+    setCreator("");
+    setOffset(0);
+  };
 
   // A page emptied by deletion falls back to the last page that still has rows.
   useEffect(() => {
@@ -115,7 +125,7 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
           setOffset(0);
         }}
       >
-        <SelectTrigger className="h-[38px] w-full min-w-0 xl:w-36" aria-label={tr("Filter sharing", "按分享状态筛选", "Filtrar por visibilidade", "Nach Freigabe filtern")}>
+        <SelectTrigger className="w-full min-w-0 xl:w-auto xl:min-w-32" aria-label={tr("Filter sharing", "按分享状态筛选", "Filtrar por visibilidade", "Nach Freigabe filtern")}>
           <SelectValue>{visibilityLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="end" className="min-w-44">
@@ -133,7 +143,7 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
           setOffset(0);
         }}
       >
-        <SelectTrigger className="h-[38px] w-full min-w-0 xl:w-40" aria-label={tr("Filter creator", "按创建者筛选", "Filtrar por criador", "Nach Ersteller filtern")}>
+        <SelectTrigger className="w-full min-w-0 xl:w-auto xl:max-w-52 xl:min-w-32" aria-label={tr("Filter creator", "按创建者筛选", "Filtrar por criador", "Nach Ersteller filtern")}>
           <SelectValue>{creatorLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="end" className="min-w-52 max-w-[calc(100vw-2rem)]">
@@ -153,7 +163,7 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
           setOffset(0);
         }}
       >
-        <SelectTrigger className="h-[38px] w-auto min-w-0 xl:w-40" aria-label={tr("Sort docs", "排序", "Ordenar documentos", "Dokumente sortieren")}>
+        <SelectTrigger className="w-auto min-w-0" aria-label={tr("Sort docs", "排序", "Ordenar documentos", "Dokumente sortieren")}>
           <ArrowDownWideNarrow className="hidden text-muted-foreground sm:block" aria-hidden />
           <SelectValue>{(value) => value === "created" ? tr("Created", "最近创建", "Criado em", "Erstellt") : tr("Updated", "最近更新", "Atualizado em", "Aktualisiert")}</SelectValue>
         </SelectTrigger>
@@ -169,39 +179,27 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
   );
 
   return (
-    <div className="mx-auto w-full max-w-[976px] space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader title={docsTitle} />
 
-      <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center">
+      {data && !data.total && !filtered && !search ? null : <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center">
         <div className="flex w-full min-w-0 items-center gap-2 xl:w-auto">
           <SearchInput
-            wrapperClassName="sm:w-full xl:w-[260px]"
+            wrapperClassName="sm:w-full xl:w-60"
             placeholder={tr("Search docs", "搜索文档", "Buscar documentos", "Dokumente suchen")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          {filtered ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="shrink-0"
-              onClick={() => {
-                setQuery("");
-                setSearch("");
-                setVisibility("");
-                setCreator("");
-                setOffset(0);
-              }}
-            >
-              <X />
+          {filtered && rows.length ? (
+            <Button variant="ghost" className="shrink-0" onClick={clearFilters}>
               {tr("Clear filters", "清除筛选", "Limpar filtros", "Filter zurücksetzen")}
             </Button>
           ) : null}
         </div>
         {filters}
-      </div>
+      </div>}
 
-      {error ? <PageLoadError message={tr("Could not load docs", "文档加载失败", "Não foi possível carregar os documentos", "Dokumente konnten nicht geladen werden")} onRetry={() => void reload()} /> : null}
+      {error ? <PageLoadError error={error} onRetry={() => void reload()} /> : null}
 
       {!data && !error ? (
         <div aria-busy="true" className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
@@ -217,21 +215,14 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
         </div>
       ) : null}
 
-      {data && !rows.length ? (
+      {data && !rows.length && !offset ? (
         filtered ? (
-          <div className="rounded-xl border border-border bg-card px-4 py-10 text-center">
-            <p className="text-sm text-muted-foreground">{tr("No matching docs", "没有匹配的文档", "Nenhum documento encontrado", "Keine passenden Dokumente")}</p>
-          </div>
+          <EmptyState title={tr("No matching docs", "没有匹配的文档", "Nenhum documento encontrado", "Keine passenden Dokumente")}
+            action={<Button variant="outline" onClick={clearFilters}>{tr("Clear filters", "清除筛选", "Limpar filtros", "Filter zurücksetzen")}</Button>} />
         ) : (
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-6 py-14 text-center">
-            <span aria-hidden className="mb-1 flex size-10 items-center justify-center bg-muted text-muted-foreground">
-              <WakaDocLineIcon className="size-5" />
-            </span>
-            <p className="text-sm font-medium text-foreground">{tr("No docs yet", "还没有文档", "Nenhum documento ainda", "Noch keine Dokumente")}</p>
-            <p className="max-w-sm text-[13px] text-muted-foreground">
-              {tr("Ask Waka in chat to write a doc for your team.", "在聊天中请 Waka 为你的团队写一份文档。", "Peça à Waka no chat para escrever um documento para sua equipe.", "Bitten Sie Waka im Chat, ein Dokument für Ihr Team zu schreiben.")}
-            </p>
-          </div>
+          <EmptyState title={tr("No docs yet", "还没有文档", "Nenhum documento ainda", "Noch keine Dokumente")}
+            description={tr("Ask Waka in chat to write a doc for your team.", "在聊天中请 Waka 为你的团队写一份文档。", "Peça à Waka no chat para escrever um documento para sua equipe.", "Bitten Sie Waka im Chat, ein Dokument für Ihr Team zu schreiben.")}
+            action={<Link href="/chat" className={buttonVariants()}>{tr("Open chat", "去聊天", "Abrir o chat", "Chat öffnen")}</Link>} />
         )
       ) : null}
 
@@ -239,7 +230,7 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <div
             aria-hidden
-            className={`hidden h-[42px] items-center gap-4 border-b border-border bg-muted/30 px-4 text-[13px] font-medium text-muted-foreground xl:grid ${GRID}`}
+            className={`hidden h-[42px] items-center gap-4 border-b border-border bg-muted/30 px-4 text-2sm font-medium text-muted-foreground xl:grid ${GRID}`}
           >
             <span>{tr("Document", "文档", "Documento", "Dokument")}</span>
             <span>{tr("Created by", "创建者", "Criado por", "Erstellt von")}</span>
@@ -261,9 +252,9 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
         </div>
       ) : null}
 
-      {data && data.total > 0 ? (
+      {data && data.total > PAGE ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[13px] text-muted-foreground tabular-nums">
+          <p className="text-2sm text-muted-foreground tabular-nums">
             {tr(
               `${offset + 1}–${Math.min(offset + rows.length, data.total)} of ${data.total}`,
               `第 ${offset + 1}–${Math.min(offset + rows.length, data.total)} 项，共 ${data.total} 项`, `${offset + 1}–${Math.min(offset + rows.length, data.total)} de ${data.total}`,
@@ -348,19 +339,19 @@ function DocListRow({
       <a
         href={docReaderPath(doc.id)}
         onClick={onOpen}
-        className="group col-start-1 row-start-1 flex min-w-0 items-center gap-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="group col-start-1 row-start-1 flex min-w-0 cursor-default items-center gap-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <span aria-hidden className="flex size-[34px] shrink-0 items-center justify-center bg-muted text-muted-foreground">
           <WakaDocLineIcon className="size-4" />
         </span>
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="truncate text-sm font-medium text-foreground group-hover:underline group-hover:underline-offset-2">{doc.title}</h2>
+            <h2 title={doc.title} className="truncate text-sm font-medium text-foreground group-hover:underline group-hover:underline-offset-2">{doc.title}</h2>
             {site ? <Badge variant="secondary">{tr("Site", "站点", "Site", "Website")}</Badge> : null}
           </div>
           {doc.version ? (
-            <p className="truncate text-[13px] text-muted-foreground tabular-nums">
-              v{doc.version.number} · {tr("Updated", "更新于", "Atualizado em", "Aktualisiert")} {formatDocDate(doc.version.createdAt, locale)}
+            <p className="truncate text-2sm text-muted-foreground tabular-nums">
+              v{doc.version.number} · {tr("Updated", "更新于", "Atualizado em", "Aktualisiert")} {dayText(doc.version.createdAt, locale)}
             </p>
           ) : null}
         </div>
@@ -369,10 +360,10 @@ function DocListRow({
       <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 pl-[46px] xl:contents">
         <DocCreator id={doc.createdByUserId} name={doc.creatorName} />
         <DocVisibility visibility={doc.visibility} />
-        <span className="basis-full text-[13px] whitespace-nowrap text-foreground/80 tabular-nums xl:basis-auto">
+        <span className="basis-full text-2sm whitespace-nowrap text-foreground/80 tabular-nums xl:basis-auto">
           <span className="text-muted-foreground xl:hidden">{tr("Created ", "创建于 ", "Criado em ", "Erstellt ")}</span>
-          <time dateTime={doc.createdAt} title={localTimeZone()}>
-            {formatDocTime(doc.createdAt, locale)}
+          <time dateTime={doc.createdAt} title={`${momentText(doc.createdAt, locale)} ${localTimeZone()}`}>
+            {dayText(doc.createdAt, locale)}
           </time>
         </span>
       </div>

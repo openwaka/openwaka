@@ -138,11 +138,11 @@ test("specific Docs isolate interactive filters, sharing and Markdown downloads"
   await t.screenshot(guest, "restricted-reader", { caption: "A teammate without a grant sees the unavailable page." });
   await page.bringToFront();
   await alex.check();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.getByRole("button", { name: "Done" }).waitFor();
   t.assert.equal(await access(), 200);
   await alex.uncheck();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.getByRole("button", { name: "Done" }).click();
   t.assert.equal(await access(), 404);
   await page.goto("/p/" + notes);

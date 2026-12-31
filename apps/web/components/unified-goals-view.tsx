@@ -36,6 +36,7 @@ import {
   ActiveWakaIcon,
   GoalCapModalLoader,
   GoalVisibilityDialog,
+  formatGoalSource,
   formatVisibilityLabel,
   useEventTriggerLabel,
   useScheduleSummary,
@@ -61,6 +62,7 @@ import {
   buildUnifiedGoals,
   evaluateCheckboxClick,
   filterTeamGoals,
+  onceIsUpcoming,
   resolveModalReturnRowKeys,
   teamOwners,
   type CheckboxClickRecord,
@@ -90,7 +92,7 @@ function UnifiedGoalsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { orgId, role, billingEnabled } = useWorkbenchOrg();
-  const { state, dataSource, syncError, reloadWorkbench, toggleReminderStatus } = useDemo();
+  const { state, dataSource, syncError, reloadWorkbench, toggleReminderStatus, cancelReminder } = useDemo();
   const { data: session } = authClient.useSession();
   const currentUserName = session?.user?.name ?? null;
   const isAdmin = isOrgAdminRole(role);
@@ -154,10 +156,19 @@ function UnifiedGoalsContent() {
     };
   }, [ownerMenuOpen]);
 
-  const rawGoals = React.useMemo(
-    () => [...(goalsQuery.data?.goals ?? []), ...(channelGoalsQuery.data?.goals ?? [])],
-    [goalsQuery.data?.goals, channelGoalsQuery.data?.goals],
-  );
+  const rawGoals = React.useMemo(() => {
+    const ownSources = channelGoalsQuery.data?.ownSources;
+    const own = (goalsQuery.data?.goals ?? []).map((goal) => {
+      const extra = ownSources?.[goal.id];
+      if (!extra) return goal;
+      return {
+        ...goal,
+        source: { app: extra.app, ...(extra.channelName ? { channelName: extra.channelName } : {}) },
+        slackUrl: extra.slackUrl,
+      };
+    });
+    return [...own, ...(channelGoalsQuery.data?.goals ?? [])];
+  }, [goalsQuery.data?.goals, channelGoalsQuery.data?.goals, channelGoalsQuery.data?.ownSources]);
   const rawEvents = React.useMemo(() => eventItems(eventList.data), [eventList.data]);
 
   const lists = React.useMemo(() => {
@@ -182,7 +193,7 @@ function UnifiedGoalsContent() {
               waiting: status === "completed" ? null : item.waiting,
               canResume: status === "completed" ? false : item.canResume,
               canComplete: status === "active" ? (item.canComplete || item.canReopen) : false,
-              canReopen: status === "completed" ? (item.canReopen || item.canComplete) : false,
+              canReopen: status === "completed" ? (item.completeViaCancel ? false : (item.canReopen || item.canComplete)) : false,
             }
           : item;
         if (status === "active") nextActive.push(patched);
@@ -345,12 +356,21 @@ function UnifiedGoalsContent() {
     });
   }
 
-  async function mutateReminderCompletion(reminder: ReminderItem, complete: boolean) {
-    const key = `schedule:${reminder.id}`;
+  async function mutateReminderCompletion(reminder: ReminderItem, complete: boolean, viaCancel = false) {
+    const isOnce = reminder.schedule?.kind === "once";
+    const key = `${isOnce ? "once" : "schedule"}:${reminder.id}`;
+    if (!complete && isOnce && !onceIsUpcoming(reminder)) {
+      toast(t("unifiedGoalsOncePastCannotReopen"));
+      reloadWorkbench();
+      return;
+    }
+
     const targetStatus: UnifiedGoalStatus = complete ? "completed" : "active";
     setStatusOverrides((prev) => ({ ...prev, [key]: targetStatus }));
 
-    const res = await toggleReminderStatus(reminder.id, complete ? "paused" : "active");
+    const res = complete && viaCancel
+      ? await cancelReminder(reminder.id)
+      : await toggleReminderStatus(reminder.id, complete ? "paused" : "active");
     if (!res.ok) {
       setStatusOverrides((prev) => {
         const copy = { ...prev };
@@ -367,7 +387,18 @@ function UnifiedGoalsContent() {
       return copy;
     });
 
-    toast(t(complete ? "unifiedGoalsToastCompleted" : "unifiedGoalsToastReopened"), {
+    if (complete && viaCancel) {
+      // Clearing a failed past one-time reminder cancels it permanently; never offer a fake Undo.
+      toast(t("unifiedGoalsToastOnceCompleted"), { duration: UNDO_TOAST_MS });
+      return;
+    }
+
+    const toastKey = complete
+      ? isOnce
+        ? "unifiedGoalsToastOnceCompleted"
+        : "unifiedGoalsToastCompleted"
+      : "unifiedGoalsToastReopened";
+    toast(t(toastKey), {
       duration: UNDO_TOAST_MS,
       action: {
         label: t("skillsUndo"),
@@ -443,8 +474,9 @@ function UnifiedGoalsContent() {
     inFlightToggleKeysRef.current.add(item.key);
     try {
       if (item.kind === "goal" && item.goal) await mutateGoalCompletion(item.goal, complete);
-      else if (item.kind === "schedule" && item.reminder) await mutateReminderCompletion(item.reminder, complete);
-      else if (item.kind === "event" && item.event) await mutateEventCompletion(item.event, complete);
+      else if ((item.kind === "schedule" || item.kind === "once") && item.reminder) {
+        await mutateReminderCompletion(item.reminder, complete, Boolean(complete && item.completeViaCancel));
+      } else if (item.kind === "event" && item.event) await mutateEventCompletion(item.event, complete);
     } finally {
       inFlightToggleKeysRef.current.delete(item.key);
     }
@@ -454,7 +486,7 @@ function UnifiedGoalsContent() {
     if (inFlightToggleKeysRef.current.has(item.key)) return;
     inFlightToggleKeysRef.current.add(item.key);
     try {
-      if (item.kind === "schedule" && item.reminder) await mutateReminderResume(item.reminder);
+      if ((item.kind === "schedule" || item.kind === "once") && item.reminder) await mutateReminderResume(item.reminder);
       else if (item.kind === "event" && item.event) await mutateEventResume(item.event);
     } finally {
       inFlightToggleKeysRef.current.delete(item.key);
@@ -480,13 +512,19 @@ function UnifiedGoalsContent() {
     void handleToggleItem(item, complete);
   };
 
-  // Loading & error states
-  const initialLoading = !goalsQuery.data && !goalsQuery.error && dataSource !== "live" && !syncError;
+  // Wait for goals, channel origins, reminders, and event triggers to each either load or fail
+  // before rendering the list so items and completed counts never pop in piecemeal.
+  const goalsSettled = Boolean(goalsQuery.data || goalsQuery.error);
+  const channelGoalsSettled = Boolean(channelGoalsQuery.data || channelGoalsQuery.error);
+  const remindersSettled = dataSource === "live" || Boolean(syncError);
+  const eventsSettled = Boolean(eventList.data || eventList.error);
+  const initialLoading = !goalsSettled || !channelGoalsSettled || !remindersSettled || !eventsSettled;
   if (initialLoading) return <GoalListSkeleton />;
 
-  const fatalError = !goalsQuery.data && goalsQuery.error;
+  const pageError = !goalsQuery.data && goalsQuery.error ? loadErrorText(goalsQuery.error)
+    : syncError ?? (!channelGoalsQuery.data && channelGoalsQuery.error ? loadErrorText(channelGoalsQuery.error) : null);
   const eventsError = !eventList.data && eventList.error;
-  const failed = Boolean(fatalError || syncError || eventsError);
+  const failed = Boolean(pageError || eventsError);
 
   // Team filtering (T1–T3)
   const allTeamItems = [...lists.team.active, ...lists.team.completed];
@@ -514,26 +552,25 @@ function UnifiedGoalsContent() {
     return `${chosen.slice(0, 2).join(sep)} +${chosen.length - 2}`;
   };
 
+  const handleNewGoal = () => {
+    // From the Team tab, return the list state to Mine before entering new-goal creation (L1).
+    if (activeTab === "team") {
+      window.history.replaceState(null, "", "/goals");
+    }
+    router.push("/goals/new");
+  };
+
   return (
     <div className="@container/pane">
       <div className="mx-auto w-full max-w-[1040px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-4">
         <div className="relative">
-          {/* Header (L1, L9): Title + ··· with ONLY "Automations". Where the bar of a phone has the title, ··· stands beside the tabs. */}
+          {/* Header (L1): Title + always-visible New goal button. Where the bar of a phone has the title, the button stands beside the tabs. */}
           <header className="flex items-center justify-between gap-4 max-md:in-data-titled:absolute max-md:in-data-titled:top-0 max-md:in-data-titled:right-0">
             <h1 className="text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-foreground">{t("navGoals")}</h1>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label={t("goalsMore")}
-                className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "rounded-full text-muted-foreground hover:text-foreground")}
-              >
-                <Ellipsis aria-hidden className="size-5" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuItem onClick={() => router.push("/reminders")}>
-                  {t("remindersTitle")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button type="button" variant="outline" size="sm" onClick={handleNewGoal}>
+              <Plus aria-hidden className="size-4" strokeWidth={1.8} />
+              {t("goalsNew")}
+            </Button>
           </header>
 
           {/* Mine / Team pill tabs (G3, G13) */}
@@ -562,9 +599,9 @@ function UnifiedGoalsContent() {
           </div>
         </div>
 
-        {fatalError || syncError ? (
+        {pageError ? (
           <div className="mt-6">
-            <PageLoadError error={fatalError ? loadErrorText(fatalError) : syncError} onRetry={() => void reloadAll()} />
+            <PageLoadError error={pageError} onRetry={() => void reloadAll()} />
           </div>
         ) : eventsError ? (
           <div className="mt-6">
@@ -648,7 +685,7 @@ function UnifiedGoalsContent() {
               </section>
             ) : null}
 
-            {/* What I can handle for you (4 categories + "Something else? Just tell me") */}
+            {/* What I can handle for you (4 categories, R5–R6) */}
             <section aria-labelledby="unified-goals-help-heading" className="space-y-2">
               <h2 id="unified-goals-help-heading" className="text-sm font-semibold text-foreground">
                 {t("unifiedGoalsHelpHeading")}
@@ -666,14 +703,6 @@ function UnifiedGoalsContent() {
                     <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
                   </button>
                 ))}
-                <Link
-                  href="/goals/new"
-                  className="-mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-lg px-2 py-3 text-left text-sm font-medium text-foreground transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                >
-                  <Plus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1">{t("unifiedGoalsOtherPrompt")}</span>
-                  <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
-                </Link>
               </div>
             </section>
           </div>
@@ -1023,7 +1052,9 @@ function UnifiedGoalRow({
   const router = useRouter();
 
   const completed = item.status === "completed";
-  const visibilityText = formatVisibilityLabel(item, locale, t, { teamTab, currentUserName });
+  const sourceLabel = formatGoalSource(item.source);
+  const visibilityText = sourceLabel ? null : formatVisibilityLabel(item, locale, t, { teamTab, currentUserName });
+  const rightTag = sourceLabel ?? visibilityText;
 
   // Single-line description (L3)
   let description = "";
@@ -1037,7 +1068,7 @@ function UnifiedGoalRow({
     } else if (item.goal.nextCheckAt) {
       description = soon(item.goal.nextCheckAt, now, timeZone, locale);
     }
-  } else if (item.kind === "schedule" && item.reminder) {
+  } else if ((item.kind === "schedule" || item.kind === "once") && item.reminder) {
     description = scheduleSummary(item.reminder);
   } else if (item.kind === "event" && item.event) {
     description = eventTriggerLabel(item.event.source);
@@ -1046,11 +1077,12 @@ function UnifiedGoalRow({
   // Row menu actions — strictly respecting backend permissions & transitional rules
   const goal = item.goal;
   const reminder = item.reminder;
+  const isOnce = item.kind === "once";
   const canDiscuss = Boolean(goal);
   const canVisibility = Boolean(goal && goal.mine && goal.app === "web");
   const canCap = Boolean(goal && billingEnabled && !completed && (goal.mine || (isAdmin && goal.visibility === "org")));
   const canHandover = Boolean(goal && goal.mine && goal.app === "web" && !goalEnded(goal));
-  const canEditSchedule = Boolean(reminder && reminder.canManage && reminder.status !== "cancelled");
+  const canEditSchedule = Boolean(reminder && !isOnce && reminder.canManage && reminder.status !== "cancelled");
   const canResumeAction = Boolean(item.canResume);
   const canCompleteAction = item.canComplete;
   const canReopenAction = item.canReopen;
@@ -1116,9 +1148,21 @@ function UnifiedGoalRow({
             <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-2sm text-muted-foreground">
               <span className="font-medium">{item.owner.name}</span>
               {description ? <span className="min-w-0 break-words">{description}</span> : null}
+              {rightTag ? (
+                <span className="text-xs text-subtle-foreground @min-[640px]/pane:hidden">
+                  · {rightTag}
+                </span>
+              ) : null}
             </span>
-          ) : description ? (
-            <span className="mt-0.5 block text-2sm break-words text-muted-foreground">{description}</span>
+          ) : description || rightTag ? (
+            <span className="mt-0.5 block text-2sm break-words text-muted-foreground">
+              {description}
+              {rightTag ? (
+                <span className="text-xs text-subtle-foreground @min-[640px]/pane:hidden">
+                  {description ? ` · ${rightTag}` : rightTag}
+                </span>
+              ) : null}
+            </span>
           ) : null}
         </button>
 
@@ -1138,6 +1182,22 @@ function UnifiedGoalRow({
                   {waitingText(item.waiting)}
                 </p>
               )
+            ) : item.goal?.app === "slack" && item.sourceUrl && !(item.waiting.kind === "team_credits" && isAdmin) ? (
+              <a
+                href={item.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(
+                  "mt-1 inline-block rounded-xs text-2sm font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  item.waiting.tone === "danger"
+                    ? "text-destructive"
+                    : item.waiting.tone === "warning"
+                      ? "text-warning"
+                      : "text-muted-foreground",
+                )}
+              >
+                {waitingText(item.waiting)}
+              </a>
             ) : (
               <Link
                 href={item.waiting.kind === "team_credits" && isAdmin ? "/billing" : `/goals/${item.id}`}
@@ -1172,10 +1232,14 @@ function UnifiedGoalRow({
         ) : null}
       </div>
 
-      {/* Right: visibility label + hover/focus ··· menu */}
+      {/* Right: source / visibility label (desktop) + hover/focus ··· menu */}
       <div className="flex shrink-0 items-center gap-2 pt-0.5">
-        {visibilityText ? (
-          <span className="inline-flex items-center gap-1 text-xs text-subtle-foreground">
+        {sourceLabel ? (
+          <span className="hidden max-w-36 truncate text-xs text-subtle-foreground @min-[640px]/pane:inline-flex">
+            {sourceLabel}
+          </span>
+        ) : visibilityText ? (
+          <span className="hidden items-center gap-1 text-xs text-subtle-foreground @min-[640px]/pane:inline-flex">
             <Users aria-hidden className="size-3.5" strokeWidth={1.7} />
             <span className="max-w-28 truncate">{visibilityText}</span>
           </span>
@@ -1194,9 +1258,15 @@ function UnifiedGoalRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               {!teamTab && canDiscuss && goal ? (
-                <DropdownMenuItem onClick={() => router.push(`/goals/${goal.id}`)}>
-                  {t("unifiedGoalsActionDiscuss")}
-                </DropdownMenuItem>
+                goal.app === "slack" && item.sourceUrl ? (
+                  <DropdownMenuItem onClick={() => window.open(item.sourceUrl!, "_blank", "noopener,noreferrer")}>
+                    {t("unifiedGoalsActionDiscussSlack")}
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem onClick={() => router.push(`/goals/${goal.id}`)}>
+                    {t(goal.app === "slack" ? "unifiedGoalsActionDiscussSlack" : "unifiedGoalsActionDiscuss")}
+                  </DropdownMenuItem>
+                )
               ) : null}
               {!teamTab && canVisibility && goal ? (
                 <DropdownMenuItem onClick={() => onVisibility(goal)}>
@@ -1240,7 +1310,9 @@ function UnifiedGoalRow({
               ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
-        ) : visibilityText ? <span aria-hidden className="size-7" /> : null}
+        ) : (
+          <span aria-hidden className="size-7 shrink-0" />
+        )}
       </div>
     </li>
   );

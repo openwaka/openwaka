@@ -1,4 +1,4 @@
-// Goals and the Automations overview with WAKA_FLAG_UNIFIED_GOALS on, beside the rest of the console: the same column,
+// Goals with WAKA_FLAG_UNIFIED_GOALS on, beside the rest of the console: the same column,
 // empty places, load errors and phone bar, times in the viewer's zone, and a refused Run now told beside its button.
 import { randomUUID } from "node:crypto";
 
@@ -21,6 +21,12 @@ test("unified goals: the same column, empty places, load errors and phone bar as
   await t.query(`insert into reminder (id, "organizationId", "createdByUserId", "chatId", title, instruction, kind, "minuteOfDay", weekdays, "timeZone", status, "nextRunAt", visibility, "contextMode", "updatedAt")
     values ($1, $2, $3, $4, 'Check prices', 'Check competitor prices', 'weekly', 540, '{1,2,3,4,5,6,7}', 'Asia/Tokyo', 'active', date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' + interval '1 day', 'personal', 'task', now())`, [task, team.id, ada.userId, chat]);
 
+  // Once, at 09:00 on a day in Tokyo.
+  const once = randomUUID(), onceChat = randomUUID();
+  await t.query(`insert into chat (id, "organizationId", platform, "channelId", "chatType", "threadRootId") values ($1, $2, 'web', $3, 'p2p', $4)`, [onceChat, team.id, `web:${member}:task-${once}`, member]);
+  await t.query(`insert into reminder (id, "organizationId", "createdByUserId", "chatId", title, instruction, kind, "localStart", "timeZone", status, "nextRunAt", visibility, "contextMode", "updatedAt")
+    values ($1, $2, $3, $4, 'Renew the domain', 'Remind me to renew the domain', 'once', '2099-03-02 09:00', 'Asia/Tokyo', 'active', '2099-03-02 00:00', 'personal', 'task', now())`, [once, team.id, ada.userId, onceChat]);
+
   const web = await t.stack.startWeb("unified-goals-layout", { WAKA_FLAG_UNIFIED_GOALS: "1", WAKA_BILLING: "1" });
   try {
     const page = await t.page(ada, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
@@ -41,6 +47,7 @@ test("unified goals: the same column, empty places, load errors and phone bar as
     await t.screenshot(page, "goals", { caption: "开关打开：「目标」页和其他页面同宽，标题在同一位置。", fullPage: false });
 
     // 09:00 in Tokyo, read in UTC.
+    await page.getByRole("button", { name: /Renew the domain/ }).first().filter({ hasText: /Mar 2.* 00:00/ }).waitFor();
     await row.click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText("Every day 09:00 Asia/Tokyo", { exact: true }).waitFor({ timeout: 30_000 });
@@ -68,33 +75,25 @@ test("unified goals: the same column, empty places, load errors and phone bar as
     await empty.filter({ hasText: "Goals teammates share with you will appear here" }).waitFor({ timeout: 30_000 });
     await t.screenshot(page, "team-empty", { caption: "「团队」没有内容：和其他页面同一种空状态。", fullPage: false });
 
-    // The overview: a search that finds nothing offers Clear.
-    await open("/reminders", "Automations");
-    await row.waitFor({ timeout: 60_000 });
-    t.assert.equal(await left(), column, "the overview has the same column");
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Goals" }).waitFor();
-    await t.screenshot(page, "overview", { caption: "自动任务总览：同一列宽，顶部是返回「目标」的路径。", fullPage: false });
-    await page.getByRole("searchbox", { name: "Search automations" }).fill("nothing like this");
-    await empty.filter({ hasText: "No matching automations" }).getByRole("button", { name: "Clear" }).click();
-    await row.waitFor();
+    // A teammate's search in the shared goals that finds nothing offers Clear.
+    await t.query(`update reminder set visibility = 'org' where id = $1`, [task]);
+    const other = await t.page(bea, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
+    await other.goto(`${web.url}/goals?tab=team`);
+    const shared = other.getByRole("button", { name: /Check prices/ }).first();
+    await shared.waitFor({ timeout: 60_000 });
+    await other.getByRole("searchbox").fill("nothing like this");
+    await other.locator('[data-slot="empty-state"]').getByRole("button", { name: "Clear" }).click();
+    await shared.waitFor();
 
     // What did not load says why, and is never told as empty.
     const events = new RegExp(`/api/orgs/${team.id}/event-triggers$`);
     const tasks = new RegExp(`/api/orgs/${team.id}/reminders$`);
     await page.route(events, proxyError);
-    await page.reload();
+    await page.goto(`${web.url}/goals`);
     const alert = page.getByRole("alert").filter({ hasText: "Couldn't load" });
     await alert.filter({ hasText: "Couldn't load automations that start on an event. Try again in a moment." }).waitFor({ timeout: 60_000 });
     await row.waitFor({ timeout: 60_000 });
-    await t.screenshot(page, "overview-events-failed", { caption: "事件任务没加载出来：原因写成一句话，其余任务照常显示。", fullPage: false });
-    await page.route(tasks, proxyError);
-    await page.reload();
-    await alert.filter({ hasText: "Couldn't load this page. Try again in a moment." }).waitFor({ timeout: 60_000 });
-    t.assert.equal(await empty.count(), 0, "a failed read is not told as an empty list");
-    await page.unroute(tasks);
-    await page.goto(`${web.url}/goals`);
-    await alert.filter({ hasText: "Couldn't load automations that start on an event." }).waitFor({ timeout: 60_000 });
-    await row.waitFor({ timeout: 60_000 });
+    await t.screenshot(page, "goals-events-failed", { caption: "事件任务没加载出来：原因写成一句话，其余任务照常显示。", fullPage: false });
     await page.route(tasks, proxyError);
     await page.goto(`${web.url}/goals?tab=team`);
     await alert.filter({ hasText: "Couldn't load this page. Try again in a moment." }).waitFor({ timeout: 60_000 });
@@ -118,25 +117,15 @@ test("unified goals: the same column, empty places, load errors and phone bar as
     await t.screenshot(phone, "goals-phone", { caption: "手机：标题只在顶栏出现一次。", fullPage: false });
     await bar.getByText("Goals", { exact: true }).waitFor();
     t.assert.equal(await seen(phone.getByRole("heading", { level: 1 })), 0, "the bar has the name of the page");
-    const more = await phone.getByRole("button", { name: "More actions" }).first().boundingBox();
-    t.assert.ok(more.x > PHONE.width / 2, "the menu stays at the right");
-    await open("/reminders", "Automations", phone);
-    await phone.getByRole("button", { name: /Check prices/ }).waitFor({ timeout: 60_000 });
-    await bar.getByText("Automations", { exact: true }).waitFor();
-    t.assert.equal(await seen(phone.getByRole("heading", { level: 1 })), 0, "the bar has the name of the overview");
-    await t.screenshot(phone, "overview-phone", { caption: "手机：自动任务总览。", fullPage: false });
+    const create = await phone.getByRole("button", { name: "New goal" }).boundingBox();
+    const tab = await phone.getByRole("tab", { name: "Team" }).boundingBox();
+    t.assert.ok(create.x > tab.x + tab.width, "New goal stands at the right of the tabs");
+    t.assert.ok(Math.abs(create.y + create.height / 2 - tab.y - tab.height / 2) <= 2, "New goal is on the line of the tabs");
 
-    await open("/goals", "Goals", phone);
     await phone.evaluate(() => document.documentElement.classList.add("dark"));
     await phone.getByRole("button", { name: /Check prices/ }).click();
     await phone.getByRole("dialog").getByRole("button", { name: "Run now" }).waitFor({ timeout: 30_000 });
     await t.screenshot(phone, "task-phone-dark", { caption: "手机暗色：任务弹窗。", fullPage: false });
-
-    // Someone without automations.
-    const other = await t.page(bea, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
-    await open("/reminders", "Automations", other);
-    await other.locator('[data-slot="empty-state"]').filter({ hasText: "No running automations" }).waitFor({ timeout: 60_000 });
-    await t.screenshot(other, "overview-empty", { caption: "还没有自动任务的成员。", fullPage: false });
 
     t.assert.deepEqual([...page.errors, ...phone.errors, ...other.errors].filter((e) => !/502|409|404/.test(e)), []);
   } finally {

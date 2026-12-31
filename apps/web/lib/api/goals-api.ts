@@ -8,12 +8,13 @@ import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
+import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { captureProductEvent } from "../analytics/product-server";
 import { syncSubscription } from "../app-subscriptions";
 import { creditsToMicros } from "../billing-model";
 import { wholeCredits } from "../credits";
-import { isWebGoalsEnabled } from "../feature-flags";
-import { goalLinkPath, waitsLong, type GoalDetail, type GoalState, type GoalSummary, type GoalWatch, type TeamGoals } from "../goals";
+import { isUnifiedGoalsEnabled, isWebGoalsEnabled } from "../feature-flags";
+import { goalLinkPath, waitsLong, type GoalDetail, type GoalOrigin, type GoalState, type GoalSummary, type GoalWatch, type TeamGoals } from "../goals";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import type { OrgActor } from "./org-context";
@@ -74,28 +75,35 @@ async function channelRoom(botToken: string, teamId: string, channel: string, si
 }
 
 /**
- * The Slack channels with goals of others that this member can open with their linked account, which Slack must confirm as a
+ * The Slack channels with goals that this member can open with their linked account, which Slack must confirm as a
  * full member: public channels, and those the account is in now. A group DM is a private chat like a DM. Whatever Slack does
- * not answer in time is left out, so its goals stay hidden.
+ * not answer in time is left out, so its goals and private channel names stay hidden.
  */
-async function openChannels({ organizationId, userId }: Creator, channels: string[]) {
-  if (!channels.length) return [];
+async function openChannelDetails({ organizationId, userId }: Creator, channels: string[]): Promise<Map<string, string | null>> {
+  const unique = [...new Set(channels.filter((channel) => Boolean(channel) && !channel.startsWith("D")))];
+  if (!unique.length) return new Map();
   const { botToken, teamId, signal } = await slackOf(organizationId);
-  if (!botToken || !teamId) return [];
+  if (!botToken || !teamId) return new Map();
   const linked = async () => {
     const user = await db.query.user.findFirst({ where: { id: userId }, columns: { email: true } });
     return user && (await scheduledSlackMember(botToken, teamId, organizationId, user.email, undefined, signal))?.slackUserId;
   };
   let account: ReturnType<typeof linked> | undefined;
-  const open = await Promise.all(channels.map(async (channel) => {
+  const entries = await Promise.all(unique.map(async (channel) => {
     const room = await channelRoom(botToken, teamId, channel, signal);
-    if (room.audience === "unknown" || room.isGroupDm) return false;
+    if (room.audience === "unknown" || room.isGroupDm) return null;
     const [slackUserId, members] = await Promise.all([
       account ??= linked().catch(() => undefined), room.isPublic ? null : slackChannelMembers(botToken, channel, signal),
     ]);
-    return !!slackUserId && (room.isPublic || !!members?.has(slackUserId));
+    if (!slackUserId || (!room.isPublic && !members?.has(slackUserId))) return null;
+    return [channel, room.channelName ?? null] as const;
   }));
-  return channels.filter((_, index) => open[index]);
+  return new Map(entries.filter((entry): entry is readonly [string, string | null] => entry !== null));
+}
+
+async function openChannels(creator: Creator, channels: string[]) {
+  const accessible = await openChannelDetails(creator, channels);
+  return channels.filter((channel) => accessible.has(channel));
 }
 
 async function channelNames({ botToken, signal }: Slack, channelIds: Iterable<string>) {
@@ -143,13 +151,39 @@ async function summaryData(actor: Creator, rows: Visible[], allSpends?: string[]
   return { people, replacements, spends };
 }
 
-function summaryOf(item: Visible, actor: Creator, { people, replacements, spends }: Awaited<ReturnType<typeof summaryData>>): GoalSummary {
+function originOf(
+  item: Visible,
+  unified: boolean,
+  accessibleChannels?: ReadonlyMap<string, string | null>,
+): GoalOrigin | undefined {
+  if (!unified) return undefined;
+  if (item.platform === "slack") {
+    const { channelId } = slackThreadTarget(item.threadId);
+    const channelName = !channelId.startsWith("D") && accessibleChannels?.has(channelId)
+      ? accessibleChannels.get(channelId) ?? undefined
+      : undefined;
+    return { app: "slack", ...(channelName ? { channelName } : {}) };
+  }
+  const board: GoalRow["board"] = item.row.board;
+  if (item.platform === "web" && board?.postTo && readTeamsDestination(board.postTo)) {
+    return { app: "teams" };
+  }
+  return undefined;
+}
+
+function summaryOf(
+  item: Visible,
+  actor: Creator,
+  { people, replacements, spends }: Awaited<ReturnType<typeof summaryData>>,
+  options?: { unified?: boolean; accessibleChannels?: ReadonlyMap<string, string | null>; slackUrl?: string | null },
+): GoalSummary {
   const { row, platform, name, takeOver } = item, access = accessOf(item, actor), reads = readsAll(item, actor);
   // Without its owner no check runs. The next one that is due saves that.
   const state = takeOver ? "paused" : stateOf(row);
   const board: GoalRow["board"] = row.board;
   const replacedBy = replacements.get(row.id);
   const capped = Boolean(spends && row.capMicros !== null && (spends.get(row.id) ?? BigInt(0)) >= row.capMicros);
+  const source = originOf(item, options?.unified === true, options?.accessibleChannels);
   return {
     createdAt: row.createdAt.toISOString(), ...(replacedBy && { replacedBy }), ...(capped && { capped: true as const }),
     pausedFor: takeOver ? "access" : state !== "paused" ? null : board?.pausedFor === "complete" ? "owner" : board?.pausedFor ?? (capped ? "credits" : "owner"),
@@ -163,27 +197,58 @@ function summaryOf(item: Visible, actor: Creator, { people, replacements, spends
     steps: { done: board?.plan.filter(step => step.done).length ?? 0, total: board?.plan.length ?? 0 },
     progress: board?.progress ?? null, nextCheckAt: row.nextRunAt?.toISOString() ?? null,
     endedAt: state === "done" || state === "stopped" ? row.updatedAt.toISOString() : null,
+    ...(source ? { source } : {}),
+    ...(options?.unified && options.slackUrl !== undefined ? { slackUrl: options.slackUrl } : {}),
   };
 }
 
 export async function listGoalsForMember(actor: OrgActor, id?: string) {
   const creator = await creatorOf(actor);
   // Every page of the console reads this once a minute, so nothing here asks Slack.
-  const [rows, slack, webGoals] = await Promise.all([
-    creator ? visibleGoals(creator, id) : [], connectionOf(actor.organizationId), isWebGoalsEnabled(actor.organizationId),
+  const [rows, slack, webGoals, unified] = await Promise.all([
+    creator ? visibleGoals(creator, id) : [], connectionOf(actor.organizationId), isWebGoalsEnabled(actor.organizationId), isUnifiedGoalsEnabled(actor.organizationId),
   ]);
   const data = creator && await summaryData(creator, rows);
-  return { goals: rows.map(item => summaryOf(item, creator!, data!)), slackUrl: slackOpenUrl(slack), webGoals };
+  return { goals: rows.map(item => summaryOf(item, creator!, data!, { unified })), slackUrl: slackOpenUrl(slack), webGoals };
 }
 
 /** The goals others have in Slack channels this member can open. Slack is asked about each channel, so only the Goals page reads this. */
 export async function listChannelGoals(actor: OrgActor) {
-  const creator = await creatorOf(actor);
-  const channels = creator ? await openChannels(creator, await goalChannels(creator)) : [];
-  const rows = channels.length ? await visibleGoals(creator!, undefined, channels) : [];
-  const others = rows.filter(item => item.platform === "slack" && accessOf(item, creator!) !== "owner");
-  const data = creator && await summaryData(creator, others);
-  return { goals: others.map(item => summaryOf(item, creator!, data!)) };
+  const [creator, unified] = await Promise.all([creatorOf(actor), isUnifiedGoalsEnabled(actor.organizationId)]);
+  if (!creator) return unified ? { goals: [], ownSources: {} } : { goals: [] };
+  const [otherChannels, ownRows] = await Promise.all([
+    goalChannels(creator),
+    unified ? visibleGoals(creator).then((rows) => rows.filter((item) => item.platform === "slack" && accessOf(item, creator) === "owner")) : Promise.resolve([]),
+  ]);
+  const ownChannelIds = ownRows
+    .map((item) => slackThreadTarget(item.threadId).channelId)
+    .filter((channelId) => !channelId.startsWith("D"));
+  const accessible = await openChannelDetails(creator, [...otherChannels, ...ownChannelIds]);
+  const allowedOtherChannels = otherChannels.filter((channel) => accessible.has(channel));
+  const rows = allowedOtherChannels.length ? await visibleGoals(creator, undefined, allowedOtherChannels) : [];
+  const others = rows.filter(item => item.platform === "slack" && accessOf(item, creator) !== "owner");
+  const data = await summaryData(creator, others);
+  if (!unified) return { goals: others.map(item => summaryOf(item, creator, data)) };
+
+  const slack = (others.length > 0 || ownRows.length > 0) ? await slackOf(actor.organizationId) : null;
+  const [goals, ownSourceEntries] = await Promise.all([
+    Promise.all(others.map(async (item) =>
+      summaryOf(item, creator, data, {
+        unified: true,
+        accessibleChannels: accessible,
+        slackUrl: slack ? await threadUrl(slack, slackThreadTarget(item.threadId)) : null,
+      }),
+    )),
+    Promise.all(ownRows.map(async (item) => {
+      const origin = originOf(item, true, accessible);
+      const url = slack ? await threadUrl(slack, slackThreadTarget(item.threadId)) : null;
+      return [
+        item.row.id,
+        { app: "slack" as const, ...(origin?.channelName ? { channelName: origin.channelName } : {}), slackUrl: url },
+      ] as const;
+    })),
+  ]);
+  return { goals, ownSources: Object.fromEntries(ownSourceEntries) };
 }
 
 const STAGE: Record<GoalState, number> = { waiting: 0, active: 1, paused: 2, done: 3, stopped: 3 };
@@ -268,14 +333,23 @@ async function creditsOf({ organizationId, id, status, capMicros }: GoalRow, own
 
 /** Build the overview from an allowlist before loading any of the private fields. */
 export async function getGoalForMember(actor: OrgActor, id: string): Promise<GoalDetail | null> {
-  const creator = await creatorOf(actor);
-  const [item] = creator ? await visibleGoals(creator, id, await openChannels(creator, await goalChannels(creator, id))) : [];
+  const [creator, unified] = await Promise.all([creatorOf(actor), isUnifiedGoalsEnabled(actor.organizationId)]);
+  const otherChannels = creator ? await goalChannels(creator, id) : [];
+  const accessible = creator ? await openChannelDetails(creator, otherChannels) : new Map<string, string | null>();
+  const [item] = creator ? await visibleGoals(creator, id, otherChannels.filter((channel) => accessible.has(channel))) : [];
   if (!item) return null;
   const { row, threadId, platform } = item;
   const board: GoalRow["board"] = row.board;
+  let detailChannels = accessible;
+  if (unified && platform === "slack") {
+    const { channelId } = slackThreadTarget(threadId);
+    if (!channelId.startsWith("D") && !detailChannels.has(channelId)) {
+      detailChannels = await openChannelDetails(creator!, [channelId]);
+    }
+  }
   const offer = platform === "web" ? await goalOffer(id) : null;
   const data = await summaryData(creator!, [item], [id]);
-  const summary = summaryOf(item, creator!, data);
+  const summary = summaryOf(item, creator!, data, { unified, accessibleChannels: detailChannels });
   const shared = {
     ...summary, plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
     ...(data.spends ? { credits: await creditsOf(row, summary.mine && platform === "web", data.spends.get(id) ?? BigInt(0)) } : {}),

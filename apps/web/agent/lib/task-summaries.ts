@@ -1,12 +1,10 @@
 import {
-  billingEnabled,
   db,
   memberTimeZone,
   resolveTimeZone,
   TASK_SUMMARY_STATE_PREFIX,
   TASK_SUMMARY_OPT_OUT_PREFIX,
   pauseDepartedCreatorReminders,
-  readCreditUsd,
   scheduleFromColumns,
   tables,
   TASK_SUMMARY_LEFT_NOTICE_PREFIX,
@@ -19,7 +17,6 @@ import { randomUUID } from "node:crypto";
 
 import { isPlaceholderEmail, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { isTaskSummaryEnabled } from "../../lib/feature-flags";
-import { formatCredits } from "../../lib/credits";
 import { emailLocale, shortDay, type Locale } from "../../lib/locale";
 import { bestEffortNotice, sendNotice } from "../../lib/notification-emails";
 import { consoleUrl } from "../../lib/org-link";
@@ -35,13 +32,11 @@ import {
   claimSummaryCheckSlot,
   clearFailureNoticeState,
   DETERMINISTIC_FAIL_STREAK,
-  highWeeklySpend,
   failureInterrupted,
   staggerWeekday,
   isKeepSnoozed,
   isSummaryOptedOut,
   readFailureNoticeState,
-  readReminderWindowSpends,
   readReminderWindowStats,
   recordFailureNoticeDelivered,
   recordKeepSnooze,
@@ -93,8 +88,8 @@ function formatWeeklySlot(locale: Locale, weekday: number, minuteOfDay: number):
 
 type Copy = {
   header: (from: string, to: string) => string;
-  overview: (tasks: number, runs: number, credits: string | null, flagged: number) => string;
-  statsLine: (runs: number, delivered: number, failed: number, reason: string | null, credits: string | null) => string;
+  overview: (tasks: number, runs: number, flagged: number) => string;
+  statsLine: (runs: number, delivered: number, failed: number, reason: string | null) => string;
   unreadNote: (by: string) => string;
   failingWarn: string;
   recommendation: (text: string) => string;
@@ -118,12 +113,10 @@ type Copy = {
 const copy: Record<Locale, Copy> = {
   en: {
     header: (from, to) => `Weekly automation summary (${from} – ${to})`,
-    overview: (tasks, runs, credits, flagged) =>
-      `${tasks} recurring automation${tasks === 1 ? "" : "s"} ran ${runs} time${runs === 1 ? "" : "s"}${credits ? ` and used ${credits} credits` : ""}. ${flagged} need${flagged === 1 ? "s" : ""} your attention:`,
-    statsLine: (runs, delivered, failed, reason, credits) => [
+    overview: (tasks, runs, flagged) =>
+      `${tasks} recurring automation${tasks === 1 ? "" : "s"} ran ${runs} time${runs === 1 ? "" : "s"}. ${flagged} need${flagged === 1 ? "s" : ""} your attention:`,
+    statsLine: (runs, delivered, failed, reason) =>
       `${runs} run${runs === 1 ? "" : "s"} (${delivered} delivered${failed ? `, ${failed} failed${reason ? `: ${reason}` : ""}` : ""})`,
-      credits ? `${credits} credits` : null,
-    ].filter(Boolean).join(" · "),
     unreadNote: (by) => `No recent signs anyone reads this. If I don’t hear back by ${by}, I’ll run it once a week.`,
     failingWarn: "Repeated target or permission failures. After two unanswered summaries over two weeks, it will pause automatically.",
     recommendation: (text) => `Suggestion: ${text}`,
@@ -145,12 +138,10 @@ const copy: Record<Locale, Copy> = {
   },
   zh: {
     header: (from, to) => `上周定时任务小结（${from} – ${to}）`,
-    overview: (tasks, runs, credits, flagged) =>
-      `${tasks} 个重复任务共运行 ${runs} 次${credits ? `，消耗 ${credits} 积分` : ""}，其中 ${flagged} 个建议你看看：`,
-    statsLine: (runs, delivered, failed, reason, credits) => [
+    overview: (tasks, runs, flagged) =>
+      `${tasks} 个重复任务共运行 ${runs} 次，其中 ${flagged} 个建议你看看：`,
+    statsLine: (runs, delivered, failed, reason) =>
       `运行 ${runs} 次（送达 ${delivered} 次${failed ? `，失败 ${failed} 次${reason ? `：${reason}` : ""}` : ""}）`,
-      credits ? `花费 ${credits} 积分` : null,
-    ].filter(Boolean).join(" · "),
     unreadNote: (by) => `近期未检测到有人查看或互动。如果到 ${by} 未收到答复，我会临时降为每周运行一次。`,
     failingWarn: "任务目标或权限持续失效；经两次送达小结且满两周未处理后将自动暂停。",
     recommendation: (text) => `建议：${text}`,
@@ -172,12 +163,10 @@ const copy: Record<Locale, Copy> = {
   },
   "pt-BR": {
     header: (from, to) => `Resumo semanal de automações (${from} – ${to})`,
-    overview: (tasks, runs, credits, flagged) =>
-      `${tasks} automaç${tasks === 1 ? "ão recorrente foi executada" : "ões recorrentes foram executadas"} ${runs} vez${runs === 1 ? "" : "es"}${credits ? ` e usaram ${credits} créditos` : ""}. ${flagged} precisa${flagged === 1 ? "" : "m"} da sua atenção:`,
-    statsLine: (runs, delivered, failed, reason, credits) => [
+    overview: (tasks, runs, flagged) =>
+      `${tasks} automaç${tasks === 1 ? "ão recorrente foi executada" : "ões recorrentes foram executadas"} ${runs} vez${runs === 1 ? "" : "es"}. ${flagged} precisa${flagged === 1 ? "" : "m"} da sua atenção:`,
+    statsLine: (runs, delivered, failed, reason) =>
       `${runs} execuç${runs === 1 ? "ão" : "ões"} (${delivered} entregue${delivered === 1 ? "" : "s"}${failed ? `, ${failed} falha${failed === 1 ? "" : "s"}${reason ? `: ${reason}` : ""}` : ""})`,
-      credits ? `${credits} créditos` : null,
-    ].filter(Boolean).join(" · "),
     unreadNote: (by) => `Sem sinais recentes de leitura. Se eu não tiver resposta até ${by}, vou executá-la uma vez por semana.`,
     failingWarn: "Falhas repetidas de destino ou permissão. Após dois resumos sem resposta em duas semanas, ela será pausada automaticamente.",
     recommendation: (text) => `Sugestão: ${text}`,
@@ -199,12 +188,10 @@ const copy: Record<Locale, Copy> = {
   },
   de: {
     header: (from, to) => `Wöchentliche Aufgaben-Zusammenfassung (${from} – ${to})`,
-    overview: (tasks, runs, credits, flagged) =>
-      `${tasks} wiederkehrende Automatisierung${tasks === 1 ? "" : "en"} lief${tasks === 1 ? "" : "en"} ${runs}-mal${credits ? ` und verbrauchte${tasks === 1 ? "" : "n"} ${credits} Credits` : ""}. ${flagged} sollte${flagged === 1 ? "" : "n"} geprüft werden:`,
-    statsLine: (runs, delivered, failed, reason, credits) => [
+    overview: (tasks, runs, flagged) =>
+      `${tasks} wiederkehrende Automatisierung${tasks === 1 ? "" : "en"} lief${tasks === 1 ? "" : "en"} ${runs}-mal. ${flagged} sollte${flagged === 1 ? "" : "n"} geprüft werden:`,
+    statsLine: (runs, delivered, failed, reason) =>
       `${runs} Durchläufe (${delivered} zugestellt${failed ? `, ${failed} fehlgeschlagen${reason ? `: ${reason}` : ""}` : ""})`,
-      credits ? `${credits} Credits` : null,
-    ].filter(Boolean).join(" · "),
     unreadNote: (by) => `Keine Hinweise darauf, dass jemand die Ergebnisse liest. Wenn ich bis zum ${by} nichts höre, führe ich sie einmal pro Woche aus.`,
     failingWarn: "Wiederholte Ziel- oder Berechtigungsfehler. Nach zwei unbeantworteten Zusammenfassungen innerhalb von zwei Wochen wird sie automatisch pausiert.",
     recommendation: (text) => `Empfehlung: ${text}`,
@@ -233,7 +220,6 @@ type FlaggedItem = {
   reminder: ReminderRow;
   chat: ChatRow | null;
   stats: ReminderWindowStats;
-  spendMicros: bigint;
   flags: SummaryFlagKind[];
   weeklyOption: { weekday: number; minuteOfDay: number; label: string } | null;
   unreadEligible: boolean;
@@ -283,17 +269,14 @@ function buildSlackDigest(input: {
   toLabel: string;
   totalTasks: number;
   totalRuns: number;
-  totalCredits: string | null;
   flagged: readonly FlaggedItem[];
   recommendations: ReadonlyMap<string, string>;
   now: Date;
   timeZone: string;
 }): { text: string; blocks: Record<string, unknown>[] } {
   const labels = copy[input.locale];
-  const metered = billingEnabled();
-  const creditUsd = readCreditUsd();
   const header = labels.header(input.fromLabel, input.toLabel);
-  const overview = labels.overview(input.totalTasks, input.totalRuns, input.totalCredits, input.flagged.length);
+  const overview = labels.overview(input.totalTasks, input.totalRuns, input.flagged.length);
   const shown = input.flagged.slice(0, MAX_FLAGGED_IN_DIGEST);
   const normalCount = Math.max(0, input.totalTasks - input.flagged.length);
   const byDay = (tz: string) => shortDay(weeklyFrom(input.now), tz, input.locale);
@@ -310,13 +293,11 @@ function buildSlackDigest(input: {
     const title = oneLine(item.reminder.title);
     const taskUrl = consoleUrl(`/reminders/${item.reminder.id}`, input.organizationId);
     const titleLink = input.linked ? `<${taskUrl}|${escapeSlackTextChunk(title)}>` : escapeSlackTextChunk(title);
-    const credits = metered ? formatCredits(item.spendMicros, input.locale, creditUsd, { rounding: "nearest" }) : null;
     const stats = labels.statsLine(
       item.stats.windowRuns,
       item.stats.deliveredRuns,
       item.stats.failedRuns,
       item.failingEligible ? reasonLabel(item.stats.latestFailureReason, input.locale) : null,
-      credits,
     );
     const notes: string[] = [];
     if (item.unreadEligible) notes.push(labels.unreadNote(byDay(item.reminder.timeZone)));
@@ -398,16 +379,13 @@ function buildMarkdownDigest(input: {
   toLabel: string;
   totalTasks: number;
   totalRuns: number;
-  totalCredits: string | null;
   flagged: readonly FlaggedItem[];
   recommendations: ReadonlyMap<string, string>;
   now: Date;
 }): { subject: string; markdown: string; paragraphs: string[] } {
   const labels = copy[input.locale];
-  const metered = billingEnabled();
-  const creditUsd = readCreditUsd();
   const header = labels.header(input.fromLabel, input.toLabel);
-  const overview = labels.overview(input.totalTasks, input.totalRuns, input.totalCredits, input.flagged.length);
+  const overview = labels.overview(input.totalTasks, input.totalRuns, input.flagged.length);
   const shown = input.flagged.slice(0, MAX_FLAGGED_IN_DIGEST);
   const normalCount = Math.max(0, input.totalTasks - input.flagged.length);
   const byDay = (tz: string) => shortDay(weeklyFrom(input.now), tz, input.locale);
@@ -418,13 +396,11 @@ function buildMarkdownDigest(input: {
   for (const item of shown) {
     const title = oneLine(item.reminder.title);
     const taskUrl = consoleUrl(`/reminders/${item.reminder.id}`, input.organizationId);
-    const credits = metered ? formatCredits(item.spendMicros, input.locale, creditUsd, { rounding: "nearest" }) : null;
     const stats = labels.statsLine(
       item.stats.windowRuns,
       item.stats.deliveredRuns,
       item.stats.failedRuns,
       item.failingEligible ? reasonLabel(item.stats.latestFailureReason, input.locale) : null,
-      credits,
     );
     const rec = input.recommendations.get(item.reminder.id) ?? "";
     const notes: string[] = [];
@@ -624,7 +600,7 @@ export type RunSummariesResult = {
  * 1. Auto-pause active ordinary tasks whose creator left the team (silent for personal, notify admins for team).
  * 2. Every 7 days per creator (staggered Mon–Fri on first rollout), evaluate active recurring tasks with 0 model calls.
  * 3. Auto-pause tasks with ≥5 consecutive deterministic failures after 2 delivered notices over ≥14 days.
- * 4. If at least 1 task needs attention (failing, strict unread, or high spend), generate AI recommendations
+ * 4. If at least 1 task needs attention (persistent delivery failure or no reader activity), generate AI recommendations
  *    (team-billed, with deterministic fallback) and send ONE bundled digest per creator per team.
  */
 export async function runScheduledTaskSummaries(options: RunSummariesOptions = {}): Promise<RunSummariesResult> {
@@ -703,9 +679,8 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
 
       const reminderIds = reminders.map((r) => r.id);
       const chatIds = [...new Set(reminders.flatMap((r) => (r.chatId ? [r.chatId] : [])))];
-      const [statsMap, spendMap, chats] = await Promise.all([
+      const [statsMap, chats] = await Promise.all([
         readReminderWindowStats(reminderIds, from, now),
-        readReminderWindowSpends(organizationId, reminderIds, from, now),
         chatIds.length
           ? db.query.chat.findMany({
               where: { id: { in: chatIds }, organizationId },
@@ -718,14 +693,11 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
 
       const flagged: FlaggedItem[] = [];
       let totalRuns = 0;
-      let totalMicros = BigInt(0);
 
       for (const reminder of reminders) {
         const stats = statsMap.get(reminder.id)!;
-        const spendMicros = spendMap.get(reminder.id) ?? BigInt(0);
         const chat = reminder.chatId ? (chatById.get(reminder.chatId) ?? null) : null;
         totalRuns += stats.windowRuns;
-        totalMicros += spendMicros;
 
         // Clear stale failure tracking once a task runs cleanly again.
         const snoozed = await isKeepSnoozed(reminder.id, now);
@@ -787,10 +759,6 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
           // If Slack cannot confirm reactions, never label as unread.
         }
 
-        if (billingEnabled() && highWeeklySpend(spendMicros)) {
-          flags.push("high_spend");
-        }
-
         if (!flags.length) continue;
 
         const schedule = scheduleFromColumns(reminder);
@@ -799,7 +767,6 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
           reminder,
           chat,
           stats,
-          spendMicros,
           flags,
           weeklyOption: suggestion ? { ...suggestion, label: formatWeeklySlot(locale, suggestion.weekday, suggestion.minuteOfDay) } : null,
           unreadEligible,
@@ -810,9 +777,8 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
       // Only send when at least one task needs attention (0 model calls otherwise).
       if (!flagged.length) continue;
 
-      // Sort priority: failing first, then unread, then high spend.
-      const rank = (item: FlaggedItem) => (item.failingEligible ? 0 : item.unreadEligible ? 1 : 2);
-      flagged.sort((a, b) => rank(a) - rank(b) || Number(b.spendMicros - a.spendMicros));
+      // Prioritize broken delivery over tasks that may have no readers.
+      flagged.sort((a, b) => Number(b.failingEligible) - Number(a.failingEligible));
 
       const shown = flagged.slice(0, MAX_FLAGGED_IN_DIGEST);
       const digestId = randomUUID();
@@ -826,7 +792,6 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
         failedRuns: item.stats.failedRuns,
         deterministicFailStreak: item.stats.deterministicFailStreak,
         latestFailureReason: item.failingEligible ? reasonLabel(item.stats.latestFailureReason, locale) : null,
-        spendMicros: item.spendMicros,
         weeklyLabel: item.weeklyOption?.label ?? null,
       }));
 
@@ -842,10 +807,9 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
 
       const fromLabel = shortDay(from, timeZone, locale);
       const toLabel = shortDay(now, timeZone, locale);
-      const totalCredits = billingEnabled() ? formatCredits(totalMicros, locale, readCreditUsd(), { rounding: "nearest" }) : null;
       const preferred = await chooseDeliveryChannel(organizationId, shown);
       const to = { organizationId, memberId: member.id, userId };
-      const digest = { organizationId, locale, fromLabel, toLabel, totalTasks: reminders.length, totalRuns, totalCredits, flagged, recommendations, now };
+      const digest = { organizationId, locale, fromLabel, toLabel, totalTasks: reminders.length, totalRuns, flagged, recommendations, now };
       const channel = await deliverToCreator(preferred, member.user, async direct => {
         if (direct === "slack") {
           const linked = !isSlackPlaceholderEmail(member.user.email);

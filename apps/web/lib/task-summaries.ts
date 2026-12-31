@@ -1,9 +1,5 @@
 import {
-  billingEnabled,
-  CHARGE_ROW_ID_PREFIX,
   db,
-  readCreditMarkup,
-  readCreditUsd,
   readParts,
   runOf,
   summarizeTurn,
@@ -19,8 +15,6 @@ import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 import { captureProductEvent } from "./analytics/product-server";
-import { HIGH_SPEND_CREDITS } from "./task-summary-limits";
-import { wholeCredits } from "./credits";
 
 const cache = tables.chatStateCache;
 const target = [cache.keyPrefix, cache.cacheKey];
@@ -39,9 +33,6 @@ const AUTO_PAUSE_NOTICE_COUNT = 2;
 const AUTO_PAUSE_WAIT_DAYS = 14;
 const AUTO_PAUSE_WAIT_MS = AUTO_PAUSE_WAIT_DAYS * DAY;
 
-export function highWeeklySpend(micros: bigint): boolean {
-  return wholeCredits(micros, readCreditUsd()) >= HIGH_SPEND_CREDITS;
-}
 /** Earliest local hour (09:00) for sending weekly summaries so creators are not woken overnight. */
 const SUMMARY_MIN_LOCAL_HOUR = 9;
 
@@ -124,38 +115,6 @@ async function saveSummaryPreference(userId: string, optedOut: boolean) {
     return;
   }
   await db.delete(cache).where(and(eq(cache.keyPrefix, TASK_SUMMARY_OPT_OUT_PREFIX), eq(cache.cacheKey, userId)));
-}
-
-/**
- * Time-windowed marked-up spend per reminderId in `[from, to)` (micro-USD).
- * Mirrors `billing-usage.ts` attribution without reusing unwindowed `goalSpends`.
- */
-export async function readReminderWindowSpends(
-  organizationId: string,
-  reminderIds: readonly string[],
-  from: Date,
-  to: Date,
-): Promise<Map<string, bigint>> {
-  const result = new Map<string, bigint>();
-  if (!reminderIds.length || !billingEnabled()) return result;
-  const rows = await db.execute<{ reminderId: string; totalMicros: string }>(sql`
-    SELECT COALESCE(direct."reminderId", run."reminderId") AS "reminderId",
-           COALESCE(SUM(ROUND(m."costMicrosUsd" * ${readCreditMarkup()}::numeric)), 0)::text AS "totalMicros"
-    FROM message m
-    JOIN message anchor ON anchor.id = m."turnId" AND anchor."organizationId" = m."organizationId"
-    LEFT JOIN reminder_occurrence direct ON direct."messageId" = m.id
-    LEFT JOIN reminder_occurrence run ON run."messageId" = CASE
-      WHEN starts_with(anchor.id, ${CHARGE_ROW_ID_PREFIX}) THEN substr(anchor.id, ${CHARGE_ROW_ID_PREFIX.length + 1})
-      ELSE anchor.id END
-    WHERE m."organizationId" = ${organizationId}
-      AND m.role = 'assistant'
-      AND m."costMicrosUsd" IS NOT NULL
-      AND m."createdAt" >= ${from.toISOString()} AND m."createdAt" < ${to.toISOString()}
-      AND COALESCE(direct."reminderId", run."reminderId") IN (${sql.join(reminderIds.map(id => sql`${id}`), sql`, `)})
-    GROUP BY 1
-  `, "objects");
-  for (const row of rows) result.set(row.reminderId, BigInt(row.totalMicros));
-  return result;
 }
 
 export type ReminderWindowStats = {

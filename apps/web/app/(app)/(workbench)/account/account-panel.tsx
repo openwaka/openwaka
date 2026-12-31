@@ -51,7 +51,6 @@ import { CONSOLE_HOME, DELETE_ACCOUNT_SECTION } from "@/lib/auth/post-auth-desti
 import { billingCopy } from "@/lib/billing-copy";
 import { DEPARTMENTS, DEPARTMENT_NAME, isDepartment } from "@/lib/departments";
 import { LoadError, useOrgResource } from "@/lib/org-data";
-import { HIGH_SPEND_CREDITS } from "@/lib/task-summary-limits";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { isLocale, LOCALES, LOCALE_LABELS, type Locale } from "@/lib/locale";
 import { canonicalTimeZone, looksLikeIana, timeZoneOptions } from "@/lib/time-zone";
@@ -430,7 +429,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
             <div id="task-summaries" className="scroll-mt-16 md:scroll-mt-0">
               <SwitchRow
                 label={t("accountTaskSummary")}
-                hint={t("accountTaskSummaryHint", { limit: HIGH_SPEND_CREDITS.toLocaleString(locale) })}
+                hint={t("accountTaskSummaryHint")}
                 checked={summaryEnabled}
                 disabled={savingSummary}
                 onChange={(next) => void onToggleTaskSummary(next)}

@@ -1327,7 +1327,7 @@
   "accountTimeZone": "Zeitzone",
   "accountTimeZoneHint": "Automatisierungen und die aktuelle Uhrzeit, die Waka verwendet, folgen dieser Zeitzone. Eine neue Automatisierung behält die Zeitzone, in der sie erstellt wurde.",
   "accountTaskSummary": "Wöchentliche Aufgaben-Zusammenfassungen",
-  "accountTaskSummaryHint": "Nur bei wiederholten Fehlern, ausbleibenden Reaktionen oder einem Verbrauch von mindestens {limit} Credits pro Aufgabe in sieben Tagen. KI-Tipps kosten bis zu 16 Team-Credits pro Zusammenfassung.",
+  "accountTaskSummaryHint": "Bei wiederholten Zustellfehlern oder häufigen Berichten ohne Reaktion erhalten Sie eine private Nachricht mit Lösungsvorschlägen. KI-Tipps kosten bis zu 16 Team-Credits pro Zusammenfassung.",
   "accountTaskSummaryEnabled": "Wöchentliche Aufgaben-Zusammenfassungen aktiviert",
   "accountTaskSummaryDisabled": "Wöchentliche Aufgaben-Zusammenfassungen deaktiviert",
   "accountTaskSummaryError": "Einstellung für wöchentliche Zusammenfassungen konnte nicht gespeichert werden",

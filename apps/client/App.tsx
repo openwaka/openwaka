@@ -34,6 +34,7 @@ import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { hearFromServer } from "./src/push";
 import { createRequests } from "./src/requests";
 import { createRoom } from "./src/room";
+import { forgetShared } from "./src/saving";
 import { SearchPanel } from "./src/search";
 import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token, webPage, whileOpen } from "./src/session";
 import { createSetup, FirstUpdateRow, SetupPage } from "./src/setup";
@@ -45,12 +46,16 @@ import { createTasks, TasksPage } from "./src/tasks";
 import { ToolsPage } from "./src/tools";
 import { Cta, Mark, NoInternet, barred, buttonsOverPage, TOP, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
+import { createVisit, FilesPage, folderName, PicturePage, type OpenPicture, type Visit } from "./src/workspace-files";
 import { keepWritten, wrote } from "./src/written";
 
 type Route =
   | { name: "home" | "chat" | "activity" | "goals" | "tasks" | "team" | "tools" | "apps" | "docs" | "skills" | "account" | "computer" | "setup" | "admin" }
   | { name: "job"; job: OpenJob }
   | { name: "doc"; doc: Doc }
+  /** Each open folder is a page over the one that it is in. All pages of a visit share what they have read. */
+  | { name: "files"; visit?: Visit; folder?: string }
+  | { name: "picture"; visit: Visit; picture: OpenPicture }
   /** `first` greets a new member, who has nowhere to go back to. */
   | { name: "updates"; first?: boolean }
   | { name: "update"; update: FirstUpdate }
@@ -84,6 +89,9 @@ function Shell() {
   keepWritten(kept, drafts);
   const nav = createNavStack<Route>([HOME]);
   cleanup(forgetDocs);
+  // The app may have been closed before it could.
+  void forgetShared();
+  cleanup(() => void forgetShared());
   const sheet = signal<"new" | "account" | "search" | null>(null);
   void apps.load();
   void connectors.load();
@@ -276,6 +284,20 @@ function Shell() {
       case "job": return <JobPage job={route.job} jobs={jobs} acts={acts} requests={requests} kept={kept} drafts={drafts} inSlack={inSlack()} canPost={canPost()} chatIn={apps.chatIn} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} onNew={newChat} onGone={home} />;
       case "doc": return <DocPage doc={route.doc} back={back(wide() && nav.routes().at(-2)?.name === "docs" ? t("docs.title") : t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
       case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
+      case "files": {
+        const visit = route.visit ??= createVisit();
+        const above = route.folder?.split("/").slice(0, -1).join("/");
+        return (
+          <FilesPage
+            visit={visit} folder={route.folder ?? ""}
+            back={back(above === undefined ? undefined : folderName(above))}
+            onOpen={(folder) => nav.push({ name: "files", visit, folder })}
+            onUp={(folder) => nav.setRoutes(nav.routes().slice(0, nav.routes().findIndex((at) => at.name === "files" && (at.folder ?? "") === folder) + 1))}
+            onPicture={(picture) => nav.push({ name: "picture", visit, picture })}
+          />
+        );
+      }
+      case "picture": return <PicturePage visit={route.visit} picture={route.picture} back={back(folderName(route.picture.folder)) ?? { label: t("common.back"), onPress: home }} />;
       case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} jobs={jobs} onJob={(job) => open({ name: "job", job })} banner={choosing() ? <FirstUpdateRow tools={connectors.mine().filter(({ accounts }) => accounts.active).length} onPress={() => nav.setRoutes([HOME, { name: "updates", first: true }])} /> : undefined} />;
       case "apps": return <ChatAppsPage back={back()} apps={apps} />;
       case "computer": return <ComputerPage back={back()} />;
@@ -378,7 +400,7 @@ const WORDS: Record<string, () => string> = {
 };
 
 /** What the sidebar marks as open: a conversation, or the page that a deeper one belongs to. */
-const PARENT: Partial<Record<Route["name"], Route["name"]>> = { doc: "docs", updates: "tasks", update: "tasks", admin: "apps", invite: "team" };
+const PARENT: Partial<Record<Route["name"], Route["name"]>> = { doc: "docs", picture: "files", updates: "tasks", update: "tasks", admin: "apps", invite: "team" };
 const sideOf = (route: Route) => route.name === "job" ? route.job.id : PARENT[route.name] ?? route.name;
 const inSettings = (route: Route) => route.name === "invite" ? !route.begins : ["team", "account", "computer"].includes(route.name);
 

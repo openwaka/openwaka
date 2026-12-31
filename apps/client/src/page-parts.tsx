@@ -7,6 +7,7 @@ import {
 
 import arrowUpRight from "../assets/arrow-up-right.svg";
 import calendarDays from "../assets/calendar-days.svg";
+import download from "../assets/download.svg";
 import ellipsis from "../assets/ellipsis.svg";
 import play from "../assets/play.svg";
 import target from "../assets/target.svg";
@@ -14,7 +15,7 @@ import { android, Cta, dense, DialogScroll, Icon, Option, OptionGroup, Options, 
 
 /** What the pages with scheduled tasks, activity and goals put together from the component library. */
 
-const ICONS = { arrowUpRight, calendarDays, ellipsis, play, target };
+const ICONS = { arrowUpRight, calendarDays, download, ellipsis, play, target };
 export type PartIconName = IconName | keyof typeof ICONS;
 
 /** An icon of the app's set, or one that only these pages use. */

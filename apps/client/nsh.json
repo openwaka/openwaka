@@ -9,7 +9,7 @@
   },
   "schemes": ["waka", "setall"],
   "singleInstance": true,
-  "dependencies": { "nsh-extra": { "version": "^0.11.1", "features": ["push", "camera", "share"], "targets": ["ios", "android"] }, "nsh-ui": "^0.2.1" },
+  "dependencies": { "nsh-extra": { "version": "^0.12.0", "features": ["push", "camera", "share"], "targets": ["ios", "android"] }, "nsh-ui": "^0.2.1" },
   "android": { "permissions": ["MODIFY_AUDIO_SETTINGS"] },
   "ios": {
     "infoPlist": {

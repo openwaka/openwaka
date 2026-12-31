@@ -186,13 +186,17 @@ describe("org admin role and active organization", () => {
 
     setSessionResolverForTests(async () => multi);
     setActiveOrgResolverForTests(async () => late);
-    t.mock.property(process, "env", { ...process.env, FLAGS: "", WAKA_FLAG_UNIFIED_GOALS: "" });
-    const workbench = async () => contextOf(await resolveMeContext(new Request("http://localhost/api/me/context?unifiedGoals=1")));
+    t.mock.property(process, "env", { ...process.env, FLAGS: "", WAKA_FLAG_UNIFIED_GOALS: "", WAKA_FLAG_PLUGIN_PREVIEW: "" });
+    const workbench = async () => contextOf(await resolveMeContext(new Request("http://localhost/api/me/context?unifiedGoals=1&pluginPreview=1")));
     assert.equal((await workbench()).unifiedGoals, undefined, "off by default");
+    assert.equal((await workbench()).pluginPreview, undefined);
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = late;
+    assert.equal((await workbench()).pluginPreview, true);
     process.env.WAKA_FLAG_UNIFIED_GOALS = late;
     assert.equal((await workbench()).unifiedGoals, true);
     const active = contextOf(await resolveMeContext(new Request("http://localhost/api/me/context")));
     assert.equal("unifiedGoals" in active, false, "older clients do not request the field");
+    assert.equal("pluginPreview" in active, false, "older clients do not request the directory label");
     assert.equal(active.orgId, late);
     assert.equal(active.role, "admin");
     assert.deepEqual(
@@ -202,6 +206,7 @@ describe("org admin role and active organization", () => {
 
     setActiveOrgResolverForTests(async () => "not-a-member");
     assert.equal((await workbench()).unifiedGoals, undefined, "the fallback team is outside the rollout");
+    assert.equal((await workbench()).pluginPreview, undefined, "a team switch drops the directory label");
     const fallback = contextOf(await resolveMeContext(new Request("http://localhost/api/me/context")));
     assert.equal(fallback.orgId, early);
     assert.equal(fallback.role, "member");

@@ -12,6 +12,7 @@ import { ArrowUp, CalendarClock, Check, ChevronDown, CircleAlert, Paperclip, Squ
 import "streamdown/styles.css";
 
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
+import { useStickToBottomContext } from "use-stick-to-bottom";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
 import type { ChatHistory as WebHistory } from "@waka/protocol/api";
@@ -134,6 +135,8 @@ export type ChatPlace = {
   colleague: (message: UIMessage) => boolean;
   /** Why nothing can be sent now, in place of the message box. */
   closed?: string | null;
+  /** Docked in a side panel, so its composer does not move page-level bottom toasts over the panel. */
+  docked?: boolean;
   /** Lays the conversation out. Defined outside any component, so its state lives as long as the conversation. */
   Layout: React.ComponentType<ChatParts>;
 };
@@ -1063,7 +1066,7 @@ function ChatConversation({ initialMessages, initialCard, initialRunning, chatAp
       }}
       onRemove={attachments.remove} onRetry={attachments.retry} />
   );
-  const room = useComposerRoom(active, matches.length > 0);
+  const room = useComposerRoom(active && !place?.docked, matches.length > 0);
   // The text is back in the box. One that the member had begun there meanwhile is another one, and what was not sent stands above it.
   const retry = !running && !stopping && !attachments.blocked && !rejected.length && (draft.trim() || attachments.files.length) ? () => send() : undefined;
   const composer = closed ? (
@@ -1176,6 +1179,7 @@ function ChatConversation({ initialMessages, initialCard, initialRunning, chatAp
                   return;
                 }
                 if (matches.length && event.key === "Escape") {
+                  event.preventDefault();
                   setDismissed(true);
                   return;
                 }
@@ -1367,7 +1371,7 @@ function MessageFoot({ text, at, own = false }: { text: string; at?: string; own
  * The conversation itself, drawn the same wherever one stands: Waka's words and cards, what people wrote and clicked, and what
  * Waka does right now.
  */
-export function ChatMessages({ surface, column, sentAt, label, messages, prompts, waiting, progress, pending, writing, browser, sending, stopped, unanswered, failedLast, askAgain, track, choose, bubble, before, onScroll, children }:
+export function ChatMessages({ surface, column, sentAt, label, messages, prompts, waiting, progress, pending, writing, browser, sending, stopped, unanswered, failedLast, askAgain, track, choose, bubble, before, onScroll, highlightedMessageId = null, focusMessageNonce = 0, children }:
   Partial<ChatParts> & Pick<ChatParts, "messages" | "prompts"> & {
     surface: "chat" | "goal";
     /** The classes of the column the messages stand in, when the whole width scrolls. */
@@ -1379,6 +1383,10 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
     /** What stands above the message at this index. One index further, what follows the last. */
     before?: (index: number) => React.ReactNode;
     onScroll?: React.UIEventHandler<HTMLElement>;
+    /** Highlights and scrolls to one message (for example a waiting question opened from a goal modal or Activity). */
+    highlightedMessageId?: string | null;
+    /** Incremented when the caller explicitly requests re-scrolling to `highlightedMessageId`. */
+    focusMessageNonce?: number;
     /** What stands below everything else, in line with Waka's words. */
     children?: React.ReactNode;
   }) {
@@ -1390,8 +1398,9 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
   const paused = chat ? pauses(times, now, timeZone) : [];
   const stoppedUnder = stopped?.size ? stoppedLines(messages, stopped, textOf) : null;
   return (
-    <Conversation className="min-h-0 flex-1 outline-hidden" initial={chat ? "instant" : "smooth"} aria-label={label} tabIndex={label ? -1 : undefined} onScrollCapture={onScroll}>
-      <ConversationContent className={cn("gap-7 pb-10", chat ? "pt-8" : "px-0 pt-4 md:px-2", column)}>
+    <Conversation className="min-h-0 flex-1 outline-hidden" initial={highlightedMessageId || chat ? "instant" : "smooth"} aria-label={label} tabIndex={label ? -1 : undefined} onScrollCapture={onScroll}>
+      <ScrollToHighlightedMessage messageId={highlightedMessageId} nonce={focusMessageNonce} />
+      <ConversationContent className={cn("gap-7 pb-10", chat ? "pt-8" : column ? "pt-4" : "px-0 pt-4 md:px-2", column)}>
         {messages.map((message, index) => {
           const at = times[index];
           const above = before?.(index) ?? (paused[index] && at ? (
@@ -1402,11 +1411,21 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
           const click = message.role === "user" ? parseClickMessage(textOf(message)) : null;
           // The card shows what was clicked. A prompt that is no longer a card gets a line under it, as does what someone else chose.
           const card = click && prompts.find(item => item?.selectedLabel && encodeURIComponent(promptInteraction(item.prompt) ?? "") === click.interactionId);
+          const highlighted = Boolean(highlightedMessageId && message.id === highlightedMessageId);
           return (
             <React.Fragment key={message.id}>
               {above}
               {message.role === "assistant" ? (
-                <div className={cn("is-assistant flex gap-3.5", chat && "group/message")} ref={track?.(message.id)}>
+                <div
+                  data-message-id={message.id}
+                  data-highlighted={highlighted ? "true" : undefined}
+                  className={cn(
+                    "is-assistant flex gap-3.5 transition-colors duration-200",
+                    chat && "group/message",
+                    highlighted && "rounded-xl bg-primary/5 px-3 py-3",
+                  )}
+                  ref={track?.(message.id)}
+                >
                   <AssistantAvatar className={chat ? "flex size-7" : undefined} />
                   <AssistantText
                     messageId={message.id}
@@ -1466,6 +1485,22 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
 }
 
 const SEND_BUTTON = "flex h-9 items-center justify-center bg-primary text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:bg-muted disabled:text-subtle-foreground";
+
+/** Scroll a highlighted message into view once loaded, pausing StickToBottom so it is not pulled back to the end. */
+function ScrollToHighlightedMessage({ messageId, nonce }: { messageId: string | null; nonce: number }) {
+  const { scrollRef, stopScroll } = useStickToBottomContext();
+  React.useEffect(() => {
+    if (!messageId) return;
+    const root = scrollRef.current;
+    if (!root) return;
+    const target = root.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`);
+    if (!target) return;
+    stopScroll();
+    const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+  }, [messageId, nonce, scrollRef, stopScroll]);
+  return null;
+}
 
 /** The other half of Send while Waka answers: what becomes of the message. Choosing sends it, and the next one goes the same way. */
 function SendWhen({ mode, disabled, onChoose }: { mode: SendMode; disabled: boolean; onChoose: (mode: SendMode) => void }) {
@@ -1724,6 +1759,8 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
   const wasStreaming = React.useRef(false);
   const previousInterval = React.useRef(interval);
   const wasActive = React.useRef(active);
+  /** A reply ended and its end is not read yet. Leaving the conversation stops a read, and the next one makes up for it. */
+  const unread = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
@@ -1733,6 +1770,7 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
     const finished = wasStreaming.current && !streaming;
     const finishedFollowUp = finished && approvalFollowUp.current && approvalFollowUp.current === replied.current;
     wasStreaming.current = streaming;
+    if (finished && (listed || elsewhere)) unread.current = true;
     const returned = active && !wasActive.current;
     wasActive.current = active;
     if (!begun || (streaming && !interrupted.length)) return;
@@ -1758,13 +1796,16 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
       if (controller.signal.aborted) return;
       // Read before the reply on this page was saved: it would take that reply away.
       if (saving && history?.pending?.includes(saving) && rereads-- > 0) retry = window.setTimeout(() => void refresh(), 1_000);
-      else if (latest.current === shown) apply(history);
+      else if (latest.current === shown) {
+        if (history) unread.current = false;
+        apply(history);
+      }
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     // A background reply can arrive with the final status, after the last history read.
     const ended = previousInterval.current > 0 && !interval;
     previousInterval.current = interval;
-    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || (finished && (listed || elsewhere))) void refresh();
+    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || unread.current) void refresh();
     deferred.current = streaming;
     const stop = () => {
       controller.abort();

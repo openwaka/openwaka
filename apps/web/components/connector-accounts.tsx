@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { localePrefix } from "@/i18n/routing";
 import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ConnectorAccessForm, SharedWithYou, teammateName } from "./connector-access";
+import { AppSkills, PluginExamples } from "./plugin-examples";
+import { useWorkbenchOrg } from "./workbench-state";
 import { ToolPolicyTable } from "./tool-policy-table";
 import { ConnectorOAuthSettings } from "@/components/connector-oauth-settings";
 import { EmptyState } from "@/components/empty-state";
@@ -21,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { type AccountRow, authMarks, confirmOauthReturn, ConnectDialog, FormFailure, loadServiceAccounts, SectionCount, type ServiceAccountsBody, ServiceIcon, takeOauthReturn } from "@/components/connector-shared";
+import { useConnectorBreadcrumbs, type AccountRow, authMarks, confirmOauthReturn, ConnectDialog, FormFailure, loadServiceAccounts, SectionCount, type ServiceAccountsBody, ServiceIcon, takeOauthReturn } from "@/components/connector-shared";
 import {
   connectorToolsUrl,
   disconnectConnectorAccount,
@@ -128,8 +130,10 @@ type DialogState = { mode: "add" } | { mode: "reconnect"; account: AccountRow } 
 
 /** List visible accounts by scope at /connector/[service], newest first within each scope. */
 export function ConnectorServiceView({ service }: { service: string }) {
+  const directory = useConnectorBreadcrumbs();
   const { organizationId } = useDemo();
   const { t } = useLocale();
+  const { pluginPreview } = useWorkbenchOrg();
   const { body, error, reload } = useServiceAccounts(service);
   const needsAdmin = body?.service.modes.includes("setup_required") && body.service.oauthSetup?.configurable && !body.canManage;
   const admin = useTeamAdmin(needsAdmin ? organizationId : null);
@@ -162,7 +166,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
   if (!body) {
     return (
       <div className="w-full space-y-6">
-        <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }]} />
+        <Breadcrumb items={directory} />
         {error ? <PageLoadError error={error} onRetry={reload} /> : <PageSkeleton />}
       </div>
     );
@@ -174,7 +178,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
 
   return (
     <div className="w-full space-y-8">
-      <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }]} current={card.displayName} />
+      <Breadcrumb items={directory} current={card.displayName} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <ServiceIcon name={card.displayName} url={card.iconUrl} className="size-12" />
@@ -223,6 +227,18 @@ export function ConnectorServiceView({ service }: { service: string }) {
             modes={card.modes}
             onReconnect={(account) => setDialog({ mode: "reconnect", account })}
           />
+          {pluginPreview && organizationId && !error && <>
+            {connectable && !!body.accounts.length && !body.accounts.some(account => account.scope === "personal" && account.isOwner) &&
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed p-4 text-sm">
+                <p className="text-muted-foreground">{t("pluginPersonalNote")}</p>
+                <Button variant="outline" size="sm" onClick={() => setDialog({ mode: "add" })}>
+                  <Plus />{t("pluginAddPrivate")}
+                </Button>
+              </div>}
+            {body.accounts.some(account => account.status === "active") &&
+              <PluginExamples orgId={organizationId} service={service} watch={body.appEventsAvailable && !watchOffer} />}
+            <AppSkills orgId={organizationId} service={service} />
+          </>}
         </TabsContent>
         {body.canManage && body.oauthSettings ? <TabsContent value="settings">
           <ConnectorOAuthSettings organizationId={organizationId} key={service} service={service} settings={body.oauthSettings} onRefresh={reload} onSaved={(connect) => {
@@ -415,7 +431,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   useOauthReturn(service, body?.service.displayName ?? null, reload);
 
   const crumbs = [
-    { href: "/connector", label: t("connectorTitle") },
+    ...useConnectorBreadcrumbs(),
     { href: `/connector/${encodeURIComponent(service)}`, label: body?.service.displayName ?? service },
   ];
   if (!body) {

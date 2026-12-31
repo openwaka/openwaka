@@ -13,7 +13,7 @@ Na maioria das plataformas de redes sociais e anúncios, um admin faz login para
 
 ## Disponibilidade e pré-requisitos
 
-Tudo é configurado na página "Integrações" do console web da Setall. Os serviços conectados só funcionam se a sua instalação tiver o catálogo de integrações configurado. Se não tiver, a página "Integrações" mostra "O catálogo de integrações não está configurado nesta implantação" e a Setall não consegue usar nenhum serviço. Servidores MCP e [APIs personalizadas](custom-integrations.md) continuam funcionando sem ele.
+Tudo é configurado na página "Integrações" do console web da Setall. Os serviços conectados só funcionam se a sua instalação tiver o catálogo de integrações configurado. Se não tiver, a página "Integrações" mostra "O catálogo de integrações não está configurado nesta implantação". Servidores MCP e [APIs personalizadas](custom-integrations.md) continuam funcionando sem ele.
 
 Qualquer membro pode conectar uma conta privada ou uma para toda a equipe, e compartilhar a privada depois. Você gerencia as contas que conecta. Admins gerenciam todas as contas da equipe. Veja [Contas privadas, compartilhadas e da equipe](connected-accounts.md).
 
@@ -22,6 +22,10 @@ Qualquer membro pode conectar uma conta privada ou uma para toda a equipe, e com
 Se a [habilidade](skills.md) listar o serviço, você também pode selecionar **Conectar** nos detalhes dela. Se o acesso a uma conta de rede social expirar, o administrador pode selecionar **Reconectar**. Se houver várias contas com acesso expirado, escolha uma delas primeiro.
 
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
+
+Na prévia, a equipe vê **Plugins** em vez de **Integrações**. **Adicionados** mostra os plugins instalados, as contas disponíveis para você e as conexões que precisam de atenção. Em **Mais plugins**, abra um cartão para ver ferramentas e habilidades. Um administrador pode instalar. Os outros membros podem pedir a instalação. Busque pelo nome ou serviço e limpe a busca para ver tudo de novo.
+
+Você pode enviar um pedido de instalação por e-mail ou copiar o link do plugin sem enviar nada. A página do app mostra as habilidades que indicam esse app, sem definir uma conta específica. Contas de redes sociais e de anúncios são distintas. Cada exemplo abre um rascunho em outra aba para você editar e enviar.
 
 1. Em Integrações no console, busque por nome ou filtre por categoria. Populares mostra primeiro os serviços mais usados; também dá para ordenar por nome. Role a página para ver mais. Serviços em uso ficam em Conectados.
 2. Abra o serviço, escolha Adicionar conta, dê um nome e escolha acesso privado ou para a equipe.

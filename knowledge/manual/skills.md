@@ -40,27 +40,29 @@ Built-in skills start enabled.
 
 Research requires Setall's paid web data service. With email connected, the lead finder and influencer skills can draft outreach and send it after confirmation.
 
-Anyone can browse and download ZIPs on Skills. Only admins can manage team skills or switch built-ins on or off there or [in chat](change-settings-in-chat.md). At the file limit, free a slot before turning a skill off.
+Browse and download ZIPs in Skills. Only admins manage team skills or toggle built-ins here or [in chat](change-settings-in-chat.md). Turning a skill off needs a free file slot.
 
 ## How to use it
 
-In any skill, even right after import, choose **Accounts for this skill → Connect** now or later. Only usable accounts show as connected. Ask an admin for ad or social accounts. Unknown names have no link.
+Choose **Accounts for this skill → Connect** after import or later. Only usable accounts show as connected. Ask admins for ad or social accounts. Unknown names have no link.
 
-Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. Setall may silently shorten long notes and active team skills overnight, using credits if billing is on.
+In plugin preview, filter by source or search file paths. Plugin skills open their plugin. Admins can teach or upload via **Add skill**. Read counts appear beside recent team skills for admins. Outside preview, see Skill usage.
 
-Only you can see **Skills → My preferences** for your team. Ask Setall privately to forget a [personal memory](memory.md). Choose **Edit** to change profile notes in Profile → Personal context.
+In web chat /usage shows team credits. Setall may silently shorten long notes and active team skills overnight, using credits if billing is on.
 
-Start with a command like "/xlsx clean up this sheet". In Slack, including DMs, mention Setall first.
+**Skills → My preferences** is private. Ask Setall privately to forget a [memory](memory.md). **Edit** opens Profile → Personal context.
 
-Admins can create, edit, remove or install team skills in chat or import a ZIP, folder or public GitHub repository on Skills.
+Try “/xlsx clean up this sheet”. In Slack, even in DMs, mention Setall first.
 
-Admins can read SKILL.md in a plugin preview. Sign in to services after installing or later from the plugin page.
+Admins manage team skills only in verified internal chats. Automated tasks cannot edit them. Import ZIPs, folders or public GitHub repos in Skills.
+
+Admins can preview SKILL.md. Sign in after installing or later on the plugin page. Plugin details list each app once per account type (social or ad). Examples open unsent drafts.
 
 Teach Setall with a screen recording in web chat, a Slack DM or a channel thread mentioning Setall. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Setall to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
 
-Admins customize built-ins by editing a renamed team copy. A same-name team skill overrides the built-in.
+Admins edit renamed copies of built-ins. A same-name team skill overrides the built-in.
 
-Admins can ask in chat, “Turn off our weekly-brief team skill.” Specify team or built-in if names overlap.
+Admins can ask “Turn off our weekly-brief team skill.” Specify team or built-in for duplicates.
 
 ## Limits and boundaries
 

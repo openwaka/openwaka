@@ -17,7 +17,7 @@ Setall checks inputs and uses accounts you can access in shops, ad networks and 
 
 ## Availability and prerequisites
 
-Open Integrations in the web console. If you see "The integration catalog isn't set up on this deployment", catalog services are unavailable. Custom MCP servers and [custom REST APIs](custom-integrations.md) still work without it.
+If the web console says "The integration catalog isn't set up on this deployment", custom MCP servers and [custom REST APIs](custom-integrations.md) still work.
 
 Any member can connect a private or team account and share a private one later. Manage accounts you connect. Admins manage all team accounts. See [Private, shared and team accounts](connected-accounts.md).
 
@@ -27,13 +27,12 @@ Choose **Connect** on a [skill](skills.md). Admins can **Reconnect** expired soc
 
 Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 
-1. In Integrations, search for the service or pick a category, such as Finance. Sort by popularity or name. Services you already use appear under Connected.
-2. Open the service and choose Add account. Pick who can use it (only you or the whole team) and name it.
-3. Choose a connection method:
-   - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.
-   - API key: paste a key from the service.
-   - Enter the credentials the service asks for.
-4. Ask Setall in web chat, for example “Check yesterday’s orders in our shop.” After you add an account for an app such as Gmail or Notion, the page suggests events Setall can [watch for](event-triggers.md). Choose one to edit and send in web chat. In chat, Setall may offer this once.
+1. Search Integrations by name or category. Sort by popularity or name. Connected lists your services. Preview teams see **Plugins** and **Added**. Admins install plugins. Members can email a request or **Copy link** without sending it.
+2. Choose **Add account**, pick private or team access and name the account.
+3. Approve access in the service window (use the link if blocked), paste an API key or enter the requested credentials.
+4. Ask Setall in web chat, for example “Check yesterday’s orders.” After connecting Gmail or Notion, pick an event to [watch for](event-triggers.md), edit the draft and send it. Chat may offer this once.
+
+In preview, apps list skills that use them. Social and ad accounts are separate. Pick an account when asked. Examples open in a new tab to edit and send.
 
 If the service rejects your credentials and explains why, only you see the reason.
 

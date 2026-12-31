@@ -23,6 +23,8 @@ import { MemberTemplates } from "@/components/automation-templates";
 import { eventRoot } from "@/components/event-form-fields";
 import { GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
 import { goalEnded } from "@/components/goal-parts";
+import { GoalSideChat } from "@/components/goal-side-chat";
+import { useSideChatSplit } from "@/components/side-chat-shell";
 import { useNow } from "@/hooks/use-now";
 import { EmptyState } from "@/components/empty-state";
 import { PageLoadError, SearchInput } from "@/components/page-header";
@@ -62,6 +64,7 @@ import {
   buildUnifiedGoals,
   evaluateCheckboxClick,
   filterTeamGoals,
+  isWebOriginatedGoal,
   onceIsUpcoming,
   resolveModalReturnRowKeys,
   teamOwners,
@@ -106,7 +109,12 @@ function UnifiedGoalsContent() {
   const openGoalId = searchParams.get("goal");
   const openTaskId = searchParams.get("task");
   const openRunId = searchParams.get("run");
+  const openChatGoalId = searchParams.get("chat");
+  const focusWaiting = searchParams.get("focus") === "waiting";
   const newGoalHighlight = searchParams.get("new");
+  const splitSideChat = useSideChatSplit();
+  const splitChatOpen = Boolean(openChatGoalId) && splitSideChat;
+  const [chatFocusNonce, setChatFocusNonce] = React.useState(0);
 
   // Track optimistic status overrides (ST5) so checkbox toggles take effect immediately.
   const [statusOverrides, setStatusOverrides] = React.useState<Record<string, UnifiedGoalStatus>>({});
@@ -126,13 +134,17 @@ function UnifiedGoalsContent() {
   const [templateCategory, setTemplateCategory] = React.useState<AutomationTemplate["category"] | null>(null);
   const [handoverBusy, setHandoverBusy] = React.useState(false);
 
-  // Focus restoration when closing a modal (Esc / click outside / X), including after reload or direct URL open.
+  // Focus restoration when closing a modal or side chat (Esc / click outside / X), including after reload or direct URL open.
   const lastRowRef = React.useRef<HTMLElement | null>(null);
   const lastRowKeyRef = React.useRef<string | null>(null);
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const activeTabRef = React.useRef<HTMLButtonElement | null>(null);
   const pendingFocusRef = React.useRef<{ trigger: HTMLElement | null; keys: string[] } | null>(null);
   const wasModalOpenRef = React.useRef(false);
+  const lastChatTriggerRef = React.useRef<HTMLElement | null>(null);
+  const lastChatRowKeyRef = React.useRef<string | null>(null);
+  const pendingChatFocusRef = React.useRef<{ trigger: HTMLElement | null; keys: string[] } | null>(null);
+  const wasChatOpenRef = React.useRef(false);
   // Prevent a rapid double-click on a checkbox from also toggling the next row that slides under the cursor.
   const lastCheckboxClickRef = React.useRef<CheckboxClickRecord>(null);
   const inFlightToggleKeysRef = React.useRef<Set<string>>(new Set());
@@ -278,6 +290,39 @@ function UnifiedGoalsContent() {
     }, "replace");
   }, [allUnifiedItems, openGoalId, openTaskId, resolveFocusElement, setUrlParams]);
 
+  const openSideChat = React.useCallback(
+    (
+      goalId: string,
+      options?: { focusWaiting?: boolean; trigger?: HTMLElement | null; rowKey?: string | null },
+    ) => {
+      if (options?.trigger !== undefined) lastChatTriggerRef.current = options.trigger;
+      if (options?.rowKey !== undefined) lastChatRowKeyRef.current = options.rowKey;
+      else lastChatRowKeyRef.current = `goal:${goalId}`;
+      if (options?.focusWaiting) setChatFocusNonce((n) => n + 1);
+      setUrlParams((params) => {
+        params.set("chat", goalId);
+        if (options?.focusWaiting) params.set("focus", "waiting");
+        else params.delete("focus");
+      }, "push");
+    },
+    [setUrlParams],
+  );
+
+  const closeSideChat = React.useCallback(() => {
+    const keys = lastChatRowKeyRef.current
+      ? [lastChatRowKeyRef.current]
+      : openChatGoalId
+        ? [`goal:${openChatGoalId}`]
+        : [];
+    pendingChatFocusRef.current = { trigger: lastChatTriggerRef.current, keys };
+    lastChatTriggerRef.current = null;
+    lastChatRowKeyRef.current = null;
+    setUrlParams((params) => {
+      params.delete("chat");
+      params.delete("focus");
+    }, "replace");
+  }, [openChatGoalId, setUrlParams]);
+
   // Keep modal return focus synced while open, and restore focus after the Dialog unmounts and clears inert.
   React.useEffect(() => {
     const isOpen = Boolean(openGoalId || openTaskId);
@@ -304,6 +349,29 @@ function UnifiedGoalsContent() {
     }
     wasModalOpenRef.current = isOpen;
   }, [allUnifiedItems, openGoalId, openTaskId, resolveFocusElement]);
+
+  // Restore focus when closing the side chat: back into the open detail modal if one sits underneath,
+  // otherwise back to the originating goal row (C2 / E8).
+  React.useEffect(() => {
+    const isOpen = Boolean(openChatGoalId);
+    if (isOpen) {
+      const keys = lastChatRowKeyRef.current ? [lastChatRowKeyRef.current] : [`goal:${openChatGoalId}`];
+      pendingChatFocusRef.current = { trigger: lastChatTriggerRef.current, keys };
+    } else if (wasChatOpenRef.current) {
+      const pending = pendingChatFocusRef.current;
+      pendingChatFocusRef.current = null;
+      lastChatTriggerRef.current = null;
+      lastChatRowKeyRef.current = null;
+      if (openGoalId || openTaskId) {
+        const dialog = document.querySelector<HTMLElement>('[data-slot="dialog-content"][data-open]:not([data-side-chat-underlay="true"])');
+        const target = dialog?.querySelector<HTMLElement>("[data-goal-discuss-button]") ?? dialog;
+        target?.focus({ preventScroll: true });
+      } else if (pending) {
+        resolveFocusElement(pending.trigger, pending.keys)?.focus();
+      }
+    }
+    wasChatOpenRef.current = isOpen;
+  }, [openChatGoalId, openGoalId, openTaskId, resolveFocusElement]);
 
   const switchTab = (tab: "mine" | "team") => {
     setUrlParams((params) => {
@@ -560,9 +628,28 @@ function UnifiedGoalsContent() {
     router.push("/goals/new");
   };
 
+  // Preserve the exact left edge of the content column when the right side chat opens/closes on desktop (C2),
+  // while keeping header actions and right-edge tags visible to the left of the panel.
+  const splitLeftOffset =
+    "max(0px, min(calc((100cqi - 1040px) / 2), calc(100cqi - clamp(400px, 40vw, 680px) - 440px)))";
+
   return (
     <div className="@container/pane">
-      <div className="mx-auto w-full max-w-[1040px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-4">
+      <div
+        inert={Boolean(openGoalId && splitChatOpen) || undefined}
+        className={cn(
+          "w-full px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-4",
+          !splitChatOpen && "mx-auto max-w-[1040px]",
+        )}
+        style={
+          splitChatOpen
+            ? {
+                marginLeft: splitLeftOffset,
+                maxWidth: `min(1040px, calc(100cqi - clamp(400px, 40vw, 680px) - ${splitLeftOffset}))`,
+              }
+            : undefined
+        }
+      >
         <div className="relative">
           {/* Header (L1): Title + always-visible New goal button. Where the bar of a phone has the title, the button stands beside the tabs. */}
           <header className="flex items-center justify-between gap-4 max-md:in-data-titled:absolute max-md:in-data-titled:top-0 max-md:in-data-titled:right-0">
@@ -629,7 +716,9 @@ function UnifiedGoalsContent() {
                       billingEnabled={billingEnabled}
                       currentUserName={currentUserName}
                       highlighted={Boolean(newGoalHighlight && item.id === newGoalHighlight)}
+                      sideChatActive={Boolean(openChatGoalId && item.kind === "goal" && item.id === openChatGoalId)}
                       onOpen={openModalForItem}
+                      onOpenChat={(goalId, options) => openSideChat(goalId, { ...options, rowKey: item.key })}
                       onResume={() => void handleResumeItem(item)}
                       onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                       onVisibility={(goal) => setVisibilityTarget(goal)}
@@ -671,7 +760,9 @@ function UnifiedGoalsContent() {
                         billingEnabled={billingEnabled}
                         currentUserName={currentUserName}
                         highlighted={false}
+                        sideChatActive={Boolean(openChatGoalId && item.kind === "goal" && item.id === openChatGoalId)}
                         onOpen={openModalForItem}
+                        onOpenChat={(goalId, options) => openSideChat(goalId, { ...options, rowKey: item.key })}
                         onResume={() => void handleResumeItem(item)}
                         onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                         onVisibility={(goal) => setVisibilityTarget(goal)}
@@ -821,7 +912,9 @@ function UnifiedGoalsContent() {
                               billingEnabled={billingEnabled}
                               currentUserName={currentUserName}
                               highlighted={false}
+                              sideChatActive={Boolean(openChatGoalId && item.kind === "goal" && item.id === openChatGoalId)}
                               onOpen={openModalForItem}
+                              onOpenChat={(goalId, options) => openSideChat(goalId, { ...options, rowKey: item.key })}
                               onResume={() => void handleResumeItem(item)}
                               onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                               onVisibility={(goal) => setVisibilityTarget(goal)}
@@ -862,7 +955,9 @@ function UnifiedGoalsContent() {
                                 billingEnabled={billingEnabled}
                                 currentUserName={currentUserName}
                                 highlighted={false}
+                                sideChatActive={Boolean(openChatGoalId && item.kind === "goal" && item.id === openChatGoalId)}
                                 onOpen={openModalForItem}
+                                onOpenChat={(goalId, options) => openSideChat(goalId, { ...options, rowKey: item.key })}
                                 onResume={() => void handleResumeItem(item)}
                                 onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                                 onVisibility={(goal) => setVisibilityTarget(goal)}
@@ -888,17 +983,55 @@ function UnifiedGoalsContent() {
         <GoalDetailModal
           goalId={openGoalId}
           teamBalance={teamBalance}
+          sideChatGoalId={openChatGoalId}
           finalFocus={returnFocusRef}
+          onOpenChat={(goalId, options) =>
+            openSideChat(goalId, { ...options, rowKey: `goal:${goalId}` })
+          }
           onClose={closeModal}
           onListChanged={reloadAll}
           onReplaced={(newId) =>
             setUrlParams((params) => {
               params.set("goal", newId);
+              if (params.get("chat") === openGoalId) params.set("chat", newId);
             }, "replace")
           }
           onToggleComplete={async (goal: GoalDetail, complete: boolean) => {
             await mutateGoalCompletion(goal, complete);
           }}
+        />
+      ) : null}
+
+      {/* ---- URL-driven Right Side Chat (?chat={goalId}[&focus=waiting]) ---- */}
+      {openChatGoalId ? (
+        <GoalSideChat
+          key={openChatGoalId}
+          goalId={openChatGoalId}
+          focusWaiting={focusWaiting}
+          focusNonce={chatFocusNonce}
+          sameGoalModalOpen={openGoalId === openChatGoalId}
+          onOpenGoalModal={(goalId) => {
+            lastRowKeyRef.current = `goal:${goalId}`;
+            setUrlParams((params) => {
+              params.delete("task");
+              params.delete("run");
+              params.set("goal", goalId);
+              // On narrow/medium screens where the side chat runs full-screen above the modal,
+              // clicking the chat title switches to the detail modal so it is visible; Back or Discuss returns to chat.
+              if (!splitSideChat) {
+                params.delete("chat");
+                params.delete("focus");
+              }
+            }, "push");
+          }}
+          onClose={closeSideChat}
+          onGoalUpdated={reloadAll}
+          onReplaced={(newId) =>
+            setUrlParams((params) => {
+              if (params.get("goal") === openChatGoalId) params.set("goal", newId);
+              params.set("chat", newId);
+            }, "replace")
+          }
         />
       ) : null}
 
@@ -1021,7 +1154,9 @@ function UnifiedGoalRow({
   billingEnabled,
   currentUserName,
   highlighted,
+  sideChatActive,
   onOpen,
+  onOpenChat,
   onResume,
   onToggleComplete,
   onVisibility,
@@ -1035,7 +1170,9 @@ function UnifiedGoalRow({
   billingEnabled: boolean;
   currentUserName: string | null;
   highlighted: boolean;
+  sideChatActive: boolean;
   onOpen: (item: UnifiedGoalItem, trigger: HTMLElement | null) => void;
+  onOpenChat: (goalId: string, options?: { focusWaiting?: boolean; trigger?: HTMLElement | null }) => void;
   onResume: () => void;
   onToggleComplete: (complete: boolean, event?: React.MouseEvent<HTMLButtonElement>) => void;
   onVisibility: (goal: GoalSummary) => void;
@@ -1096,9 +1233,10 @@ function UnifiedGoalRow({
 
   return (
     <li
+      data-side-chat-active={sideChatActive ? "true" : undefined}
       className={cn(
         "group/row -mx-2 flex items-start gap-3 rounded-lg px-2 py-3 transition-colors duration-150 hover:bg-row-hover",
-        highlighted && "bg-primary/5",
+        (highlighted || sideChatActive) && "bg-primary/5",
       )}
     >
       {/* Left indicator: checkbox on Mine, owner avatar on Team */}
@@ -1138,6 +1276,7 @@ function UnifiedGoalRow({
         <button
           type="button"
           data-goal-row-key={item.key}
+          aria-current={sideChatActive ? "true" : undefined}
           onClick={(event) => onOpen(item, event.currentTarget)}
           className="block w-full rounded-xs text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
@@ -1198,6 +1337,21 @@ function UnifiedGoalRow({
               >
                 {waitingText(item.waiting)}
               </a>
+            ) : isWebOriginatedGoal(item.goal) && !(item.waiting.kind === "team_credits" && isAdmin) ? (
+              <button
+                type="button"
+                onClick={(event) => onOpenChat(item.id, { focusWaiting: true, trigger: event.currentTarget })}
+                className={cn(
+                  "mt-1 block rounded-xs text-left text-2sm font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  item.waiting.tone === "danger"
+                    ? "text-destructive"
+                    : item.waiting.tone === "warning"
+                      ? "text-warning"
+                      : "text-muted-foreground",
+                )}
+              >
+                {waitingText(item.waiting)}
+              </button>
             ) : (
               <Link
                 href={item.waiting.kind === "team_credits" && isAdmin ? "/billing" : `/goals/${item.id}`}
@@ -1258,7 +1412,11 @@ function UnifiedGoalRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               {!teamTab && canDiscuss && goal ? (
-                goal.app === "slack" && item.sourceUrl ? (
+                isWebOriginatedGoal(goal) ? (
+                  <DropdownMenuItem onClick={() => onOpenChat(goal.id, { focusWaiting: false })}>
+                    {t("unifiedGoalsActionDiscuss")}
+                  </DropdownMenuItem>
+                ) : goal.app === "slack" && item.sourceUrl ? (
                   <DropdownMenuItem onClick={() => window.open(item.sourceUrl!, "_blank", "noopener,noreferrer")}>
                     {t("unifiedGoalsActionDiscussSlack")}
                   </DropdownMenuItem>

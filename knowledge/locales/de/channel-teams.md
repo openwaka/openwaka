@@ -17,6 +17,8 @@ Alle Teams auf setall.com können Microsoft Teams verbinden. Bei selbst gehostet
 
 Standardmäßig können berechtigte Beschäftigte als reine Teams-Mitglieder beitreten, indem sie Setall privat schreiben oder intern erwähnen. Unter **Chat-Apps** kann ein Setall-Admin den Zugang auf [bestehende Mitglieder](who-can-use-waka.md) beschränken, auch auf solche, die nur Teams nutzen. Admins können Setall in Teams auch nur für ausgewählte Personen freigeben oder einzelne Personen sperren.
 
+Ist Teams bei Ihrem Austritt, Ihrer Entfernung oder der Löschung Ihres Kontos verbunden, treten Sie mit demselben Microsoft-Konto nicht automatisch wieder bei. Bitten Sie einen Admin um eine neue Einladung.
+
 Ist Ihr Team auch für die Vorschau für externe Unterhaltungen freigeschaltet, können bestehende Setall-Teammitglieder mit bestätigter Mitarbeiteridentität in einem Gruppenchat oder Kanal mit externen Personen eine Textfrage an **@Setall** stellen. Das gilt auch für verifizierte freigegebene Kanäle. Setall muss alle Teilnehmenden überprüfen können. Gäste und Personen aus anderen Organisationen können keine Anfragen stellen.
 
 Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Microsoft-Administrator muss der App Leserechte für Dateien in der gesamten Organisation erteilen. Das Abschalten in Setall beendet den direkten Zugriff für das Team. Um auch die Microsoft-Berechtigung zu widerrufen, muss ein Administrator sie in Microsoft Entra entziehen. Ein verbundenes [SharePoint](sharepoint.md)-Konto ist davon unabhängig.

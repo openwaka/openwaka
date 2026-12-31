@@ -3,7 +3,7 @@ import { db, memberPhotoUrl, tables } from "@waka/db";
 
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
-import { isActivityEnabled, isSlackGoalsEnabled, isUnifiedGoalsEnabled, isWebGoalsEnabled } from "../feature-flags";
+import { isActivityEnabled, isSlackGoalsEnabled, isUnifiedGoalsEnabled, isWebGoalsEnabled, pluginPreviewEnabled } from "../feature-flags";
 import { appleKey } from "../push";
 import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
@@ -30,10 +30,11 @@ export async function resolveMeContext(
   // In dev a team can be pinned without membership. For sessions, fall back to the first team the user joined.
   const chosen = active ?? (devOrg ? undefined : memberships[0]);
   const params = new URL(request.url).searchParams;
-  const [goals, activity, unifiedGoals] = await Promise.all([
+  const [goals, activity, unifiedGoals, pluginPreview] = await Promise.all([
     chosen && params.has("goals") && hasGoals(chosen, userId),
     chosen && params.has("activity") && isActivityEnabled(chosen.organizationId),
     chosen && params.has("unifiedGoals") && isUnifiedGoalsEnabled(chosen.organizationId),
+    chosen && params.has("pluginPreview") && pluginPreviewEnabled(chosen.organizationId).catch(() => false),
   ]);
   return {
     status: 200,
@@ -48,6 +49,7 @@ export async function resolveMeContext(
       ...(goals ? { goals: true } : {}),
       ...(activity ? { activity: true } : {}),
       ...(unifiedGoals ? { unifiedGoals: true } : {}),
+      ...(pluginPreview ? { pluginPreview: true } : {}),
       ...(params.has("user")
         ? { user: await readUser(userId), ...(appleKey() && { push: true }) } : {}),
     }) satisfies MemberContext,

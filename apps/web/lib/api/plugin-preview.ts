@@ -1,3 +1,4 @@
+import { SERVICE_ID_RE } from "@waka/protocol/web-chat";
 import { SKILL_FILE, validateSkillFile } from "@waka/db";
 import { normalizeMcpHeaders, validateMcpUrl } from "@waka/connector-client/mcp";
 import { isDeepStrictEqual } from "node:util";
@@ -166,7 +167,7 @@ async function preview(directory: string, entries: UploadFile[], standard: boole
   if (files.has(hooks) || (!spec && raw.hooks !== undefined)) skipped.push({ name: hooks, reason: "hooks" });
   if (files.has("skills")) skipped.push({ name: "skills", reason: "expected_directory" });
   const connections = await services(files, spec, raw, skipped, undefined, options?.endpoints);
-  const skills: Array<{ name: string; description: string; path: string }> = [];
+  const skills: Array<{ name: string; description: string; path: string; connectors?: string[] }> = [];
   const scripts = [];
   for (const [path, entry] of files) {
     if (entry.executable || /(^|\/)scripts\//.test(path) || /\.(sh|bat|ps1|py|[cm]?js|ts|rb)$/i.test(path)) scripts.push(path);
@@ -178,7 +179,9 @@ async function preview(directory: string, entries: UploadFile[], standard: boole
     else if (skills.some(s => s.name === skill.upload.name)) skipped.push({ name: prefix.slice(0, -1), reason: "duplicate_skill" });
     else {
       const { name, description, files } = skill.upload;
-      skills.push({ name, description, path });
+      // Only catalog IDs can become links. Do not turn arbitrary publisher metadata into destinations.
+      const connectors = [...new Set(skill.upload.connectors.map(id => id.toLowerCase()).filter(id => SERVICE_ID_RE.test(id)))];
+      skills.push({ name, description, path, ...(connectors.length ? { connectors } : {}) });
       // Keep the file out of package summaries, stored metadata and ordinary preview responses.
       if (options?.read?.name === name) {
         options.read.text = new TextDecoder().decode(files.find(file => file.path === SKILL_FILE)!.bytes);

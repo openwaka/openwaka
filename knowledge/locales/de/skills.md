@@ -39,15 +39,17 @@ Alle können Skills ansehen und als ZIP laden. Nur Admins verwalten Team-Skills 
 
 Öffnen Sie einen Skill, auch direkt nach dem Import. Wählen Sie unter **Konten für diesen Skill** jetzt oder später **Verbinden**. Nur für Sie nutzbare Konten erscheinen als verbunden. Bitten Sie einen Admin, Werbe- und Social-Media-Konten zu verbinden. Unbekannte Dienste haben keinen Link.
 
-Unter Skill-Nutzung sehen Admins zuletzt verwendete Team-Skills und die Anzahl der Aufrufe. Im Webchat zeigt /usage das Teamguthaben. Ihre Notizen bearbeiten Sie unter Profil → Persönlicher Kontext. Setall kann lange Notizen und aktive Team-Skills nachts kürzen, ohne eine Nachricht zu senden. Bei aktiver Abrechnung kostet das Credits.
+In der Plugin-Vorschau können Sie Skills nach Herkunft filtern oder einen Dateipfad suchen und die Datei öffnen. Ein Plugin-Skill führt zum zugehörigen Plugin. Admins können über „Skill hinzufügen“ einen Skill erklären oder hochladen. Die Anzahl der Lesezugriffe steht bei den zuletzt gelesenen Team-Skills, sonst unter „Skill-Nutzung“. Sie zählt keine erfolgreichen Ausführungen.
+
+Im Webchat zeigt /usage das Teamguthaben. Ihre Notizen bearbeiten Sie unter Profil → Persönlicher Kontext. Setall kann lange Notizen und aktive Team-Skills nachts kürzen, ohne eine Nachricht zu senden. Bei aktiver Abrechnung kostet das Credits.
 
 Unter **Skills → Meine Präferenzen** sehen Sie Ihre [persönlichen Erinnerungen](memory.md) und Ihre Profilnotizen für dieses Team getrennt. Nur Sie sehen diese Inhalte, auch andere Admins haben keinen Zugriff. Sagen Sie Setall im privaten Chat, was es vergessen soll. Über **Bearbeiten** gelangen Sie zu den Notizen im Profil.
 
 Setall wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese Tabelle“. In Slack erwähnen Sie Setall zuerst, auch in Direktnachrichten.
 
-Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
+Admins können Team-Skills nur in bestätigten internen Chats erstellen, ändern, entfernen oder installieren. Automatische Aufgaben können sie nicht bearbeiten. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
-Wenn die Plugin-Vorschau für Ihr Team aktiv ist, können Admins vor der Installation einen Skill anklicken und die Anleitung lesen. Unter **Vollständige SKILL.md-Datei anzeigen** sehen Sie das Original. Beim Schließen bleibt die Auswahl erhalten. Der Skill wird weder installiert noch ausgeführt. Melden Sie sich direkt nach der Installation oder später auf der Plugin-Seite bei den Diensten an.
+Wenn die Plugin-Vorschau für Ihr Team aktiv ist, können Admins vor der Installation einen Skill anklicken und die Anleitung lesen. Unter **Vollständige SKILL.md-Datei anzeigen** sehen Sie das Original. Beim Schließen bleibt die Auswahl erhalten. Der Skill wird weder installiert noch ausgeführt. Melden Sie sich direkt nach der Installation oder später auf der Plugin-Seite bei den Diensten an. In den Plugin-Details sehen Sie pro App und Kontotyp nur einen Eintrag, auch wenn mehrere Skills dasselbe Konto benötigen. Social-Media- und Werbekonten bleiben getrennt. Beispiele öffnen Entwürfe in einem neuen Tab und werden nicht automatisch gesendet.
 
 Sie können Setall auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie im Web-Chat, in einer Slack-Direktnachricht oder in einem Slack-Kanal-Thread, der Setall erwähnt, ein Video an, in dem Sie die Arbeit erledigen, und schreiben Sie „Lern, wie ich das mache, und speichere es als Skill“. Setall schreibt einen Entwurf des Skills, den Sie prüfen können. Er bleibt in Ihren privaten Dateien. Soll er für alle auf der Seite „Skills“ erscheinen, bitten Sie Setall, ihn bei den Admins [einzureichen](skill-submissions.md). Sagen Sie nur, dass Sie das jede Woche machen, bietet Setall eventuell eine Automatisierung an. Verdecken Sie vor der Aufnahme Passwörter und private Daten: Setall sieht alles auf dem Bildschirm.
 

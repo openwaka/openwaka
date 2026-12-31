@@ -23,7 +23,7 @@ import { slackDeliveryTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { slackPausedNotice } from "./slack-external-access";
 import { slackTeamLocale } from "./slack-follow";
-import { buildSlackReplyPayload, slackMarkdownChunks, type SlackMentionLookup } from "./slack-markdown";
+import { buildSlackReplyPayload, localSlackSources, slackMarkdownChunks, type SlackMentionLookup } from "./slack-markdown";
 import { adminNames } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { postSlackResponseNotice } from "./slack-sign-in";
@@ -744,6 +744,7 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
   let locale: Locale = "en";
   try {
     staged = await takeStaged(orgId, ctx.session.id, turnId);
+    text = localSlackSources(text, ctx.channel.slack.channelId);
     if (!text && !staged.files.length && !staged.docs.length) return;
     const { slackTeamId: teamId } = attrs;
     const slackUserId = recipient?.slackUserId ?? attrs.slackUserId;

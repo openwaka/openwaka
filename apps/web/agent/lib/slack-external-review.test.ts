@@ -1738,7 +1738,8 @@ for (const mode of ["preview", "auto"] as const) {
       organizationId: f.orgId, slackTeamId: teamId, slackChannelId: "CROOM", threadReplyMode: mode, newPostsMode: mode,
     });
     await f.emit("turn.started");
-    await f.reply("Update for @Sam InRoom and @Maya OutRoom");
+    await f.reply("Update for @Sam InRoom and @Maya OutRoom [#sales · Nov 2](https://example.slack.com/archives/CSALES/p1699999990000001)");
+    assert.doesNotMatch(JSON.stringify([f.posts, f.writes()]), /#sales|CSALES/);
     if (mode === "preview") {
       // DM preview must stay plain text so reviewing never pings teammates.
       assert.match(JSON.stringify(f.all("chat.postMessage")), /@Sam InRoom and @Maya OutRoom/);

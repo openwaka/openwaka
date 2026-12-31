@@ -145,7 +145,7 @@ import {
   slackTeamLocale,
 } from "../lib/slack-follow";
 import { parseModelCommand, turnModel } from "../lib/model-selection";
-import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
+import { buildSlackReplyPayload, linkifySlackMarkdown, localSlackSources } from "../lib/slack-markdown";
 import { slackRelayCard } from "../lib/slack-relay-card";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS, slackPausedNotice } from "../lib/slack-external-access";
@@ -790,7 +790,7 @@ async function slackReplyMarkdown(ctx: SlackDelivery, value: string, internal: b
         ? await slackChannelMentionLookup(orgId, slackTeamId, ctx.channel.slack.channelId)
         : undefined
     : undefined;
-  const text = linkifySlackMarkdown(value, { mentions }) + footer;
+  const text = linkifySlackMarkdown(internal ? value : localSlackSources(value, ctx.channel.slack.channelId), { mentions }) + footer;
   return { text, table: text.includes("|") ? buildSlackReplyPayload(text) : null };
 }
 

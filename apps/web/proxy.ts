@@ -7,6 +7,7 @@ import { authBaseURL } from "@/lib/auth/origin";
 import { DOC_DOMAIN_ORIGIN, isDocsPublicHost } from "@/lib/docs-origin";
 import { isPhoneOnboardingEnabled } from "@/lib/feature-flags";
 import { adminApprovalResultPath } from "@/lib/microsoft-approval";
+import { previousHostTarget } from "@/lib/previous-hosts";
 import { routing } from "@/i18n/routing";
 import { DOCS_MARKDOWN_SEGMENT, docsMarkdownRewrite, legacyLandingPath } from "@/lib/landing-path";
 
@@ -25,6 +26,14 @@ export async function proxy(request: NextRequest) {
 
   const custom = await routeDocDomain(request, lookupDocDomain);
   if (custom) return custom;
+
+  // After a domain change, pages move and everything other systems call keeps answering on the old host.
+  const currentAddress = previousHostTarget(request);
+  if (currentAddress) {
+    const response = NextResponse.redirect(currentAddress, 308);
+    response.headers.set("Cache-Control", search ? "no-store" : "public, max-age=300");
+    return response;
+  }
 
   if (isDocsPublicHost(request)) {
     if (pathname === "/robots.txt") {

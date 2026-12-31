@@ -380,8 +380,8 @@ export function BackLink(props: { back: Back; ref?: (link: ViewRef) => void }) {
   );
 }
 
-/** The name of a page with what can be done there at its right, and under it one line about it. */
-export function PageHeader(props: { title: string; note?: string; children?: JSX.Element }) {
+/** The name of a page with what can be done there at its right, and under it one line about it, or in its place the `news`. */
+export function PageHeader(props: { title: string; note?: string; news?: JSX.Element; children?: JSX.Element }) {
   return (
     <View class="gap-1.5">
       <View class={`flex-row flex-wrap items-center gap-2 ${dense() ? "min-h-9 content-center" : ""}`}>
@@ -389,7 +389,7 @@ export function PageHeader(props: { title: string; note?: string; children?: JSX
         <Text role="header" class={`shrink flex-1 text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : `font-bold leading-9 ${windowSize().width < 375 ? "text-[27px]" : "text-[30px]"}`}`}>{props.title}</Text>
         {props.children}
       </View>
-      <If when={props.note}><Text class={`text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{props.note}</Text></If>
+      <If when={props.news} else={<If when={props.note}><Text class={`text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{props.note}</Text></If>}><View class="min-h-5 justify-center">{props.news}</View></If>
     </View>
   );
 }

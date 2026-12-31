@@ -19,20 +19,22 @@ An MCP server gives Setall tools. Team servers are shared in supported chats (in
 
 Open **Integrations → Custom** on the web. These servers are separate from the catalog.
 
-- **Team servers**: admins add, edit, toggle, authorize, delete and test new settings, or rename, toggle and test them [in chat](change-settings-in-chat.md). Other members can view and test saved team servers; they see only the origin address and never credentials.
-- **Personal servers (Only me)**: any member can add, edit, authorize, toggle, test and delete their own personal servers while allowed by team settings. Teammates and admins cannot see them. If an admin turns that setting off, existing personal servers pause right away while staying visible so you can still view or delete them.
+- **Team servers**: admins add, edit, toggle, authorize, delete and test settings. They can rename, toggle and test [in chat](change-settings-in-chat.md). Members can view and test saved servers. They see the origin address without credentials.
+- **Personal servers (Only me)**: while allowed, members add, edit, authorize, toggle, test and delete their own. Nobody else sees them. Turning off personal servers pauses them immediately. Owners can still view or delete them.
 
 ## How to use it
 
-If your team previews plugins, check each service in the plugin. For **Setup needed**, ask an admin to update or reinstall. Pick a different name if one is taken. Admins check the domain, click **Sign in now** and sign in or enter a token or API key. Registered apps need the redirect URL shown, Client ID and Client Secret. Under **Choose tools**, allow only what the team needs. Accounts are shared. New tools and external access start off. Groups reflect service claims. Even reads can cost money. Pick **Ask** for payments, refunds or deletion. After saving, check who can use the tools. Pick a question to draft a chat without sending it.
+In plugin previews, check each service. For **Setup needed**, ask an admin to update or reinstall. Choose an unused name. Admins verify the domain and select **Sign in now** or enter a token or API key. Registered apps need the redirect URL shown, Client ID and Client Secret. The account is shared. New tools and external access start off. Groups reflect service claims. Even reads can cost money. Pick **Ask** for payments, refunds or deletion.
+
+In **Choose tools**, search names or descriptions. Bulk changes affect matches only. Reset sets them to Off. Clear search to see all edits. Check the total before saving. If none remain, confirm turning off the service. This keeps the login. After saving, check access or open an unsent draft.
 
 Before uninstalling, review skills and bundled connections. Their saved logins go too. Separate accounts stay. Tasks and goals continue, but results may change. Check links before or after removal. Name matches miss private and indirect uses.
 
-1. Choose **Add custom → MCP server**. Admins can pick **Team** or **Only me**; other members add **Only me** servers. Enter a name (1 to 40 characters, unique within your personal list or the team list) and the server's address, which must start with https://.
-2. Choose how Setall signs in to the server: None, a Bearer token, custom headers (up to 10, for example an API key header), or OAuth.
-3. Use Test connection. It connects to the server and lists its tools.
+1. Choose **Add custom → MCP server**. In preview, admins use **Add plugin → MCP server**. Admins can pick **Team** or **Only me**. Other members use **Only me**. Enter a name (1 to 40 characters, unique in that list) and a server address starting with https://.
+2. Choose None, a Bearer token, up to 10 custom headers (such as an API key), or OAuth.
+3. Use Test connection to list tools.
 4. For OAuth, choose **Authorize** and approve in the popup. Finish in the newest window for that server. If the address changes, start again. If access expires, the team admins or personal owner get an email with a link. Setall also shares the link in chat when needed.
-5. Ask Setall in chat for the task in plain words. It looks up the matching tool on the server and uses it.
+5. Ask in chat. Setall finds and uses the matching tool.
 
 Turning a server off keeps its settings and stops use. If offered, **Allow in external channels** lets authorized external channels use a team server. It starts off. Servers shared this way have an **External** badge. Personal servers stay private.
 

@@ -39,6 +39,7 @@ type WorkbenchOrgValue = {
   activity: boolean;
   /** Whether the unified Goals page and Automations overview are enabled for this team. */
   unifiedGoals: boolean;
+  pluginPreview: boolean;
   /** Whether billing is enabled on this deployment. */
   billingEnabled: boolean;
   refresh: () => void;
@@ -55,6 +56,7 @@ export const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
   goals: false,
   activity: false,
   unifiedGoals: false,
+  pluginPreview: false,
   billingEnabled: false,
   refresh: () => {},
   phase: "loading",
@@ -117,6 +119,7 @@ export function WorkbenchOrgProvider({ goalsHint = false, activityHint = false, 
     goals,
     activity,
     unifiedGoals,
+    pluginPreview: ready && me.pluginPreview,
     billingEnabled,
     refresh,
     phase: me.state,

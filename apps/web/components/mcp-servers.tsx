@@ -12,7 +12,7 @@ import { CustomApiDialog } from "./custom-api-form";
 import { ToolPolicyTable } from "./tool-policy-table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import type { CustomApiView } from "@/lib/custom-api";
-import { FormFailure } from "@/components/connector-shared";
+import { useConnectorBreadcrumbs, FormFailure } from "@/components/connector-shared";
 import { EmptyState } from "@/components/empty-state";
 import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { SettingRow, SwitchRow } from "@/components/settings-panel";
@@ -83,11 +83,13 @@ export function useMcpServers() {
 export function AddCustom({
   reload,
   install,
+  inline = false,
   canAddTeam = true,
   canAddPersonal = false,
 }: {
   reload: () => void;
   install?: () => void;
+  inline?: boolean;
   canAddTeam?: boolean;
   canAddPersonal?: boolean;
 }) {
@@ -111,14 +113,18 @@ export function AddCustom({
     </DropdownMenuItem>
   );
   return <>
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button />}><Plus aria-hidden />{t("customAdd")}<ChevronDown aria-hidden data-icon="inline-end" /></DropdownMenuTrigger>
+    {inline ? <>
+      {install && <Button variant="outline" className="h-auto max-w-full whitespace-normal" onClick={install}><PackagePlus aria-hidden />{t("pluginImport")}</Button>}
+      <Button variant="outline" onClick={() => setAdding("api")}><Code aria-hidden />API</Button>
+      <Button variant="outline" onClick={() => setAdding("mcp")}><Server aria-hidden />{t("customServer")}</Button>
+    </> : <DropdownMenu>
+      <DropdownMenuTrigger render={<Button />}><Plus aria-hidden />{t(install ? "pluginDirectoryAdd" : "customAdd")}<ChevronDown aria-hidden data-icon="inline-end" /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72 max-w-(--available-width)">
         {install && item(install, PackagePlus, t("pluginImport"), t("pluginReadOnly"))}
         {item(() => setAdding("api"), Code, "API", t("customApiHint"))}
         {item(() => setAdding("mcp"), Server, t("customServer"), t("customServerHint"))}
       </DropdownMenuContent>
-    </DropdownMenu>
+    </DropdownMenu>}
     {adding === "api" && (
       <CustomApiDialog
         canChooseScope={canChooseScope}
@@ -300,7 +306,7 @@ export function McpServerDetailView({ id }: { id: string }) {
   const [authorizing, setAuthorizing] = React.useState(false);
   const stopAuthorize = React.useRef<(() => void) | null>(null);
   React.useEffect(() => () => stopAuthorize.current?.(), []);
-  const crumbs = [{ href: "/connector", label: t("connectorTitle") }, { href: "/connector?tab=mcp", label: t("customTab") }];
+  const crumbs = useConnectorBreadcrumbs(true);
   const server = body?.servers.find((item) => item.id === id) ?? null;
   const paused = Boolean(server?.pausedByAdmin);
   // A paused server is not tested: the answer would always be that it is paused.

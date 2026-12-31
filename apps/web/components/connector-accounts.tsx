@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { type AccountRow, authMarks, confirmOauthReturn, ConnectDialog, FormFailure, loadServiceAccounts, SectionCount, type ServiceAccountsBody, ServiceIcon, takeOauthReturn } from "@/components/connector-shared";
+import { useConnectorBreadcrumbs, type AccountRow, authMarks, confirmOauthReturn, ConnectDialog, FormFailure, loadServiceAccounts, SectionCount, type ServiceAccountsBody, ServiceIcon, takeOauthReturn } from "@/components/connector-shared";
 import {
   connectorToolsUrl,
   disconnectConnectorAccount,
@@ -128,6 +128,7 @@ type DialogState = { mode: "add" } | { mode: "reconnect"; account: AccountRow } 
 
 /** List visible accounts by scope at /connector/[service], newest first within each scope. */
 export function ConnectorServiceView({ service }: { service: string }) {
+  const directory = useConnectorBreadcrumbs();
   const { organizationId } = useDemo();
   const { t } = useLocale();
   const { body, error, reload } = useServiceAccounts(service);
@@ -162,7 +163,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
   if (!body) {
     return (
       <div className="w-full space-y-6">
-        <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }]} />
+        <Breadcrumb items={directory} />
         {error ? <PageLoadError error={error} onRetry={reload} /> : <PageSkeleton />}
       </div>
     );
@@ -174,7 +175,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
 
   return (
     <div className="w-full space-y-8">
-      <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }]} current={card.displayName} />
+      <Breadcrumb items={directory} current={card.displayName} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <ServiceIcon name={card.displayName} url={card.iconUrl} className="size-12" />
@@ -415,7 +416,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   useOauthReturn(service, body?.service.displayName ?? null, reload);
 
   const crumbs = [
-    { href: "/connector", label: t("connectorTitle") },
+    ...useConnectorBreadcrumbs(),
     { href: `/connector/${encodeURIComponent(service)}`, label: body?.service.displayName ?? service },
   ];
   if (!body) {

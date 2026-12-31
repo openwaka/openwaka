@@ -38,10 +38,10 @@ const Heading = (props: { text?: string; about?: string | null; quiet?: boolean;
 );
 
 /**
- * One line that names something and then says it. A web address has a colon too, and a line of several terms (`Create · Branch: main`)
- * stays whole, or its first part would seem to name the rest.
+ * One line that names something and then says it. A web address and a time of day (`Every day 08:30`) have a colon too, and a line of
+ * several terms (`Create · Branch: main`) stays whole, or its first part would seem to name the rest.
  */
-const NAMED = /^([^:：·\n]{1,40})[:：]\s*(?!\/\/)([^·\n]+)$/;
+const NAMED = /^((?:[^:：·\n]|(?<=\d)[:：](?=\d)){1,40})(?:(?<!\d)[:：]|[:：](?!\d))\s*(?!\/\/)([^·\n]+)$/;
 
 /** What a card says about the request, line by line as the server wrote it. */
 const Details = (props: { of: string[] }) => (

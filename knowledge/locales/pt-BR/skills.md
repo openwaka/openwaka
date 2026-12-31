@@ -39,7 +39,7 @@ Todos podem ver e baixar habilidades em ZIP. Só admins gerenciam as da equipe e
 
 Abra a habilidade, mesmo logo após a importação. Em **Contas para esta habilidade**, selecione **Conectar** agora ou depois. Só as contas que você pode usar aparecem como conectadas. Peça a um administrador para conectar contas de anúncios ou redes sociais. Serviços desconhecidos aparecem sem link.
 
-Na prévia de plugins, filtre por origem ou pesquise o caminho de um arquivo para abri-lo. Uma habilidade de plugin abre o plugin correspondente. Em **Adicionar habilidade**, admins podem ensinar ou enviar uma habilidade. As leituras aparecem ao lado das habilidades da equipe lidas recentemente ou, sem a prévia, em **Uso de habilidades**. A contagem não indica execuções bem-sucedidas.
+Na prévia de plugins, filtre por origem ou pesquise o caminho de um arquivo para abri-lo. Uma habilidade de plugin abre o plugin correspondente. Em **Seus envios**, você pode [ler seus rascunhos pendentes](skill-submissions.md). Em **Adicionar habilidade**, admins podem ensinar ou enviar uma habilidade. As leituras aparecem ao lado das habilidades da equipe lidas recentemente ou, sem a prévia, em **Uso de habilidades**. A contagem não indica execuções bem-sucedidas.
 
 No chat web, /usage consulta os créditos da equipe. Edite suas notas em Perfil → Contexto pessoal. À noite, a Setall pode resumir textos longos do perfil e de habilidades ativas da equipe sem enviar mensagens. Isso consome créditos se a cobrança estiver ativa.
 

@@ -5,7 +5,9 @@ import Link from "next/link";
 import { ChevronDown, ChevronRight, FileText, GraduationCap, MessageSquareText, Plus, Upload, UserRound } from "lucide-react";
 import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
 import { trackProductEvent } from "@/lib/analytics/product-client";
+import type { MyPendingSubmission } from "@/lib/api/skill-submission-types";
 import { useLocale } from "@/lib/i18n";
+import { orgResources, useInvalidateSkills, useOrgResource } from "@/lib/org-data";
 import { PLAYBOOK_CATEGORIES, PLAYBOOK_CATEGORY_COPY } from "@/lib/skill-categories";
 import { directorySkills, findSkills, type DirectorySkill } from "@/lib/skill-directory";
 import { SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
@@ -15,6 +17,7 @@ import { skillHref, useSkillsList, useSkillSubmissions } from "@/lib/use-skills"
 import { SectionCount } from "./connector-shared";
 import { PageHeader, PageLoadError, SearchInput } from "./page-header";
 import { usePluginCatalog } from "./plugin-catalog";
+import { MySkillDraftDialog } from "./my-skill-draft-dialog";
 import { SkillChannelLinks } from "./skill-channel-links";
 import { useSkillsWorkspace } from "./skills-workspace";
 import { Badge } from "./ui/badge";
@@ -121,6 +124,54 @@ function Section({ title, count, filter, children }: {
   </section>;
 }
 
+function MySubmissions({ orgId, team }: { orgId: string; team: DirectorySkill[] }) {
+  const { t, locale } = useLocale();
+  const [selected, setSelected] = React.useState<MyPendingSubmission | null>(null);
+  const { data, error, reload } = useOrgResource(orgResources.mySkillSubmissions(orgId), {
+    revalidateOnFocus: true, focusThrottleInterval: 0, dedupingInterval: 0,
+    refreshInterval: list => selected && Array.isArray(list?.submissions) &&
+      list.submissions.some(item => item.id === selected.id) ? 5000 : 0,
+  });
+  const invalidateSkills = useInvalidateSkills();
+  const previous = React.useRef<MyPendingSubmission[]>([]);
+  const drafts = data?.submissions as MyPendingSubmission[] | undefined;
+  // Returning to the list can reveal a publication even if the author never opened the draft.
+  React.useEffect(() => {
+    if (error || !drafts) return;
+    const pending = new Set(drafts.map(draft => draft.id));
+    const removed = previous.current.filter(draft => !pending.has(draft.id));
+    previous.current = drafts;
+    if (removed.length) void invalidateSkills(orgId, removed.map(draft => draft.name), { clearDetail: true });
+  }, [drafts, error, orgId, invalidateSkills]);
+  const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" });
+  return <>
+    {error ? <PageLoadError error={error} onRetry={reload} /> : drafts && drafts.length > 0 && (
+      <Section title={t("skillsMySubmissions")} count={drafts.length}>
+        {drafts.map((draft, index) => <li key={draft.id} className="flex flex-wrap items-center gap-3 p-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg border text-muted-foreground max-sm:hidden">
+            <GraduationCap aria-hidden className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere] max-sm:basis-full">
+            <p className="font-medium">{skillTitle(draft.name, "team", locale)}</p>
+            <p className="text-xs text-muted-foreground">
+              {team.some(skill => skill.name === draft.name) && <>{t("skillsMyUpdate")} · </>}
+              <time dateTime={draft.submittedAt}>{date.format(new Date(draft.submittedAt))}</time>
+            </p>
+          </div>
+          <Badge variant="warning">{t("skillsMyDraftPending")}</Badge>
+          <Button className="max-sm:ml-auto" variant="outline" size="sm" onClick={() => {
+            setSelected(draft);
+            openCatalogItem("skills", index, "skill_draft", orgId);
+          }}>{t("skillsViewDraft")}</Button>
+        </li>)}
+      </Section>
+    )}
+    {selected && <MySkillDraftDialog key={selected.id} orgId={orgId} draft={selected}
+      pending={!error && !!drafts?.some(item => item.id === selected.id)} error={error}
+      reload={reload} close={() => setSelected(null)} />}
+  </>;
+}
+
 export function SkillDirectory() {
   const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
@@ -169,6 +220,7 @@ export function SkillDirectory() {
       <SearchInput wrapperClassName="shrink-0 sm:w-full md:w-64" value={query} placeholder={t("skillsSearchPlaceholder")}
         onChange={e => { setQuery(e.target.value); setCategory("all"); }} />
     </div>
+    {!isAdmin && orgId && show("team") && !needle && <MySubmissions key={orgId} orgId={orgId} team={team} />}
     {isAdmin && show("team") && !needle && submissions.length > 0 && <Section title={SKILL_REVIEW_COPY[locale].waiting} count={submissions.length}>
       {submissions.map(item => <li key={item.id}>
         <Link href={skillSubmissionPath(item)} className="flex items-center gap-3 rounded-lg p-3 hover:bg-muted/50">

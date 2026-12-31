@@ -46,7 +46,7 @@ Browse and download ZIPs in Skills. Only admins manage team skills or toggle bui
 
 Choose **Accounts for this skill → Connect** after import or later. Only usable accounts show as connected. Ask admins for ad or social accounts. Unknown names have no link.
 
-In plugin preview, filter by source or search file paths. Plugin skills open their plugin. Admins can teach or upload via **Add skill**. Read counts appear beside recent team skills for admins. Outside preview, see Skill usage.
+In plugin preview, filter by source or file path. Plugin skills open their plugin. Find drafts in **Your submissions**. Admins teach or upload via **Add skill**. Admins see recent reads here or, outside preview, in Skill usage.
 
 In web chat /usage shows team credits. Setall may silently shorten long notes and active team skills overnight, using credits if billing is on.
 

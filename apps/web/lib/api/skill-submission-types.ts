@@ -15,6 +15,8 @@ export type SkillSubmissionSummary = {
   returnReason: string | null;
 };
 
+export type MyPendingSubmission = Pick<SkillSubmissionSummary, "id" | "name" | "submittedAt">;
+
 /** Only while the draft is pending: its files are deleted with the decision. */
 export type SkillSubmissionContent = {
   /** The team's skill this draft was compared with. Publishing sends it back, so nobody replaces a skill they did not see. */

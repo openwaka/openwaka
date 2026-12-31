@@ -22,6 +22,8 @@ Os admins decidem no cartão que a Setall envia, em um chat direto com a Setall 
 4. Um admin lê a habilidade exatamente como a Setall vai lê-la, incluindo as configurações no início do arquivo, e escolhe **Publicar** ou **Devolver**. Para devolver, é preciso dar um motivo. Se a equipe já tem uma habilidade com esse nome, o admin vê o que mudaria e pode substituí-la.
 5. A Setall informa o resultado em particular, no app em que você fez o pedido. Se você pediu em um canal do Slack, a conversa original também recebe um aviso curto de que a habilidade foi publicada ou devolvida, sem o motivo. Se for devolvida, diga o que mudar e envie de novo.
 
+Se a equipe usa a prévia de plugins, abra **Habilidades → Seus envios** e selecione **Ver rascunho**. Você pode ler os arquivos de texto que enviou enquanto aguarda a decisão. Se já houver uma habilidade com o mesmo nome, abra a versão publicada em **Habilidades da equipe**. Um novo envio substitui o rascunho anterior. Após a publicação ou devolução, ele sai da lista.
+
 ## Limites
 
 - A equipe só pode usar uma habilidade enviada depois que um admin a publica.

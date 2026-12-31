@@ -41,6 +41,7 @@ import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
 import type { DeliveryChannel } from "../channels-data";
 import { captureProductEvent } from "../analytics/product-server";
 import { linkJobTask, ownJobThread } from "../jobs";
+import { plannedSlots } from "../reminder-view-model";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { creditPricing } from "../aisa-price";
@@ -371,9 +372,9 @@ export const REMINDER_LIST_FINISHED = 100;
 
 /**
  * Every unfinished (active or paused) task, which the scheduler may still run, plus the newest finished ones.
- * `hasMore`: older finished tasks were left out.
+ * `hasMore`: older finished tasks were left out. With a `window`, `upcoming` says when each active task runs in it.
  */
-export async function listRemindersForOrg(actor: OrgActor) {
+export async function listRemindersForOrg(actor: OrgActor, window: { from: Date; to: Date } | null = null) {
   const unfinished = ["active", "paused"];
   const query = { with: withRelations(actor.organizationId), orderBy: { createdAt: "desc" as const } };
   const [open, finished] = await Promise.all([
@@ -391,10 +392,15 @@ export async function listRemindersForOrg(actor: OrgActor) {
   ]);
   if (!whatsappError) targets.push({ platform: "whatsapp" });
   for (const platform of ["telegram", "imessage"] as const) if (chatApps[platform]) targets.push({ platform });
+  const now = new Date();
   return {
     items,
     empty: items.length === 0,
     hasMore,
+    ...(window && { upcoming: items.flatMap((item) => {
+      const at = plannedSlots(item, window.from, window.to, now);
+      return at.length ? [{ id: item.id, at: at.map((slot) => slot.toISOString()) }] : [];
+    }) }),
     targets,
     aisaEnabled: Boolean(process.env.AISA_API_KEY?.trim()),
     aisaTurnLimitMicros: aisaTurnLimitMicros(),

@@ -268,6 +268,16 @@ export async function forgetSession(gone = false) {
 /** A path on the Waka server, or another site's address unchanged. */
 export const serverUrl = (path: string) => new URL(path, server).toString();
 
+/** A page of the web console in the team of this session, because the browser may have another one open. */
+export function webPage(path: string) {
+  const team = me()?.orgId;
+  if (!team) return path;
+  const [page, query] = path.split("?");
+  const params = new URLSearchParams(query);
+  params.set("org", team);
+  return `${page}?${params}`;
+}
+
 /** Opens a link from a reply or a doc in the browser. Replies are untrusted, so other schemes do nothing. */
 export function openLink(link: string) {
   const url = serverUrl(link);

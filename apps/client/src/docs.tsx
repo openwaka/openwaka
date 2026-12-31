@@ -1,4 +1,5 @@
-import { signal, Text, View, WebView, type WebViewRef } from "nsh";
+import { batch, cleanup, signal, Text, View, WebView, type WebViewRef } from "nsh";
+import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
@@ -7,8 +8,9 @@ import { isChatDocLink } from "../../../packages/protocol/src/chat-media";
 import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestAnswer } from "../../../packages/protocol/src/doc-access-copy";
 import type { Locale } from "../../../packages/protocol/src/locale";
 import type { DocAccessRequest } from "../../../packages/protocol/src/web-chat";
+import { dateText, named, Nothing, roomy, small, WaitingRows } from "./places-ui";
 import { api, get, language, loadUrl, openLink, serverUrl, teamPath, token, whileOpen } from "./session";
-import { BackLink, Blank, Card, Chip, Cta, divided, Page, Row, TextButton, topSpace, Trouble, Waiting, type Back } from "./ui";
+import { BackLink, Blank, Card, Chip, Cta, dense, divided, Icon, Page, SearchField, TextButton, topSpace, Trouble, type Back } from "./ui";
 
 /** `pinned` is the version a link names. */
 export type Doc = DocList["items"][number] & { pinned?: string | null };
@@ -22,34 +24,70 @@ export async function linkedDoc(link: string): Promise<Doc | null> {
   return doc?.kind === "doc" ? { ...doc, creatorName: null, pinned } : null;
 }
 
-const dayText = (iso: string) => new Date(iso).toLocaleDateString(language(), { month: "short", day: "numeric" });
-const about = (doc: Doc) => [doc.creatorName, doc.version && dayText(doc.version.createdAt)].filter(Boolean).join(" · ");
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString(language(), { month: "short", day: "numeric" });
+const about = (doc: Doc) => [doc.creatorName, doc.version && shortDay(doc.version.createdAt)].filter(Boolean).join(" · ");
+
+/** The docs that one read brings. */
+const AT_ONCE = 50;
+/** How long the member has stopped typing before the search runs. */
+const TYPED_MS = 250;
 
 /** The team's docs that the member can open, the latest first. */
-export function DocsPage(props: { back: Back | null; onOpen: (doc: Doc) => void }) {
-  const docs = signal<Doc[] | null>(null);
+export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void }) {
+  const query = signal("");
+  const list = signal<{ query: string; docs: Doc[]; next: number | null } | null>(null);
   const failed = signal(false);
-  async function load() {
-    failed.set(false);
-    const list = await teamPath("docs?sort=updated&limit=50").then((path) => get<DocList>(path)).catch(() => null);
-    if (list) docs.set(list.items);
-    else failed.set(true);
+  /** Reads the docs after those that are shown. */
+  const more = signal(false);
+  let reading = 0;
+  async function read(offset = 0) {
+    const mine = ++reading;
+    const words = query().trim();
+    batch(() => { failed.set(false); more.set(offset > 0); });
+    const params = new URLSearchParams({ sort: "updated", limit: String(AT_ONCE), ...(words ? { query: words } : {}), ...(offset ? { offset: String(offset) } : {}) });
+    const page = await teamPath(`docs?${params}`).then((path) => get<DocList>(path)).catch(() => null);
+    // The member has typed on since.
+    if (mine !== reading) return;
+    more.set(false);
+    if (!page) return failed.set(true);
+    const before = offset ? list()?.docs ?? [] : [];
+    list.set({ query: words, docs: [...before, ...page.items.filter(({ id }) => !before.some((doc) => doc.id === id))], next: page.nextOffset ?? null });
   }
-  void load();
+  void read();
+  let typed: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => clearTimeout(typed));
+  const search = (text: string) => {
+    query.set(text);
+    clearTimeout(typed);
+    typed = setTimeout(() => void read(), TYPED_MS);
+  };
   // A site shows live data only in the web reader, so it opens in the browser.
   const open = (doc: Doc) => doc.kind === "site" ? openLink(`/p/${doc.id}`) : props.onOpen(doc);
   return (
-    <Page back={props.back} title={t("docs.title")}>
-      <If when={failed()}><Blank text={t("common.load_failed")} onRetry={() => void load()} /></If>
-      <If when={docs()} else={<If when={!failed()}><Waiting class="py-6" /></If>}>
-        {(list) => (
-          <If when={list().length} else={<Blank text={t("docs.empty")} />}>
-            <Card class="mt-5">
-              <Each of={list()} key={(doc) => doc.id}>{(doc, index) => <Row class={divided(index())} title={doc().title} detail={about(doc())} onPress={() => open(doc())} />}</Each>
+    <Page testID="docs" back={props.back} title={t("docs.title")}>
+      <SearchField testID="doc-search" label={t("docs.search")} value={query()} onChange={search} class={roomy() ? "mb-4 mt-7 w-full sm:w-80" : "mb-4 mt-5"} />
+      <If when={list()} else={<If when={!failed()}><WaitingRows /></If>}>
+        {(now) => (
+          <If when={now().docs.length} else={<If when={!failed()}><Nothing text={t(now().query ? "docs.no_match" : "docs.empty")} /></If>}>
+            <Card>
+              <Each of={now().docs} key={(doc) => doc.id}>
+                {(doc, index) => (
+                  <Button testID="doc-row" onPress={() => open(doc())} class={`min-h-[62px] flex-row items-center gap-3.5 py-2.5 active:bg-muted hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-link ${roomy() ? "px-5" : "px-4"} ${divided(index())}`}>
+                    <View accessibilityElementsHidden class="h-9 w-9 items-center justify-center rounded-lg bg-muted"><Icon name={doc().kind === "site" ? "globe" : "fileText"} size={18} class="tint-muted-foreground" /></View>
+                    <View class="min-w-0 shrink flex-1">
+                      <Text class={`truncate text-foreground ${named()}`}>{doc().title}</Text>
+                      <If when={roomy() ? doc().creatorName : about(doc())}>{(text) => <Text class={`truncate text-muted-foreground ${small()}`}>{text()}</Text>}</If>
+                    </View>
+                    <If when={roomy() ? doc().version : null}>{(version) => <Text class={`text-muted-foreground ${small()}`}>{dateText(version().createdAt)}</Text>}</If>
+                  </Button>
+                )}
+              </Each>
             </Card>
+            <If when={now().next}>{(next) => <View class="items-center pt-5"><Chip label={t("places.show_more")} busy={more()} onPress={() => void read(next())} /></View>}</If>
           </If>
         )}
       </If>
+      <If when={failed()}><View class="pt-3"><Nothing text={t("common.load_failed")} onRetry={() => void read(list()?.query === query().trim() ? list()?.next ?? 0 : 0)} /></View></If>
     </Page>
   );
 }
@@ -69,8 +107,8 @@ export function DocPage(props: { doc: Doc; back: Back; onAsk: () => void }) {
           <BackLink back={props.back} />
           <TextButton label={t("docs.ask")} onPress={props.onAsk} />
         </View>
-        <Text role="header" class="px-1 pt-1 text-pretty text-[22px] font-bold leading-7 text-foreground">{props.doc.title}</Text>
-        <If when={about(props.doc)}>{(text) => <Text class="px-1 pt-1 text-sm leading-5 text-muted-foreground">{text()}</Text>}</If>
+        <Text role="header" class={`px-1 pt-1 text-pretty text-foreground ${dense() ? "text-lg font-semibold leading-[26px]" : "text-[22px] font-bold leading-7"}`}>{props.doc.title}</Text>
+        <If when={about(props.doc)}>{(text) => <Text class={`px-1 pt-1 text-muted-foreground ${small()}`}>{text()}</Text>}</If>
       </View>
       <If when={failed()}>
         <View class="flex-1"><Blank text={t("common.load_failed")} onRetry={load} /></View>
@@ -145,7 +183,7 @@ export function AccessRequest(props: { request: DocAccessRequest }) {
           <If when={asked()}>
             {(now) => (
               <>
-                <If when={now().email !== now().name && now().email}>{(email) => <Text class="text-[15px] leading-[21px] text-muted-foreground">{email()}</Text>}</If>
+                <If when={now().email !== now().name && now().email}>{(email) => <Text class={`text-muted-foreground ${dense() ? "text-[13px]" : "text-[15px] leading-[21px]"}`}>{email()}</Text>}</If>
                 <Trouble text={answer() && docAccessText(answer()!, now(), locale)} />
                 <View class="flex-row flex-wrap items-center gap-2.5">
                   <Cta small label={copy.allow} disabled={answering()} onPress={() => void decide("allow")} />
@@ -159,7 +197,7 @@ export function AccessRequest(props: { request: DocAccessRequest }) {
       >
         {(ended) => (
           <Card class="items-start gap-2 px-4 py-3">
-            <Text testID="decision" class="text-base leading-6 text-foreground">{docAccessText(ended(), asked() ?? undefined, locale)}</Text>
+            <Text testID="decision" class={`text-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{docAccessText(ended(), asked() ?? undefined, locale)}</Text>
             <If when={asked()}><TextButton label={copy.open} onPress={open} /></If>
           </Card>
         )}

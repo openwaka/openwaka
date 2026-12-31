@@ -74,7 +74,8 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   await dialog.waitFor({ state: "hidden" });
   await page.getByRole("heading", { name: "Updated procedure" }).waitFor();
   await page.getByText("This skill is off. Waka won't use it.").waitFor();
-  await page.getByText("Required connectors: shopify, gmail").waitFor();
+  await page.getByRole("list", { name: "Accounts for this skill" }).getByText("shopify", { exact: true }).waitFor();
+  await page.getByRole("list", { name: "Accounts for this skill" }).getByText("gmail", { exact: true }).waitFor();
   const list = await t.api(admin, `/api/orgs/${team.id}/skills`);
   const saved = list.skills.find((skill) => skill.name === external);
   t.assert.equal(saved.enabled, false);
@@ -85,7 +86,9 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   const mobile = await t.page(admin, { locale: "zh", viewport: { width: 390, height: 844 } });
   await mobile.goto("/skills/" + external);
   await mobile.getByRole("heading", { name: "Updated procedure" }).waitFor();
-  await mobile.getByText(/shopify, gmail/).waitFor();
+  const required = mobile.getByRole("list", { name: "此技能用到的账号" });
+  await required.getByText("shopify", { exact: true }).waitFor();
+  await required.getByText("gmail", { exact: true }).waitFor();
   await t.screenshot(mobile, "mobile-team-skill", { fullPage: false, caption: "中文手机视图显示已关闭状态和技能声明的连接器。" });
   await mobile.goto("/skills");
   await mobile.getByRole("button", { name: "上传技能", exact: true }).last().click();

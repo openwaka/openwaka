@@ -1,0 +1,460 @@
+import { expect, open, test, type App } from "nsh/test";
+
+import type {
+  ConnectorDetail, ConnectorService, DocRequestReply, DocRequests, Goal, GoalList, Job, JobList, MemberContext, NewTask, ScheduledTask, SlackChannels, SlackStatus, TaskList, TaskRunStarted, Waiting, WaitingItem,
+} from "../../packages/protocol/src/api";
+import { MORNING_UPDATES, updateOf, updateRequest } from "../../packages/protocol/src/morning-updates";
+
+// Headless only: the platforms' test hosts have no manual clock.
+const SERVER = "https://waka.test";
+const ORG = `${SERVER}/api/orgs/org`;
+const COMPUTER = { platform: "macos", width: 1280, height: 800 } as const;
+const PHONE = { platform: "ios" } as const;
+/** A Wednesday morning where the tests run. */
+const NOW = new Date(2026, 11, 30, 9, 0);
+const at = (days: number, hour = 8, minute = 30) => new Date(2026, 11, 30 + days, hour, minute).toISOString();
+const ZONE = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+type Request = { url: string; body?: string | null };
+type Network = Record<string, unknown>;
+const bodyOf = (request: Request) => JSON.parse(request.body!) as Record<string, unknown>;
+
+const ANN = { id: "ann", name: "Ann Lee", image: null };
+const EVERY_DAY = { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5, 6, 7] } as const;
+const task = (id: string, title: string, changes: Partial<ScheduledTask> = {}): ScheduledTask => ({
+  id, title, instruction: `Do ${title}`, status: "active", visibility: "personal", canManage: true, schedule: { ...EVERY_DAY, weekdays: [...EVERY_DAY.weekdays] }, timeZone: ZONE,
+  channel: "slack", chatId: "D1", chatType: "p2p", mine: true, createdBy: ANN, nextRunAt: at(1), runs: [], ...changes,
+});
+const NONE = { active: 0, reconnecting: 0, expired: 0 };
+const service = (id: string, displayName: string, accounts = {}): ConnectorService =>
+  ({ service: id, displayName, iconUrl: null, description: displayName, searchAliases: [], categoryIds: [], accounts: { ...NONE, personal: NONE, shared: NONE, team: NONE, ...accounts } });
+const job = (id: string, title: string, own: ScheduledTask, room: string | null = null): Job => ({
+  id, title, service: null, state: "idle", at: at(0), from: null, cancels: own.canManage && (own.status === "active" || own.status === "paused") ? 1 : 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+  task: { id: own.id, status: own.status, visibility: own.visibility, canManage: own.canManage, schedule: own.schedule, channel: own.channel, room },
+});
+
+/** A team on Slack with the tasks `items`, which the app can change. */
+function team(items: ScheduledTask[], { slack = true, services = [] as ConnectorService[], jobs = [] as Job[], upcoming = [] as NonNullable<TaskList["upcoming"]> } = {}) {
+  const calls: { call: string; body?: Record<string, unknown> }[] = [];
+  const server = {
+    items, services, calls, refuses: null as string | null,
+    network: {
+      [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", goals: true, activity: true, organizations: [{ id: "org", name: "Northshore", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+      [`GET ${ORG}/jobs`]: { body: { mine: jobs, team: [] } satisfies JobList },
+      [`GET ${ORG}/channels/slack`]: { body: { configured: true, connected: slack, workspaceName: "Northshore", canManage: true, installUrl: null, openUrl: null, connectedAt: null } satisfies SlackStatus },
+      [`GET ${ORG}/channels/slack/join`]: { body: { channels: [{ id: "C1", name: "sales", isMember: true, isExternal: false, people: 7 }], missingScope: false } satisfies SlackChannels },
+      [`GET ${ORG}/channels/*`]: { status: 404 },
+      [`GET ${ORG}/connectors`]: () => ({ body: { runtime: "ready", canManage: true, services: server.services } }),
+      [`GET ${ORG}/reminders*`]: ({ url }: Request) => ({
+        body: { items: server.items, hasMore: false, targets: [{ platform: "web" }, { platform: "telegram" }], ...(url.includes("from=") && { upcoming }) } satisfies TaskList,
+      }),
+      [`POST ${ORG}/reminders/*`]: ({ url }: Request) => {
+        calls.push({ call: `POST ${url.slice(ORG.length + 1)}` });
+        return server.refuses ? { status: 409, body: { error: server.refuses } } : { status: 201, body: { ok: true, occurrenceId: "run", reused: false, status: "pending" } satisfies TaskRunStarted };
+      },
+      [`POST ${ORG}/reminders`]: (request: Request) => {
+        const body = bodyOf(request);
+        calls.push({ call: "POST reminders", body });
+        if (server.refuses) return { status: 400, body: { error: server.refuses } };
+        const made = task(`new${server.items.length}`, String(body.title), { instruction: String(body.instruction), channel: body.platform as ScheduledTask["channel"], schedule: body.schedule as ScheduledTask["schedule"] });
+        server.items = [made, ...server.items];
+        return { status: 201, body: { reminder: { id: made.id } } as unknown as NewTask };
+      },
+      [`PATCH ${ORG}/reminders/*`]: (request: Request) => {
+        const id = request.url.split("/").at(-1)!;
+        const body = bodyOf(request);
+        calls.push({ call: `PATCH ${id}`, body });
+        if (server.refuses) return { status: 403, body: { error: server.refuses } };
+        server.items = server.items.map((item) => item.id === id ? { ...item, ...body } as ScheduledTask : item);
+        return { body: { ok: true } };
+      },
+      [`DELETE ${ORG}/reminders/*`]: ({ url }: Request) => {
+        calls.push({ call: `DELETE ${url.split("/").at(-1)}` });
+        server.items = server.items.filter((item) => item.id !== url.split("/").at(-1));
+        return { body: { ok: true } };
+      },
+    } as Network,
+  };
+  return server;
+}
+
+const NAMES = { tasks: "Scheduled tasks", activity: "Activity", goals: "Goals" };
+/** Goes to a page: with the sidebar of a wide window, or behind the member's picture on a phone. */
+async function visit(app: App, page: keyof typeof NAMES) {
+  if (app.count("id:sidebar")) return app.press(`id:nav-${page}`);
+  await app.press("role:button[Your account]");
+  await app.press(`text:${NAMES[page]}`);
+  // The panel covers the page that it opened until it has slid away.
+  await app.waitFor("text:Sign out", { state: "gone" });
+}
+/** Opens one page as a member who reads English with American hours. */
+async function show(page: keyof typeof NAMES, network: Network, device: object = COMPUTER) {
+  const app = await open("./App.tsx", {
+    storage: { server: SERVER, token: "session.signature", "welcomed:org": "1" }, locale: "en-US", localeSettings: { languages: ["en"], hourCycle: "h12" }, clock: { time: NOW },
+    ...device, network: { [`GET ${ORG}/activity`]: { body: { waiting: [] } satisfies Waiting }, ...network } as never,
+  });
+  await app.waitFor("id:ask");
+  await visit(app, page);
+  return app;
+}
+const inside = (app: App, scope: string) => app.texts(scope).join(" ");
+/** What a row says, in one string as nsh gives it. */
+const line = (...texts: string[]) => texts.join("");
+
+const DAYS = [
+  task("sales", "Store sales", { instruction: updateRequest("sales", "Shopify", "message", "en") }),
+  task("stock", "Stock check", { status: "paused", channel: "web", nextRunAt: null }),
+  task("ads", "Ad spend", { mine: false, visibility: "org", chatType: "group", createdBy: { id: "ben", name: "Ben Hall", image: null }, runs: [{ id: "r1", status: "failed", reason: null, trigger: "schedule", runAt: at(0) }] }),
+  task("old", "Old launch", { status: "completed", schedule: { kind: "once", at: "2026-12-01T09:00" }, nextRunAt: null }),
+];
+
+test("lists the tasks that still run, with their state, time and place", async () => {
+  const app = await show("tasks", team(DAYS, { jobs: [job("j", "Ad spend", DAYS[2]!, "ads"), job("s", "Store sales", DAYS[0]!)] }).network);
+  await app.waitFor("id:task-list");
+  expect(app.count("id:task")).toBe(3);
+  expect(inside(app, "id:task >> nth=0")).toContain(line("Store sales", "Active", "Every day at 8:30 AM", "Slack, only you", "Next run tomorrow, 8:30 AM"));
+  expect(inside(app, "id:task >> nth=1")).toContain(line("Stock check", "Paused", "Every day at 8:30 AM", "Web chat"));
+  expect(inside(app, "id:task >> nth=2")).toContain(line("Ad spend", "Failing", "Every day at 8:30 AM", "#ads"));
+  // A paused task cannot run now.
+  expect(app.count("role:button[Run now Store sales]")).toBe(1);
+  expect(app.count("role:button[Run now Stock check]")).toBe(0);
+  await app.press("id:task-list >> role:button[Store sales]");
+  await app.waitUntil(() => app.accessibility("id:job-s")?.selected === true);
+});
+
+test("filters by state, by words, and shows the finished ones on their own", async () => {
+  const app = await show("tasks", team(DAYS).network);
+  await app.waitFor("id:task-list");
+  await app.press("role:radio[Paused 1]");
+  expect(inside(app, "id:task-list")).toContain("Stock check");
+  expect(app.count("id:task")).toBe(1);
+  await app.press("role:radio[All 3]");
+  await app.type("id:find", "ben");
+  await app.waitUntil(() => app.count("id:task") === 1);
+  expect(inside(app, "id:task-list")).toContain("Ad spend");
+  await app.type("id:find", "nothing like this");
+  await app.press("role:button[Clear filters]");
+  expect(app.count("id:task")).toBe(3);
+  await app.press("id:show");
+  await app.press("text:Finished");
+  await app.waitFor("text:Old launch");
+  expect(app.count("id:task")).toBe(1);
+  expect(app.count("role:radio[All 1]")).toBe(0);
+});
+
+test("runs, pauses and ends a task, and says when the server refuses", async () => {
+  const server = team(DAYS.slice(0, 1));
+  const app = await show("tasks", server.network);
+  await app.press("role:button[Run now Store sales]");
+  await app.waitUntil(() => server.calls.length === 1);
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Pause]");
+  await app.waitFor("role:radio[Active 0]");
+  // The menu is on its way out.
+  await app.wait(300);
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Turn on again]");
+  await app.waitFor("role:radio[Active 1]");
+  await app.wait(300);
+  server.refuses = "channel_not_connected";
+  await app.press("role:button[Run now Store sales]");
+  await app.waitFor("text:Slack isn't connected to Waka any more. Connect it again in Chat apps.");
+  server.refuses = null;
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("text:Delete “Store sales”?");
+  await app.press("role:button[Delete]");
+  await app.waitFor("text:No scheduled tasks yet");
+  expect(server.calls).toEqual([
+    { call: "POST reminders/sales/run" }, { call: "PATCH sales", body: { status: "paused" } }, { call: "PATCH sales", body: { status: "active" } }, { call: "POST reminders/sales/run" }, { call: "DELETE sales" },
+  ]);
+});
+
+test("offers a teammate's task only what the member may do", async () => {
+  const own = { mine: false, canManage: false, createdBy: { id: "ben", name: "Ben Hall", image: null } };
+  const server = team([task("team", "Team digest", { ...own, visibility: "org" })]);
+  const app = await show("tasks", server.network);
+  await app.press("role:button[More Team digest]");
+  await app.waitFor("role:menuitem[Pause]");
+  expect(["Open", "Pause", "Run now", "Turn on again", "Change days or time", "Change where it goes", "Who can see it", "Delete"].filter((name) => app.count(`role:menuitem[${name}]`))).toEqual(["Open", "Pause"]);
+  // Only its creator can turn it on again, so the app asks first.
+  await app.press("role:menuitem[Pause]");
+  await app.press("role:button[Cancel]");
+  await app.wait(200);
+  expect(server.calls).toEqual([]);
+  await app.press("role:button[More Team digest]");
+  await app.press("role:menuitem[Pause]");
+  await app.press("role:button[Pause]");
+  await app.waitUntil(() => server.calls.length === 1);
+});
+
+test("shows under the pointer too which days are chosen", async () => {
+  const weekly = task("weekly", "Weekly numbers", { schedule: { kind: "weekly", time: "08:30", weekdays: [1] } });
+  const app = await show("tasks", team([weekly]).network, { ...COMPUTER, colorScheme: "light" });
+  await app.press("role:button[More Weekly numbers]");
+  await app.press("role:menuitem[Change days or time]");
+  await app.waitFor("role:button[Monday]");
+  const fill = (day: string) => app.viewStyle(`role:button[${day}]`)!.backgroundColor ?? null;
+  expect([fill("Monday"), fill("Tuesday")]).toEqual(["#e6eafdff", null]);
+  await app.hover("role:button[Monday]");
+  expect(fill("Monday")).toBe("#e6eafdcc");
+});
+
+test("changes the days and time, turns a task off, and moves it to a channel", async () => {
+  const server = team(DAYS.slice(0, 1));
+  const app = await show("tasks", server.network);
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Change days or time]");
+  await app.press("role:button[Saturday]");
+  await app.press("role:button[Sunday]");
+  await app.press("role:button[Save, 8:30 AM]");
+  await app.waitFor("text:Every weekday at 8:30 AM");
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Change days or time]");
+  await app.press("role:button[Turn off]");
+  await app.waitFor("role:radio[Paused 1]");
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Change where it goes]");
+  await app.press("role:button[#sales 7 people]");
+  await app.waitUntil(() => server.calls.length === 3);
+  expect(server.calls.map(({ body }) => body)).toEqual([
+    { schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5] }, status: "active" }, { status: "paused" }, { platform: "slack", channelId: "C1" },
+  ]);
+});
+
+test("lets the creator choose who sees a task, and read what it does before it uses their own accounts", async () => {
+  const server = team([task("sales", "Store sales", { visibility: "org" })]);
+  const app = await show("tasks", server.network);
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Who can see it]");
+  await app.waitFor("role:button[Save]");
+  expect(app.enabled("role:button[Save]")).toBe(false);
+  expect(app.count("id:check")).toBe(0);
+  await app.press("role:radio[Only me]");
+  expect(app.value("id:check")).toBe("Do Store sales");
+  await app.press("role:button[Save]");
+  await app.waitUntil(() => server.calls.length === 1);
+  expect(server.calls[0]!.body).toEqual({ visibility: "personal", instruction: "Do Store sales" });
+});
+
+test("writes a new task", async () => {
+  const server = team([]);
+  const app = await show("tasks", server.network);
+  await app.waitFor("text:No scheduled tasks yet");
+  await app.press("role:button[New task]");
+  await app.waitFor("id:title");
+  expect(app.enabled("role:button[Create task]")).toBe(false);
+  await app.type("id:title", "Stock check");
+  await app.type("id:instruction", "Tell me which products run out this week.");
+  await app.press("id:repeats");
+  await app.press("text:Every Monday");
+  await app.press("role:button[Create task]");
+  await app.waitFor("id:title", { state: "gone" });
+  await app.waitFor("text:Every Monday at 8:30 AM");
+  expect(server.calls).toEqual([{ call: "POST reminders", body: {
+    title: "Stock check", instruction: "Tell me which products run out this week.", schedule: { kind: "weekly", time: "08:30", weekdays: [1] }, platform: "slack",
+  } }]);
+});
+
+test("adds a morning update at once, and after its service is connected", async () => {
+  const server = team(DAYS.slice(0, 1), { services: [service("shopify", "Shopify", { active: 1 }), service("googleads", "Google Ads")] });
+  const app = await show("tasks", {
+    ...server.network,
+    [`GET ${ORG}/connectors/googleads/accounts`]: () => ({ body: {
+      service: { ...service("googleads", "Google Ads"), modes: ["oauth"], customFields: [], apiKeyFields: [], apiKeyLabel: "", apiKeyDescription: "" },
+      accounts: server.services[1]!.accounts.active ? [{ id: "c", label: "Google Ads", status: "active", canManage: true, accessScope: "personal", sharedBy: null }] : [],
+    } as unknown as ConnectorDetail }),
+    [`POST ${ORG}/connectors/googleads/oauth*`]: () => {
+      server.services = [server.services[0]!, service("googleads", "Google Ads", { active: 1 })];
+      return { body: { connectionId: "c", authorizationUrl: "https://ads.test/sign-in" } };
+    },
+  });
+  await app.press("role:button[Browse templates]");
+  await app.waitFor("id:kinds");
+  // The order of the design, without what this team cannot use.
+  expect(app.texts().slice(app.texts().indexOf("Pick a morning update")).filter((text) => ["Store sales", "Ad spend", "Competitor prices"].includes(text))).toEqual(["Store sales", "Ad spend", "Competitor prices"]);
+  expect(app.count("text:Added")).toBe(1);
+  await app.press("role:button[Add Competitor prices]");
+  await app.waitUntil(() => app.count("text:Added") === 2);
+  await app.press("role:button[Connect Ad spend]");
+  await app.waitUntil(() => app.count("text:Added") === 3, { timeout: 15_000 });
+  expect(app.openedUrls()).toEqual(["https://ads.test/sign-in"]);
+  expect(server.calls.map(({ body }) => [body!.title, body!.platform, (body!.schedule as { weekdays: number[] }).weekdays.length])).toEqual([["Competitor prices", "slack", 1], ["Ad spend", "slack", 7]]);
+});
+
+test("knows a morning update by what it asks for", () => {
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+    for (const { id, services } of MORNING_UPDATES) expect(updateOf(updateRequest(id, "Google Ads", "report", locale))).toEqual({ id, service: services.length ? "Google Ads" : null });
+  }
+  expect(updateOf("Tell me which products run out this week.")).toBe(null);
+});
+
+test("shows a week with what ran and what will run", async () => {
+  const hourly = task("hourly", "Queue check", { schedule: { kind: "interval", everyMinutes: 60 } });
+  const past = { ...DAYS[0]!, runs: [{ id: "r", status: "delivered", reason: null, trigger: "schedule" as const, runAt: at(-1) }] };
+  const server = team([past, hourly], { upcoming: [{ id: "sales", at: [at(1), at(2)] }, { id: "hourly", at: [10, 11, 12, 13, 14].map((hour) => at(1, hour, 0)) }] });
+  const app = await show("tasks", server.network);
+  await app.waitFor("id:task-list");
+  await app.press("role:radio[Calendar]");
+  await app.waitFor("id:week");
+  await app.waitFor("text:Dec 28 – Jan 3, 2027");
+  expect(app.texts("id:slot")).toEqual(["8:30 AMStore sales", "8:30 AMStore sales", "5 runsQueue check", "8:30 AMStore sales"]);
+  expect(app.enabled("role:button[This week]")).toBe(false);
+  await app.press("role:button[Next week]");
+  await app.waitFor("text:Jan 4 – Jan 10, 2027");
+  await app.press("role:radio[List]");
+  await app.waitFor("id:task-list");
+});
+
+test("shows the next run of each task with a server that does not say what else a week has", async () => {
+  const past = { ...DAYS[0]!, nextRunAt: at(1), runs: [{ id: "r", status: "delivered", reason: null, trigger: "schedule" as const, runAt: at(-1) }] };
+  const paused = task("paused", "Queue check", { status: "paused", nextRunAt: null });
+  const { network } = team([past, paused]);
+  const list = network[`GET ${ORG}/reminders*`] as (request: Request) => { body: TaskList };
+  const asked: string[] = [];
+  const older = (request: Request) => { asked.push(new URL(request.url).search); return { body: { ...list(request).body, upcoming: undefined } }; };
+  for (const device of [COMPUTER, PHONE]) {
+    asked.length = 0;
+    const app = await show("tasks", { ...network, [`GET ${ORG}/reminders*`]: older }, device);
+    await app.waitFor("id:task-list");
+    await app.press("role:radio[Calendar]");
+    await app.waitFor("id:week");
+    expect(app.texts("id:slot")).toEqual(["8:30 AMStore sales", "8:30 AMStore sales"]);
+    expect(app.count("text:Only the next run of each task is shown.")).toBe(1);
+    await app.press("role:button[Next week]");
+    await app.waitFor("text:Jan 4 – Jan 10, 2027");
+    // It does not claim that nothing runs then.
+    await app.waitUntil(() => !app.count("id:slot") && app.count("text:Only the next run of each task is shown.") === 1);
+    expect(app.count("text:Nothing runs this week.")).toBe(0);
+    expect(asked.filter((query) => query.includes("from=") && query.includes("to=")).length).toBe(2);
+  }
+});
+
+test("fits a phone, where templates have their own page", async () => {
+  const app = await show("tasks", team(DAYS).network, PHONE);
+  await app.waitFor("id:task-list");
+  expect(app.count("role:button[Run now Store sales]")).toBe(0);
+  await app.press("role:button[More Store sales]");
+  await app.waitFor("role:menuitem[Run now]");
+  // The app does not have its conversation, so the console shows the task.
+  await app.press("role:menuitem[Open]");
+  await app.waitUntil(() => app.openedUrls().length > 0);
+  expect(app.openedUrls()).toEqual([`${SERVER}/reminders/sales?org=org`]);
+  await app.press("role:button[New task]");
+  await app.type("id:title", "Stock check");
+  await app.type("id:instruction", "Count the shelves");
+  await app.press("role:button[Create task]");
+  await app.waitFor("text:Stock check");
+  await app.press("role:button[Browse templates]");
+  await app.waitFor("id:updates");
+});
+
+test("says when the tasks did not load, and tries again", async () => {
+  let down = true;
+  const { network } = team(DAYS.slice(0, 1));
+  const list = network[`GET ${ORG}/reminders*`] as (request: Request) => unknown;
+  const app = await show("tasks", { ...network, [`GET ${ORG}/reminders*`]: (request: Request) => down ? { status: 500 } : list(request) });
+  await app.waitFor("role:button[Try again]");
+  down = false;
+  await app.press("role:button[Try again]");
+  await app.waitFor("text:Store sales");
+});
+
+const waits = (id: string, kind: WaitingItem["kind"], title: string, changes: Partial<WaitingItem> = {}): WaitingItem =>
+  ({ id, kind, source: kind === "run" ? "task" : kind === "question" ? "goal" : "web", title, at: at(0), url: null, href: null, room: null, question: null, run: null, ...changes });
+const run = (id: string, title: string, taskId: string, status: string, reason: string | null = null) =>
+  waits(id, "run", title, { href: `/reminders/${taskId}?tab=runs&run=${id}`, run: { status, taskOutcome: null, reason } });
+
+test("shows what waits for the member, and leads to where it is handled", async () => {
+  const app = await show("activity", {
+    ...team([], { jobs: [job("throw", "Reorders", task("reorders", "Reorders"))] }).network,
+    [`GET ${ORG}/activity`]: { body: { waiting: [
+      waits("a1", "approval", "The grey throw runs out in 3 days. Ask Mia to reorder it?", { href: "/chat?job=throw" }),
+      waits("a2", "approval", "Post the weekly numbers?", { source: "slack", room: "sales", url: "https://slack.test/m" }),
+      waits("q1", "question", "Find a new supplier", { question: "Is 14 days too long?", href: "/goals/g1" }),
+    ] } satisfies Waiting },
+    [`PATCH ${ORG}/activity`]: { body: { ok: true } },
+  });
+  await app.waitFor("text:Waiting for your approval");
+  expect(app.texts("id:waiting")).toEqual([
+    line("The grey throw runs out in 3 days. Ask Mia to reorder it?", "Web chat", "Open chat"), line("Post the weekly numbers?", "Slack #sales", "Open Slack"), line("Is 14 days too long?", "Find a new supplier", "Answer"),
+  ]);
+  await app.press("text:Open Slack");
+  await app.press("text:Answer");
+  expect(app.openedUrls()).toEqual(["https://slack.test/m", `${SERVER}/goals/g1?org=org`]);
+  expect(app.count("text:Scheduled tasks that did not finish")).toBe(0);
+  await app.press("text:Open chat");
+  await app.waitUntil(() => app.accessibility("id:job-throw")?.selected === true);
+});
+
+test("says why a task did not finish, puts it away and takes it back, and has a sign-in renewed", async () => {
+  const ads = task("ads", "Ad spend", { instruction: updateRequest("ads", "Google Ads", "message", "en") });
+  const server = team([ads, task("sales", "Store sales")], { services: [service("googleads", "Google Ads", { expired: 1 })] });
+  let waiting = [run("r1", "Ad spend", "ads", "failed"), run("r2", "Store sales", "sales", "missed"), run("r3", "Stock check", "stock", "failed", "channel_not_connected")];
+  const all = waiting;
+  const changes: unknown[] = [];
+  const account = (status: string) => ({ id: "c", label: "ads@shop.test", status, canManage: true, accessScope: "personal", sharedBy: null });
+  let status = "expired";
+  const app = await show("activity", {
+    ...server.network,
+    [`GET ${ORG}/activity`]: () => ({ body: { waiting } satisfies Waiting }),
+    [`PATCH ${ORG}/activity`]: (request: Request) => {
+      const { id, change } = bodyOf(request);
+      changes.push([id, change]);
+      if (change === "dismiss") waiting = waiting.filter((item) => item.id !== id);
+      if (change === "undo") waiting = all;
+      return { body: { ok: true } };
+    },
+    [`GET ${ORG}/connectors/googleads/accounts`]: () => ({ body: { service: { ...service("googleads", "Google Ads"), modes: ["oauth"], customFields: [], apiKeyFields: [], apiKeyLabel: "", apiKeyDescription: "" }, accounts: [account(status)] } as unknown as ConnectorDetail }),
+    [`POST ${ORG}/connectors/googleads/oauth*`]: () => { status = "active"; return { body: { connectionId: "c", authorizationUrl: "https://ads.test/sign-in" } }; },
+  });
+  await app.waitFor("text:Google Ads sign-in expired, today at 8:30 AM");
+  await app.waitFor("text:Today at 8:30 AM. Waka was offline at that time.");
+  await app.press("role:button[Reconnect Stock check]");
+  await app.waitFor("id:chat-apps");
+  await visit(app, "activity");
+  await app.press("role:button[Dismiss Store sales]");
+  await app.waitFor("text:Dismissed: Store sales");
+  await app.waitUntil(() => app.count("id:waiting") === 2);
+  await app.press("role:button[Undo]");
+  await app.waitUntil(() => app.count("id:waiting") === 3);
+  // The one account signs in again at once, and the item is handled when it has.
+  await app.press("role:button[Reconnect Ad spend]");
+  await app.waitUntil(() => app.count("id:waiting") === 2, { timeout: 15_000 });
+  expect(app.openedUrls()).toEqual(["https://ads.test/sign-in"]);
+  expect(changes).toEqual([["r2", "dismiss"], ["r2", "undo"], ["r1", "dismiss"]]);
+});
+
+test("lets the member answer who may read a doc", async () => {
+  const ask = { docId: "plan", memberId: "ben", title: "Q3 plan", name: "Ben", state: "open", at: at(0) };
+  let open = true;
+  const answers: DocRequestReply["state"][] = ["owner", "allowed"];
+  const app = await show("activity", {
+    ...team([]).network,
+    [`GET ${ORG}/activity`]: () => ({ body: { waiting: [], openRequests: open ? 1 : 0 } satisfies Waiting }),
+    [`GET ${ORG}/activity/requests`]: () => ({ body: { received: open ? [ask] : [] } satisfies DocRequests }),
+    [`POST ${SERVER}/eve/v1/doc-access/decision`]: () => { const state = answers.shift()!; open = state !== "allowed"; return { body: { state } satisfies DocRequestReply }; },
+  });
+  await app.waitFor("text:Ben wants to see this document");
+  await app.press("role:button[Allow viewing Q3 plan]");
+  await app.waitFor("role:alert");
+  await app.press("role:button[Allow viewing Q3 plan]");
+  await app.waitFor("text:Nothing is waiting for you");
+});
+
+test("lists goals, and opens one in the browser", async () => {
+  const goal = (id: string, title: string, changes: Partial<Goal> = {}): Goal => ({ id, title, state: "active", mine: true, owner: { name: "Ann Lee" }, steps: { done: 1, total: 3 }, nextCheckAt: at(1), endedAt: null, ...changes });
+  const app = await show("goals", {
+    ...team([]).network,
+    [`GET ${ORG}/goals`]: { body: { goals: [
+      goal("g1", "Find a new supplier"), goal("g2", "Fill the launch week", { state: "waiting", waitingFor: "Which day suits you?" }), goal("g3", "Clean the CRM", { state: "done", mine: false, owner: { name: "Ben" }, endedAt: at(-1) }),
+    ] } satisfies GoalList },
+  });
+  await app.waitFor("text:Find a new supplier");
+  expect(app.texts("id:goal")).toEqual([
+    line("Find a new supplier", "In progress", "1 of 3 steps done", "Next check tomorrow, 8:30 AM"), line("Fill the launch week", "Waiting for you", "1 of 3 steps done", "Which day suits you?"),
+    line("Clean the CRM", "Done", "Ben’s goal", "1 of 3 steps done", "Ended yesterday, 8:30 AM"),
+  ]);
+  await app.press("text:Find a new supplier");
+  expect(app.openedUrls()).toEqual([`${SERVER}/goals/g1?org=org`]);
+});

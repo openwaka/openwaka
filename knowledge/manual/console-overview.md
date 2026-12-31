@@ -25,7 +25,7 @@ Main pages:
 - Integrations: accounts, custom APIs and MCP servers. Admins connect ad and social accounts here or in chat; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 - Docs: search, open, download or share published Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md).
 - [Files](files-and-code.md): download attachments and finished files. **Team files** is for all members; **Only you** is private. Ask Waka for other files.
-- Skills: browse and download skills. Admins see recent usage. My preferences: your memories and profile notes.
+- Skills: browse, download and connect accounts for skills. Admins see recent usage. My preferences: your memories and profile notes.
 
 Settings pages:
 

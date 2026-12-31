@@ -611,9 +611,10 @@ test("keeps paragraph breaks and indentation on multiline email approvals from a
   await chat(app);
   await app.waitFor("id:approval >> text:Send an email to nina@example.test from the Sales mailbox?");
   const texts = app.texts();
-  expect(texts).toContain("Subject: Balance notice");
+  // What the server names stands over its value, so nothing in the body can pass for it.
+  expect(texts.join("\n")).toContain("Subject\nBalance notice");
   expect(texts).toContain(expectedBody);
-  expect(texts).toContain("Cc: boss@example.test");
+  expect(texts.join("\n")).toContain("Cc\nboss@example.test");
   expect(texts).not.toContain("To: fake@example.test");
   expect(texts).not.toContain("Subject: Forged subject");
 
@@ -655,8 +656,8 @@ test("asks a team only for what is missing and for what the member can do, and n
       [`GET ${SERVER}/eve/v1/web*`]: hello(),
       [`GET ${org}/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
       [`GET ${org}/setup`]: () => { reads++; return { body: { tools, teammates: false, rewards: null } satisfies SetupState }; },
-      [`GET ${org}/members`]: { body: { members: [{ id: "ann", role, user: { name: "Ann Lee" } }] } satisfies MemberList },
-      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
+      [`GET ${org}/members`]: { body: { members: [{ id: "ann", userId: "ann", role, createdAt: "2026-12-24T09:00:00Z", user: { name: "Ann Lee", email: "ann@green.test", image: null } }] } satisfies MemberList },
+      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", connectedAt: null, canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
       [`GET ${org}/channels/slack/people`]: { body: { people: people.map((state, index) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state })), message: null } satisfies SlackPeople },
     },
   });

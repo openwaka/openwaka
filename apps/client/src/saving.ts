@@ -4,9 +4,10 @@ import type { ShareModule } from "nsh-extra";
 import { mkdir, readdir, rmdir, unlink, writeFile } from "fs/promises";
 
 import { api, me, moves, online, openLink, teamPath, token } from "./session";
+import { createTurns, oneFile } from "./turns";
 
-/** Why a file did not come. `unsaved`: it came, and this device did not keep it. */
-type Lost = "offline" | "gone" | "failed" | "unsaved";
+/** Why a file did not come. `unsaved`: it came, and it could not be written where the person said. `full`: this phone has no room for it. */
+type Lost = "offline" | "gone" | "failed" | "unsaved" | "full";
 /** Why a file that was saved cannot be shown. `moved`: it is not where it was put. `unrevealed`: it is there, and the file manager did not show it. */
 type Unseen = "moved" | "unrevealed";
 export type Missing = Lost | Unseen;
@@ -37,13 +38,8 @@ export type Device = {
 };
 const DEVICE: Device = { ask: (name) => FileDialog.saveFile({ fileName: name }), disk: { mkdir, readdir, rmdir, unlink, writeFile }, reveal: revealPath, share: linked };
 
-/** NSH holds only so much data of files at a time, which one large file may use up. So each is written after the one before it. */
-let writing: Promise<unknown> = Promise.resolve();
-function inTurn<T>(act: () => Promise<T>): Promise<T> {
-  const turn = writing.then(act);
-  writing = turn.catch(() => null);
-  return turn;
-}
+/** Writing takes a second copy of a file, and a phone shows one share sheet at a time. So each file is saved after the one before it. */
+const oneSave = createTurns();
 
 /**
  * Reads a file of the team from the server, with the session that a browser may not have. `goesOn` hears how many bytes have come, and
@@ -107,29 +103,29 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
     const folder = `${SHARED}/${crypto.randomUUID()}`;
     const target = place ?? `${folder}/${name}`;
     try {
-      return await inTurn(async () => {
+      return await oneSave(async () => {
         const all = await bytes.bytes();
         if (!wanted()) return;
         if (!place) {
           // The app that got the last one may still read it.
           for (const old of handed.splice(0, handed.length - 1)) await clear(old, disk);
           await disk.mkdir(folder, { recursive: true });
-          if (!wanted()) return void await clear(folder, disk);
         }
-        await disk.writeFile(target, all);
-        if (place) return "done";
-        if (!wanted()) return void await clear(folder, disk);
+        const written = await oneFile(async () => wanted() && disk.writeFile(target, all).then(() => true));
+        if (place) return written ? "done" : undefined;
+        if (!written || !wanted()) return void await clear(folder, disk);
         // The sheet is over the page for as long as the person thinks about it. The next file waits, whose sheet would take its place.
         turn(path);
         await share()!.show({ files: [target] });
         handed.push(folder);
       });
     } catch (error) {
+      const full = (error as { code?: string }).code === "ENOSPC";
       // No app has it.
       if (!place) await clear(folder, disk);
-      // The disk is full, and a part of the file stands there under the name of all of it.
-      else if ((error as { code?: string }).code === "ENOSPC") await disk.unlink(place).catch(() => null);
-      return places.delete(path) ? "unsaved" : "failed";
+      // A part of the file stands there under the name of all of it.
+      else if (full) await disk.unlink(place).catch(() => null);
+      return places.delete(path) ? "unsaved" : full ? "full" : "failed";
     }
   }
 
@@ -150,10 +146,8 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
     const here = () => token() === member && me()?.orgId === team && moves() === move;
     /** A computer puts the file where the person said, wherever they are by now. A phone hands it on from the page alone. */
     const wanted = () => here() && (platform.desktop || watched());
-    if (!keeps(size)) {
-      const link = await teamPath(path);
-      return here() ? openLink(link) : undefined;
-    }
+    const browse = async () => { const link = await teamPath(path); if (here()) openLink(link); };
+    if (!keeps(size)) return browse();
     if (platform.desktop && !places.has(path)) {
       asking = true;
       const place = await ask(name).catch(() => null);
@@ -162,8 +156,19 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
       places.set(path, place);
     }
     turn(path, "busy");
-    const came = bytes ?? await bring(path, (count) => { if (size) tell(path, count / size); return wanted(); });
+    let grown = false;
+    const came = bytes ?? await bring(path, (count) => {
+      if (size) tell(path, count / size);
+      grown = count > MOST;
+      return !grown && wanted();
+    });
     if (!here()) return;
+    // Setall has written more into it since the list was read, so it is the browser's now.
+    if (grown) {
+      places.delete(path);
+      turn(path);
+      return watched() ? browse() : onLeft(name, null);
+    }
     const end = came instanceof Blob ? await keep(path, name, came, wanted) : came;
     if (!here()) return;
     const place = places.get(path);

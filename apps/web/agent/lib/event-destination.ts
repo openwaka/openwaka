@@ -1,4 +1,4 @@
-import { db, EventHandlerConfigError, readWhatsappSettings, whatsappThreadId } from "@waka/db";
+import { db, EventHandlerConfigError, eventSourceAllowsExternal, readWhatsappSettings, whatsappThreadId } from "@waka/db";
 import { ownChatAppChats } from "../../lib/api/reminders-api";
 import { isSlackExternalPermissionsEnabled } from "../../lib/feature-flags";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
@@ -116,7 +116,7 @@ export async function eventChannelTarget(item: { organizationId: string; id: str
   const { organizationId, targetChatId } = item;
   const current = targetChatId && await db.query.eventHandler.findFirst({
     where: { organizationId, id: item.id, createdByUserId: userId, status: "active", deliveryChannel: "chat", targetChatId },
-    columns: { id: true },
+    columns: { sourceId: true },
   });
   const chat = current && await db.query.chat.findFirst({
     where: { organizationId, id: targetChatId! }, columns: { platform: true, chatType: true, channelId: true, threadRootId: true },
@@ -129,6 +129,8 @@ export async function eventChannelTarget(item: { organizationId: string; id: str
   if (actor.connection.id !== chat.threadRootId) throw new Error("slack_installation_changed");
   const target = await resolveJoinedChannel(actor.connection, actor.slackUserId, chat.channelId, { action: "post", scheduled: true }, actor.signal);
   if (!target.ok) throw new Error(target.error);
-  if (!target.schedulable) throw new Error("slack_task_audience_unavailable");
+  if (!target.schedulable || (target.external && !await eventSourceAllowsExternal(organizationId, current.sourceId))) {
+    throw new Error("slack_task_audience_unavailable");
+  }
   return target;
 }

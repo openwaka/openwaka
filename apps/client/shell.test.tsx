@@ -57,7 +57,7 @@ test("shows the pages that the team has beside every page of a wide window, and 
 });
 
 /** The pages by their names in the sidebar. */
-const PAGES = [["Activity", "activity"], ["Goals", "goals"], ["Chat apps", "chat-apps"], ["Scheduled tasks", "tasks"], ["Integrations", "tools"], ["Docs", "docs"], ["Files", "files"], ["Skills", "skills"]] as const;
+const PAGES = [["Activity", "activity"], ["Goals", "goals"], ["Chat apps", "chat-apps"], ["Automations", "tasks"], ["Integrations", "tools"], ["Docs", "docs"], ["Files", "files"], ["Skills", "skills"]] as const;
 const EVERYTHING: Routes = {
   [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }), [`GET ${ORG}/activity`]: { body: { waiting: [] } }, [`GET ${ORG}/goals`]: { body: { goals: [] } },
 };

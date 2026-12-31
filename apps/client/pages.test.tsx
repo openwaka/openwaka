@@ -1,7 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type {
-  ConnectorDetail, ConnectorService, DocRequestReply, DocRequests, Goal, GoalList, Job, JobList, MemberContext, NewTask, ScheduledTask, SlackChannels, SlackStatus, TaskList, TaskRunStarted, Waiting, WaitingItem,
+  ConnectorDetail, ConnectorService, DocRequestReply, DocRequests, EventAutomation, EventList, EventSource, Goal, GoalList, Job, JobList, MemberContext, NewTask, ScheduledTask, SlackChannels, SlackStatus, TaskList, TaskRunStarted, Waiting, WaitingItem,
 } from "../../packages/protocol/src/api";
 import { MORNING_UPDATES, updateOf, updateRequest } from "../../packages/protocol/src/morning-updates";
 
@@ -23,7 +23,13 @@ const ANN = { id: "ann", name: "Ann Lee", image: null };
 const EVERY_DAY = { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5, 6, 7] } as const;
 const task = (id: string, title: string, changes: Partial<ScheduledTask> = {}): ScheduledTask => ({
   id, title, instruction: `Do ${title}`, status: "active", visibility: "personal", canManage: true, schedule: { ...EVERY_DAY, weekdays: [...EVERY_DAY.weekdays] }, timeZone: ZONE,
-  channel: "slack", chatId: "D1", chatType: "p2p", mine: true, createdBy: ANN, nextRunAt: at(1), runs: [], ...changes,
+  channel: "slack", chatId: "D1", chatType: "p2p", mine: true, createdBy: ANN, createdAt: at(-30), nextRunAt: at(1), runs: [], ...changes,
+});
+const SHOP: EventSource = { name: "Shop", kind: "webhook", slackChannelId: null, appTriggerId: null, appTriggerConfig: null, connectionId: null, missingSubscription: false, lastEventAt: null, lastCheckAt: null, lastError: null };
+/** One that starts with an event: a request of the member's own shop, unless `source` says something else. */
+const event = (id: string, title: string, { source, ...changes }: Partial<Omit<EventAutomation, "source">> & { source?: Partial<EventSource> } = {}): EventAutomation => ({
+  id, title, instruction: `Do ${title}`, filterDescription: null, status: "active", createdBy: ANN, createdAt: at(-20), canManage: true, deliveryChannel: "web", deliveryPlatform: null,
+  lastRunAt: null, lastRun: null, lastError: null, ...changes, source: { ...SHOP, ...source },
 });
 const NONE = { active: 0, reconnecting: 0, expired: 0 };
 const service = (id: string, displayName: string, accounts = {}): ConnectorService =>
@@ -33,11 +39,11 @@ const job = (id: string, title: string, own: ScheduledTask, room: string | null 
   task: { id: own.id, status: own.status, visibility: own.visibility, canManage: own.canManage, schedule: own.schedule, channel: own.channel, room },
 });
 
-/** A team on Slack with the tasks `items`, which the app can change. */
-function team(items: ScheduledTask[], { slack = true, services = [] as ConnectorService[], jobs = [] as Job[], upcoming = [] as NonNullable<TaskList["upcoming"]> } = {}) {
+/** A team on Slack with the tasks `items` and those that start with an event, which the app can change. */
+function team(items: ScheduledTask[], { slack = true, services = [] as ConnectorService[], jobs = [] as Job[], upcoming = [] as NonNullable<TaskList["upcoming"]>, events = [] as EventAutomation[] } = {}) {
   const calls: { call: string; body?: Record<string, unknown> }[] = [];
   const server = {
-    items, services, calls, refuses: null as string | null,
+    items, events, services, calls, refuses: null as string | null,
     network: {
       [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", goals: true, activity: true, organizations: [{ id: "org", name: "Northshore", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
       [`GET ${ORG}/jobs`]: { body: { mine: jobs, team: [] } satisfies JobList },
@@ -48,6 +54,21 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
       [`GET ${ORG}/reminders*`]: ({ url }: Request) => ({
         body: { items: server.items, hasMore: false, targets: [{ platform: "web" }, { platform: "telegram" }], ...(url.includes("from=") && { upcoming }) } satisfies TaskList,
       }),
+      [`GET ${ORG}/event-triggers`]: () => ({ body: { items: server.events } satisfies EventList }),
+      [`PATCH ${ORG}/event-triggers/handlers/*`]: (request: Request) => {
+        const id = request.url.split("/").at(-1)!;
+        const body = bodyOf(request);
+        calls.push({ call: `PATCH event ${id}`, body });
+        if (server.refuses) return { status: server.refuses === "app_resume_unavailable" ? 409 : 404, body: { error: server.refuses } };
+        server.events = server.events.map((item) => item.id === id ? { ...item, ...body } : item);
+        return { body: { handler: server.events.find((item) => item.id === id) } };
+      },
+      [`DELETE ${ORG}/event-triggers/handlers/*`]: ({ url }: Request) => {
+        calls.push({ call: `DELETE event ${url.split("/").at(-1)}` });
+        if (server.refuses) return { status: 500, body: { error: server.refuses } };
+        server.events = server.events.filter((item) => item.id !== url.split("/").at(-1));
+        return { body: { ok: true } };
+      },
       [`POST ${ORG}/reminders/*`]: ({ url }: Request) => {
         calls.push({ call: `POST ${url.slice(ORG.length + 1)}` });
         return server.refuses ? { status: 409, body: { error: server.refuses } } : { status: 201, body: { ok: true, occurrenceId: "run", reused: false, status: "pending" } satisfies TaskRunStarted };
@@ -66,7 +87,8 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
         calls.push({ call: `PATCH ${id}`, body });
         if (server.refuses) return { status: 403, body: { error: server.refuses } };
         server.items = server.items.map((item) => item.id === id ? { ...item, ...body } as ScheduledTask : item);
-        return { body: { ok: true } };
+        // The answer has no runs, which are only in the list.
+        return { body: { reminder: { ...server.items.find((item) => item.id === id), runs: [] } } };
       },
       [`DELETE ${ORG}/reminders/*`]: ({ url }: Request) => {
         calls.push({ call: `DELETE ${url.split("/").at(-1)}` });
@@ -79,7 +101,7 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
   return server;
 }
 
-const NAMES = { tasks: "Scheduled tasks", activity: "Activity", goals: "Goals", apps: "Chat apps", tools: "Integrations" };
+const NAMES = { tasks: "Automations", activity: "Activity", goals: "Goals", apps: "Chat apps", tools: "Integrations" };
 /** Goes to a page: with the sidebar of a wide window, or behind the member's picture on a phone. */
 async function visit(app: App, page: keyof typeof NAMES) {
   if (app.count("id:sidebar")) return app.press(`id:nav-${page}`);
@@ -136,11 +158,11 @@ test("filters by state, by words, and shows the finished ones on their own", asy
   await app.type("id:find", "nothing like this");
   await app.press("role:button[Clear filters]");
   expect(app.count("id:task")).toBe(3);
-  await app.press("id:show");
-  await app.press("text:Finished");
+  await app.press("role:radio[Finished 1]");
   await app.waitFor("text:Old launch");
   expect(app.count("id:task")).toBe(1);
-  expect(app.count("role:radio[All 1]")).toBe(0);
+  // With nothing that starts with an event there is no other trigger to choose.
+  expect(app.count("id:trigger")).toBe(0);
 });
 
 test("runs, pauses and ends a task, and says when the server refuses", async () => {
@@ -165,7 +187,7 @@ test("runs, pauses and ends a task, and says when the server refuses", async () 
   await app.press("role:menuitem[Delete]");
   await app.waitFor("text:Delete “Store sales”?");
   await app.press("role:button[Delete]");
-  await app.waitFor("text:No scheduled tasks yet");
+  await app.waitFor("text:No automations yet");
   expect(server.calls).toEqual([
     { call: "POST reminders/sales/run" }, { call: "PATCH sales", body: { status: "paused" } }, { call: "PATCH sales", body: { status: "active" } }, { call: "POST reminders/sales/run" }, { call: "DELETE sales" },
   ]);
@@ -241,15 +263,15 @@ test("lets the creator choose who sees a task, and read what it does before it u
 test("writes a new task", async () => {
   const server = team([]);
   const app = await show("tasks", server.network);
-  await app.waitFor("text:No scheduled tasks yet");
-  await app.press("role:button[New task] >> nth=0");
+  await app.waitFor("text:No automations yet");
+  await app.press("role:button[New automation] >> nth=0");
   await app.waitFor("id:title");
-  expect(app.enabled("role:button[Create task]")).toBe(false);
+  expect(app.enabled("role:button[Create automation]")).toBe(false);
   await app.type("id:title", "Stock check");
   await app.type("id:instruction", "Tell me which products run out this week.");
   await app.press("id:repeats");
   await app.press("text:Every Monday");
-  await app.press("role:button[Create task]");
+  await app.press("role:button[Create automation]");
   await app.waitFor("id:title", { state: "gone" });
   await app.waitFor("text:Every Monday at 8:30 AM");
   expect(server.calls).toEqual([{ call: "POST reminders", body: {
@@ -291,7 +313,7 @@ test("keeps what was written of a new task until Waka has it", async () => {
   const server = team(DAYS.slice(0, 1));
   const app = await show("tasks", server.network);
   server.refuses = "unknown";
-  await app.press("role:button[New task]");
+  await app.press("role:button[New automation]");
   await app.waitFor("id:title");
   // The first field has the keyboard, so Return does not press the way out.
   await app.keyboard.press("s");
@@ -300,18 +322,18 @@ test("keeps what was written of a new task until Waka has it", async () => {
   await app.clear("id:title");
   await app.type("id:title", "Stock");
   await app.type("id:instruction", "Count the shelves");
-  await app.press("role:button[Create task]");
-  await app.waitFor("text:Couldn't create the task. Try again.");
+  await app.press("role:button[Create automation]");
+  await app.waitFor("text:Couldn't create the automation. Try again.");
   await app.keyboard.press("escape");
   await app.waitFor("id:title", { state: "gone" });
-  await app.press("role:button[New task]");
+  await app.press("role:button[New automation]");
   await app.waitFor("id:title");
   expect([app.value("id:title"), app.value("id:instruction")]).toEqual(["Stock", "Count the shelves"]);
-  expect(app.count("text:Couldn't create the task. Try again.")).toBe(0);
+  expect(app.count("text:Couldn't create the automation. Try again.")).toBe(0);
   server.refuses = null;
-  await app.press("role:button[Create task]");
+  await app.press("role:button[Create automation]");
   await app.waitFor("id:title", { state: "gone" });
-  await app.press("role:button[New task]");
+  await app.press("role:button[New automation]");
   await app.waitFor("id:title");
   expect([app.value("id:title"), app.value("id:instruction")]).toEqual(["", ""]);
   await app.type("id:title", "x".repeat(70));
@@ -333,7 +355,7 @@ test("takes no second press on a task that is being changed, and says that one w
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Delete]");
   await app.press("role:button[Delete]");
-  await app.waitFor("id:task >> text:Couldn't delete the task. Try again.");
+  await app.waitFor("id:task >> text:Couldn't delete the automation. Try again.");
 });
 
 test("goes through a row of the tasks with the Tab key, and opens its menu with Return", async () => {
@@ -425,11 +447,11 @@ test("shows the next run of each task with a server that does not say what else 
     await app.press("role:radio[Calendar]");
     await app.waitFor("id:week");
     expect(app.texts("id:slot")).toEqual(["8:30 AMStore sales", "8:30 AMStore sales"]);
-    expect(app.count("text:Only the next run of each task is shown.")).toBe(1);
+    expect(app.count("text:Only the next run of each automation is shown.")).toBe(1);
     await app.press("role:button[Next week]");
     await app.waitFor("text:Jan 4 – Jan 10, 2027");
     // It does not claim that nothing runs then.
-    await app.waitUntil(() => !app.count("id:slot") && app.count("text:Only the next run of each task is shown.") === 1);
+    await app.waitUntil(() => !app.count("id:slot") && app.count("text:Only the next run of each automation is shown.") === 1);
     expect(app.count("text:Nothing runs this week.")).toBe(0);
     expect(asked.filter((query) => query.includes("from=") && query.includes("to=")).length).toBe(2);
   }
@@ -469,7 +491,7 @@ test("writes a new task on a phone in the panels that change it later, and has e
   await app.waitFor("text:Old launch");
   expect(app.count("text:Store sales")).toBe(0);
   await app.press("text:All");
-  await app.press("role:button[New task]");
+  await app.press("role:button[New automation]");
   await app.type("id:title", "Stock check");
   await app.type("id:instruction", "Count the shelves");
   await app.press("id:time");
@@ -482,7 +504,7 @@ test("writes a new task on a phone in the panels that change it later, and has e
   expect(app.accessibility("role:button[Slack]")?.selected).toBe(true);
   await app.press("role:button[Telegram]");
   await app.waitFor("id:to >> text:Telegram");
-  await app.press("role:button[Create task]");
+  await app.press("role:button[Create automation]");
   await app.waitUntil(() => server.calls.some(({ call }) => call.startsWith("POST")));
   expect(server.calls.find(({ call }) => call.startsWith("POST"))?.body).toEqual({ title: "Stock check", instruction: "Count the shelves", schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5] }, platform: "telegram" });
   server.items = Array.from({ length: 8 }, (_, index) => task(`t${index}`, `Task ${index}`));
@@ -507,6 +529,349 @@ test("says when the tasks did not load, and tries again", async () => {
   await app.waitFor("text:Store sales");
 });
 
+const EVENTS = [
+  event("orders", "New orders", { createdAt: at(-10), deliveryChannel: "chat", deliveryPlatform: "slack", filterDescription: "Only orders over $500", lastRunAt: at(-1), lastRun: { status: "completed" }, source: { lastEventAt: at(-1) } }),
+  event("prices", "Price watch", {
+    createdAt: at(-40), status: "paused", source: { name: "Price watch", kind: "app", appTriggerId: "web.page_changed", appTriggerConfig: { url: "https://fernhill.example/prices?all", everyMinutes: 1440 }, lastCheckAt: at(0), lastError: "Page returned an error (HTTP 503)." },
+  }),
+  event("invoices", "Invoices", {
+    createdAt: at(-50), createdBy: { id: "ben", name: "Ben Hall", image: null }, canManage: false, deliveryChannel: "slack_dm", lastRunAt: at(-1), lastRun: { status: "failed" }, lastError: "Event run timed out.",
+    source: { name: "Gmail · shop@northshore.test", kind: "app", appTriggerId: "gmail.on_message_received", connectionId: "c1" },
+  }),
+];
+
+test("lists what starts with an event among the tasks, the newest first, with what starts it, where it goes and what is wrong", async () => {
+  const app = await show("tasks", team(DAYS.slice(0, 1), { events: EVENTS }).network);
+  await app.waitFor("id:task-list");
+  expect(app.count("id:task")).toBe(4);
+  expect(inside(app, "id:task >> nth=0")).toContain(line("New orders", "Active", "When a webhook arrives", "Slack channel", "Last run: yesterday at 8:30 AM"));
+  expect(inside(app, "id:task >> nth=1")).toContain("Store sales");
+  expect(inside(app, "id:task >> nth=2")).toContain(line("Price watch", "Paused", "When fernhill.example changes, checked every 1 day", "Web chat", "Last check: today at 8:30 AM", "Could not read this page. (HTTP 503)"));
+  expect(inside(app, "id:task >> nth=3")).toContain(line("Invoices", "Failing", "When Gmail gets a new email", "Slack DM", "Last run: yesterday at 8:30 AM", "Last run failed"));
+  // Nobody can run one now. It opens in place, with the rest of what there is to know.
+  expect(app.count("role:button[Run now New orders]")).toBe(0);
+  await app.press("id:task-list >> role:button[New orders]");
+  await app.waitFor("id:event-details");
+  expect(inside(app, "id:event-details")).toBe(line("Do New orders", "Only orders over $500", "Event source: Shop", "Last event: yesterday at 8:30 AM"));
+  expect(app.accessibility("id:task-list >> role:button[New orders]")!.expanded).toBe(true);
+  await app.press("id:task-list >> role:button[New orders]");
+  await app.waitFor("id:event-details", { state: "gone" });
+  expect(app.openedUrls()).toEqual([]);
+});
+
+test("names every kind of event", async () => {
+  const app_ = (name: string, changes: Partial<EventSource> = {}): Partial<EventSource> => ({ name, kind: "app", appTriggerId: "x.y", connectionId: "c", ...changes });
+  const kinds: [Partial<Omit<EventAutomation, "source">> & { source: Partial<EventSource> }, string][] = [
+    [{ source: { name: "#sales", kind: "slack_channel", slackChannelId: "C1" } }, line("Active", "When Slack #sales gets a message", "Web chat")],
+    [{ source: { name: "all", kind: "slack_channel" } }, line("Active", "When any readable Slack channel gets a message", "Web chat")],
+    [{ deliveryChannel: "chat", deliveryPlatform: "teams", source: { name: "Design", kind: "teams_channel" } }, line("Active", "When Teams Design gets a message", "Teams")],
+    [{ deliveryChannel: "chat", deliveryPlatform: "whatsapp", source: app_("Linear · Northshore") }, line("Active", "When something new happens in Linear", "WhatsApp")],
+    [{ source: app_("Linear · Northshore", { lastError: "The account is disconnected or access has changed." }) }, "Check the account connection and sharing. New events will run when access returns."],
+    [{ source: app_("Linear · Northshore", { lastError: "Could not pause the app subscription." }) }, "The subscription could not be paused. Check the app connection."],
+    [{ status: "paused", source: app_("Linear", { connectionId: null, missingSubscription: true }) }, "The account was disconnected or the creator left the team. Create the automation again in chat."],
+    [{ status: "paused", source: app_("Linear", { missingSubscription: true }) }, "The account was reconnected. Check the account, then turn the automation on again."],
+  ];
+  const app = await show("tasks", team([], { events: kinds.map(([changes], index) => event(`e${index}`, `Event ${index}`, { ...changes, createdAt: at(-index) })) }).network);
+  await app.waitFor("id:task-list");
+  kinds.forEach(([, says], index) => expect(inside(app, `id:task >> nth=${index}`)).toContain(says));
+});
+
+test("filters and searches both kinds, and shows only those with a schedule in the calendar", async () => {
+  const app = await show("tasks", team(DAYS, { events: EVENTS, upcoming: [{ id: "sales", at: [at(1)] }] }).network);
+  await app.waitFor("id:task-list");
+  const names = () => app.texts("id:task").map((text) => [...DAYS, ...EVENTS].find(({ title }) => text.includes(title))?.title);
+  await app.press("role:radio[Paused 2]");
+  expect(names()).toEqual(["Stock check", "Price watch"]);
+  await app.press("id:trigger");
+  await app.press("text:On an event");
+  await app.waitFor("role:radio[All 3]");
+  expect(names()).toEqual(["Price watch"]);
+  // No event ends one for good.
+  await app.press("role:radio[Finished 0]");
+  await app.press("role:button[Clear filters]");
+  await app.waitFor("role:radio[All 6]");
+  for (const [words, found] of [["fernhill", ["Price watch"]], ["northshore.test", ["Invoices"]], ["ben", ["Ad spend", "Invoices"]], ["slack channel", ["New orders"]], ["do s", ["Stock check"]]] as const) {
+    await app.clear("id:find");
+    await app.type("id:find", words);
+    expect([words, names()]).toEqual([words, [...found]]);
+  }
+  await app.press("role:radio[Calendar]");
+  await app.waitFor("id:week >> text:Store sales");
+  expect(["New orders", "Price watch", "Invoices"].filter((name) => app.count(`id:week >> text:${name}`))).toEqual([]);
+});
+
+test("pauses, resumes and deletes what starts with an event, and says at its row when the server refuses", async () => {
+  const server = team([], { events: EVENTS });
+  const app = await show("tasks", server.network);
+  const pick = async (name: string, choice: string) => {
+    await app.waitUntil(() => app.enabled(`role:button[More ${name}]`));
+    await app.press(`role:button[More ${name}]`);
+    await app.press(`role:menuitem[${choice}]`);
+    // The menu is on its way out.
+    await app.wait(300);
+  };
+  await pick("New orders", "Pause");
+  await app.waitFor("role:radio[Active 1]");
+  await pick("New orders", "Turn on again");
+  await app.waitFor("role:radio[Active 2]");
+  server.refuses = "not_found";
+  await pick("New orders", "Pause");
+  await app.waitFor("id:task >> nth=0 >> text:Couldn't save the change");
+  server.refuses = "app_resume_unavailable";
+  await pick("Price watch", "Turn on again");
+  await app.waitFor("id:task >> nth=1 >> text:Could not read this page.");
+  // One row speaks at a time.
+  expect(app.count("text:Couldn't save the change")).toBe(0);
+  await pick("Price watch", "Delete");
+  await app.waitFor("text:This deletes the watch, its saved version and its run history.");
+  await app.press("role:button[Delete]");
+  await app.waitFor("id:task >> nth=1 >> text:Couldn't delete the automation. Try again.");
+  server.refuses = null;
+  await pick("Price watch", "Delete");
+  await app.press("role:button[Cancel]");
+  await app.wait(300);
+  await pick("Price watch", "Delete");
+  await app.press("role:button[Delete]");
+  await app.waitFor("role:radio[All 2]");
+  expect(server.calls).toEqual([
+    { call: "PATCH event orders", body: { status: "paused" } }, { call: "PATCH event orders", body: { status: "active" } }, { call: "PATCH event orders", body: { status: "paused" } },
+    { call: "PATCH event prices", body: { status: "active" } }, { call: "DELETE event prices" }, { call: "DELETE event prices" },
+  ]);
+  await pick("New orders", "Open the web console");
+  expect(app.openedUrls()).toEqual([`${SERVER}/reminders?org=org`]);
+  // The member may only read this one.
+  expect(app.count("role:button[More Invoices]")).toBe(0);
+  await app.rightClick("id:task-list >> role:button[Invoices]");
+  await app.wait(300);
+  expect(app.count("role:menuitem")).toBe(0);
+});
+
+test("takes no second press on what starts with an event while it changes", async () => {
+  const { network } = team([], { events: EVENTS.slice(0, 1) });
+  const change = network[`PATCH ${ORG}/event-triggers/handlers/*`] as (request: Request) => object;
+  const app = await show("tasks", { ...network, [`PATCH ${ORG}/event-triggers/handlers/*`]: (request: Request) => ({ ...change(request), delay: 1000 }) });
+  await app.press("role:button[More New orders]");
+  await app.press("role:menuitem[Pause]");
+  await app.wait(300);
+  expect(app.enabled("role:button[More New orders]")).toBe(false);
+  await app.waitFor("role:radio[Paused 1]");
+  await app.waitUntil(() => app.enabled("role:button[More New orders]"));
+});
+
+test("opens what starts with an event with the keyboard, and then its menu", async () => {
+  const app = await show("tasks", team([], { events: EVENTS.slice(0, 1) }).network);
+  await app.waitFor("id:task-list");
+  await app.type("id:find", "o");
+  await app.keyboard.press("tab");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:event-details");
+  await app.keyboard.press("tab");
+  await app.keyboard.press("enter");
+  await app.waitFor("role:menuitem[Pause]");
+});
+
+test("has the same choices on a phone, in its sheet", async () => {
+  const server = team([], { events: EVENTS });
+  const app = await show("tasks", server.network, PHONE);
+  await app.press("role:button[More New orders]");
+  await app.waitFor("role:button[Open the web console]");
+  await app.press("role:button[Pause]");
+  await app.waitFor("role:radio[Paused 2]");
+  // Of a teammate's there is nothing to choose, also for a held finger.
+  await app.longPress("label:Invoices");
+  await app.wait(300);
+  expect([app.count("role:button[More Invoices]"), app.count("role:button[Close]")]).toEqual([0, 0]);
+  await app.press("label:Invoices");
+  await app.waitFor("id:event-details >> text:Event run timed out.");
+});
+
+test("shows one kind when the other did not load, says which, and reads that one again", async () => {
+  const server = team(DAYS.slice(0, 1), { events: EVENTS });
+  const down = { tasks: false, events: true };
+  const [tasks, events] = [server.network[`GET ${ORG}/reminders*`] as (request: Request) => unknown, server.network[`GET ${ORG}/event-triggers`] as () => unknown];
+  const network = { ...server.network, [`GET ${ORG}/reminders*`]: (request: Request) => down.tasks ? { status: 500 } : tasks(request), [`GET ${ORG}/event-triggers`]: () => down.events ? { status: 503 } : events() };
+  const app = await show("tasks", network);
+  await app.waitFor("id:missing >> text:Couldn't load automations that start on an event.");
+  expect(app.count("id:task")).toBe(1);
+  // What is not known is not counted.
+  expect(app.count("role:radio[All]")).toBe(1);
+  await app.type("id:find", "nothing like this");
+  await app.waitFor("id:task-list", { state: "gone" });
+  expect(app.count("text:No matching automations")).toBe(0);
+  await app.clear("id:find");
+  // The calendar has all that it shows.
+  await app.press("role:radio[Calendar]");
+  await app.waitFor("id:week");
+  expect(app.count("id:missing")).toBe(0);
+  await app.press("role:radio[List]");
+  down.events = false;
+  await app.press("id:missing >> role:button[Try again]");
+  await app.waitFor("role:radio[All 4]");
+  expect(app.count("id:missing")).toBe(0);
+  // What was read before stays when the server goes away.
+  down.events = true;
+  await app.wait(31_000);
+  expect([app.count("id:task"), app.count("id:missing")]).toEqual([4, 0]);
+
+  Object.assign(down, { tasks: true, events: false });
+  const other = await show("tasks", network, PHONE);
+  await other.waitFor("id:missing >> text:Couldn't load automations that run on a schedule.");
+  expect(other.count("id:task")).toBe(3);
+  down.events = true;
+  const neither = await show("tasks", network);
+  await neither.waitFor("text:Couldn't load this");
+  expect([neither.count("id:missing"), neither.count("text:No automations yet")]).toEqual([0, 0]);
+  Object.assign(down, { tasks: false, events: false });
+  await neither.press("role:button[Try again]");
+  await neither.waitFor("role:radio[All 4]");
+});
+
+test("shows what is here while the other list takes longer than the page waits to ask again", async () => {
+  const server = team(DAYS.slice(0, 1), { events: EVENTS });
+  const [tasks, events] = [server.network[`GET ${ORG}/reminders*`] as (request: Request) => object, server.network[`GET ${ORG}/event-triggers`] as () => object];
+  const app = await show("tasks", { ...server.network, [`GET ${ORG}/event-triggers`]: () => ({ ...events(), delay: 36_000 }) });
+  await app.waitFor("id:task >> text:Store sales");
+  expect([app.count("id:task"), app.count("id:skeleton"), app.count("id:missing")]).toEqual([1, 1, 0]);
+  // Nobody knows yet that there is none.
+  await app.type("id:find", "nothing like this");
+  await app.waitFor("id:task-list", { state: "gone" });
+  expect([app.count("text:No matching automations"), app.count("id:skeleton")]).toEqual([0, 1]);
+  await app.clear("id:find");
+  // The page has asked again meanwhile, and the first answer still counts.
+  await app.wait(37_000);
+  await app.waitFor("role:radio[All 4]");
+  expect(app.count("id:skeleton")).toBe(0);
+
+  const other = await show("tasks", { ...server.network, [`GET ${ORG}/reminders*`]: (request: Request) => ({ ...tasks(request), delay: 36_000 }) }, PHONE);
+  await other.waitFor("text:New orders");
+  expect(other.count("text:Store sales")).toBe(0);
+  await other.wait(37_000);
+  await other.waitFor("text:Store sales");
+});
+
+test("shows a change that the server took, and says so when the list does not come again after it", async () => {
+  const server = team([DAYS[0]!, { ...DAYS[2]!, status: "active" }], { events: EVENTS });
+  let down = false;
+  const [tasks, events] = [server.network[`GET ${ORG}/reminders*`] as (request: Request) => object, server.network[`GET ${ORG}/event-triggers`] as () => object];
+  const app = await show("tasks", { ...server.network, [`GET ${ORG}/reminders*`]: (request: Request) => down ? { status: 503 } : tasks(request), [`GET ${ORG}/event-triggers`]: () => down ? { status: 503 } : events() });
+  const pick = async (name: string, choice: string) => {
+    await app.waitUntil(() => app.enabled(`role:button[More ${name}]`));
+    await app.press(`role:button[More ${name}]`);
+    await app.press(`role:menuitem[${choice}]`);
+    await app.wait(300);
+  };
+  const behind = "id:missing >> text:Your change is done, but the list didn't refresh.";
+  await app.waitFor("role:radio[Active 4]");
+  down = true;
+  await pick("New orders", "Pause");
+  await app.waitFor("role:radio[Active 3]");
+  await app.waitFor(behind);
+  // A later reading that fails takes nothing back.
+  await app.wait(31_000);
+  expect([app.count("role:radio[Active 3]"), app.count(behind)]).toEqual([1, 1]);
+  await pick("New orders", "Turn on again");
+  await app.waitFor("role:radio[Active 4]");
+  await pick("Price watch", "Delete");
+  await app.press("role:button[Delete]");
+  await app.waitFor("role:radio[All 4]");
+  expect(app.count("id:tasks >> text:Price watch")).toBe(0);
+  await pick("Ad spend", "Pause");
+  await app.waitFor("role:radio[Paused 1]");
+  await app.press("role:button[Run now Store sales]");
+  await app.waitFor("id:task >> text:Running now");
+  await pick("Store sales", "Delete");
+  await app.press("role:button[Delete]");
+  await app.waitFor("role:radio[All 3]");
+  // One line for both lists, which reads both.
+  expect(app.count("id:missing")).toBe(1);
+  await app.press("id:missing >> role:button[Try again]");
+  await app.wait(300);
+  expect(app.count(behind)).toBe(1);
+  down = false;
+  await app.press("id:missing >> role:button[Try again]");
+  await app.waitFor("id:missing", { state: "gone" });
+  expect(app.count("id:task")).toBe(3);
+});
+
+test("does not go back to what a list said before a change", async () => {
+  const server = team([], { events: EVENTS.slice(0, 1) });
+  const events = server.network[`GET ${ORG}/event-triggers`] as () => object;
+  let delay = 0;
+  const app = await show("tasks", { ...server.network, [`GET ${ORG}/event-triggers`]: () => ({ ...events(), delay }) });
+  await app.waitFor("role:radio[Active 1]");
+  // This reading began before the change, and its answer comes after that of the reading that follows the change.
+  delay = 5_000;
+  await app.wait(30_500);
+  delay = 0;
+  await app.press("role:button[More New orders]");
+  await app.press("role:menuitem[Pause]");
+  await app.waitFor("role:radio[Paused 1]");
+  await app.wait(6_000);
+  expect([app.count("role:radio[Paused 1]"), app.count("role:radio[Active 1]")]).toEqual([1, 0]);
+});
+
+test("shows only those with a schedule, without a word, with a server that has no events yet", async () => {
+  const { network } = team(DAYS.slice(0, 1));
+  const app = await show("tasks", { ...network, [`GET ${ORG}/event-triggers`]: { status: 404, body: "<!doctype html>" } });
+  await app.waitFor("role:radio[All 1]");
+  expect([app.count("id:task"), app.count("id:missing"), app.count("id:trigger")]).toEqual([1, 0, 0]);
+  const none = await show("tasks", { ...team([]).network, [`GET ${ORG}/event-triggers`]: { status: 404 } });
+  await none.waitFor("text:No automations yet");
+});
+
+test("leaves nothing of a team's automations behind when the member goes to another", async () => {
+  let answer = () => {};
+  let late: Promise<void> | null = null;
+  const { network } = team(DAYS.slice(0, 1), { events: EVENTS });
+  const events = network[`GET ${ORG}/event-triggers`] as () => object;
+  const app = await show("tasks", {
+    ...network, [`GET ${ORG}/event-triggers`]: async () => { const now = events(); await late; return now; },
+    [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Northshore", role: "admin" }, { id: "two", name: "Blue Foods", role: "member" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+    [`POST ${SERVER}/api/auth/organization/set-active`]: { body: {} },
+    [`GET ${SERVER}/api/orgs/two/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+    [`GET ${SERVER}/api/orgs/two/reminders*`]: { body: { items: [task("blue", "Blue report")], hasMore: false, targets: [{ platform: "web" }] } satisfies TaskList },
+    [`GET ${SERVER}/api/orgs/two/event-triggers`]: { body: { items: [event("blue-orders", "Blue orders")] } satisfies EventList },
+  });
+  await app.waitFor("text:New orders");
+  // The first team's answer is still on its way.
+  late = new Promise((resolve) => { answer = resolve; });
+  await app.wait(31_000);
+  await app.press("id:team-pill");
+  await app.press("role:menuitemradio[Blue Foods]");
+  await app.waitFor("id:tasks", { state: "gone" });
+  answer();
+  await visit(app, "tasks");
+  await app.waitFor("text:Blue orders");
+  expect(app.count("id:task")).toBe(2);
+  expect([...DAYS, ...EVENTS].filter(({ title }) => app.count(`id:tasks >> text:${title}`))).toEqual([]);
+});
+
+test("has room for its words in a wide and a narrow window and on a phone, in every language", async () => {
+  const words = [["en", "Your account", "Automations"], ["zh-Hans-CN", "你的账号", "自动任务"], ["pt-BR", "Sua conta", "Automações"], ["de", "Ihr Konto", "Automatisierungen"]] as const;
+  const devices = [COMPUTER, { ...COMPUTER, width: 680 }, { ...COMPUTER, platform: "windows", width: 680 }, { ...PHONE, width: 390, height: 844 }, { ...PHONE, width: 360, height: 700 }] as const;
+  for (const device of devices) for (const [language, account, name] of words) {
+    const about = [device.platform, device.width, language];
+    const app = await open("./App.tsx", {
+      storage: { server: SERVER, token: "session.signature", "welcomed:org": "1" }, locale: language, localeSettings: { languages: [language] }, clock: { time: NOW }, ...device,
+      network: { [`GET ${ORG}/activity`]: { body: { waiting: [] } satisfies Waiting }, ...team(DAYS, { events: EVENTS }).network } as never,
+    });
+    await app.waitFor("id:ask");
+    const computer = app.count("id:sidebar") > 0;
+    if (computer) await app.press("id:nav-tasks");
+    else { await app.press(`role:button[${account}]`); await app.press(`id:account-panel >> role:button[${name}]`); }
+    await app.waitFor("id:task-list");
+    // One line each, and nothing over the edge of the page.
+    expect([...about, app.layout(`role:header[${name}]`)!.height]).toEqual([...about, computer ? 32 : 36]);
+    const { x, width } = app.layout("id:tasks")!;
+    for (const what of ["id:tasks >> role:button", ...computer ? ["id:tasks >> role:radio", "id:trigger"] : []]) for (let nth = 0; nth < app.count(what); nth++) {
+      const box = app.layout(`${what} >> nth=${nth}`)!;
+      expect([...about, what, nth, box.x >= x + 16, box.x + box.width <= x + width - 16]).toEqual([...about, what, nth, true, true]);
+      if (what.endsWith("radio")) expect([...about, what, nth, box.height]).toEqual([...about, what, nth, 32]);
+    }
+    if (computer) expect([...about, app.layout("id:trigger")!.height, app.layout(`id:nav-tasks >> text:${name}`)!.height]).toEqual([...about, 36, 20]);
+  }
+}, 60_000);
+
 const waits = (id: string, kind: WaitingItem["kind"], title: string, changes: Partial<WaitingItem> = {}): WaitingItem =>
   ({ id, kind, source: kind === "run" ? "task" : kind === "question" ? "goal" : "web", title, at: at(0), url: null, href: null, room: null, question: null, run: null, ...changes });
 const run = (id: string, title: string, taskId: string, status: string, reason: string | null = null) =>
@@ -529,7 +894,7 @@ test("shows what waits for the member, and leads to where it is handled", async 
   await app.press("text:Open Slack");
   await app.press("text:Answer");
   expect(app.openedUrls()).toEqual(["https://slack.test/m", `${SERVER}/goals/g1?org=org`]);
-  expect(app.count("text:Scheduled tasks that did not finish")).toBe(0);
+  expect(app.count("text:Automations that did not finish")).toBe(0);
   await app.press("text:Open chat");
   await app.waitUntil(() => app.accessibility("id:job-throw")?.selected === true);
 });
@@ -655,7 +1020,7 @@ test("says which way it failed when a chat app stays connected", async () => {
     [`DELETE ${ORG}/channels/telegram`]: { status: 500, body: {} },
   }));
   await app.press("role:button[Disconnect Telegram]");
-  await app.waitFor("text:Waka stops answering you there, and results of your scheduled tasks no longer arrive there.");
+  await app.waitFor("text:Waka stops answering you there, and results of your automations no longer arrive there.");
   await app.press("role:alertdialog >> role:button[Disconnect]");
   await app.waitFor("id:telegram >> text:Couldn't disconnect Telegram. Try again.");
   expect(app.count("id:telegram >> text:Connected")).toBe(1);

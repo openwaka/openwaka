@@ -82,14 +82,14 @@ describe("app shell landmarks", () => {
     assert.match(html, /<a\b[^>]*aria-current="page"[^>]*href="\/goals"/);
   });
 
-  /** The sidebar's links on this page: where each leads, and which one is open. */
-  function sidebar(pathname: string, sidebar: Appearance["sidebar"] = "narrow") {
+  /** The sidebar's links on this page: where each leads, and which one is open. `parts` also has the lines between them (—) and the buttons that open a dialog. */
+  function sidebar(pathname: string, sidebar: Appearance["sidebar"] = "narrow", flags: { goalsHint?: boolean; activityHint?: boolean; unifiedGoalsHint?: boolean } = { goalsHint: true, activityHint: true }) {
     const html = renderToStaticMarkup(
       <AppRouterContext.Provider value={{} as AppRouterInstance}>
         <PathnameContext.Provider value={pathname}>
           <AppearanceProvider initial={{ ...parseAppearance(undefined), sidebar }}>
             <LocaleProvider initialLocale="de">
-              <Shell goalsHint activityHint>
+              <Shell {...flags}>
                 <p>page</p>
               </Shell>
             </LocaleProvider>
@@ -98,7 +98,8 @@ describe("app shell landmarks", () => {
       </AppRouterContext.Provider>,
     );
     const links = [...html.matchAll(/<a\b[^>]*href="(\/[a-z]+(?:\?new)?)"[^>]*>.*?<\/a>/g)];
-    return { html, hrefs: links.map(([, href]) => href), open: links.filter(([link]) => link.includes('aria-current="page"')).map(([, href]) => href) };
+    const parts = [...html.matchAll(/data-sidebar="separator"|<a\b[^>]*href="(\/[a-z]+)"|<button\b[^>]*aria-haspopup="dialog"[^>]*>.*?<span>([^<]+)<\/span>/g)].map(([, href, name]) => href ?? name ?? "—");
+    return { html, parts, hrefs: links.map(([, href]) => href), open: links.filter(([link]) => link.includes('aria-current="page"')).map(([, href]) => href) };
   }
 
   it("marks the pages whose name is in the bar of a phone, so that they leave out their own title there", () => {
@@ -111,7 +112,7 @@ describe("app shell landmarks", () => {
     const { html, hrefs, open } = sidebar("/connector");
     assert.deepEqual(hrefs.slice(0, 9), pages);
     assert.deepEqual(open, ["/connector"]);
-    assert.doesNotMatch(html, /Zuletzt/, "the conversations open from the bar over the chat");
+    assert.doesNotMatch(html, /<h2[^>]*>Zuletzt/, "the conversations have no room here");
     const settings = sidebar("/members");
     assert.deepEqual(settings.hrefs.slice(0, 9), pages);
     assert.ok(settings.open.includes("/members"));
@@ -123,6 +124,25 @@ describe("app shell landmarks", () => {
     assert.deepEqual(open, ["/connector"]);
     assert.match(html, /Automatisierungen/);
     assert.match(html, /<h2[^>]*>Zuletzt<\/h2>/);
+  });
+
+  it("has the same line below the daily pages in the narrow and in the wide sidebar, whatever is hidden", () => {
+    const setUp = ["/channels", "/reminders", "/connector", "/pages", "/files", "/skills"];
+    for (const [flags, daily, others] of [
+      [{ goalsHint: true, activityHint: true }, ["/chat", "/activity", "/goals"], setUp],
+      [{ activityHint: true }, ["/chat", "/activity"], setUp],
+      [{}, ["/chat"], setUp],
+      [{ goalsHint: true, unifiedGoalsHint: true }, ["/chat", "/goals"], setUp.filter((href) => href !== "/reminders")],
+    ] as const) {
+      const pages = [...daily, "—", ...others];
+      for (const form of ["wide", "narrow", "icons"] as const) {
+        const { parts } = sidebar("/connector", form, flags);
+        assert.deepEqual(parts.slice(0, pages.length), pages, form);
+        assert.equal(parts.filter((part) => part === "—").length, 2, "and one more above the conversations");
+      }
+      // Nobody is signed in here, so nothing is archived.
+      assert.deepEqual(sidebar("/connector", "narrow", flags).parts.slice(pages.length, pages.length + 2), ["—", "Zuletzt"]);
+    }
   });
 
   it("shows the settings in place of the navigation in the wide sidebar, with a way back", () => {

@@ -54,7 +54,7 @@ Start with a command like "/xlsx clean up this sheet". In Slack, including DMs, 
 
 Admins can create, edit, remove or install team skills in chat or import a ZIP, folder or public GitHub repository on Skills.
 
-In plugin previews, admins can open a skill’s full SKILL.md before installing.
+Admins can read SKILL.md in a plugin preview. Sign in to services after installing or later from the plugin page.
 
 Teach Setall with a screen recording in web chat, a Slack DM or a channel thread mentioning Setall. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Setall to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
 
@@ -67,7 +67,7 @@ Admins can ask in chat, “Turn off our weekly-brief team skill.” Specify team
 - Only admins change team skills. Others can [submit one](skill-submissions.md) for publication.
 - Admins review and confirm outside skills. Chat cards flag scripts, replacements, connections, personal data and removed invisible characters. Draft or skill edits require fresh approval. Cancel changes nothing.
 - Web previews list all files. Read source with headers. Binary files and text beyond 2 MB show a notice. Review does not certify safety.
-- In plugin preview, review a standalone skill and choose **Add to Skills**. Replacements need confirmation.
+- Preview a standalone skill and choose **Add to Skills**. Confirm replacements.
 - Import one skill at a time. Limits are 4 MB per ZIP, 100 files, 1 MB each and 5 MB total.
 - In `SKILL.md`, `allowed-tools` accepts space-separated names or an array of strings.
 - Changes apply from Setall's next reply.

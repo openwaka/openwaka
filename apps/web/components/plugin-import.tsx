@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import type { previewPlugins } from "@/lib/api/plugin-preview";
 import { inspectPluginSource } from "@/lib/api/real-client";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import { openCatalogItem } from "@/lib/analytics/catalog-interactions";
 import { SkillUploadDialog } from "./skill-upload-dialog";
 import { Markdown } from "./markdown";
@@ -13,7 +14,7 @@ import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
 import { pluginLimitations } from "@/lib/plugin-limitations";
-import { packageTitle, PluginContents, PluginSummary, SkippedItems } from "./plugin-catalog";
+import { packageTitle, PluginConnections, PluginContents, PluginSummary, SkippedItems, usePluginCatalog } from "./plugin-catalog";
 
 type Preview = Awaited<ReturnType<typeof previewPlugins>>;
 type Choice = Extract<Preview["plugins"][number], { ok: true }> & { fingerprint: string };
@@ -80,6 +81,8 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
   const [busy, setBusy] = React.useState(!!listed);
   const [selected, setSelected] = React.useState<string[]>([]);
   const [installed, setInstalled] = React.useState<string[]>([]);
+  const [serviceIds, setServiceIds] = React.useState<string[]>([]);
+  const [setup, setSetup] = React.useState(false);
   const [reading, setReading] = React.useState<Reading>();
   const multiple = !!result && result.total > 1;
   const picked = result?.plugins.filter((p): p is Choice => p.ok && selected.includes(p.directory)) ?? [];
@@ -128,19 +131,32 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
     if (busy || !result || !picked.length) return;
     setBusy(true);
     setError("");
+    // A retry only submits the remaining packages. Keep earlier successes in this preview.
+    const services = [...serviceIds];
     for (const item of picked) {
       const form = sourceForm(result);
       form.set("directory", item.directory);
       form.set("fingerprint", item.fingerprint);
       const { status, body } = await inspectPluginSource(orgId, form, true);
       if (status !== 201) {
+        setServiceIds(services);
         setError(packageTitle(item) + " · " + t(failure(body.error, !!listed)));
         setBusy(false);
         reload();
         return;
       }
+      const saved = body.plugin;
+      if (item.connections.length && saved && typeof saved === "object" && "id" in saved && typeof saved.id === "string") {
+        services.push(saved.id);
+      }
       setInstalled(ids => [...ids, item.directory]);
       setSelected(ids => ids.filter(id => id !== item.directory));
+    }
+    if (services.length) {
+      setBusy(false);
+      setServiceIds(services);
+      setSetup(true);
+      return;
     }
     toast.success(t("pluginSuccess", { n: picked.length }));
     reload();
@@ -149,9 +165,11 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
   function back() {
     setResult(undefined);
     setInstalled([]);
+    setServiceIds([]);
     setError("");
   }
 
+  if (setup) return <InstalledServices orgId={orgId} ids={serviceIds} close={() => { reload(); close(); }} />;
   if (!listed && result?.kind === "skills") {
     // Keep the selected ZIP or the inspected Git revision. Never follow a moving branch here.
     const source = result.zip ? { zip: result.zip }
@@ -262,6 +280,43 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
           </div>
         </DialogContent>
       </Dialog>}
+    </DialogContent>
+  </Dialog>;
+}
+
+/** Resolve service controls from the team's current catalog, never from an uploaded manifest. */
+function InstalledServices({ orgId, ids, close }: { orgId: string; ids: string[]; close: () => void }) {
+  const { t } = useLocale();
+  const { items, reload } = usePluginCatalog(orgId, "");
+  const selected = items?.filter(item => ids.includes(item.id));
+  const complete = selected?.length === ids.length && selected.every(item => item.connections.every(c => c.status === "enabled"));
+  const recorded = React.useRef(false);
+  function first(action: "login" | "later") {
+    if (recorded.current) return;
+    recorded.current = true;
+    trackProductEvent("waka_plugin_setup_choice", { org_id: orgId, action });
+  }
+  function finish() {
+    if (!complete && selected?.some(item => item.connections.some(c => c.management))) first("later");
+    close();
+  }
+  return <Dialog open onOpenChange={open => { if (!open) finish(); }}>
+    <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto transition-none data-[nested-dialog-open]:invisible">
+      <DialogHeader className="pr-8 text-left">
+        <DialogTitle>{t("pluginSetupTitle")}</DialogTitle>
+        <DialogDescription>{t("pluginSetupNote")}</DialogDescription>
+      </DialogHeader>
+      {items === undefined ? <Loader2 className="size-5 animate-spin" aria-label={t("filesLoading")} /> : <>
+        {selected?.map(item => <section key={item.id} className="space-y-3 text-sm [overflow-wrap:anywhere]">
+          <PluginSummary item={item} />
+          <PluginConnections item={item} manage={{ orgId, installationId: item.id, reload, onLogin: () => first("login") }} />
+        </section>)}
+        {selected?.length !== ids.length && <div className="space-y-2">
+          <p role="alert">{t("pluginLoadFailed")}</p>
+          <Button variant="outline" onClick={reload}>{t("retry")}</Button>
+        </div>}
+      </>}
+      <DialogFooter><Button variant="outline" onClick={finish}>{t(complete ? "close" : "pluginSetupLater")}</Button></DialogFooter>
     </DialogContent>
   </Dialog>;
 }

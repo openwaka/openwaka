@@ -89,6 +89,14 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     await reader.waitFor({ state: "hidden" });
     t.assert.deepEqual(await installed(), []);
     await button(dialog, "Install").click();
+    const setup = page.getByRole("dialog", { name: "Installation complete" });
+    await button(setup, "Sign in now").first().waitFor();
+    t.assert.equal(await button(setup, "Sign in now").count(), marketing.services.length);
+    for (const { domain } of marketing.services) await setup.getByText(domain, { exact: true }).first().waitFor();
+    t.assert.ok(await fits(page));
+    t.assert.ok(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await t.screenshot(page, "setup-phone", { fullPage: false, caption: "Each service has a separate sign-in. The admin can leave all services off." });
+    await button(setup, "Not now").click();
     await dialog.waitFor({ state: "hidden" });
     const [plugin] = await installed();
     t.assert.deepEqual([plugin.name, plugin.commit, plugin.branch, plugin.listed], [marketing.packageName, marketing.commit, null, "marketing"]);

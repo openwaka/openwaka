@@ -13,11 +13,11 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Use the sidebar for work and the gear at its bottom for Settings.
+The gear at the bottom of the sidebar opens Settings.
 
 Main pages:
 
-- [Chat](web-chat.md): your private chats with Setall in this team.
+- [Chat](web-chat.md): your private chats with Setall in this team, under **Recent** and **Archived**.
 - [Activity](activity.md): your approvals, failed scheduled automations and more.
 - [Goals](slack-goals.md): ongoing work toward a result.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, [email Setall](channel-email.md) and open the team's Slack or Teams.
@@ -51,7 +51,7 @@ Switch or create teams from the top menu, subject to [early access](early-access
 - Profile → Appearance: light or dark theme, or your device's; font; a narrow, wide or icons-only sidebar; chat width. Phones offer theme and font. For this browser only.
 - Chat apps: everyone connects and disconnects only their own accounts. Only admins connect Slack. **Manage** has settings and Disconnect.
 - In Chat apps, a Setall admin who is a Microsoft Teams or Global admin can connect one organization and download the [Teams](channel-teams.md) package. Self-hosting requires bot setup. Install or update asks consent for message access. Install or update the personal app for private files. Admins manage shared files, auto-join (on by default), Teams access and channel models.
-- Automations: everyone manages their own personal ones and can pause a scheduled team one. Other changes to a team automation need its creator or an admin.
+- Automations: manage your own and pause scheduled team automations. Other changes to a team automation need its creator or an admin.
 - Integrations: everyone adds, shares and manages their own accounts, plus personal custom APIs and MCP servers when allowed in Members → Settings. Only admins manage team APIs, team MCP servers and team accounts.
 - Docs: creators and admins can rename, delete or change access.
 - Skills: only admins add, edit, delete or turn skills on or off, and publish [submitted ones](skill-submissions.md).

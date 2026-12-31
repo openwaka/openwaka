@@ -8,7 +8,7 @@ summary: Um tour pelo console web da Setall: cada página da barra lateral e de 
 
 Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem no fim dela, Ajustes, para as configurações.
 
-- [Chat](web-chat.md): seus chats privados com a Setall na equipe atual, listados em "Recentes".
+- [Chat](web-chat.md): seus chats privados com a Setall na equipe atual, listados em "Recentes" e "Arquivados".
 - [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.
 - [Metas](slack-goals.md): resultados em que a Setall trabalha por vários dias.
 - Apps de mensagens: conecte WhatsApp, Telegram ou iMessage, [escreva à Setall por e-mail](channel-email.md) e abra a conversa da equipe no Slack ou no Teams.

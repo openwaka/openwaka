@@ -23,10 +23,10 @@ Besides your main chat you can keep other private chats with your team’s Setal
 ## How to use it
 
 - **Start.** Click the pen at the top right of Chat. The first line you send becomes the title. A chat without a message is not saved.
-- **See them all.** The button at the top left of Chat opens the list, with the latest under **Recent**. On a phone, open the menu. To keep the list in view on a computer, choose the wide sidebar under Profile → Appearance.
+- **See them all.** Click **Recent** in the sidebar, on any page of the console. It opens the list, with pinned chats on top and then the latest first. **Archived** below it opens the same list at the chats you archived. It is only there when you have some. On a phone, open the menu. To keep the list in view on a computer, choose the wide sidebar under Profile → Appearance. While the sidebar is hidden (Cmd+B or Ctrl+B), a button at the top left of Chat opens the list.
 - **Search.** Click the magnifier above the list, or press Cmd+K on a Mac and Ctrl+K elsewhere, on any page of the console. Type a word from the title or from a message. Archived chats and your main chat are searched too. The arrow keys and Enter open a result. The search also finds the pages of the console.
 - **Switch.** Open another chat at any time, also while Setall works. It goes on, and its reply only appears in the chat where you asked.
-- **See what is new.** A spinner means that Setall is working in that chat, an amber dot that it waits for your answer, a blue dot that there is a new reply, a red dot that a reply failed. Chat shows the same for your main chat while another one is open.
+- **See what is new.** A spinner means that Setall is working in that chat, an amber dot that it waits for your answer, a blue dot that there is a new reply, a red dot that a reply failed. Chat in the wide sidebar shows the same for your main chat while another one is open. In the narrow sidebar, **Recent** has a dot while a chat in its list has one, except for the chat you have open.
 - **Come back.** Your browser’s Back button, a bookmark or a reload opens the same chat again. Results by email, cards in [Activity](activity.md) and the details of an automation’s run link to the chat where the work happened.
 - **Rename, pin, archive or delete.** Point at the chat and open its **⋯** menu. The open chat also has this menu at the top.
   - **Rename** gives the chat another title. It then stays, and an automation in the chat keeps its own name.

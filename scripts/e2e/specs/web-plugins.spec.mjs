@@ -77,7 +77,23 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.equal(reads()[0].properties.rank_band, "first");
     t.assert.doesNotMatch(JSON.stringify(reads()), /stock|inventory|media\.example|SKILL\.md/i);
     await button(dialog, "Install").click();
+    const setup = page.getByRole("dialog", { name: "Installation complete" });
+    await button(setup, "Sign in now").waitFor();
+    const choices = () => t.posthog.events.filter(e => e.event === "waka_plugin_setup_choice" && e.properties.org_id === team.id);
+    t.assert.equal(choices().length, 0);
+    await setup.getByText("catalog.example.test", { exact: true }).waitFor();
+    await t.screenshot(page, "after-install", { caption: "Only the newly installed plugin is shown. No account is connected yet." });
+    await button(setup, "Sign in now").click();
+    const login = page.getByRole("dialog", { name: "inventory", exact: true });
+    await login.getByRole("combobox").waitFor();
+    t.assert.equal(await page.locator('[data-slot="dialog-content"]').filter({ visible: true }).count(), 1);
+    await t.screenshot(page, "setup-login", { caption: "Review the team and the service before deciding whether to continue." });
+    await button(login, "Cancel").click();
+    await button(setup, "Not now").click();
     await dialog.waitFor({ state: "hidden" });
+    await t.waitFor(() => choices().length === 1, { message: "one decision per setup" });
+    t.assert.equal(choices()[0].properties.action, "login");
+    t.assert.doesNotMatch(JSON.stringify(choices()), /inventory|catalog\.example/i);
     const [{ id }] = await list();
     const services = () => t.query(`SELECT id, "pluginServerName", enabled, "allowExternalChannels", "ownerMemberId",
       "oauthCiphertext" IS NULL AND "headersCiphertext" IS NULL AS empty FROM mcp_server
@@ -201,7 +217,13 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await t.waitFor(() => reads().length === 2, { message: "one click for each preview" });
     await page.setViewportSize(screen);
     await button(dialog, "Install selected").click();
+    await button(setup, "Sign in now").waitFor();
+    await setup.getByText("Shipping desk", { exact: true }).first().waitFor();
+    t.assert.equal(await setup.getByRole("listitem").count(), 1, "exclude earlier and unchecked packages");
+    await button(setup, "Not now").click();
     await dialog.waitFor({ state: "hidden" });
+    await t.waitFor(() => choices().some(e => e.properties.action === "later"), { message: "setup deferred" });
+    t.assert.equal(choices().length, 2);
     t.assert.deepEqual((await list()).map(p => [p.name, p.commit]), [["inventory", undefined], ["shipping", commit]]);
     const shipping = (await list()).find(p => p.name === "shipping");
     const shippingUrl = web.url + "/connector?plugin=" + shipping.id;
@@ -384,6 +406,8 @@ test("plugins: a reserved team service name identifies its plugin and an older i
     await add("Install from GitHub or ZIP");
     await upload(dialog, catalog("shop"));
     await button(dialog, "Install").click();
+    await button(dialog, "Sign in now").waitFor();
+    await button(dialog, "Not now").click();
     await dialog.waitFor({ state: "hidden" });
     await add("MCP server");
     await dialog.locator("#mcp-name").fill("inventory");

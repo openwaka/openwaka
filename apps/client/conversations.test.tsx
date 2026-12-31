@@ -183,7 +183,7 @@ function withTask() {
     ...server.network,
     [`GET ${ORG}/reminders*`]: () => {
       const { status, visibility, schedule, channel } = now().task!;
-      const item = { id: "task", title: "Weekly report", instruction: "Sum up the week", status, visibility, canManage: true, schedule, channel, timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone, chatId: "C1", chatType: "group", mine: true, createdBy: { id: "ann", name: "Ann Lee", image: null }, nextRunAt: null, runs: [] } satisfies ScheduledTask;
+      const item = { id: "task", title: "Weekly report", instruction: "Sum up the week", status, visibility, canManage: true, schedule, channel, timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone, chatId: "C1", chatType: "group", mine: true, createdBy: { id: "ann", name: "Ann Lee", image: null }, createdAt: "2026-12-01T08:00:00Z", nextRunAt: null, runs: [] } satisfies ScheduledTask;
       return { body: { items: [item], hasMore: false, targets: [{ platform: "web" }] } satisfies TaskList };
     },
     [`PATCH ${ORG}/reminders/task`]: ({ body }: Request) => {

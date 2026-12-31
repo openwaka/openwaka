@@ -47,7 +47,7 @@ Setall wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige dies
 
 Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
-Wenn die Plugin-Vorschau für Ihr Team aktiv ist, können Admins vor der Installation einen Skill anklicken und die Anleitung lesen. Unter **Vollständige SKILL.md-Datei anzeigen** sehen Sie das Original. Beim Schließen bleibt die Auswahl erhalten. Der Skill wird weder installiert noch ausgeführt.
+Wenn die Plugin-Vorschau für Ihr Team aktiv ist, können Admins vor der Installation einen Skill anklicken und die Anleitung lesen. Unter **Vollständige SKILL.md-Datei anzeigen** sehen Sie das Original. Beim Schließen bleibt die Auswahl erhalten. Der Skill wird weder installiert noch ausgeführt. Melden Sie sich direkt nach der Installation oder später auf der Plugin-Seite bei den Diensten an.
 
 Sie können Setall auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie im Web-Chat, in einer Slack-Direktnachricht oder in einem Slack-Kanal-Thread, der Setall erwähnt, ein Video an, in dem Sie die Arbeit erledigen, und schreiben Sie „Lern, wie ich das mache, und speichere es als Skill“. Setall schreibt einen Entwurf des Skills, den Sie prüfen können. Er bleibt in Ihren privaten Dateien. Soll er für alle auf der Seite „Skills“ erscheinen, bitten Sie Setall, ihn bei den Admins [einzureichen](skill-submissions.md). Sagen Sie nur, dass Sie das jede Woche machen, bietet Setall eventuell eine Automatisierung an. Verdecken Sie vor der Aufnahme Passwörter und private Daten: Setall sieht alles auf dem Bildschirm.
 

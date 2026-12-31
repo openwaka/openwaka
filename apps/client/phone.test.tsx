@@ -292,7 +292,7 @@ test("turns a paused job on again with a new time, as its button says, and marks
   await app.press("text:Where the result goes");
   await app.waitFor("text:#sales");
   expect(app.accessibility("role:button[This conversation]")?.selected).toBe(true);
-  expect(app.count("text:Once results go to Slack, they can't come back to this app. For that, create a new task.")).toBe(1);
+  expect(app.count("text:Once results go to Slack, they can't come back to this app. For that, create a new automation.")).toBe(1);
 });
 
 test("only says when a teammate's job runs to whoever may not change that", async () => {

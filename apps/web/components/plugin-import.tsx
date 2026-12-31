@@ -16,11 +16,16 @@ import { packageTitle, PluginContents, PluginSummary, SkippedItems } from "./plu
 type Preview = Awaited<ReturnType<typeof previewPlugins>>;
 type Choice = Extract<Preview["plugins"][number], { ok: true }> & { fingerprint: string };
 type Result = { kind: Preview["kind"]; plugins: (Choice | { directory: string; ok: false; error: string })[];
-  next?: number; total: number; github?: string; commit?: string; branch?: string | null; zip?: File };
-type Source = Pick<Result, "github" | "commit" | "branch" | "zip">;
+  next?: number; total: number; github?: string; commit?: string; branch?: string | null; listed?: string; zip?: File };
+type Source = Pick<Result, "github" | "commit" | "branch" | "listed" | "zip">;
 
 function sourceForm(source: Source) {
   const form = new FormData();
+  // The server takes the repository, folder and commit from its own list.
+  if (source.listed) {
+    form.set("listed", source.listed);
+    return form;
+  }
   if (source.zip) form.set("zip", source.zip);
   if (source.github) form.set("github", source.github);
   if (source.commit) form.set("commit", source.commit);
@@ -28,10 +33,11 @@ function sourceForm(source: Source) {
   return form;
 }
 
-function failure(code: unknown): TranslationKey {
+function failure(code: unknown, listed = false): TranslationKey {
   switch (code) {
+    case "rate_limit": return "pluginGitHubBusy";
     case "too_large": return "pluginZipLimit";
-    case "source": return "pluginRepoError";
+    case "source": return listed ? "pluginListFailed" : "pluginRepoError";
     case "team_limit": return "pluginTeamLimit";
     case "already_installed": return "pluginDuplicate";
     case "conflict": case "preview_changed": return "pluginChanged";
@@ -56,13 +62,14 @@ function Warnings({ item }: { item: Choice }) {
   </div>;
 }
 
-export function PluginImport({ orgId, close, reload }: { orgId: string; close: () => void; reload: () => void }) {
+/** With `listed`, the dialog opens on the preview of that plugin from our list. */
+export function PluginImport({ orgId, listed, close, reload }: { orgId: string; listed?: string; close: () => void; reload: () => void }) {
   const { t } = useLocale();
   const input = React.useRef<HTMLInputElement>(null);
   const [github, setGithub] = React.useState("");
   const [result, setResult] = React.useState<Result>();
   const [error, setError] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
+  const [busy, setBusy] = React.useState(!!listed);
   const [selected, setSelected] = React.useState<string[]>([]);
   const [installed, setInstalled] = React.useState<string[]>([]);
   const multiple = !!result && result.total > 1;
@@ -71,16 +78,23 @@ export function PluginImport({ orgId, close, reload }: { orgId: string; close: (
     if (busy) return;
     setError("");
     if (source.zip && source.zip.size > 4 * 1024 * 1024) return setError(t("pluginZipLimit"));
+    setBusy(true);
+    await load(source, offset);
+  }
+
+  async function load(source: Source, offset = 0) {
     const form = sourceForm(source);
     form.set("offset", String(offset));
-    setBusy(true);
     const { status, body } = await inspectPluginSource(orgId, form);
     setBusy(false);
-    if (status !== 200 || !Array.isArray(body.plugins)) return setError(t(failure(body.error)));
+    if (status !== 200 || !Array.isArray(body.plugins)) return setError(t(failure(body.error ?? (listed && "source"), !!listed)));
     const page = body as unknown as Result;
     setResult({ ...page, zip: source.zip, plugins: offset && result ? [...result.plugins, ...page.plugins] : page.plugins });
     if (!offset) setSelected(page.total === 1 && page.plugins[0]?.ok ? [page.plugins[0].directory] : []);
   }
+
+  const start = React.useEffectEvent(() => { if (listed) void load({ listed }); });
+  React.useEffect(() => start(), []);
 
   async function install() {
     if (busy || !result || !picked.length) return;
@@ -92,7 +106,7 @@ export function PluginImport({ orgId, close, reload }: { orgId: string; close: (
       form.set("fingerprint", item.fingerprint);
       const { status, body } = await inspectPluginSource(orgId, form, true);
       if (status !== 201) {
-        setError(packageTitle(item) + " · " + t(failure(body.error)));
+        setError(packageTitle(item) + " · " + t(failure(body.error, !!listed)));
         setBusy(false);
         reload();
         return;
@@ -107,11 +121,11 @@ export function PluginImport({ orgId, close, reload }: { orgId: string; close: (
   return <Dialog open onOpenChange={open => { if (!open && !busy) close(); }}>
     <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={!busy}>
       <DialogHeader className="min-w-0 px-6 pt-6 pr-12 pb-4 text-left">
-        <DialogTitle className="[overflow-wrap:anywhere]">{!result ? t("pluginImport") : multiple ? t("pluginFound", { n: result.total }) : t("pluginReview")}</DialogTitle>
+        <DialogTitle className="[overflow-wrap:anywhere]">{!result ? t(listed ? "pluginReview" : "pluginImport") : multiple ? t("pluginFound", { n: result.total }) : t("pluginReview")}</DialogTitle>
         <DialogDescription className="[overflow-wrap:anywhere]">{result?.github || result?.zip?.name || t("pluginReadOnly")}</DialogDescription>
       </DialogHeader>
       <div className="min-w-0 space-y-4 overflow-y-auto px-6 pb-5 text-sm [overflow-wrap:anywhere]" aria-busy={busy}>
-        {!result ? <>
+        {!result && listed ? busy && <p role="status">{t("pluginReading")}</p> : !result ? <>
           <form className="space-y-2" onSubmit={e => { e.preventDefault(); void preview({ github: github.trim() }); }}>
             <label className="font-medium" htmlFor="plugin-url">{t("skillsGitHubUrl")}</label>
             <div className="flex flex-wrap gap-2">
@@ -140,7 +154,7 @@ export function PluginImport({ orgId, close, reload }: { orgId: string; close: (
         </div> : result.kind === "empty" ? <p>{t("pluginNone")}</p> : <>
           <p className="flex gap-2 rounded-xl bg-muted p-3 text-2sm"><Info className="mt-0.5 size-4 shrink-0" />{t("pluginNotice")}</p>
           {result.github && result.branch !== undefined && <p className="text-2sm text-muted-foreground">
-            {result.branch ? t("pluginBranch", { name: result.branch }) : t("pluginPinned")}
+            {result.branch ? t("pluginBranch", { name: result.branch }) : t(listed ? "pluginListPinned" : "pluginPinned")}
           </p>}
           {result.plugins.map(item => {
             if (!item.ok) return <div key={item.directory} className="rounded-xl border border-destructive/30 p-3 text-destructive">
@@ -169,9 +183,10 @@ export function PluginImport({ orgId, close, reload }: { orgId: string; close: (
         <DialogFooter className="flex-wrap">
           {busy && <Loader2 className="size-4 animate-spin self-center" aria-hidden />}
           <Button variant="ghost" disabled={busy} onClick={() => {
-            if (!result) return close();
+            if (!result || listed) return close();
             setResult(undefined); setInstalled([]); setError("");
-          }}>{t(result ? "pluginBack" : "cancel")}</Button>
+          }}>{t(result && !listed ? "pluginBack" : "cancel")}</Button>
+          {listed && error && <Button variant="outline" disabled={busy} onClick={() => preview({ listed })}>{t("retry")}</Button>}
           {result?.plugins.some(p => p.ok) && <Button disabled={busy || !picked.length} onClick={install}>
             {t(multiple ? "pluginInstallSelected" : "pluginInstall")}
           </Button>}

@@ -258,7 +258,8 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await t.waitFor(() => changes().length === 7, { message: "two installs, two updates, two state changes and one uninstall" });
     t.assert.deepEqual(changes().map(e => e.properties.action).sort(), ["disable", "enable", "install", "install", "uninstall", "update", "update"]);
     t.assert.doesNotMatch(JSON.stringify(changes()), /inventory|catalog\.example|SKILL\.md|shipping/);
-    t.assert.equal(t.posthog.events.filter(e => e.event === "waka_catalog_item_opened" && e.properties.catalog === "plugins").length, 1);
+    t.assert.equal(t.posthog.events.filter(e => e.event === "waka_catalog_item_opened" && e.properties.catalog === "plugins"
+      && e.properties.org_id === team.id).length, 1);
     t.assert.equal(clicks().length, 2);
 
     // Old confirmation clients sent only the pinned URL and commit, without a tracking source.

@@ -6,7 +6,7 @@ summary: Setall zu Slack hinzufügen, Antworten ohne @Erwähnung verwalten, Kan�
 
 ## Überblick
 
-Per DM, @Erwähnung oder im verfolgten Thread fragen. Kanal- und Gruppen-Threads sind standardmäßig gemeinsam. Sammeln Sie Antworten mit [Formularen](slack-forms.md). Bearbeiten Sie Texte gemeinsam in einem [Slack-Canvas](slack-canvas.md) und verfolgen Sie Aufgaben mit [Slack-Listen](slack-lists.md). [Öffentliche Kanäle durchsuchen](slack-search.md).
+In Slack heißt Setall noch Waka. Schreiben Sie eine DM, erwähnen Sie @Waka oder antworten Sie im verfolgten Thread. Kanal- und Gruppen-Threads sind standardmäßig gemeinsam. Sammeln Sie Antworten mit [Formularen](slack-forms.md). Bearbeiten Sie Texte gemeinsam in einem [Slack-Canvas](slack-canvas.md) und verfolgen Sie Aufgaben mit [Slack-Listen](slack-lists.md). [Öffentliche Kanäle durchsuchen](slack-search.md).
 
 Bei einer @Erwähnung in einem neuen Beitrag kann Setall bis zu 20 frühere Beiträge sehen (teils 15 pro Minute). In bestätigten internen Kanälen dürfen diese auch mehrere Tage zurückliegen, sonst höchstens 24 Stunden. Fragen Sie nach früheren Beiträgen, Bildern oder Dateien bis 100 MB. Mehr zu [gespeicherten Kanalnachrichten](data-and-privacy.md). In verifizierten internen Chats können Sie über Links neben den Kernaussagen einer Kanalzusammenfassung den ursprünglichen Beitrag oder die jeweilige Antwort öffnen.
 

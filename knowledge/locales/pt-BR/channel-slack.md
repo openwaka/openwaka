@@ -6,7 +6,7 @@ summary: Adicione a Setall ao Slack, gerencie respostas sem @menção, encontre 
 
 ## O que faz
 
-Envie DM, mencione a Setall ou responda na conversa. Canais e DMs de grupo compartilham o histórico por padrão. Use [formulários](slack-forms.md) para coletar respostas. Para editar em conjunto, use um [canvas do Slack](slack-canvas.md). Para acompanhar tarefas, use [listas do Slack](slack-lists.md). [Pesquise canais públicos](slack-search.md).
+No Slack, a Setall ainda aparece como Waka. Envie uma mensagem direta, mencione @Waka ou responda na conversa. Canais e DMs de grupo compartilham o histórico por padrão. Use [formulários](slack-forms.md) para coletar respostas. Para editar em conjunto, use um [canvas do Slack](slack-canvas.md). Para acompanhar tarefas, use [listas do Slack](slack-lists.md). [Pesquise canais públicos](slack-search.md).
 
 Ao mencionar o Setall em uma nova publicação, ele pode ver até 20 publicações anteriores (às vezes 15 por minuto). Em canais internos verificados, elas podem ser de dias atrás. Nos demais, o limite é de 24 horas. Peça mensagens antigas, imagens ou arquivos de até 100 MB. Veja [quais mensagens são guardadas](data-and-privacy.md). Em conversas internas verificadas, os pontos principais do resumo de um canal podem trazer links para a publicação ou a resposta original.
 

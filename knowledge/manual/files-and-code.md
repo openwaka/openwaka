@@ -32,7 +32,7 @@ External Teams rooms accept text only. Keeping files between sessions requires w
 
 Send attachments in web chat, WhatsApp, Telegram, iMessage, [email](channel-email.md), Slack and [private Teams chats](channel-teams.md). For an internal Teams channel or group chat, mention @Setall with the file and use the upload card if Setall asks for a copy. In web chat, use the paperclip, drag or paste files and images. Setall saves a private copy. It can save WhatsApp attachments to private files and transcribe WhatsApp voice notes. iMessage and email cannot save attachments there.
 
-Send recordings in Slack or Teams DMs, with @Setall in verified internal rooms, or in linked Telegram or iMessage chats. Setall reads captions too and replies in writing in your language. If unclear, Setall asks you to repeat or type.
+Send audio in Slack or Teams DMs or linked Telegram or iMessage chats. In verified internal rooms, tag @Waka in Slack or @Setall in Teams. Setall reads captions, replies in writing in your language and asks you to repeat or type if unclear.
 
 - Your Slack clips and direct Telegram voice notes count as typed requests.
 - In Teams and iMessage, Setall may not know who spoke. It answers questions and looks things up, but confirms before sending, changing, deleting or spending. Usual approvals still apply.

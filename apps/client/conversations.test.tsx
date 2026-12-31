@@ -221,6 +221,7 @@ test("pauses, resumes and moves the task of an archived conversation, and shows 
   await choose("When it runs");
   await app.press("role:dialog >> role:button[Tuesday]");
   await app.press("role:dialog >> role:button[/^Save/]");
+  await app.waitFor("role:dialog", { state: "gone" });
   await app.waitFor("id:schedule >> text:Every Mon, Tue at 9:00 AM, #sales");
   expect(server.asked).toEqual([{ status: "paused" }, { status: "active" }, { schedule: { kind: "weekly", time: "09:00", weekdays: [1, 2] } }]);
 

@@ -793,7 +793,8 @@ test("changes the days of a job, pauses it, and says when the server refuses", a
 });
 
 test("a member pauses a teammate's job after a question, because only others can turn it on again", async () => {
-  let stock = job("stock", "Stock check", { from: { name: "Ben Ode", image: null }, task: task({ visibility: "org", canManage: false }) });
+  // This member has no conversation of their own about the teammate's task.
+  let stock = job("stock", "Stock check", { conversation: undefined, from: { name: "Ben Ode", image: null }, task: task({ visibility: "org", canManage: false }) });
   const asked: unknown[] = [];
   const app = await openHome({
     ...hello().network,

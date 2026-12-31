@@ -1541,8 +1541,8 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
     if (job?.quiet?.includes(message.id)) continue;
     const settled = message.author.isMe && message.id.startsWith("run-") && answered.find(row => row.cache_key === answeredKey(threadId, message.id));
     if (settled && settled.value === '"expired"') continue;
-    const files = message.author.isMe ? undefined : uploads.get(message.id)?.map(file => ({ ...file, url: opens(file.url) }));
-    // The browser shows a file or Doc as one only on its own host, and earlier replies can link a previous one.
+    const files = message.author.isMe ? undefined : uploads.get(message.id)?.map(file => ({ ...file, url: opens(currentLink(file.url)) }));
+    // The browser shows a file or Doc as one only on its own host, and earlier messages can link a previous one.
     if (message.author.isMe) message.formatted = walkAst(message.formatted, node => {
       if (node.type !== "link") return node;
       const url = currentLink(node.url);

@@ -225,7 +225,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     const calls = asked.length;
     await input.fill("Schedule the morning check");
     await input.press("Enter");
-    const card = replies.filter({ hasText: "Schedule Morning check?" });
+    const card = replies.filter({ hasText: "Schedule “Morning check”?" });
     await card.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
     await page.getByRole("button", { name: "Send" }).waitFor();
     await page.waitForTimeout(3_000);

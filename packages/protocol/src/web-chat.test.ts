@@ -22,6 +22,7 @@ import {
   parseApprovalCardContent,
   parseChatSignIn,
   parseChatPromptOptions,
+  choiceDetails,
   promptAnswers,
   promptInteraction,
   resolveChatMessagePrompt,
@@ -208,6 +209,24 @@ describe("parseChatPromptOptions", () => {
       }
     }
     assert.equal(matchTypedPromptOption("继续", parseChatPromptOptions(usageLimitText(options, "zh"))!.options), null);
+  });
+
+  it("reads what each option of a question means, and leaves it out of the question", async () => {
+    const { parseMarkdown, stringifyMarkdown } = await import("chat");
+    const question = "Which region do you mean?\n1. Europe\n2. Asia\n\n" + promptAnswers("i1", ["Europe", "Asia"]);
+    const live = `${choiceDetails(["European sales -->.", "亚洲的销售额"])}\n\n${question}`;
+    for (const text of [live, stringifyMarkdown(parseMarkdown(live)).trimEnd()]) {
+      const prompt = parseChatPromptOptions(text);
+      assert.equal(prompt?.kind, "choice");
+      assert.equal(prompt.body, "Which region do you mean?");
+      assert.deepEqual(prompt.options.map(({ label, description }) => [label, description]), [["Europe", "European sales -->."], ["Asia", "亚洲的销售额"]]);
+    }
+    // Something Waka said first stays, and texts that do not fit the options are left out.
+    assert.equal(parseChatPromptOptions(`Two teams use that name.\n\n${live}`)?.body, "Two teams use that name.\n\nWhich region do you mean?");
+    for (const wrong of [choiceDetails(["one"]), "<!--waka-choices:%-->"]) {
+      const prompt = parseChatPromptOptions(`${wrong}\n\n${question}`);
+      assert.deepEqual([prompt?.body, prompt?.options.some((option) => "description" in option)], ["Which region do you mean?", false]);
+    }
   });
 
   it("parses AIsa approval prompts", () => {

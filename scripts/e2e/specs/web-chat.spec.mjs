@@ -126,7 +126,7 @@ test("web chat approves a scheduled task and shows its background result on the 
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 60_000 });
     await input.fill("Schedule the morning stock check");
     await input.press("Enter");
-    await replies.filter({ hasText: `Schedule ${title}?` }).getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
+    await replies.filter({ hasText: `Schedule “${title}”?` }).getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, title]), []);
     await page.getByRole("button", { name: "Send" }).waitFor();
     await input.fill("1");
@@ -527,7 +527,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     // A rejected click unlocks the choices. A successful double click sends one answer.
     await page.route(/\/eve\/v1\/web$/, chatPost);
     await approve.click();
-    await page.getByRole("alert").filter({ hasText: "The message wasn't sent." }).waitFor();
+    await page.getByRole("alert").filter({ hasText: "Your answer didn't go through. Try again." }).waitFor();
     t.assert.ok(await approve.isEnabled() && await deny.isEnabled());
     await page.unroute(/\/eve\/v1\/web$/, chatPost);
     await approve.evaluate(button => { button.click(); button.click(); });
@@ -591,7 +591,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await disconnectNextChatStream(closingPage);
     await closingInput.fill(followUp);
     await t.screenshot(closingPage, "send-while-waiting", { caption: "上一轮在后台处理时，同一页面可停止它，也可以继续发送新消息。" });
-    await closingPage.getByRole("button", { name: "Send · Steer", exact: true }).click();
+    await closingPage.getByRole("button", { name: "Send · Add now", exact: true }).click();
     const joined = await waitFor(() => modelRequests.find(request => lastUserText(request.prompt).includes(followUp)),
       { message: "the follow-up to steer the blocked generation" });
     t.assert.ok(JSON.stringify(joined.prompt).includes("#e2e disconnect"));

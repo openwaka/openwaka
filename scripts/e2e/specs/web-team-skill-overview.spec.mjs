@@ -29,11 +29,11 @@ test("team skill: members see the instructions and can try the command without s
     web = await t.stack.startWeb("team-overview", { ...stackEnv, ...gateway.env, WAKA_FLAG_PLUGIN_PREVIEW: team.id }, { cleanEnv: true });
     await setup(t, admin, team);
     const url = web.url + "/skills/" + name;
-    const original = await t.page(member);
+    const page = await t.page(member);
+    const original = await page.context().newPage();
     await original.goto(web.url + "/chat");
     const draft = original.locator("textarea").first();
     await draft.fill("Keep my first draft", { timeout: 60_000 });
-    const page = await t.page(member);
     await page.goto(url);
     await page.getByRole("heading", { level: 1, name: "Weekly stock" }).waitFor({ timeout: 60_000 });
     await page.getByRole("heading", { name: "Count deliveries" }).waitFor();

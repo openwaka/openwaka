@@ -378,12 +378,13 @@ function slot(at = new Date(Date.now() + 60_000)) {
   return { localStart: next, nextRunAt: next };
 }
 
-/** Keep the SDK list while the goal is open, including pauses without a next check. */
+/** Keep the SDK list while the goal is open, including pauses without a next check. What expired stays expired, also before its cleanup. */
 async function retainHistory(tx: Database, threadId: string, open: boolean) {
   const expiresAt = open ? null : sql`now() + interval '90 days'`;
   await tx.update(chatStateLists).set({ expiresAt })
-    .where(and(eq(chatStateLists.keyPrefix, "web"), eq(chatStateLists.listKey, "msg-history:" + threadId)));
-  await tx.execute(sql`UPDATE chat_state_cache SET expires_at = ${expiresAt} WHERE key_prefix = 'web'
+    .where(and(eq(chatStateLists.keyPrefix, "web"), eq(chatStateLists.listKey, "msg-history:" + threadId),
+      sql`(${chatStateLists.expiresAt} IS NULL OR ${chatStateLists.expiresAt} > now())`));
+  await tx.execute(sql`UPDATE chat_state_cache SET expires_at = ${expiresAt} WHERE key_prefix = 'web' AND (expires_at IS NULL OR expires_at > now())
     AND (cache_key LIKE 'answered:%' OR cache_key LIKE 'uploads:%' OR cache_key LIKE 'sign-in-settled:%' OR cache_key LIKE 'prompt:%')
     AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}`);
 }

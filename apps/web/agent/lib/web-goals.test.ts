@@ -142,7 +142,7 @@ test("a goal keeps 500 messages across idle months, then 90 days after closing, 
   await web.deliverNotice(memberId, "main", "Main reply");
   await web.postWebGoalReply(threadId, "first", "Draft reply");
   const cache = ["answered:card:", "uploads:file:", "sign-in-settled:card:"].map(key => key + threadId);
-  await db.insert(tables.chatStateCache).values(cache.map(cacheKey => ({ keyPrefix: "web", cacheKey, value: "[]", expiresAt: new Date() })));
+  await db.insert(tables.chatStateCache).values(cache.map(cacheKey => ({ keyPrefix: "web", cacheKey, value: "[]", expiresAt: new Date(Date.now() + 3600_000) })));
   const metadata = () => db.query.chatStateCache.findMany({ where: { keyPrefix: "web", cacheKey: { in: cache } } });
   const row = await start();
   assert.deepEqual((await metadata()).map(entry => entry.expiresAt), [null, null, null]);
@@ -172,6 +172,25 @@ test("a goal keeps 500 messages across idle months, then 90 days after closing, 
   assert.deepEqual(await history(), messages);
   await age(2);
   assert.deepEqual(await history(), []);
+});
+
+test("reopening a goal keeps what is left of its conversation and brings nothing back that expired before its cleanup", async t => {
+  const { web, threadId, actor, history, start } = await fixture(t);
+  const row = await start();
+  await web.postWebGoalReply(threadId, "first", "Goal reply");
+  const cacheKey = "answered:card:" + threadId;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey, value: "[]" });
+  const later = async (days: number) => {
+    await db.execute(sql`UPDATE chat_state_lists SET expires_at=expires_at-${days} * interval '1 day' WHERE key_prefix='web' AND list_key=${"msg-history:" + threadId}`);
+    await db.execute(sql`UPDATE chat_state_cache SET expires_at=expires_at-${days} * interval '1 day' WHERE key_prefix='web' AND cache_key=${cacheKey}`);
+  };
+  for (const [days, kept] of [[89, 1], [91, 0]] as const) {
+    await changeGoal(actor, row.id, { action: "finish", result: "Done" });
+    await later(days);
+    await changeGoal(actor, row.id, { action: "reopen" });
+    assert.equal((await history()).length, kept);
+    assert.equal(await db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.cacheKey, cacheKey), sql`${tables.chatStateCache.expiresAt} IS NULL`)), kept);
+  }
 });
 
 test("waiting starts once per question or approval, recent presence suppresses mail, and a result links to its page", async t => {

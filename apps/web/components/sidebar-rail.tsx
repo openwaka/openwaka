@@ -6,18 +6,31 @@ import { Lock } from "lucide-react";
 import { cn } from "cn";
 
 import { useAppearance } from "@/components/appearance";
+import { useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useIsWide } from "@/hooks/use-mobile";
 import { useLocale } from "@/lib/i18n";
 
-/** The width of the sidebar on a wide screen: 88px with names under the icons, 64px with icons only. */
+/**
+ * The sidebar beside the page: 248px with names beside the icons from 1024px on (`full`), else a narrow one, 88px with names
+ * under the icons. Who chose icons only has 64px at every width.
+ */
 export function useRail() {
   const iconsOnly = useAppearance().appearance.sidebar === "icons";
-  return { iconsOnly, width: iconsOnly ? "4rem" : "5.5rem" };
+  const full = useIsWide() && !iconsOnly;
+  return { iconsOnly, full, width: full ? "15.5rem" : iconsOnly ? "4rem" : "5.5rem" };
+}
+
+/** Whether the navigation is a list of rows, as in the drawer and the full sidebar, and not the narrow one. */
+export function useNavRows() {
+  const { isMobile } = useSidebar();
+  const { full } = useRail();
+  return isMobile || full;
 }
 
 /** What every block of the narrow sidebar shares: as wide as the sidebar allows, with the focus ring outside it. */
 export const RAIL_BLOCK =
-  "flex w-full flex-col items-center rounded-md text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
+  "flex w-full cursor-default flex-col items-center rounded-md text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
 /** 6px on both sides of a block: the sidebar's 1px border counts as part of the right one. */
 export const RAIL_INSET = "-mr-px px-1.5";
@@ -54,7 +67,7 @@ export function RailLink({ icon: Icon, name, short = name, strong = false, locke
         "relative gap-1 text-center hover:bg-accent hover:text-foreground",
         iconsOnly ? "h-10 justify-center" : "min-h-12.5 pt-2 pb-1",
         prominent ? "font-medium text-sidebar-strong" : "text-muted-foreground",
-        isActive && "bg-sidebar-selected font-semibold text-sidebar-selected-foreground hover:bg-sidebar-selected-hover hover:text-sidebar-selected-foreground",
+        isActive && "bg-sidebar-accent font-semibold text-foreground hover:bg-sidebar-accent",
       )}
     >
       <Icon className={cn("size-[18px] shrink-0", isActive ? "stroke-[2.1]" : prominent ? "stroke-[1.9]" : "stroke-[1.7]", locked && !isActive && "text-subtle-foreground")} />

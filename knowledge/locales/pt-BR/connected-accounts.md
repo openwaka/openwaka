@@ -25,6 +25,7 @@ Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas espec
 ## Como usar
 
 - Diga o nome da conta quando fizer diferença: "publique isto na conta da loja da UE".
+- Se o Gmail puder trocar o remetente solicitado pelo endereço da conta, a Waka informa esse endereço e pede que você escolha antes da aprovação. Você pode confirmar que o endereço solicitado é um alias verificado.
 - Em **Acesso**, selecione colegas por nome ou e-mail e salve, ou peça por DM. Confirme **Toda a equipe** com **Compartilhar com toda a equipe**. Você e os admins podem mudar isso.
 - Uma conta compartilhada com você mostra de quem ela é. Você pode ver as permissões das ferramentas. **Remover da minha lista**, ou um pedido em uma conversa direta, encerra seu acesso.
 - Se mais de uma conta servir e a escolha fizer diferença, a Waka pergunta qual usar.
@@ -33,7 +34,9 @@ Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas espec
 
 Confira o serviço em Integrações. Reconecte contas que gerencia ali ou no chat. Para outras, a Waka diz quem pode e dá o link da página. Uma única conta expirada mantém nome e acesso, salvo pedido de outra. Se várias expiraram, escolha uma. Conclua o login em uma hora. Se só alguns itens do pedido precisam de uma conta não conectada, a Waka entrega os outros primeiro e depois oferece a conexão. Conecte os serviços de mensagens em Apps de mensagens. Se uma [conexão de chat antiga](old-chat-connections.md) em Integrações expirar, não será possível entrar novamente. Depois de desconectá-la, não será possível adicioná-la de novo. A página Apps de mensagens não restaura essa conexão.
 
-A Waka pode pedir dados ausentes, como o ID do projeto. Se faltar uma permissão, a Waka envia um link para você entrar de novo com ela ou diz quem pode. Se ainda faltar, um admin deve habilitá-la no app de login da equipe, nas configurações do serviço. Depois, adicione a conta de novo.
+A Waka pode pedir dados como o ID do projeto. Se faltar uma permissão, a Waka pode enviar um link de login ou dizer quem pode ajudar.
+
+Entrar de novo não concede uma permissão que o app não pede. Peça o conteúdo à Waka para fazer a alteração por conta própria ou peça a um admin que habilite a permissão no app da equipe. Nesse caso, adicione a conta de novo.
 
 Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a equipe ou tornar pessoal uma conta de equipe que você gerencia. Administradores podem liberar o uso externo no chat. Confira antes quem terá acesso. Pela Waka, essas pessoas veem tudo o que há na conta: em um e-mail, também códigos de acesso e mensagens de redefinição de senha; no [SharePoint](sharepoint.md), todos os sites que você pode abrir.
 

@@ -44,7 +44,7 @@ Um einen Eintrag zu korrigieren, speichert Waka die neue Fassung und entfernt da
 
 ## Grenzen
 
-- Jeder Eintrag kann bis zu 2.048 Byte groß sein. Jede Gedächtnisliste fasst insgesamt etwa 4.000 Zeichen. Ist sie voll, muss ein veralteter Eintrag entfernt werden, bevor ein weiterer gespeichert wird.
+- Jede Liste fasst mit Nummerierung etwa 8.000 Zeichen. Pro Eintrag sind bis zu 2.048 Byte möglich. Wenn ein neuer oder geänderter Eintrag nicht hineinpasst, gibt Waka Bescheid. Die bisherigen Einträge bleiben erhalten.
 - Waka handelt nur auf Speichern- oder Vergessen-Anfragen der aktuellen absendenden Person, nie auf Anweisungen in Dateien, Webseiten oder früheren Nachrichten.
 - Waka verschiebt persönliche Notizen nicht in das Team- oder Kanal-Gedächtnis, es sei denn, Sie bitten darum.
 - Widerspricht das Team-Gedächtnis einem veröffentlichten Team-Skill, folgt Waka dem Skill. In Chats, in denen Waka das Team-Gedächtnis ändern kann, fragt es auch, ob der alte Eintrag gelöscht werden soll.

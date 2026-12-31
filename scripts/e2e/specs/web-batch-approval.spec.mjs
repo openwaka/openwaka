@@ -55,7 +55,7 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
     if (!said.includes("Write to the five customers")) return void res.end(reply(INTRO));
     const sent = prompt.some((m) => m.role === "tool" && m.content.some((part) => part.toolCallId === "letters"));
     res.end(sent ? reply("Four emails are out. Chen's was not sent.") : sse({ type: "tool-call", toolCallId: "letters", toolName: "integration_execute",
-      input: JSON.stringify({ service: "gmail", scope: "personal", account: "Tom", language: "en", items: emails }) }) + finish("tool-calls"));
+      input: JSON.stringify({ service: "gmail", scope: "personal", language: "en", items: emails }) }) + finish("tool-calls"));
   }).listen(0, "127.0.0.1");
   await once(gateway, "listening");
 
@@ -74,6 +74,7 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
 
     const card = page.locator('[data-slot="chat-batch-approval"]');
     await card.waitFor({ timeout: 60_000 });
+    t.assert.match(await card.innerText(), /from the Tom mailbox/);
     const warning = page.getByText("Sending a follow-up will withdraw the approval card above.");
     for (const text of ["all", "none", "1,2", "3"]) {
       await input.fill(text);
@@ -85,7 +86,7 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
     const rows = card.locator("label");
     t.assert.equal(await rows.count(), 5);
     for (const [i, { input: { to, subject, body } }] of emails.entries()) {
-      t.assert.equal(await rows.nth(i).innerText(), `${i + 1}. ${to} — ${subject}\n${body.replaceAll("\n\n", "\n")}`);
+      t.assert.equal(await rows.nth(i).innerText(), `${i + 1}. ${to}\n${subject}\n${body.replaceAll("\n\n", "\n")}`);
       t.assert.equal(await rows.nth(i).locator(".whitespace-pre-line").count(), body.split("\n\n").length, "one block for each paragraph");
     }
     t.assert.equal(connector.attempts.length, 0);
@@ -114,12 +115,15 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
       if (when === "reloaded") await page.reload();
       await status.waitFor({ timeout: 60_000 });
       t.assert.equal(await status.innerText(), "Approved (4/5)");
-      t.assert.equal(await card.locator("button, input").count(), 0, "an answered card is not offered again");
+      t.assert.equal(await card.locator("input").count(), 0, "an answered card is not offered again");
+      t.assert.equal(await card.getByRole("button", { name: /^(Send selected|Deny)/ }).count(), 0);
       t.assert.deepEqual(await card.getByRole("img").evaluateAll((marks) => marks.map((mark) => mark.getAttribute("aria-label"))),
         ["Approved", "Approved", "Denied", "Approved", "Approved"]);
       for (const [i, { input: { to, subject, body } }] of emails.entries()) {
-        t.assert.equal(await rows.nth(i).innerText(), `${i + 1}. ${to} — ${subject}\n${body.replaceAll("\n\n", "\n")}`);
+        t.assert.equal(await rows.nth(i).innerText(), `${i + 1}. ${to}\n${subject}`, "closed, it still says who got which email");
       }
+      await card.getByRole("button", { expanded: false }).click();
+      for (const [i, { input: { body } }] of emails.entries()) t.assert.ok((await rows.nth(i).innerText()).endsWith(body.replaceAll("\n\n", "\n")), "open, it shows the messages again");
       t.assert.equal(await page.getByText("Send items 1, 2, 4, 5").count(), 0, "the card shows the choice, so no line repeats it");
     }
     for (const [name, width] of [["desktop", 1280], ["phone", 390]]) for (const theme of ["light", "dark"]) {

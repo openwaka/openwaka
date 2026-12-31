@@ -39,7 +39,7 @@ export async function POST(request: Request, params: PluginParams) {
   const result = await installPlugin(workspaceBlobStore().objects(), actor.organizationId, selection, source.origin, fingerprint);
   if (!result.ok) return json({ error: result.error }, result.status);
   await registerPluginChecks(actor.organizationId, [result.plugin]);
-  captureProductEvent("waka_plugin_changed", { orgId: actor.organizationId, userId: actor.userId }, { action: "install" });
+  captureProductEvent("waka_plugin_changed", { orgId: actor.organizationId, userId: actor.userId }, { action: "install", from_list: form.has("listed") });
   return json({ plugin: result.plugin }, 201);
 }
 

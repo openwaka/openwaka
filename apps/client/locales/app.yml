@@ -6,6 +6,30 @@ signin.failed:
   pt-BR: "Não foi possível entrar. Tente de novo."
   de: "Anmeldung fehlgeschlagen. Versuchen Sie es erneut."
 
+signin.welcome:
+  en: "Welcome to Waka"
+  zh: "欢迎使用 Waka"
+  pt-BR: "Boas-vindas à Waka"
+  de: "Willkommen bei Waka"
+
+signin.welcome_about:
+  en: "Sign in with the account you use on the web."
+  zh: "用你在网页版的账号登录。"
+  pt-BR: "Entre com a conta que você usa na web."
+  de: "Melden Sie sich mit dem Konto an, das Sie im Web nutzen."
+
+signin.new_team:
+  en: "New here? Set up your team"
+  zh: "第一次用？先创建团队"
+  pt-BR: "Primeira vez aqui? Crie sua equipe"
+  de: "Neu hier? Richten Sie Ihr Team ein"
+
+signin.copy_link:
+  en: "Copy the link"
+  zh: "复制链接"
+  pt-BR: "Copiar o link"
+  de: "Link kopieren"
+
 signin.signed_out:
   en: "You're signed out"
   zh: "你已退出登录"
@@ -107,12 +131,6 @@ signin.wrong_digits:
   zh: "没登录成功。看看数字对不对，或者再打开一次浏览器。"
   pt-BR: "Não funcionou. Confira o código ou abra o navegador de novo."
   de: "Das hat nicht geklappt. Prüfen Sie den Code oder öffnen Sie den Browser noch einmal."
-
-signin.other_way:
-  en: "Sign in another way"
-  zh: "换个方式登录"
-  pt-BR: "Entrar de outro jeito"
-  de: "Anders anmelden"
 
 offline.title:
   en: "No internet"
@@ -324,11 +342,233 @@ team.yours:
   pt-BR: "Sua equipe"
   de: "Ihr Team"
 
+nav.chat:
+  en: "Chat"
+  zh: "对话"
+  pt-BR: "Conversa"
+  de: "Chat"
+
+nav.activity:
+  en: "Activity"
+  zh: "动态"
+  pt-BR: "Atividade"
+  de: "Aktivität"
+
+nav.goals:
+  en: "Goals"
+  zh: "目标"
+  pt-BR: "Metas"
+  de: "Ziele"
+
+nav.apps:
+  en: "Chat apps"
+  zh: "聊天应用"
+  pt-BR: "Apps de conversa"
+  de: "Chat-Apps"
+
+nav.tasks:
+  en: "Scheduled tasks"
+  zh: "定时任务"
+  pt-BR: "Tarefas agendadas"
+  de: "Geplante Aufgaben"
+
+nav.tools:
+  en: "Integrations"
+  zh: "集成"
+  pt-BR: "Integrações"
+  de: "Integrationen"
+
+nav.docs:
+  en: "Docs"
+  zh: "文档"
+  pt-BR: "Documentos"
+  de: "Dokumente"
+
+nav.skills:
+  en: "Skills"
+  zh: "技能"
+  pt-BR: "Habilidades"
+  de: "Skills"
+
+nav.recent:
+  en: "Recent"
+  zh: "最近"
+  pt-BR: "Recentes"
+  de: "Zuletzt"
+
+nav.recent_none:
+  en: "Your chats will be here."
+  zh: "你的对话会出现在这里。"
+  pt-BR: "Suas conversas aparecem aqui."
+  de: "Hier stehen Ihre Chats."
+
+nav.pinned:
+  en: "Pinned"
+  zh: "已置顶"
+  pt-BR: "Fixadas"
+  de: "Angeheftet"
+
+nav.archived:
+  en: "Archived"
+  zh: "已归档"
+  pt-BR: "Arquivadas"
+  de: "Archiviert"
+
+nav.shared:
+  en: "From your team"
+  zh: "团队共享"
+  pt-BR: "Da sua equipe"
+  de: "Aus Ihrem Team"
+
+nav.switch_team:
+  en: "Current team"
+  zh: "当前团队"
+  pt-BR: "Equipe atual"
+  de: "Aktuelles Team"
+
+nav.admin:
+  en: "Admin"
+  zh: "管理员"
+  pt-BR: "Admin"
+  de: "Admin"
+
+nav.member:
+  en: "Member"
+  zh: "成员"
+  pt-BR: "Membro"
+  de: "Mitglied"
+
+nav.invite:
+  en: "Members and invitations"
+  zh: "成员与邀请"
+  pt-BR: "Membros e convites"
+  de: "Mitglieder und Einladungen"
+
+nav.settings:
+  en: "Settings"
+  zh: "设置"
+  pt-BR: "Configurações"
+  de: "Einstellungen"
+
+nav.back:
+  en: "Back to Waka"
+  zh: "返回 Waka"
+  pt-BR: "Voltar para a Waka"
+  de: "Zurück zu Waka"
+
+nav.group:
+  en: "Team"
+  zh: "团队"
+  pt-BR: "Equipe"
+  de: "Team"
+
+nav.team:
+  en: "Members"
+  zh: "成员"
+  pt-BR: "Membros"
+  de: "Mitglieder"
+
+nav.billing:
+  en: "Billing"
+  zh: "账单"
+  pt-BR: "Cobrança"
+  de: "Abrechnung"
+
+nav.account:
+  en: "Profile"
+  zh: "个人资料"
+  pt-BR: "Perfil"
+  de: "Profil"
+
+nav.computer:
+  en: "This computer"
+  zh: "这台电脑"
+  pt-BR: "Este computador"
+  de: "Dieser Computer"
+
+nav.on_web:
+  en: "opens in your browser"
+  zh: "在浏览器中打开"
+  pt-BR: "abre no navegador"
+  de: "öffnet im Browser"
+
+nav.waiting:
+  en: "%{count} waiting"
+  zh: "%{count} 项待处理"
+  pt-BR: "%{count} aguardando"
+  de: "%{count} offen"
+
+nav.row_menu:
+  en: "More for “%{title}”"
+  zh: "“%{title}”的更多操作"
+  pt-BR: "Mais sobre “%{title}”"
+  de: "Mehr zu „%{title}“"
+
+nav.search:
+  en: "Search chats and pages"
+  zh: "搜索对话和页面"
+  pt-BR: "Buscar conversas e páginas"
+  de: "Chats und Seiten suchen"
+
+nav.search_none:
+  en: "Nothing found"
+  zh: "没有找到"
+  pt-BR: "Nada encontrado"
+  de: "Nichts gefunden"
+
+nav.chats:
+  en: "Chats"
+  zh: "对话"
+  pt-BR: "Conversas"
+  de: "Chats"
+
+nav.search_failed:
+  en: "Couldn't search your messages"
+  zh: "没能搜索消息内容"
+  pt-BR: "Não foi possível buscar nas mensagens"
+  de: "Nachrichten nicht durchsucht"
+
+nav.pages:
+  en: "Pages"
+  zh: "页面"
+  pt-BR: "Páginas"
+  de: "Seiten"
+
+menu.file:
+  en: "File"
+  zh: "文件"
+  pt-BR: "Arquivo"
+  de: "Ablage"
+
+menu.edit:
+  en: "Edit"
+  zh: "编辑"
+  pt-BR: "Editar"
+  de: "Bearbeiten"
+
+menu.window:
+  en: "Window"
+  zh: "窗口"
+  pt-BR: "Janela"
+  de: "Fenster"
+
+menu.search:
+  en: "Search"
+  zh: "搜索"
+  pt-BR: "Buscar"
+  de: "Suchen"
+
 home.title:
   en: "Home"
   zh: "首页"
   pt-BR: "Início"
   de: "Start"
+
+home.search:
+  en: "Search chats"
+  zh: "搜索对话"
+  pt-BR: "Buscar conversas"
+  de: "Chats durchsuchen"
 
 home.ask:
   en: "Ask Waka"
@@ -492,6 +732,144 @@ setup.ask_message:
   pt-BR: "Você pode conectar à Waka uma ferramenta que usa e compartilhar com toda a equipe? Assim ela trabalha com nossos números."
   de: "Können Sie ein Tool, das Sie nutzen, mit Waka verbinden und für das ganze Team freigeben? Dann kann Waka mit unseren Zahlen arbeiten."
 
+setup.page:
+  en: "Get Waka working for your team"
+  zh: "让 Waka 为团队开始工作"
+  pt-BR: "Coloque a Waka para trabalhar com sua equipe"
+  de: "Waka für Ihr Team startklar machen"
+
+setup.both_say:
+  en: "I can't help your team yet. I need tools to work with and people to help."
+  zh: "我还帮不上你的团队。我要有工具可用，也要有同事来用。"
+  pt-BR: "Ainda não consigo ajudar sua equipe. Preciso de ferramentas para trabalhar e de pessoas para ajudar."
+  de: "Ich kann Ihrem Team noch nicht helfen. Ich brauche Tools zum Arbeiten und Menschen, denen ich helfe."
+
+setup.tool_say:
+  en: "I have no tools to work with. Without one, I can't see your numbers or do any work for your team."
+  zh: "我还没有工具可用。没有工具，我看不到你们的数据，也没法替团队做事。"
+  pt-BR: "Ainda não tenho ferramentas para trabalhar. Sem uma, não vejo seus números nem trabalho para sua equipe."
+  de: "Mir fehlen noch Tools. Ohne Tool sehe ich Ihre Zahlen nicht und kann Ihrem Team nichts abnehmen."
+
+setup.people_say:
+  en: "I help most when everyone on your team can use me."
+  zh: "团队里人人都能用我，我才最有用。"
+  pt-BR: "Ajudo mais quando toda a equipe pode me usar."
+  de: "Ich helfe am meisten, wenn alle im Team mich nutzen können."
+
+setup.done_say:
+  en: "That's everything I need. I can help all of %{team} now."
+  zh: "需要的都齐了。现在我能帮到 %{team} 的每个人。"
+  pt-BR: "É tudo de que preciso. Agora posso ajudar toda a equipe %{team}."
+  de: "Mehr brauche ich nicht. Jetzt kann ich allen bei %{team} helfen."
+
+setup.meter:
+  en: "Set up Waka"
+  zh: "设置 Waka"
+  pt-BR: "Configurar a Waka"
+  de: "Waka einrichten"
+
+setup.running:
+  en: "Setting up Waka"
+  zh: "正在设置 Waka"
+  pt-BR: "Configurando a Waka"
+  de: "Waka wird eingerichtet"
+
+setup.tools_one:
+  en: "1 tool connected so far"
+  zh: "已连接 1 个工具"
+  pt-BR: "1 ferramenta conectada até agora"
+  de: "Bisher 1 Tool verbunden"
+
+setup.tools:
+  en: "%{count} tools connected so far"
+  zh: "已连接 %{count} 个工具"
+  pt-BR: "%{count} ferramentas conectadas até agora"
+  de: "Bisher %{count} Tools verbunden"
+
+setup.first_update:
+  en: "Show my first update"
+  zh: "看我的第一份更新"
+  pt-BR: "Ver minha primeira atualização"
+  de: "Mein erstes Update zeigen"
+
+setup.left:
+  en: "%{credits} credits to unlock"
+  zh: "还能解锁 %{credits} 积分"
+  pt-BR: "%{credits} créditos para liberar"
+  de: "Noch %{credits} Credits möglich"
+
+setup.hide:
+  en: "Hide setup guide"
+  zh: "隐藏设置引导"
+  pt-BR: "Ocultar guia de configuração"
+  de: "Einrichtung ausblenden"
+
+setup.plus:
+  en: "+%{credits} credits"
+  zh: "+%{credits} 积分"
+  pt-BR: "+%{credits} créditos"
+  de: "+%{credits} Credits"
+
+setup.added:
+  en: "%{credits} credits added"
+  zh: "已到账 %{credits} 积分"
+  pt-BR: "%{credits} créditos adicionados"
+  de: "%{credits} Credits gutgeschrieben"
+
+setup.unlocked:
+  en: "%{credits} of %{all} free credits unlocked"
+  zh: "已解锁 %{credits} / %{all} 免费积分"
+  pt-BR: "%{credits} de %{all} créditos grátis liberados"
+  de: "%{credits} von %{all} kostenlosen Credits erhalten"
+
+setup.ask_short:
+  en: "Ask a teammate"
+  zh: "请同事接"
+  pt-BR: "Pedir a um colega"
+  de: "Team fragen"
+
+setup.connect_act:
+  en: "Connect"
+  zh: "连接"
+  pt-BR: "Conectar"
+  de: "Verbinden"
+
+setup.step_slack:
+  en: "Add Waka to Slack"
+  zh: "把 Waka 加到 Slack"
+  pt-BR: "Adicionar a Waka ao Slack"
+  de: "Waka zu Slack hinzufügen"
+
+setup.step_app:
+  en: "Connect a chat app"
+  zh: "连接一个聊天应用"
+  pt-BR: "Conectar um app de conversa"
+  de: "Chat-App verbinden"
+
+setup.step_app_about:
+  en: "Waka in your chats"
+  zh: "在聊天里就能找 Waka"
+  pt-BR: "A Waka nas suas conversas"
+  de: "Waka in Ihren Chats"
+
+setup.step_tool_about:
+  en: "Answers from your own data"
+  zh: "用你们自己的数据回答"
+  pt-BR: "Respostas com seus próprios dados"
+  de: "Antworten aus Ihren eigenen Daten"
+
+setup.step_team_about:
+  en: "One Waka for everyone"
+  zh: "人人共用一个 Waka"
+  pt-BR: "Uma Waka para todos"
+  de: "Ein Waka für alle"
+
+setup.finish:
+  en: "Finish setup"
+  zh: "完成设置"
+  pt-BR: "Concluir configuração"
+  de: "Einrichtung abschließen"
+
 ago.now:
   en: "Now"
   zh: "刚刚"
@@ -515,6 +893,12 @@ ago.days:
   zh: "%{count} 天"
   pt-BR: "%{count} d"
   de: "%{count} T."
+
+chat.new:
+  en: "New chat"
+  zh: "新对话"
+  pt-BR: "Nova conversa"
+  de: "Neuer Chat"
 
 job.new:
   en: "New job"
@@ -649,10 +1033,10 @@ job.resume:
   de: "Wieder einschalten"
 
 job.delete:
-  en: "Delete job"
+  en: "Delete"
   zh: "删除"
-  pt-BR: "Excluir tarefa"
-  de: "Auftrag löschen"
+  pt-BR: "Excluir"
+  de: "Löschen"
 
 job.delete_title:
   en: "Delete “%{title}”?"
@@ -683,6 +1067,60 @@ job.delete_talk_body:
   zh: "只删除你和 Waka 关于它的对话，这个活本身不受影响。对话无法恢复。"
   pt-BR: "Só a sua conversa sobre ela será excluída. A tarefa em si permanece. Isso não pode ser desfeito."
   de: "Nur Ihr Chat dazu wird gelöscht. Der Auftrag selbst bleibt. Das lässt sich nicht rückgängig machen."
+
+job.rename:
+  en: "Rename"
+  zh: "重命名"
+  pt-BR: "Renomear"
+  de: "Umbenennen"
+
+job.rename_title:
+  en: "Rename chat"
+  zh: "重命名对话"
+  pt-BR: "Renomear conversa"
+  de: "Chat umbenennen"
+
+job.rename_about:
+  en: "Only you see this name. The scheduled task keeps its own."
+  zh: "只有你会看到这个名称，定时任务的名称不变。"
+  pt-BR: "Só você vê este nome. A tarefa agendada mantém o dela."
+  de: "Nur Sie sehen diesen Namen. Die geplante Aufgabe behält ihren."
+
+job.name:
+  en: "Name"
+  zh: "名称"
+  pt-BR: "Nome"
+  de: "Name"
+
+job.pin:
+  en: "Pin"
+  zh: "置顶"
+  pt-BR: "Fixar"
+  de: "Anheften"
+
+job.unpin:
+  en: "Unpin"
+  zh: "取消置顶"
+  pt-BR: "Desafixar"
+  de: "Lösen"
+
+job.archive:
+  en: "Archive"
+  zh: "归档"
+  pt-BR: "Arquivar"
+  de: "Archivieren"
+
+job.unarchive:
+  en: "Unarchive"
+  zh: "移出归档"
+  pt-BR: "Desarquivar"
+  de: "Aus dem Archiv holen"
+
+job.archived:
+  en: "Archived “%{title}”"
+  zh: "已归档「%{title}」"
+  pt-BR: "“%{title}” foi arquivada"
+  de: "„%{title}“ archiviert"
 
 job.files:
   en: "Files"
@@ -757,7 +1195,7 @@ schedule.daily:
   de: "Täglich um %{time}"
 
 schedule.weekdays:
-  en: "Weekdays at %{time}"
+  en: "Every weekday at %{time}"
   zh: "工作日 %{time}"
   pt-BR: "Dias úteis às %{time}"
   de: "Montag bis Freitag um %{time}"
@@ -797,6 +1235,12 @@ when.on:
   zh: "每%{days}"
   pt-BR: "Semanal: %{days} às"
   de: "Jeden %{days} um"
+
+when.days:
+  en: "Days"
+  zh: "日期"
+  pt-BR: "Dias"
+  de: "Tage"
 
 when.hour:
   en: "Hour"
@@ -1320,6 +1764,240 @@ people.reminded:
   pt-BR: "Lembrete enviado"
   de: "Erinnert"
 
+people.no_match:
+  en: "No matching people"
+  zh: "没有匹配的成员"
+  pt-BR: "Nenhuma pessoa encontrada"
+  de: "Keine passenden Personen"
+
+people.admin:
+  en: "Admin"
+  zh: "管理员"
+  pt-BR: "Admin"
+  de: "Admin"
+
+people.member:
+  en: "Member"
+  zh: "成员"
+  pt-BR: "Membro"
+  de: "Mitglied"
+
+people.members:
+  en: "Members"
+  zh: "成员"
+  pt-BR: "Membros"
+  de: "Mitglieder"
+
+people.invites:
+  en: "Invites"
+  zh: "邀请"
+  pt-BR: "Convites"
+  de: "Einladungen"
+
+people.invite_people:
+  en: "Invite people"
+  zh: "邀请成员"
+  pt-BR: "Convidar pessoas"
+  de: "Personen einladen"
+
+people.uses:
+  en: "Uses Waka in %{app}"
+  zh: "在 %{app} 里用 Waka"
+  pt-BR: "Usa a Waka no %{app}"
+  de: "Nutzt Waka in %{app}"
+
+people.how:
+  en: "How to invite"
+  zh: "邀请方式"
+  pt-BR: "Como convidar"
+  de: "So laden Sie ein"
+
+people.from_slack:
+  en: "From Slack"
+  zh: "从 Slack"
+  pt-BR: "Do Slack"
+  de: "Aus Slack"
+
+people.link:
+  en: "Invite link"
+  zh: "邀请链接"
+  pt-BR: "Link de convite"
+  de: "Einladungslink"
+
+people.clear:
+  en: "Clear"
+  zh: "清空"
+  pt-BR: "Limpar"
+  de: "Leeren"
+
+people.select_all:
+  en: "Select all"
+  zh: "全选"
+  pt-BR: "Selecionar todas"
+  de: "Alle auswählen"
+
+people.on_behalf:
+  en: "Each gets one Slack message from Waka, on your behalf."
+  zh: "每人会收到一条 Waka 以你的名义发的 Slack 消息。"
+  pt-BR: "Cada pessoa recebe uma mensagem da Waka no Slack, em seu nome."
+  de: "Alle bekommen eine Slack-Nachricht von Waka, in Ihrem Namen."
+
+people.emails:
+  en: "Emails"
+  zh: "邮箱"
+  pt-BR: "E-mails"
+  de: "E-Mail-Adressen"
+
+people.emails_about:
+  en: "Separate emails with commas or new lines. Each person accepts after signing in with that address."
+  zh: "多个邮箱用逗号或换行隔开。对方用这个邮箱登录后接受。"
+  pt-BR: "Separe os e-mails por vírgulas ou quebras de linha. Cada pessoa aceita após entrar com esse endereço."
+  de: "Trennen Sie Adressen durch Kommas oder Zeilenumbrüche. Jede Person nimmt nach der Anmeldung mit dieser Adresse an."
+
+people.send_emails:
+  en: "Send invitations"
+  zh: "发送邀请"
+  pt-BR: "Enviar convites"
+  de: "Einladungen senden"
+
+people.wrong_emails:
+  en: "Not emails: %{emails}"
+  zh: "这些不是邮箱：%{emails}"
+  pt-BR: "E-mails inválidos: %{emails}"
+  de: "Ungültige E-Mail-Adresse(n): %{emails}"
+
+people.too_many:
+  en: "Invite up to %{max} emails at a time"
+  zh: "一次最多邀请 %{max} 个邮箱"
+  pt-BR: "Convide até %{max} e-mails por vez"
+  de: "Laden Sie höchstens %{max} Adressen auf einmal ein"
+
+people.daily_limit:
+  en: "The team reached today's limit for invitations. Not invited: %{emails}"
+  zh: "团队今天的邀请数已到上限。没有邀请：%{emails}"
+  pt-BR: "A equipe atingiu o limite de convites de hoje. Não convidados: %{emails}"
+  de: "Das Team hat das heutige Limit für Einladungen erreicht. Nicht eingeladen: %{emails}"
+
+people.not_invited:
+  en: "Not invited: %{emails}. They may be on the team already."
+  zh: "没有邀请：%{emails}。对方可能已经在团队里。"
+  pt-BR: "Não convidados: %{emails}. Talvez já estejam na equipe."
+  de: "Nicht eingeladen: %{emails}. Vielleicht sind sie schon im Team."
+
+people.link_about:
+  en: "Anyone with a Waka account who opens this link joins as a member. Reset it if it leaks."
+  zh: "任何人用 Waka 账号打开这个链接都能以成员身份加入。链接泄露时请重置。"
+  pt-BR: "Qualquer pessoa com uma conta Waka que abrir este link entrará como membro. Redefina o link se ele for divulgado indevidamente."
+  de: "Jede Person mit einem Waka-Konto, die diesen Link öffnet, tritt als Mitglied bei. Setzen Sie ihn zurück, falls er in falsche Hände gerät."
+
+people.link_create:
+  en: "Create link"
+  zh: "生成链接"
+  pt-BR: "Criar link"
+  de: "Link erstellen"
+
+people.link_reset:
+  en: "Reset"
+  zh: "重置"
+  pt-BR: "Redefinir"
+  de: "Zurücksetzen"
+
+people.link_reset_title:
+  en: "Reset the invite link?"
+  zh: "重置邀请链接？"
+  pt-BR: "Redefinir o link de convite?"
+  de: "Einladungslink zurücksetzen?"
+
+people.link_reset_body:
+  en: "The old link stops working right away. People who already joined stay."
+  zh: "旧链接会立即失效，已经加入的成员不受影响。"
+  pt-BR: "O link antigo deixará de funcionar imediatamente. Quem já entrou permanece na equipe."
+  de: "Der alte Link funktioniert sofort nicht mehr. Wer bereits beigetreten ist, bleibt im Team."
+
+people.link_off:
+  en: "Turn off link"
+  zh: "关闭链接"
+  pt-BR: "Desativar link"
+  de: "Link deaktivieren"
+
+people.link_failed:
+  en: "Invite link not changed"
+  zh: "邀请链接没有改成"
+  pt-BR: "O link de convite não foi alterado"
+  de: "Einladungslink nicht geändert"
+
+people.expires:
+  en: "Expires %{date}"
+  zh: "%{date} 过期"
+  pt-BR: "Expira em %{date}"
+  de: "Läuft ab am %{date}"
+
+people.expired:
+  en: "Expired"
+  zh: "已过期"
+  pt-BR: "Expirado"
+  de: "Abgelaufen"
+
+people.revoke:
+  en: "Revoke"
+  zh: "撤销"
+  pt-BR: "Revogar"
+  de: "Zurückziehen"
+
+people.revoke_title:
+  en: "Revoke the invitation for %{email}?"
+  zh: "撤销给 %{email} 的邀请？"
+  pt-BR: "Revogar o convite para %{email}?"
+  de: "Einladung für %{email} zurückziehen?"
+
+people.revoke_body:
+  en: "The link in the email stops working."
+  zh: "邮件里的链接会失效。"
+  pt-BR: "O link do e-mail deixa de funcionar."
+  de: "Der Link in der E-Mail funktioniert dann nicht mehr."
+
+people.revoke_failed:
+  en: "Could not revoke the invitation"
+  zh: "没能撤销邀请"
+  pt-BR: "Não foi possível revogar o convite"
+  de: "Die Einladung konnte nicht zurückgezogen werden"
+
+people.no_invites:
+  en: "No pending invites"
+  zh: "没有待接受的邀请"
+  pt-BR: "Nenhum convite pendente"
+  de: "Keine offenen Einladungen"
+
+people.emails_failed:
+  en: "Couldn't load the invitations by email"
+  zh: "没能读取邮件邀请"
+  pt-BR: "Não foi possível carregar os convites por e-mail"
+  de: "Einladungen per E-Mail konnten nicht geladen werden"
+
+people.asked_slack:
+  en: "Invited in Slack"
+  zh: "已在 Slack 里邀请"
+  pt-BR: "Convite enviado no Slack"
+  de: "In Slack eingeladen"
+
+people.late:
+  en: "%{people} haven't come after a day"
+  zh: "%{people}过了一天还没进来"
+  pt-BR: "%{people} ainda não entraram após um dia"
+  de: "%{people} nach einem Tag noch nicht dabei"
+
+people.remind_all:
+  en: "Remind everyone"
+  zh: "提醒所有人"
+  pt-BR: "Lembrar todas"
+  de: "Alle erinnern"
+
+people.now_invited:
+  en: "Invited %{people}"
+  zh: "已邀请%{people}"
+  pt-BR: "Convite enviado para %{people}"
+  de: "%{people} eingeladen"
+
 slack.connect:
   en: "Connect Slack"
   zh: "连接 Slack"
@@ -1692,6 +2370,108 @@ chat.idea:
   pt-BR: "O que você sabe fazer?"
   de: "Was kannst du alles?"
 
+chat.yours:
+  en: "Your message"
+  zh: "你的消息"
+  pt-BR: "Sua mensagem"
+  de: "Ihre Nachricht"
+
+chat.copy:
+  en: "Copy"
+  zh: "复制"
+  pt-BR: "Copiar"
+  de: "Kopieren"
+
+chat.copy_failed:
+  en: "Couldn't copy this"
+  zh: "没能复制"
+  pt-BR: "Não foi possível copiar"
+  de: "Das konnte nicht kopiert werden"
+
+chat.edit:
+  en: "Edit"
+  zh: "编辑"
+  pt-BR: "Editar"
+  de: "Bearbeiten"
+
+chat.latest:
+  en: "Go to the latest message"
+  zh: "回到最新消息"
+  pt-BR: "Ir para a mensagem mais recente"
+  de: "Zur neuesten Nachricht"
+
+chat.latest_new:
+  en: "New message. Go to it"
+  zh: "有新消息，去看看"
+  pt-BR: "Mensagem nova. Ir até ela"
+  de: "Neue Nachricht. Dorthin springen"
+
+chat.today:
+  en: "Today"
+  zh: "今天"
+  pt-BR: "Hoje"
+  de: "Heute"
+
+chat.yesterday:
+  en: "Yesterday"
+  zh: "昨天"
+  pt-BR: "Ontem"
+  de: "Gestern"
+
+chat.loading:
+  en: "Loading the conversation"
+  zh: "正在加载对话"
+  pt-BR: "Carregando a conversa"
+  de: "Unterhaltung wird geladen"
+
+chat.empty:
+  en: "What can I take off your hands?"
+  zh: "有什么可以交给我？"
+  pt-BR: "O que eu posso fazer por você?"
+  de: "Was kann ich Ihnen abnehmen?"
+
+chat.waits:
+  en: "Waiting for your approval"
+  zh: "等你批准"
+  pt-BR: "Aguardando sua aprovação"
+  de: "Wartet auf Ihre Freigabe"
+
+chat.connect_now:
+  en: "Connect"
+  zh: "连接"
+  pt-BR: "Conectar"
+  de: "Verbinden"
+
+chat.try:
+  en: "Try one of these"
+  zh: "试试这些"
+  pt-BR: "Experimente uma destas"
+  de: "Probieren Sie etwas davon"
+
+chat.skills:
+  en: "Browse all skills"
+  zh: "查看全部技能"
+  pt-BR: "Ver todas as habilidades"
+  de: "Alle Skills ansehen"
+
+chat.uses:
+  en: "Uses %{tools}"
+  zh: "会用到 %{tools}"
+  pt-BR: "Usa %{tools}"
+  de: "Nutzt %{tools}"
+
+chat.idea_about:
+  en: "See what Waka does best"
+  zh: "看看 Waka 擅长什么"
+  pt-BR: "Veja o que a Waka faz de melhor"
+  de: "Sehen Sie, was Waka am besten kann"
+
+chat.compare_about:
+  en: "Prices and shipping, no tool needed"
+  zh: "比价格和运费，不用连接工具"
+  pt-BR: "Preços e frete, sem precisar de ferramenta"
+  de: "Preise und Versand, ohne Tool"
+
 upload.uploading:
   en: "Uploading…"
   zh: "正在上传…"
@@ -1799,6 +2579,18 @@ docs.about:
   zh: "关于「%{title}」："
   pt-BR: "Sobre “%{title}”: "
   de: "Zu „%{title}“: "
+
+docs.search:
+  en: "Search docs"
+  zh: "搜索文档"
+  pt-BR: "Buscar docs"
+  de: "Docs suchen"
+
+docs.no_match:
+  en: "No matching docs"
+  zh: "没有匹配的文档"
+  pt-BR: "Nenhum doc encontrado"
+  de: "Keine passenden Docs"
 
 apps.title:
   en: "Chat apps"
@@ -2052,6 +2844,102 @@ apps.unlink_slack:
   pt-BR: "A Waka deixa de funcionar no Slack para toda a equipe."
   de: "Waka funktioniert in Slack dann für das ganze Team nicht mehr."
 
+apps.team:
+  en: "Team"
+  zh: "团队"
+  pt-BR: "Equipe"
+  de: "Team"
+
+apps.team_about:
+  en: "Everyone in %{team} can use these."
+  zh: "%{team} 的每个人都能用。"
+  pt-BR: "Todos em %{team} podem usar."
+  de: "Alle in %{team} können diese nutzen."
+
+apps.personal:
+  en: "Personal"
+  zh: "个人"
+  pt-BR: "Pessoais"
+  de: "Persönlich"
+
+apps.personal_see:
+  en: "Only you see these chats."
+  zh: "只有你能看到这些聊天。"
+  pt-BR: "Só você vê essas conversas."
+  de: "Nur Sie sehen diese Chats."
+
+apps.waka:
+  en: "Waka app"
+  zh: "Waka 应用"
+  pt-BR: "App da Waka"
+  de: "Waka-App"
+
+apps.waka_about:
+  en: "Say yes from anywhere, and get updates as notifications."
+  zh: "随时随地点同意，新结果会以通知送达。"
+  pt-BR: "Aprove de qualquer lugar e receba as novidades como notificações."
+  de: "Stimmen Sie von überall zu, und erhalten Sie Updates als Mitteilungen."
+
+apps.waka_now:
+  en: "You're using it now"
+  zh: "你正在使用"
+  pt-BR: "Você está usando agora"
+  de: "Sie nutzen sie gerade"
+
+apps.this_computer:
+  en: "This computer"
+  zh: "这台电脑"
+  pt-BR: "Este computador"
+  de: "Dieser Computer"
+
+apps.this_phone:
+  en: "This phone"
+  zh: "这部手机"
+  pt-BR: "Este celular"
+  de: "Dieses Telefon"
+
+apps.not_connected:
+  en: "Not connected"
+  zh: "未连接"
+  pt-BR: "Não conectado"
+  de: "Nicht verbunden"
+
+apps.open_chat:
+  en: "Open chat"
+  zh: "打开聊天"
+  pt-BR: "Abrir conversa"
+  de: "Chat öffnen"
+
+apps.manage:
+  en: "Manage"
+  zh: "管理"
+  pt-BR: "Gerenciar"
+  de: "Verwalten"
+
+apps.since:
+  en: "%{workspace}, since %{day}"
+  zh: "%{workspace}，%{day}连接"
+  pt-BR: "%{workspace}, desde %{day}"
+  de: "%{workspace}, seit %{day}"
+
+apps.channels_about:
+  en: "Where people can mention Waka"
+  zh: "大家可以在这些频道里 @Waka"
+  pt-BR: "Onde as pessoas podem mencionar a Waka"
+  de: "Wo alle Waka erwähnen können"
+
+apps.connection:
+  en: "Connection"
+  zh: "连接"
+  pt-BR: "Conexão"
+  de: "Verbindung"
+
+apps.teams_admin:
+  en: "You need a Microsoft Global Administrator account."
+  zh: "需要 Microsoft 全局管理员账号。"
+  pt-BR: "É preciso uma conta de administrador global da Microsoft."
+  de: "Sie brauchen ein Konto als globaler Microsoft-Administrator."
+
 tools.tools:
   en: "Tools"
   zh: "工具"
@@ -2167,10 +3055,10 @@ tools.apis_add:
   de: "API hinzufügen"
 
 tools.apis_about:
-  en: "In the web console"
-  zh: "在网页控制台里"
-  pt-BR: "No console web"
-  de: "In der Web-Konsole"
+  en: "Name, address and key"
+  zh: "名称、地址和 key"
+  pt-BR: "Nome, endereço e chave"
+  de: "Name, Adresse und Key"
 
 tools.mcp_add:
   en: "Add an MCP server"
@@ -2214,6 +3102,210 @@ tools.address:
   pt-BR: "Endereço do servidor"
   de: "Serveradresse"
 
+tools.title:
+  en: "Integrations"
+  zh: "集成"
+  pt-BR: "Integrações"
+  de: "Integrationen"
+
+tools.add_custom:
+  en: "Add custom"
+  zh: "添加自定义"
+  pt-BR: "Adicionar outra"
+  de: "Eigene hinzufügen"
+
+tools.show:
+  en: "Show"
+  zh: "显示"
+  pt-BR: "Mostrar"
+  de: "Anzeigen"
+
+tools.all:
+  en: "All"
+  zh: "全部"
+  pt-BR: "Todas"
+  de: "Alle"
+
+tools.custom:
+  en: "Custom"
+  zh: "自定义"
+  pt-BR: "Personalizadas"
+  de: "Eigene"
+
+tools.search_all:
+  en: "Search integrations"
+  zh: "搜索集成"
+  pt-BR: "Buscar integrações"
+  de: "Integrationen suchen"
+
+tools.sort:
+  en: "Sort"
+  zh: "排序"
+  pt-BR: "Ordenar"
+  de: "Sortieren"
+
+tools.by_name:
+  en: "Name A–Z"
+  zh: "名称 A–Z"
+  pt-BR: "Nome A–Z"
+  de: "Name A–Z"
+
+tools.categories:
+  en: "Categories"
+  zh: "分类"
+  pt-BR: "Categorias"
+  de: "Kategorien"
+
+tools.none_connected:
+  en: "No integrations connected yet"
+  zh: "还没有连接任何集成"
+  pt-BR: "Nenhuma integração conectada ainda"
+  de: "Noch keine Integrationen verbunden"
+
+tools.none_custom:
+  en: "Nothing added by hand yet"
+  zh: "还没有自己添加的工具"
+  pt-BR: "Nada adicionado manualmente ainda"
+  de: "Noch nichts selbst hinzugefügt"
+
+tools.no_match:
+  en: "No match for “%{name}”"
+  zh: "没有找到“%{name}”"
+  pt-BR: "Nada encontrado para “%{name}”"
+  de: "Kein Treffer für „%{name}“"
+
+tools.other_way:
+  en: "Connect it another way"
+  zh: "换个方式连接"
+  pt-BR: "Conectar de outro jeito"
+  de: "Anders verbinden"
+
+tools.custom_failed:
+  en: "Couldn't load what was added by hand"
+  zh: "没能读取自己添加的工具"
+  pt-BR: "Não foi possível carregar o que foi adicionado manualmente"
+  de: "Selbst Hinzugefügtes konnte nicht geladen werden"
+
+tools.custom_about:
+  en: "Waka can work with it. Its settings are in the web console."
+  zh: "Waka 可以用它干活。它的设置在网页控制台里。"
+  pt-BR: "A Waka pode trabalhar com isso. As configurações ficam no console web."
+  de: "Waka kann damit arbeiten. Die Einstellungen sind in der Web-Konsole."
+
+tools.custom_admin:
+  en: "Waka can work with it. Only a team admin can change it."
+  zh: "Waka 可以用它干活。只有团队管理员能修改它。"
+  pt-BR: "A Waka pode trabalhar com isso. Só quem administra a equipe pode alterar."
+  de: "Waka kann damit arbeiten. Nur Team-Admins können es ändern."
+
+tools.not_listed:
+  en: "Connect a tool that isn't listed"
+  zh: "连接列表里没有的工具"
+  pt-BR: "Conectar uma ferramenta que não está na lista"
+  de: "Ein Tool verbinden, das nicht in der Liste ist"
+
+tools.how:
+  en: "How to connect it"
+  zh: "怎么连接"
+  pt-BR: "Como conectar"
+  de: "So verbinden Sie es"
+
+tools.way_site:
+  en: "Use its website"
+  zh: "用它的网站"
+  pt-BR: "Usar o site"
+  de: "Über die Website"
+
+tools.way_site_about:
+  en: "You sign in on its own page"
+  zh: "你在它自己的页面上登录"
+  pt-BR: "Você entra na página da ferramenta"
+  de: "Sie melden sich auf der eigenen Seite an"
+
+tools.way_key:
+  en: "Use an API key"
+  zh: "用 API key"
+  pt-BR: "Usar uma chave de API"
+  de: "Mit einem API-Key"
+
+tools.way_key_about:
+  en: "Find it in the tool's settings"
+  zh: "在工具的设置里找到它"
+  pt-BR: "Fica nas configurações da ferramenta"
+  de: "Er steht in den Einstellungen des Tools"
+
+tools.way_mcp:
+  en: "Use an MCP server"
+  zh: "用 MCP 服务器"
+  pt-BR: "Usar um servidor MCP"
+  de: "Mit einem MCP-Server"
+
+tools.way_mcp_about:
+  en: "Paste the server's address"
+  zh: "粘贴服务器地址"
+  pt-BR: "Cole o endereço do servidor"
+  de: "Adresse des Servers einfügen"
+
+tools.way_ask:
+  en: "Ask someone to connect it"
+  zh: "请人来连接"
+  pt-BR: "Pedir para alguém conectar"
+  de: "Jemanden bitten, es zu verbinden"
+
+tools.way_ask_about:
+  en: "Pick whoever runs the tool"
+  zh: "选出管这个工具的人"
+  pt-BR: "Escolha quem cuida da ferramenta"
+  de: "Wählen Sie, wer das Tool betreut"
+
+tools.tool_name:
+  en: "Tool name"
+  zh: "工具名称"
+  pt-BR: "Nome da ferramenta"
+  de: "Name des Tools"
+
+tools.name_example:
+  en: "e.g. Stock system"
+  zh: "例如：库存系统"
+  pt-BR: "ex.: Sistema de estoque"
+  de: "z. B. Lagersystem"
+
+tools.web_address:
+  en: "Web address"
+  zh: "网址"
+  pt-BR: "Endereço do site"
+  de: "Webadresse"
+
+tools.site_example:
+  en: "e.g. stock.example.com"
+  zh: "例如：stock.example.com"
+  pt-BR: "ex.: estoque.exemplo.com"
+  de: "z. B. lager.example.com"
+
+tools.api_address:
+  en: "API address"
+  zh: "API 地址"
+  pt-BR: "Endereço da API"
+  de: "Adresse der API"
+
+tools.key_reads:
+  en: "Waka can read with this key. For anything else:"
+  zh: "Waka 用这个 key 只能读取。其他设置："
+  pt-BR: "Com esta chave, a Waka só lê. Para outras opções:"
+  de: "Mit diesem Key kann Waka lesen. Für alles andere:"
+
+tools.open_chat:
+  en: "Sign in with Waka"
+  zh: "和 Waka 一起登录"
+  pt-BR: "Entrar com a Waka"
+  de: "Mit Waka anmelden"
+
+tools.name_taken:
+  en: "This name is taken. Try a different one."
+  zh: "这个名称已经有了，换一个。"
+  pt-BR: "Este nome já existe. Escolha outro."
+  de: "Dieser Name ist vergeben. Versuchen Sie einen anderen."
+
 connectors.no_match:
   en: "No integrations match"
   zh: "没有匹配的集成"
@@ -2251,10 +3343,10 @@ connectors.unlink_body:
   de: "Waka kann dieses Konto nicht mehr nutzen. Um es wieder zu nutzen, fügen Sie es erneut hinzu."
 
 connectors.add:
-  en: "Add another account"
-  zh: "再加一个账号"
-  pt-BR: "Adicionar outra conta"
-  de: "Weiteres Konto hinzufügen"
+  en: "Add account"
+  zh: "添加账号"
+  pt-BR: "Adicionar conta"
+  de: "Konto hinzufügen"
 
 connectors.continue:
   en: "Continue to %{name}"
@@ -2364,6 +3456,114 @@ connectors.someone_else:
   pt-BR: "Convidar quem cuida disso"
   de: "Zuständige Person einladen"
 
+connectors.name:
+  en: "Account name"
+  zh: "账号名"
+  pt-BR: "Nome da conta"
+  de: "Kontoname"
+
+connectors.of_team:
+  en: "Team"
+  zh: "全团队"
+  pt-BR: "Equipe"
+  de: "Team"
+
+connectors.of_shared:
+  en: "Shared"
+  zh: "小团队共享"
+  pt-BR: "Compartilhado"
+  de: "Geteilt"
+
+connectors.of_personal:
+  en: "Private"
+  zh: "仅自己"
+  pt-BR: "Privado"
+  de: "Privat"
+
+connectors.team_about:
+  en: "Everyone in %{team} can ask about it"
+  zh: "%{team} 的每个人都能问它"
+  pt-BR: "Todos em %{team} podem perguntar sobre ela"
+  de: "Alle in %{team} können danach fragen"
+
+connectors.private_about:
+  en: "Only you, until you share it"
+  zh: "只有你能用，直到你共享它"
+  pt-BR: "Só você, até compartilhar"
+  de: "Nur Sie, bis Sie es teilen"
+
+connectors.count_team:
+  en: "%{count} Team"
+  zh: "%{count} 团队"
+  pt-BR: "%{count} da equipe"
+  de: "%{count} Team"
+
+connectors.count_shared:
+  en: "%{count} Shared"
+  zh: "%{count} 共享"
+  pt-BR: "%{count} compartilhados"
+  de: "%{count} Geteilt"
+
+connectors.count_personal:
+  en: "%{count} Private"
+  zh: "%{count} 私有"
+  pt-BR: "%{count} privados"
+  de: "%{count} Privat"
+
+connectors.added_by:
+  en: "%{name} added it %{day}"
+  zh: "%{name}添加 · %{day}"
+  pt-BR: "Adicionada por %{name} · %{day}"
+  de: "Hinzugefügt von %{name} · %{day}"
+
+connectors.added:
+  en: "Added %{day}"
+  zh: "添加时间：%{day}"
+  pt-BR: "Adicionada · %{day}"
+  de: "Hinzugefügt · %{day}"
+
+connectors.updates:
+  en: "Your updates"
+  zh: "你的更新"
+  pt-BR: "Suas atualizações"
+  de: "Ihre Updates"
+
+connectors.change:
+  en: "Change"
+  zh: "修改"
+  pt-BR: "Alterar"
+  de: "Ändern"
+
+connectors.no_accounts:
+  en: "No accounts yet."
+  zh: "还没有账号。"
+  pt-BR: "Nenhuma conta ainda."
+  de: "Noch keine Konten."
+
+connectors.connect:
+  en: "Connect %{name}"
+  zh: "连接 %{name}"
+  pt-BR: "Conectar %{name}"
+  de: "%{name} verbinden"
+
+connectors.who:
+  en: "Who can use this account?"
+  zh: "谁可以用这个账号？"
+  pt-BR: "Quem pode usar esta conta?"
+  de: "Wer kann dieses Konto nutzen?"
+
+connectors.open_again:
+  en: "Open it again"
+  zh: "重新打开"
+  pt-BR: "Abrir de novo"
+  de: "Erneut öffnen"
+
+connectors.fault_taken:
+  en: "Your team already has an account with this name. Try a different one."
+  zh: "团队里已经有同名的账号，换一个名字。"
+  pt-BR: "Sua equipe já tem uma conta com esse nome. Escolha outro."
+  de: "Ihr Team hat bereits ein Konto mit diesem Namen. Versuchen Sie einen anderen."
+
 account.title:
   en: "Your account"
   zh: "你的账号"
@@ -2405,12 +3605,6 @@ account.manage:
   zh: "管理"
   pt-BR: "Gerenciar"
   de: "Verwalten"
-
-account.docs:
-  en: "What Waka has written"
-  zh: "Waka 写的文档"
-  pt-BR: "O que a Waka escreveu"
-  de: "Was Waka geschrieben hat"
 
 account.sign_out:
   en: "Waka keeps working in your chat apps"
@@ -2507,6 +3701,12 @@ account.delete_now:
   zh: "永久删除"
   pt-BR: "Excluir para sempre"
   de: "Endgültig löschen"
+
+account.edit:
+  en: "Edit on the web"
+  zh: "在网页版修改"
+  pt-BR: "Editar na web"
+  de: "Im Web bearbeiten"
 
 account.on_web:
   en: "Open your account on the web"
@@ -2717,3 +3917,855 @@ common.nothing_changed:
   zh: "什么都没改动。"
   pt-BR: "Nada foi alterado."
   de: "Es wurde nichts geändert."
+
+common.loading:
+  en: "Loading"
+  zh: "正在加载"
+  pt-BR: "Carregando"
+  de: "Wird geladen"
+
+common.clear:
+  en: "Clear"
+  zh: "清除"
+  pt-BR: "Limpar"
+  de: "Löschen"
+
+common.no_results:
+  en: "No results"
+  zh: "没有结果"
+  pt-BR: "Nenhum resultado"
+  de: "Keine Ergebnisse"
+
+common.select_all:
+  en: "Select all"
+  zh: "全选"
+  pt-BR: "Selecionar tudo"
+  de: "Alle auswählen"
+
+common.show_password:
+  en: "Show password"
+  zh: "显示密码"
+  pt-BR: "Mostrar senha"
+  de: "Passwort anzeigen"
+
+moment.next:
+  en: "%{day}, %{time}"
+  zh: "%{day} %{time}"
+  pt-BR: "%{day}, %{time}"
+  de: "%{day}, %{time}"
+
+moment.past:
+  en: "%{day} at %{time}"
+  zh: "%{day} %{time}"
+  pt-BR: "%{day} às %{time}"
+  de: "%{day} um %{time}"
+
+tasks.title:
+  en: "Scheduled tasks"
+  zh: "定时任务"
+  pt-BR: "Tarefas agendadas"
+  de: "Geplante Aufgaben"
+
+tasks.view:
+  en: "View"
+  zh: "视图"
+  pt-BR: "Visualização"
+  de: "Ansicht"
+
+tasks.list:
+  en: "List"
+  zh: "列表"
+  pt-BR: "Lista"
+  de: "Liste"
+
+tasks.calendar:
+  en: "Calendar"
+  zh: "日历"
+  pt-BR: "Calendário"
+  de: "Kalender"
+
+tasks.templates:
+  en: "Browse templates"
+  zh: "浏览模板"
+  pt-BR: "Ver modelos"
+  de: "Vorlagen ansehen"
+
+tasks.new:
+  en: "New task"
+  zh: "新建任务"
+  pt-BR: "Nova tarefa"
+  de: "Neue Aufgabe"
+
+tasks.show:
+  en: "Show"
+  zh: "显示"
+  pt-BR: "Mostrar"
+  de: "Anzeigen"
+
+tasks.scheduled:
+  en: "Scheduled"
+  zh: "按计划"
+  pt-BR: "Agendadas"
+  de: "Geplant"
+
+tasks.finished:
+  en: "Finished"
+  zh: "已结束"
+  pt-BR: "Encerradas"
+  de: "Beendet"
+
+tasks.status:
+  en: "Status"
+  zh: "状态"
+  pt-BR: "Status"
+  de: "Status"
+
+tasks.all:
+  en: "All"
+  zh: "全部"
+  pt-BR: "Todas"
+  de: "Alle"
+
+tasks.active:
+  en: "Active"
+  zh: "启用中"
+  pt-BR: "Ativas"
+  de: "Aktiv"
+
+tasks.paused:
+  en: "Paused"
+  zh: "已暂停"
+  pt-BR: "Pausadas"
+  de: "Pausiert"
+
+tasks.is_active:
+  en: "Active"
+  zh: "启用中"
+  pt-BR: "Ativa"
+  de: "Aktiv"
+
+tasks.is_paused:
+  en: "Paused"
+  zh: "已暂停"
+  pt-BR: "Pausada"
+  de: "Pausiert"
+
+tasks.is_failing:
+  en: "Failing"
+  zh: "失败"
+  pt-BR: "Com falhas"
+  de: "Fehlerhaft"
+
+tasks.is_done:
+  en: "Completed"
+  zh: "已完成"
+  pt-BR: "Concluída"
+  de: "Abgeschlossen"
+
+tasks.search:
+  en: "Search tasks"
+  zh: "搜索任务"
+  pt-BR: "Buscar tarefas"
+  de: "Aufgaben suchen"
+
+tasks.only_you:
+  en: "%{app}, only you"
+  zh: "%{app}，仅自己可见"
+  pt-BR: "%{app}, só você"
+  de: "%{app}, nur Sie"
+
+tasks.web:
+  en: "Web chat"
+  zh: "网页聊天"
+  pt-BR: "Chat na web"
+  de: "Web-Chat"
+
+tasks.next:
+  en: "Next run %{when}"
+  zh: "下次运行：%{when}"
+  pt-BR: "Próxima execução: %{when}"
+  de: "Nächster Lauf: %{when}"
+
+tasks.running:
+  en: "Running now"
+  zh: "正在运行"
+  pt-BR: "Em execução"
+  de: "Läuft gerade"
+
+tasks.run:
+  en: "Run now"
+  zh: "立即运行"
+  pt-BR: "Executar agora"
+  de: "Jetzt ausführen"
+
+tasks.run_failed:
+  en: "It didn't start. Try again."
+  zh: "没有开始运行，再试一次。"
+  pt-BR: "Não começou. Tente de novo."
+  de: "Sie ist nicht gestartet. Versuchen Sie es erneut."
+
+tasks.more:
+  en: "More"
+  zh: "更多"
+  pt-BR: "Mais"
+  de: "Mehr"
+
+tasks.open:
+  en: "Open"
+  zh: "打开"
+  pt-BR: "Abrir"
+  de: "Öffnen"
+
+tasks.when:
+  en: "Change days or time"
+  zh: "改日期或时间"
+  pt-BR: "Alterar dias ou horário"
+  de: "Tage oder Uhrzeit ändern"
+
+tasks.where:
+  en: "Change where it goes"
+  zh: "改发送位置"
+  pt-BR: "Alterar o destino"
+  de: "Ziel ändern"
+
+tasks.who:
+  en: "Who can see it"
+  zh: "谁能看到"
+  pt-BR: "Quem pode ver"
+  de: "Wer sie sehen kann"
+
+tasks.who_me:
+  en: "Only me"
+  zh: "只有我"
+  pt-BR: "Só eu"
+  de: "Nur ich"
+
+tasks.who_me_about:
+  en: "Nobody else sees this task or its runs. It uses your own accounts."
+  zh: "别人看不到这个任务，也看不到它的运行记录。它使用你自己的账号。"
+  pt-BR: "Ninguém mais vê esta tarefa nem as execuções dela. Ela usa suas próprias contas."
+  de: "Niemand sonst sieht diese Aufgabe und ihre Läufe. Sie nutzt Ihre eigenen Konten."
+
+tasks.who_team_about:
+  en: "Everyone sees this task, what it does and its runs. It uses only the team's shared accounts."
+  zh: "所有人都能看到这个任务、它要做什么和运行记录。它只使用团队共享的账号。"
+  pt-BR: "Todos veem esta tarefa, o que ela faz e as execuções dela. Ela usa só as contas compartilhadas da equipe."
+  de: "Alle sehen diese Aufgabe, was sie tut und ihre Läufe. Sie nutzt nur die gemeinsamen Konten des Teams."
+
+tasks.delete:
+  en: "Delete"
+  zh: "删除"
+  pt-BR: "Excluir"
+  de: "Löschen"
+
+tasks.delete_body:
+  en: "It won't run again, and this can't be undone. Its past runs stay in the web console."
+  zh: "它不会再运行，也无法恢复。以前的运行记录会留在网页控制台里。"
+  pt-BR: "Ela não será mais executada, e isso não pode ser desfeito. As execuções anteriores ficam no console web."
+  de: "Sie läuft nicht mehr, und das lässt sich nicht rückgängig machen. Ihre bisherigen Läufe bleiben in der Webkonsole."
+
+tasks.empty:
+  en: "No scheduled tasks yet"
+  zh: "还没有定时任务"
+  pt-BR: "Nenhuma tarefa agendada ainda"
+  de: "Noch keine geplanten Aufgaben"
+
+tasks.empty_about:
+  en: "Give Waka something to do every day or every week."
+  zh: "交给 Waka 一件每天或每周都要做的事。"
+  pt-BR: "Dê à Waka algo para fazer todo dia ou toda semana."
+  de: "Geben Sie Waka etwas, das jeden Tag oder jede Woche zu tun ist."
+
+tasks.finished_empty:
+  en: "No finished tasks"
+  zh: "没有已结束的任务"
+  pt-BR: "Nenhuma tarefa encerrada"
+  de: "Keine beendeten Aufgaben"
+
+tasks.none:
+  en: "No matching tasks"
+  zh: "没有匹配的任务"
+  pt-BR: "Nenhuma tarefa encontrada"
+  de: "Keine passenden Aufgaben"
+
+tasks.clear:
+  en: "Clear filters"
+  zh: "清除筛选"
+  pt-BR: "Limpar filtros"
+  de: "Filter zurücksetzen"
+
+tasks.older:
+  en: "Older finished tasks are not shown."
+  zh: "更早的已结束任务未显示。"
+  pt-BR: "Tarefas encerradas mais antigas não são exibidas."
+  de: "Ältere beendete Aufgaben werden nicht angezeigt."
+
+tasks.name:
+  en: "Title"
+  zh: "标题"
+  pt-BR: "Título"
+  de: "Titel"
+
+tasks.name_hint:
+  en: "e.g. Check competitor prices"
+  zh: "例如：看竞品价格"
+  pt-BR: "Ex.: Verificar preços da concorrência"
+  de: "z. B. Wettbewerberpreise prüfen"
+
+tasks.ask:
+  en: "What should Waka do?"
+  zh: "要 Waka 做什么？"
+  pt-BR: "O que a Waka deve fazer?"
+  de: "Was soll Waka tun?"
+
+tasks.ask_hint:
+  en: "e.g. Tell me which prices changed"
+  zh: "例如：告诉我哪些价格变了"
+  pt-BR: "Ex.: Me diga quais preços mudaram"
+  de: "z. B. Sag mir, welche Preise sich geändert haben"
+
+tasks.repeats:
+  en: "Repeats"
+  zh: "重复"
+  pt-BR: "Repetição"
+  de: "Wiederholung"
+
+tasks.daily:
+  en: "Every day"
+  zh: "每天"
+  pt-BR: "Todos os dias"
+  de: "Jeden Tag"
+
+tasks.weekdays:
+  en: "Every weekday"
+  zh: "每个工作日"
+  pt-BR: "De segunda a sexta"
+  de: "Werktags (Mo–Fr)"
+
+tasks.weekly:
+  en: "Every %{day}"
+  zh: "每%{day}"
+  pt-BR: "Semanal: %{day}"
+  de: "Jeden %{day}"
+
+tasks.time:
+  en: "Time"
+  zh: "时间"
+  pt-BR: "Horário"
+  de: "Uhrzeit"
+
+tasks.to:
+  en: "Send results to"
+  zh: "结果发到"
+  pt-BR: "Enviar resultados para"
+  de: "Ergebnisse senden an"
+
+tasks.create:
+  en: "Create task"
+  zh: "创建任务"
+  pt-BR: "Criar tarefa"
+  de: "Aufgabe erstellen"
+
+tasks.week_before:
+  en: "Previous week"
+  zh: "上一周"
+  pt-BR: "Semana anterior"
+  de: "Vorherige Woche"
+
+tasks.week_after:
+  en: "Next week"
+  zh: "下一周"
+  pt-BR: "Próxima semana"
+  de: "Nächste Woche"
+
+tasks.week_now:
+  en: "This week"
+  zh: "本周"
+  pt-BR: "Esta semana"
+  de: "Diese Woche"
+
+tasks.week_empty:
+  en: "Nothing runs this week."
+  zh: "这一周没有要运行的任务。"
+  pt-BR: "Nenhuma execução nesta semana."
+  de: "In dieser Woche läuft nichts."
+
+tasks.week_next:
+  en: "Only the next run of each task is shown."
+  zh: "这里只显示每个任务的下一次运行。"
+  pt-BR: "Só a próxima execução de cada tarefa aparece aqui."
+  de: "Hier steht nur der nächste Lauf jeder Aufgabe."
+
+tasks.week_runs:
+  en: "%{count} runs"
+  zh: "%{count} 次"
+  pt-BR: "%{count} execuções"
+  de: "%{count} Läufe"
+
+tasks.who_check:
+  en: "It will use your own accounts. Check what it does"
+  zh: "它会使用你自己的账号。先看看它要做什么"
+  pt-BR: "Ela vai usar suas próprias contas. Confira o que ela faz"
+  de: "Sie nutzt dann Ihre eigenen Konten. Prüfen Sie, was sie tut"
+
+tasks.save:
+  en: "Save"
+  zh: "保存"
+  pt-BR: "Salvar"
+  de: "Speichern"
+
+update.to_slack:
+  en: "Waka sends it to you in Slack."
+  zh: "Waka 会在 Slack 里发给你。"
+  pt-BR: "A Waka envia para você no Slack."
+  de: "Waka schickt es Ihnen in Slack."
+
+update.to_app:
+  en: "Waka sends it to you in this app."
+  zh: "Waka 会在这个 app 里发给你。"
+  pt-BR: "A Waka envia para você neste app."
+  de: "Waka schickt es Ihnen in dieser App."
+
+update.added:
+  en: "Added"
+  zh: "已添加"
+  pt-BR: "Adicionada"
+  de: "Hinzugefügt"
+
+update.put:
+  en: "Add"
+  zh: "添加"
+  pt-BR: "Adicionar"
+  de: "Hinzufügen"
+
+activity.title:
+  en: "Activity"
+  zh: "动态"
+  pt-BR: "Atividade"
+  de: "Aktivität"
+
+activity.about:
+  en: "What needs you. Items leave the list once they are handled."
+  zh: "需要你处理的事。处理完就会从这里消失。"
+  pt-BR: "O que precisa de você. Os itens saem da lista depois de resolvidos."
+  de: "Was auf Sie wartet. Erledigtes verschwindet aus der Liste."
+
+activity.count:
+  en: "%{count} waiting for you"
+  zh: "%{count} 件等你处理"
+  pt-BR: "%{count} aguardando você"
+  de: "%{count} warten auf Sie"
+
+activity.approvals:
+  en: "Waiting for your approval"
+  zh: "等你批准"
+  pt-BR: "Aguardando sua aprovação"
+  de: "Wartet auf Ihre Freigabe"
+
+activity.questions:
+  en: "Waiting for your answer"
+  zh: "等你回答"
+  pt-BR: "Aguardando sua resposta"
+  de: "Wartet auf Ihre Antwort"
+
+activity.requests:
+  en: "Requests"
+  zh: "协作请求"
+  pt-BR: "Solicitações"
+  de: "Anfragen"
+
+activity.unfinished:
+  en: "Scheduled tasks that did not finish"
+  zh: "没做完的定时任务"
+  pt-BR: "Tarefas agendadas que não terminaram"
+  de: "Geplante Aufgaben, die nicht fertig wurden"
+
+activity.email:
+  en: "Email"
+  zh: "邮件"
+  pt-BR: "E-mail"
+  de: "E-Mail"
+
+activity.open_chat:
+  en: "Open chat"
+  zh: "打开对话"
+  pt-BR: "Abrir conversa"
+  de: "Chat öffnen"
+
+activity.open_app:
+  en: "Open %{app}"
+  zh: "打开 %{app}"
+  pt-BR: "Abrir %{app}"
+  de: "%{app} öffnen"
+
+activity.open_task:
+  en: "Open task"
+  zh: "打开任务"
+  pt-BR: "Abrir tarefa"
+  de: "Aufgabe öffnen"
+
+activity.review:
+  en: "Review"
+  zh: "查看"
+  pt-BR: "Revisar"
+  de: "Prüfen"
+
+activity.answer:
+  en: "Answer"
+  zh: "回答"
+  pt-BR: "Responder"
+  de: "Antworten"
+
+activity.dismiss:
+  en: "Dismiss"
+  zh: "忽略"
+  pt-BR: "Dispensar"
+  de: "Ausblenden"
+
+activity.dismissed:
+  en: "Dismissed: %{title}"
+  zh: "已忽略：%{title}"
+  pt-BR: "Dispensado: %{title}"
+  de: "Ausgeblendet: %{title}"
+
+activity.undo:
+  en: "Undo"
+  zh: "撤销"
+  pt-BR: "Desfazer"
+  de: "Rückgängig"
+
+activity.expired:
+  en: "%{app} sign-in expired, %{when}"
+  zh: "%{app} 登录已过期，%{when}"
+  pt-BR: "Login do %{app} expirado, %{when}"
+  de: "%{app}-Anmeldung abgelaufen, %{when}"
+
+activity.reason:
+  en: "%{when}. %{reason}"
+  zh: "%{when}。%{reason}"
+  pt-BR: "%{when}. %{reason}"
+  de: "%{when}. %{reason}"
+
+activity.goes_on:
+  en: "Waka asks whether to go on."
+  zh: "Waka 在问要不要继续。"
+  pt-BR: "A Waka pergunta se deve continuar."
+  de: "Waka fragt, ob es weitergehen soll."
+
+activity.wants:
+  en: "%{name} wants to see this document"
+  zh: "%{name}想查看这篇文档"
+  pt-BR: "%{name} quer ver este documento"
+  de: "%{name} möchte dieses Dokument sehen"
+
+activity.empty:
+  en: "Nothing is waiting for you"
+  zh: "现在没有等你处理的事"
+  pt-BR: "Nada aguarda você agora"
+  de: "Zurzeit wartet nichts auf Sie"
+
+activity.empty_about:
+  en: "When something needs your approval or answer, it appears here"
+  zh: "需要你批准或回答时，会出现在这里"
+  pt-BR: "Quando algo precisar da sua aprovação ou resposta, aparecerá aqui"
+  de: "Wenn etwas Ihre Freigabe oder Antwort braucht, erscheint es hier"
+
+activity.partial:
+  en: "It was only partly done."
+  zh: "只完成了一部分。"
+  pt-BR: "Foi concluída só em parte."
+  de: "Sie wurde nur teilweise erledigt."
+
+activity.blocked:
+  en: "Something kept Waka from finishing it."
+  zh: "Waka 遇到阻碍，没能做完。"
+  pt-BR: "Algo impediu a Waka de terminar."
+  de: "Etwas hat Waka daran gehindert, sie abzuschließen."
+
+activity.unknown:
+  en: "It is unclear whether the result arrived."
+  zh: "不清楚结果有没有送到。"
+  pt-BR: "Não está claro se o resultado chegou."
+  de: "Es ist unklar, ob das Ergebnis angekommen ist."
+
+goals.title:
+  en: "Goals"
+  zh: "目标"
+  pt-BR: "Metas"
+  de: "Ziele"
+
+goals.active:
+  en: "In progress"
+  zh: "进行中"
+  pt-BR: "Em andamento"
+  de: "In Arbeit"
+
+goals.waiting:
+  en: "Waiting for you"
+  zh: "等你决定"
+  pt-BR: "Aguardando você"
+  de: "Wartet auf Sie"
+
+goals.waiting_other:
+  en: "Waiting for an answer"
+  zh: "等待答复"
+  pt-BR: "Aguardando resposta"
+  de: "Wartet auf Antwort"
+
+goals.paused:
+  en: "Paused"
+  zh: "已暂停"
+  pt-BR: "Pausada"
+  de: "Pausiert"
+
+goals.done:
+  en: "Done"
+  zh: "已完成"
+  pt-BR: "Concluída"
+  de: "Erledigt"
+
+goals.stopped:
+  en: "Stopped"
+  zh: "已停止"
+  pt-BR: "Encerrada"
+  de: "Beendet"
+
+goals.owner:
+  en: "%{name}’s goal"
+  zh: "%{name} 的目标"
+  pt-BR: "Meta de %{name}"
+  de: "Ziel von %{name}"
+
+goals.steps:
+  en: "%{done} of %{total} steps done"
+  zh: "共 %{total} 步，已完成 %{done} 步"
+  pt-BR: "%{done} de %{total} etapas concluídas"
+  de: "%{done} von %{total} Schritten erledigt"
+
+goals.check:
+  en: "Next check %{when}"
+  zh: "下次检查：%{when}"
+  pt-BR: "Próxima verificação: %{when}"
+  de: "Nächste Prüfung: %{when}"
+
+goals.ended:
+  en: "Ended %{when}"
+  zh: "结束于 %{when}"
+  pt-BR: "Encerrada: %{when}"
+  de: "Beendet: %{when}"
+
+goals.empty:
+  en: "No goals yet"
+  zh: "还没有目标"
+  pt-BR: "Nenhuma meta ainda"
+  de: "Noch keine Ziele"
+
+goals.empty_about:
+  en: "Give Waka a goal in the web console or in Slack. It keeps working and reports back until it’s done."
+  zh: "在网页控制台或 Slack 里交给 Waka 一个目标，它会一直跟进并向你汇报，直到完成。"
+  pt-BR: "Dê uma meta à Waka no console web ou no Slack. Ela continua trabalhando e avisa você até concluir."
+  de: "Geben Sie Waka in der Webkonsole oder in Slack ein Ziel. Waka arbeitet daran und meldet sich, bis es erreicht ist."
+
+places.today:
+  en: "today"
+  zh: "今天"
+  pt-BR: "hoje"
+  de: "heute"
+
+places.yesterday:
+  en: "yesterday"
+  zh: "昨天"
+  pt-BR: "ontem"
+  de: "gestern"
+
+places.show_more:
+  en: "Show more"
+  zh: "显示更多"
+  pt-BR: "Mostrar mais"
+  de: "Mehr anzeigen"
+
+ask.who:
+  en: "Who runs %{tool}?"
+  zh: "%{tool} 由谁管？"
+  pt-BR: "Quem cuida de %{tool}?"
+  de: "Wer betreut %{tool}?"
+
+ask.who_runs:
+  en: "Who runs it?"
+  zh: "由谁管？"
+  pt-BR: "Quem cuida disso?"
+  de: "Wer betreut es?"
+
+ask.about:
+  en: "Pick someone, and get a message to send them."
+  zh: "选一个人，把写好的消息发给对方。"
+  pt-BR: "Escolha alguém e receba uma mensagem para enviar."
+  de: "Wählen Sie jemanden, und Sie bekommen eine Nachricht zum Weiterleiten."
+
+ask.message:
+  en: "Hi %{name}, could you connect %{tool} to Waka and share it with the team? Then Waka can work with it for all of us."
+  zh: "%{name}，你好！能把 %{tool} 连到 Waka，并共享给团队吗？这样 Waka 就能帮大家用它干活了。"
+  pt-BR: "Oi, %{name}! Você pode conectar %{tool} à Waka e compartilhar com a equipe? Assim ela trabalha com isso para todo mundo."
+  de: "Hallo %{name}, können Sie %{tool} mit Waka verbinden und für das Team freigeben? Dann kann Waka für uns alle damit arbeiten."
+
+ask.message_for:
+  en: "Message to %{name}"
+  zh: "给 %{name} 的消息"
+  pt-BR: "Mensagem para %{name}"
+  de: "Nachricht an %{name}"
+
+ask.someone:
+  en: "Someone else runs it? Ask them"
+  zh: "由别人管？请对方来连接"
+  pt-BR: "Outra pessoa cuida disso? Peça a ela"
+  de: "Betreut es jemand anderes? Fragen Sie nach"
+
+ask.again:
+  en: "You asked someone. Ask again"
+  zh: "你已经请人连接。再请一次"
+  pt-BR: "Você já pediu a alguém. Pedir de novo"
+  de: "Sie haben schon gefragt. Noch einmal fragen"
+
+ask.asked:
+  en: "Asked"
+  zh: "已请人连接"
+  pt-BR: "Pedido feito"
+  de: "Angefragt"
+
+ask.alone:
+  en: "Nobody else is on the team yet"
+  zh: "团队里还没有其他人"
+  pt-BR: "Ainda não há mais ninguém na equipe"
+  de: "Noch ist niemand sonst im Team"
+
+category.cross_border_ecommerce:
+  en: "E-commerce"
+  zh: "跨境电商"
+  pt-BR: "Comércio eletrônico"
+  de: "E-Commerce"
+
+category.marketing:
+  en: "Marketing"
+  zh: "营销"
+  pt-BR: "Marketing"
+  de: "Marketing"
+
+category.social:
+  en: "Social"
+  zh: "社交"
+  pt-BR: "Redes sociais"
+  de: "Social Media"
+
+category.finance:
+  en: "Finance"
+  zh: "金融"
+  pt-BR: "Finanças"
+  de: "Finanzen"
+
+category.data:
+  en: "Data & analytics"
+  zh: "数据分析"
+  pt-BR: "Dados e análises"
+  de: "Daten & Analytics"
+
+category.productivity:
+  en: "Productivity"
+  zh: "效率办公"
+  pt-BR: "Produtividade"
+  de: "Produktivität"
+
+category.communication:
+  en: "Communication"
+  zh: "沟通"
+  pt-BR: "Comunicação"
+  de: "Kommunikation"
+
+category.documents:
+  en: "Docs & content"
+  zh: "文档与内容"
+  pt-BR: "Documentos e conteúdo"
+  de: "Docs & Inhalte"
+
+category.ai:
+  en: "AI"
+  zh: "AI"
+  pt-BR: "IA"
+  de: "KI"
+
+category.storage:
+  en: "Storage"
+  zh: "存储"
+  pt-BR: "Armazenamento"
+  de: "Speicher"
+
+category.design_media:
+  en: "Design & media"
+  zh: "设计与媒体"
+  pt-BR: "Design e mídia"
+  de: "Design & Medien"
+
+category.location:
+  en: "Maps & location"
+  zh: "地图与位置"
+  pt-BR: "Mapas e localização"
+  de: "Karten & Standort"
+
+category.developer_tools:
+  en: "Developer tools"
+  zh: "开发工具"
+  pt-BR: "Ferramentas de desenvolvimento"
+  de: "Entwickler-Tools"
+
+category.security:
+  en: "Security & identity"
+  zh: "安全与身份"
+  pt-BR: "Segurança e identidade"
+  de: "Sicherheit & Identität"
+
+skills.title:
+  en: "Skills"
+  zh: "技能"
+  pt-BR: "Habilidades"
+  de: "Skills"
+
+skills.about:
+  en: "Press one to use it in a message to Waka."
+  zh: "点一个，就能在给 Waka 的消息里用它。"
+  pt-BR: "Escolha uma para usar em uma mensagem à Waka."
+  de: "Wählen Sie einen aus, um ihn in einer Nachricht an Waka zu nutzen."
+
+skills.search:
+  en: "Search skills"
+  zh: "搜索技能"
+  pt-BR: "Buscar habilidades"
+  de: "Skills suchen"
+
+skills.off:
+  en: "Off"
+  zh: "已停用"
+  pt-BR: "Desativada"
+  de: "Aus"
+
+skills.see:
+  en: "Details"
+  zh: "详情"
+  pt-BR: "Detalhes"
+  de: "Details"
+
+skills.provided:
+  en: "Provided by Waka"
+  zh: "Waka 提供"
+  pt-BR: "Fornecidas pela Waka"
+  de: "Von Waka bereitgestellt"
+
+skills.no_match:
+  en: "No matching skills"
+  zh: "没有匹配的技能"
+  pt-BR: "Nenhuma habilidade encontrada"
+  de: "Keine passenden Skills"
+
+skills.empty:
+  en: "No skills yet"
+  zh: "还没有技能"
+  pt-BR: "Nenhuma habilidade ainda"
+  de: "Noch keine Skills"

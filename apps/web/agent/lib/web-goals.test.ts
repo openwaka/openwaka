@@ -7,7 +7,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { changeGoal, claimGoalGrants, db, grantManualCredits, parseWebThreadId, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
@@ -35,7 +35,7 @@ import { browserRoom, chatAudience } from "./chat-audience";
 import { requireMember } from "./tool-support";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import localTime from "../instructions/local-time";
-import { goalMayRun, notifyWebGoal } from "./goals";
+import { goalMayRun, notifyWebGoal, pauseGoalWithNotice } from "./goals";
 import { COLLEAGUE_FIRST } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { fetchWebUpload } from "./web-uploads";
@@ -137,12 +137,12 @@ test("Stop cancels only a matching receipt in the signed-in member's goal conver
   assert.equal(cancel.mock.callCount(), 2);
 });
 
-test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires", async t => {
+test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires after 90 days", async t => {
   const { web, memberId, threadId, actor, history, start } = await fixture(t);
   await web.deliverNotice(memberId, "main", "Main reply");
   await web.postWebGoalReply(threadId, "first", "Draft reply");
   const cache = ["answered:card:", "uploads:file:", "sign-in-settled:card:"].map(key => key + threadId);
-  await db.insert(tables.chatStateCache).values(cache.map(cacheKey => ({ keyPrefix: "web", cacheKey, value: "[]", expiresAt: new Date() })));
+  await db.insert(tables.chatStateCache).values(cache.map(cacheKey => ({ keyPrefix: "web", cacheKey, value: "[]", expiresAt: new Date(Date.now() + 3600_000) })));
   const metadata = () => db.query.chatStateCache.findMany({ where: { keyPrefix: "web", cacheKey: { in: cache } } });
   const row = await start();
   assert.deepEqual((await metadata()).map(entry => entry.expiresAt), [null, null, null]);
@@ -154,8 +154,10 @@ test("a goal keeps 500 messages across idle months, then 90 days after closing, 
   await web.postWebGoalReply(threadId, "last", "No duplicate");
   const age = (days: number) => db.execute(sql`UPDATE chat_state_lists SET expires_at=expires_at-${days} * interval '1 day'
     WHERE key_prefix='web' AND list_key IN (${key}, ${"msg-history:" + webThreadId(memberId)})`);
+  assert.equal(await db.$count(tables.chatStateLists, and(eq(tables.chatStateLists.listKey, key), isNotNull(tables.chatStateLists.expiresAt))), 0, "an open goal has no expiry");
+  await age(89);
   assert.equal((await history(true)).length, 1);
-  await age(10);
+  await age(2);
   assert.deepEqual(await history(true), []);
   const messages = await history();
   assert.equal(messages.length, 500);
@@ -170,6 +172,25 @@ test("a goal keeps 500 messages across idle months, then 90 days after closing, 
   assert.deepEqual(await history(), messages);
   await age(2);
   assert.deepEqual(await history(), []);
+});
+
+test("reopening a goal keeps what is left of its conversation and brings nothing back that expired before its cleanup", async t => {
+  const { web, threadId, actor, history, start } = await fixture(t);
+  const row = await start();
+  await web.postWebGoalReply(threadId, "first", "Goal reply");
+  const cacheKey = "answered:card:" + threadId;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey, value: "[]" });
+  const later = async (days: number) => {
+    await db.execute(sql`UPDATE chat_state_lists SET expires_at=expires_at-${days} * interval '1 day' WHERE key_prefix='web' AND list_key=${"msg-history:" + threadId}`);
+    await db.execute(sql`UPDATE chat_state_cache SET expires_at=expires_at-${days} * interval '1 day' WHERE key_prefix='web' AND cache_key=${cacheKey}`);
+  };
+  for (const [days, kept] of [[89, 1], [91, 0]] as const) {
+    await changeGoal(actor, row.id, { action: "finish", result: "Done" });
+    await later(days);
+    await changeGoal(actor, row.id, { action: "reopen" });
+    assert.equal((await history()).length, kept);
+    assert.equal(await db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.cacheKey, cacheKey), sql`${tables.chatStateCache.expiresAt} IS NULL`)), kept);
+  }
 });
 
 test("waiting starts once per question or approval, recent presence suppresses mail, and a result links to its page", async t => {
@@ -297,6 +318,33 @@ test("a file from the check that finishes its goal still reaches the conversatio
     await db.update(tables.reminder).set({ status: "active", localStart: next, nextRunAt: next }).where(eq(tables.reminder.id, row.id));
   }
 });
+
+for (const reason of ["cap", "credits", "question"] as const) {
+  test("a check finishing after owner completion sends no notice for " + reason, async t => {
+    const { actor, start, orgId, threadId, emails } = await fixture(t);
+    const row = await start();
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, row.nextRunAt!, { reminderIds: [row.id] });
+    const auth = { current: jobs[0].auth };
+    assert.equal(await goalMayRun(auth), true);
+    await changeGoal(actor, row.id, { action: "complete" });
+    if (reason === "question") {
+      await goal.execute({ action: "update", progress: "Counting", plan: [{ step: "Count", done: false }], waitingFor: "Which store?" },
+        { session: { auth } } as unknown as ToolContext);
+      assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.board?.waitingFor, "Which store?");
+    } else {
+      if (reason === "cap") {
+        await grantManualCredits(orgId, BigInt(100000));
+        await recordTurnCharge({ auth, sessionId: "session", turnId: "wake", chargeId: "check", costMicrosUsd: 800 });
+      } else await pauseGoalWithNotice(orgId, row.id, "credits");
+      assert.equal(await goalMayRun(auth, true), false);
+      await assert.rejects(changeGoal({ ...actor, wakeId: row.id }, row.id, { action: "update", progress: "Late", plan: [] }));
+    }
+    const page = await getGoalForMember({ ...actor, role: "member" }, row.id);
+    const replies = await db.query.chatStateLists.findMany({ where: { keyPrefix: "web", listKey: "msg-history:" + threadId } });
+    assert.deepEqual([page?.state, page?.pausedFor, replies.length, emails.length], ["paused", "owner", 0, 0]);
+  });
+}
 
 for (const [reason, text] of [["access", /no longer use/], ["credits", /out of credits/], ["cap", /credit cap/]] as const) {
   test("one pause in the goal conversation for " + reason, async t => {

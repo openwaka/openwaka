@@ -70,6 +70,10 @@ export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("web-goals", true, { team: { id: organizationId } });
 }
 
+export function isUnifiedGoalsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("unified-goals", false, { team: { id: organizationId } });
+}
+
 /** Shows Activity in the console menu. Waiting approvals are recorded either way, so the page is complete once it is on. */
 export function isActivityEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("activity", false, { team: { id: organizationId } });

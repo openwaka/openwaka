@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { localizedMemberTemplates } from "../../lib/api/automation-templates-api";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
-import { creditRequestCoolingDown, requestCredits } from "../../lib/api/credit-request";
+import { creditRequestCoolingDown, requestCredits } from "../../lib/api/admin-request";
 import { draftSchema, editCustomApi } from "../../lib/api/custom-api-config";
 import { changeMethods, methodPermission } from "../../lib/api/custom-api-permissions";
 import { defaultApiMode } from "../../lib/custom-api";
@@ -22,7 +22,7 @@ import { installedPlugins, pluginRevision } from "../../lib/api/plugin-store";
 import { pluginPreviewEnabled } from "../../lib/feature-flags";
 import { routineTitle, routinesView } from "../../lib/api/proactive-routines";
 import { listSkillsForOrg, setSkillEnabledForOrg } from "../../lib/api/skills-api";
-import { cloudBrowserSwitch, setCloudBrowserEnabled, setCoverOutOfOffice } from "../../lib/api/team-settings";
+import { cloudBrowserSwitch, setAllowMemberCustomTools, setCloudBrowserEnabled, setCoverOutOfOffice } from "../../lib/api/team-settings";
 import { emailSenderFromEnv } from "../../lib/email";
 import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
 import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale";
@@ -46,7 +46,7 @@ import { workspaceDirectory } from "../lib/workspace";
 /** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
 const FIELDS = {
   disconnect_chat_app: ["app"], get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
-  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice", "cloudBrowserEnabled"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
+  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice", "cloudBrowserEnabled", "allowMemberCustomTools"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
   toggle_system_routine: ["routine", "enabled"], toggle_plugin: ["plugin", "enabled"], check_plugin_update: ["plugin"], update_plugin: ["plugin"],
   manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
@@ -70,6 +70,7 @@ const inputSchema = z.object({
   defaultModel: z.string().nullable().optional().describe("update_org, set_teams_channel_model: a model id from get_settings. Null restores the default."),
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
   cloudBrowserEnabled: z.boolean().optional().describe("update_org: whether Waka may use websites in a cloud browser, which takes more credits. Only when get_settings shows it."),
+  allowMemberCustomTools: z.boolean().optional().describe("update_org: whether non-admin members may add and use personal MCP servers and custom REST APIs in direct chats."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage"]).optional().describe("disconnect_chat_app: the requester's own account."),
   plugin: z.string().optional().describe("toggle_plugin, check_plugin_update, update_plugin: exact installed plugin name from get_settings."),
@@ -123,20 +124,21 @@ async function models(actor: Actor) {
 async function findServer(actor: Actor, name: string | undefined) {
   if (!name) throw new Error("Name the MCP server.");
   const { servers } = await (await mcpServers()).listMcpServerViews(actor);
-  const server = servers.find(item => item.name === name);
+  const teamServers = servers.filter(item => item.scope === "team");
+  const server = teamServers.find(item => item.name === name);
   if (!server) throw new Error(`No MCP server named "${name}". Check get_settings for the exact name.`);
-  return { server, servers };
+  return { server, servers: teamServers };
 }
 
 const customApis = async ({ organizationId }: Actor) => (await db.query.customApi.findMany({
-  where: { ...ownApis, organizationId }, columns: { id: true, name: true, enabled: true, allowExternalChannels: true, credentialsSealed: true, updatedAt: true, allowedMethods: true }, orderBy: { name: "asc" },
+  where: { ...ownApis, organizationId, ownerMemberId: { isNull: true } }, columns: { id: true, name: true, enabled: true, allowExternalChannels: true, credentialsSealed: true, updatedAt: true, allowedMethods: true }, orderBy: { name: "asc" },
 })).map(({ credentialsSealed, ...api }) => ({ ...api, connected: !!credentialsSealed }));
 
 /** `logo` is a digest of the picture, which is up to 200 KB. */
 async function team(actor: Actor) {
   const org = await db.query.organization.findFirst({
     where: { id: actor.organizationId },
-    columns: { name: true, wakaName: true, logo: true, replyLanguage: true, timeZone: true, coverOutOfOffice: true },
+    columns: { name: true, wakaName: true, logo: true, replyLanguage: true, timeZone: true, coverOutOfOffice: true, allowMemberCustomTools: true },
   });
   if (!org) throw new Error("The team was not found.");
   return { ...org, logo: org.logo ? digest(org.logo) : null, replyLanguage: isLocale(org.replyLanguage) ? org.replyLanguage : null };
@@ -148,7 +150,7 @@ async function teamPlugins(actor: Actor) {
 }
 
 async function readSettings(actor: Actor) {
-  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills, cloudBrowser, plugins] = await Promise.all([
+  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice, allowMemberCustomTools }, model, memberCount, disabled, { servers }, routines, apis, teamSkills, cloudBrowser, plugins] = await Promise.all([
     team(actor), models(actor), db.$count(tables.member, eq(tables.member.organizationId, actor.organizationId)),
     disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
     routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()), cloudBrowserSwitch(actor.organizationId), teamPlugins(actor),
@@ -156,7 +158,7 @@ async function readSettings(actor: Actor) {
   const checks = await pluginCheckSummaries(actor.organizationId, plugins ?? []);
   const external = (item: { allowExternalChannels: boolean }) => item.allowExternalChannels && { openToExternalChannels: true };
   return {
-    name, wakaName: wakaName ?? DEFAULT_WAKA_NAME, hasPicture: logo !== null, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role), coverOutOfOffice,
+    name, wakaName: wakaName ?? DEFAULT_WAKA_NAME, hasPicture: logo !== null, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role), coverOutOfOffice, allowMemberCustomTools,
     ...(cloudBrowser !== null && { cloudBrowserEnabled: cloudBrowser }),
     systemRoutines: routines?.items.map(({ kind, title, status, pauseReason, nextEligibleAt }) => ({ routine: kind, title, enabled: status === "active", pauseReason, nextCheck: nextEligibleAt })) ?? [],
     ...(model.multiModelEnabled ? {
@@ -169,8 +171,8 @@ async function readSettings(actor: Actor) {
     })) }),
     teamSkills: teamSkills.map(({ name, enabled }) => ({ name, enabled })),
     managedSkills: managedSkillNames.map(skill => ({ name: skill, enabled: !disabled.includes(skill) })),
-    // Pick fields by name. A server's URL, header names and icon addresses can reveal credentials.
-    mcpServers: servers.map(server => ({
+    // Pick fields by name. Team servers only so personal server names never appear in shared channels.
+    mcpServers: servers.filter(server => server.scope === "team").map(server => ({
       name: server.name, enabled: server.enabled, auth: server.auth.type,
       ...(server.auth.type === "oauth" && { authorized: server.auth.authorized === true }), ...external(server),
     })),
@@ -256,10 +258,11 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
   }
   const changesProfile = Object.keys(patch).length > 0;
   const cover = input.coverOutOfOffice === current.coverOutOfOffice ? undefined : input.coverOutOfOffice;
+  const memberCustom = input.allowMemberCustomTools === current.allowMemberCustomTools ? undefined : input.allowMemberCustomTools;
   const hadBrowser = input.cloudBrowserEnabled === undefined ? undefined : await cloudBrowserSwitch(actor.organizationId);
   if (hadBrowser === null) throw new Error(NO_BROWSER);
   const browser = input.cloudBrowserEnabled === hadBrowser ? undefined : input.cloudBrowserEnabled;
-  if (!changesProfile && !model && cover === undefined && browser === undefined) throw new Error("Pass at least one setting that differs from the current one. Nothing changed.");
+  if (!changesProfile && !model && cover === undefined && memberCustom === undefined && browser === undefined) throw new Error("Pass at least one setting that differs from the current one. Nothing changed.");
   return {
     heading: "team",
     lines: labels => [
@@ -275,9 +278,10 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
         { label: labels.affected, to: String(model.affected) },
       ] : []),
       ...(cover !== undefined ? [{ label: labels.coverOutOfOffice, from: cover ? labels.off : labels.on, to: cover ? labels.on : labels.off }] : []),
+      ...(memberCustom !== undefined ? [{ label: labels.allowMemberCustomTools, from: memberCustom ? labels.off : labels.on, to: memberCustom ? labels.on : labels.off }] : []),
       ...(browser !== undefined ? [{ label: labels.cloudBrowser, from: browser ? labels.off : labels.on, to: browser ? labels.on : labels.off }] : []),
     ],
-    pin: [current, { ...patch, ...(patch.logo && { logo: logoDigest }) }, model, cover, browser],
+    pin: [current, { ...patch, ...(patch.logo && { logo: logoDigest }) }, model, cover, memberCustom, browser],
     async apply() {
       if (browser !== undefined && !await setCloudBrowserEnabled(actor, browser)) throw new Error(NO_BROWSER);
       if (changesProfile) {
@@ -285,12 +289,13 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
         await updateTeamProfile(actor, patch);
       }
       if (cover !== undefined) await setCoverOutOfOffice(actor, cover);
+      if (memberCustom !== undefined) await setAllowMemberCustomTools(actor, memberCustom);
       if (model) {
         const saved = await saveModelSettings(actor, { workspaceDefaultModel: model.stored });
-        if (!saved.ok) throw new Error(`The default model was not changed (${saved.error}).${changesProfile || cover !== undefined || browser !== undefined ? " The other settings were saved." : ""}`);
+        if (!saved.ok) throw new Error(`The default model was not changed (${saved.error}).${changesProfile || cover !== undefined || memberCustom !== undefined || browser !== undefined ? " The other settings were saved." : ""}`);
       }
-      const { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, cloudBrowserEnabled, ...rest } = await readSettings(actor);
-      return { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, ...(cloudBrowserEnabled !== undefined && { cloudBrowserEnabled }), ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
+      const { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, allowMemberCustomTools, cloudBrowserEnabled, ...rest } = await readSettings(actor);
+      return { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, allowMemberCustomTools, ...(cloudBrowserEnabled !== undefined && { cloudBrowserEnabled }), ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
     },
   };
 }

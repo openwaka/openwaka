@@ -39,7 +39,8 @@ export type Notice =
   | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
   | InTeam & { kind: "doc_requested"; team: string; member: string; title: string; /** The reader created the Doc. An admin is asked when nobody in the team did. */ created: boolean }
   | { kind: "doc_shared"; title: string; path: string }
-  | InTeam & { kind: "mcp_sign_in_lost"; server: string; team: string; path: string }
+  | InTeam & { kind: "mcp_sign_in_lost"; server: string; team: string; path: string; personal?: boolean }
+  | InTeam & { kind: "plugin_requested"; team: string; member: string; plugin: string; path: string }
   | InTeam & { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
   | InTeam & { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
 
@@ -173,6 +174,11 @@ function en(notice: Notice): Content {
       paragraphs: [`You asked to see “${notice.title}” in Waka. You can open it now.`],
       action: { label: DOC_ACCESS_COPY.en.open, path: notice.path }, reason: "You received this because you asked to see this document.",
     };
+    case "plugin_requested": return {
+      subject: `${notice.member} asks for the plugin ${notice.plugin}`, title: [{ accent: notice.plugin }, " was requested"],
+      paragraphs: [`${notice.member} asked an admin of ${notice.team} to install the plugin ${notice.plugin} in Waka. You see what it contains before you install it.`],
+      action: { label: "View the plugin", path: notice.path }, reason: admin(notice.team),
+    };
     case "skill_submitted": return {
       subject: `${notice.member} submitted the skill ${notice.skill}`, title: [{ accent: notice.skill }, " is waiting for you"],
       paragraphs: [`${notice.member} submitted the skill ${notice.skill} for ${notice.team} on Waka. The team can use it once an admin publishes it.`],
@@ -198,8 +204,11 @@ function en(notice: Notice): Content {
     };
     case "mcp_sign_in_lost": return {
       subject: `Sign in to ${notice.server} again in Waka`, title: ["Sign in to ", { accent: notice.server }, " again"],
-      paragraphs: [`The sign-in to the MCP server ${notice.server} in ${notice.team} stopped working. Waka cannot use its tools until an admin signs in again, and automations that need them will fail until then.`],
-      action: { label: "Sign in again", path: notice.path }, reason: admin(notice.team),
+      paragraphs: [notice.personal
+        ? `The sign-in to your personal MCP server ${notice.server} in ${notice.team} stopped working. Waka cannot use its tools until you sign in again, and your personal automations that need them will fail until then.`
+        : `The sign-in to the MCP server ${notice.server} in ${notice.team} stopped working. Waka cannot use its tools until an admin signs in again, and automations that need them will fail until then.`],
+      action: { label: "Sign in again", path: notice.path },
+      reason: notice.personal ? "You received this because you added this personal MCP server." : admin(notice.team),
     };
   }
 }
@@ -308,6 +317,11 @@ function zh(notice: Notice): Content {
       paragraphs: [`你在 Waka 申请查看「${notice.title}」，现在可以打开了。`],
       action: { label: DOC_ACCESS_COPY.zh.open, path: notice.path }, reason: "你收到这封邮件，是因为你申请查看这份文档。",
     };
+    case "plugin_requested": return {
+      subject: `${notice.member} 申请安装插件 ${notice.plugin}`, title: ["有人申请安装 ", { accent: notice.plugin }],
+      paragraphs: [`${notice.member} 请「${notice.team}」的管理员在 Waka 中安装插件 ${notice.plugin}。安装前可以先查看它包含的内容。`],
+      action: { label: "查看插件", path: notice.path }, reason: admin(notice.team),
+    };
     case "skill_submitted": return {
       subject: `${notice.member}提交了技能 ${notice.skill}`, title: [{ accent: notice.skill }, " 等你发布"],
       paragraphs: [`${notice.member}在 Waka 上向「${notice.team}」提交了技能 ${notice.skill}，管理员发布后全团队就能使用。`],
@@ -333,8 +347,11 @@ function zh(notice: Notice): Content {
     };
     case "mcp_sign_in_lost": return {
       subject: `请在 Waka 中重新登录 ${notice.server}`, title: ["请重新登录 ", { accent: notice.server }],
-      paragraphs: [`「${notice.team}」的 MCP 服务器 ${notice.server} 登录已失效。管理员重新登录前，Waka 无法使用它的工具，依赖它的自动任务也会失败。`],
-      action: { label: "重新登录", path: notice.path }, reason: admin(notice.team),
+      paragraphs: [notice.personal
+        ? `你在「${notice.team}」添加的个人 MCP 服务器 ${notice.server} 登录已失效。你重新登录前，Waka 无法使用它的工具，依赖它的个人自动任务也会失败。`
+        : `「${notice.team}」的 MCP 服务器 ${notice.server} 登录已失效。管理员重新登录前，Waka 无法使用它的工具，依赖它的自动任务也会失败。`],
+      action: { label: "重新登录", path: notice.path },
+      reason: notice.personal ? "你收到这封邮件，是因为这个个人 MCP 服务器是你添加的。" : admin(notice.team),
     };
   }
 }
@@ -443,6 +460,11 @@ function pt(notice: Notice): Content {
       paragraphs: [`Você pediu para ver “${notice.title}” na Waka. Agora já pode abrir.`],
       action: { label: DOC_ACCESS_COPY["pt-BR"].open, path: notice.path }, reason: "Você recebeu este e-mail porque pediu para ver este documento.",
     };
+    case "plugin_requested": return {
+      subject: `${notice.member} pediu o plugin ${notice.plugin}`, title: ["Pedido do plugin ", { accent: notice.plugin }],
+      paragraphs: [`${notice.member} pediu a um administrador de ${notice.team} para instalar o plugin ${notice.plugin} na Waka. Você vê o que ele contém antes de instalar.`],
+      action: { label: "Ver o plugin", path: notice.path }, reason: admin(notice.team),
+    };
     case "skill_submitted": return {
       subject: `${notice.member} enviou a habilidade ${notice.skill}`, title: [{ accent: notice.skill }, " aguarda você"],
       paragraphs: [`${notice.member} enviou a habilidade ${notice.skill} para ${notice.team} na Waka. A equipe pode usá-la depois que um administrador publicar.`],
@@ -468,8 +490,11 @@ function pt(notice: Notice): Content {
     };
     case "mcp_sign_in_lost": return {
       subject: `Entre de novo em ${notice.server} na Waka`, title: ["Entre de novo em ", { accent: notice.server }],
-      paragraphs: [`O acesso ao servidor MCP ${notice.server} em ${notice.team} deixou de funcionar. A Waka não pode usar as ferramentas dele até que um administrador entre de novo, e as automações que dependem delas vão falhar até lá.`],
-      action: { label: "Entrar de novo", path: notice.path }, reason: admin(notice.team),
+      paragraphs: [notice.personal
+        ? `O acesso ao seu servidor MCP pessoal ${notice.server} em ${notice.team} deixou de funcionar. A Waka não pode usar as ferramentas dele até que você entre de novo, e suas automações pessoais que dependem delas vão falhar até lá.`
+        : `O acesso ao servidor MCP ${notice.server} em ${notice.team} deixou de funcionar. A Waka não pode usar as ferramentas dele até que um administrador entre de novo, e as automações que dependem delas vão falhar até lá.`],
+      action: { label: "Entrar de novo", path: notice.path },
+      reason: notice.personal ? "Você recebeu este e-mail porque adicionou este servidor MCP pessoal." : admin(notice.team),
     };
   }
 }
@@ -578,6 +603,11 @@ function de(notice: Notice): Content {
       paragraphs: [`Sie wollten „${notice.title}“ in Waka sehen. Jetzt können Sie das Dokument öffnen.`],
       action: { label: DOC_ACCESS_COPY.de.open, path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie dieses Dokument sehen wollten.",
     };
+    case "plugin_requested": return {
+      subject: `${notice.member} bittet um das Plugin ${notice.plugin}`, title: ["Anfrage für das Plugin ", { accent: notice.plugin }],
+      paragraphs: [`${notice.member} hat einen Admin von ${notice.team} gebeten, das Plugin ${notice.plugin} in Waka zu installieren. Sie sehen vor der Installation, was es enthält.`],
+      action: { label: "Plugin ansehen", path: notice.path }, reason: admin(notice.team),
+    };
     case "skill_submitted": return {
       subject: `${notice.member} hat den Skill ${notice.skill} eingereicht`, title: [{ accent: notice.skill }, " wartet auf Sie"],
       paragraphs: [`${notice.member} hat den Skill ${notice.skill} für ${notice.team} in Waka eingereicht. Das Team kann ihn nutzen, sobald ein Admin ihn veröffentlicht.`],
@@ -603,8 +633,11 @@ function de(notice: Notice): Content {
     };
     case "mcp_sign_in_lost": return {
       subject: `Bei ${notice.server} in Waka erneut anmelden`, title: ["Bei ", { accent: notice.server }, " erneut anmelden"],
-      paragraphs: [`Die Anmeldung beim MCP-Server ${notice.server} in ${notice.team} funktioniert nicht mehr. Waka kann seine Tools erst wieder nutzen, wenn sich ein Admin erneut anmeldet. Automatisierungen, die sie brauchen, schlagen bis dahin fehl.`],
-      action: { label: "Erneut anmelden", path: notice.path }, reason: admin(notice.team),
+      paragraphs: [notice.personal
+        ? `Die Anmeldung bei Ihrem persönlichen MCP-Server ${notice.server} in ${notice.team} funktioniert nicht mehr. Waka kann seine Tools erst wieder nutzen, wenn Sie sich erneut anmelden. Persönliche Automatisierungen, die sie brauchen, schlagen bis dahin fehl.`
+        : `Die Anmeldung beim MCP-Server ${notice.server} in ${notice.team} funktioniert nicht mehr. Waka kann seine Tools erst wieder nutzen, wenn sich ein Admin erneut anmeldet. Automatisierungen, die sie brauchen, schlagen bis dahin fehl.`],
+      action: { label: "Erneut anmelden", path: notice.path },
+      reason: notice.personal ? "Sie erhalten diese E-Mail, weil Sie diesen persönlichen MCP-Server hinzugefügt haben." : admin(notice.team),
     };
   }
 }
@@ -710,6 +743,27 @@ export async function teamAdminRecipients(organizationId: string) {
   return { name: org.name, recipients };
 }
 
+/**
+ * Email a member's request to the team's admins and wait for it. Returns how many admins it was meant for and the name
+ * (or email) of each admin that received it, or null without email.
+ */
+export async function emailTeamAdmins(organizationId: string, message: (to: string, locale: Locale, team: string) => EmailMessage) {
+  const send = await emailSenderFromEnv();
+  if (!send) return null;
+  const org = await teamAdminRecipients(organizationId);
+  if (!org) return { recipients: 0, admins: [] };
+  const sent = await Promise.all(org.recipients.map(async (user) => {
+    try {
+      await send(message(user.email, emailLocale(user.locale), org.name));
+      return user.name.trim() || user.email;
+    } catch {
+      console.error("[email] Failed to send a member's request", organizationId);
+      return null;
+    }
+  }));
+  return { recipients: org.recipients.length, admins: sent.filter((name) => name !== null) };
+}
+
 /** Run a notice's lookup and send. The action already happened, so a failed lookup is logged and never reaches the caller. */
 export async function bestEffortNotice(send: () => Promise<void>) {
   try {
@@ -784,10 +838,24 @@ async function sendExpiredDm(organizationId: string, recipient: { id: string; me
   }
 }
 
-/** The sign-in to a team MCP server is gone. Only an admin can sign in again. */
+/** The sign-in to an MCP server is gone. A personal server's owner is told; for a team server, the team's admins. */
 export async function notifyMcpSignInLost(organizationId: string, id: string, path: string) {
   await bestEffortNotice(async () => {
-    const server = await db.query.mcpServer.findFirst({ where: { id, organizationId }, columns: { name: true } });
-    if (server) await notifyTeamAdmins(organizationId, team => ({ kind: "mcp_sign_in_lost", organizationId, team, server: server.name, path }));
+    const server = await db.query.mcpServer.findFirst({
+      where: { id, organizationId },
+      columns: { name: true, ownerMemberId: true },
+      with: {
+        organization: { columns: { name: true } },
+        owner: { columns: {}, with: { user: { columns: { email: true, locale: true } } } },
+      },
+    });
+    if (!server) return;
+    if (server.ownerMemberId) {
+      if (server.owner?.user && server.organization) {
+        await sendNotice(server.owner.user, { kind: "mcp_sign_in_lost", organizationId, team: server.organization.name, server: server.name, path, personal: true });
+      }
+      return;
+    }
+    await notifyTeamAdmins(organizationId, team => ({ kind: "mcp_sign_in_lost", organizationId, team, server: server.name, path }));
   });
 }

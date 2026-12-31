@@ -105,6 +105,8 @@ const ALLOWED: Record<string, string> = {
   "apps/web/agent/instrumentation/traces.ts": "OpenTelemetry agent traces",
   "apps/web/agent/instrumentation/otel.ts": "OpenTelemetry agent traces",
   "apps/web/agent/lib/agent-trace.ts": "OpenTelemetry agent traces",
+  "apps/web/agent/instrumentation/agent-runs.ts": "Vercel Agent Runs",
+  "apps/web/agent/lib/agent-runs.ts": "Vercel Agent Runs",
   "apps/web/agent/lib/otlp-trace-exporter.ts": "OpenTelemetry agent traces",
   "apps/web/lib/analytics/server.ts": "PostHog server events",
   "apps/web/lib/deploy-link.ts": "PostHog server events",

@@ -41,6 +41,7 @@ const NOTICES: Notice[] = [
   { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: true },
   { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: false },
   { kind: "doc_shared", title: "Stock <check>", path: docReaderPath("d1") },
+  { kind: "plugin_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", plugin: "Stock <check>", path: "/connector?q=Stock%20%3Ccheck%3E" },
   { kind: "skill_submitted", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null, off: true },

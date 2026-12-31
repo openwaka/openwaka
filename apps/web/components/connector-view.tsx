@@ -35,14 +35,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RevealMore } from "@/components/reveal-more";
 import { fetchConnectorCatalog, fetchIntegrations } from "@/lib/api/real-client";
 import { DICTIONARY, useLocale, type TranslationKey } from "@/lib/i18n";
+import { CATEGORY_LABEL_KEYS } from "@/lib/connector-categories";
 import { useDemo } from "@/lib/state";
-import { isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
+import { isCatalogList, isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
 import {
   authMarks, ConnectDialog, loadServiceAccounts, SectionCount, ServiceIcon, type AccountRow, type CatalogCard, type ConnectionScope,
 } from "@/components/connector-shared";
 import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 import { PluginImport } from "./plugin-import";
 import { InstalledPlugins, PluginDetail, usePluginCatalog } from "./plugin-catalog";
+import { PluginList, searchListedPlugins } from "./plugin-list";
+import { listedPlugins } from "@/lib/plugin-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -92,12 +95,6 @@ export type CatalogList = {
   services: CatalogListItem[];
 };
 
-function isCatalogList(value: unknown): value is CatalogList {
-  if (!value || typeof value !== "object") return false;
-  const row = value as Record<string, unknown>;
-  return (row.runtime === "ready" || row.runtime === "unconfigured") && Array.isArray(row.services) && Array.isArray(row.categories);
-}
-
 /** Cards rendered at a time. One batch is taller than a large screen; the next is added before its end scrolls into view. */
 const BATCH = 48;
 
@@ -122,7 +119,7 @@ export function ConnectorView() {
   const mcp = useMcpServers();
   const rest = useCustomApis();
   // The role is known before the custom list arrives, so the button never appears late and pushes the page down.
-  const [importing, setImporting] = React.useState<string>();
+  const [importing, setImporting] = React.useState<{ team: string; listed?: string }>();
   const [loaded, setLoaded] = React.useState<(Loaded & { orgId: string }) | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   /** Bumped by Retry to read the catalog again. */
@@ -132,20 +129,36 @@ export function ConnectorView() {
   const [pluginAccess, setPluginAccess] = React.useState<{ orgId: string; admin: boolean }>();
   const pluginTeam = pluginAccess?.orgId === organizationId ? organizationId : null;
   const pluginAdmin = canManageOrg && pluginAccess?.admin === true;
-  const plugins = usePluginCatalog(pluginTeam, found?.list.runtime === "unconfigured" ? "" : query);
+  const pluginQuery = found?.list.runtime === "unconfigured" ? "" : query;
+  const plugins = usePluginCatalog(pluginTeam, pluginQuery);
   const pluginCount = plugins.visible?.length ?? 0;
   const pluginTotal = plugins.items?.length ?? 0;
   const pluginId = searchParams.get("plugin");
-  const addCustom = canManageOrg && <AddCustom key={organizationId}
-    install={pluginAdmin && pluginTeam ? () => setImporting(pluginTeam) : undefined} reload={() => { mcp.reload(); rest.reload(); }} />;
-  const installDialog = pluginAdmin && pluginTeam && importing === pluginTeam
-    ? <PluginImport key={pluginTeam} orgId={pluginTeam} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
-  const catalog = React.useMemo(
-    () => found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key]),
-    [found, locale],
+  const canAddPersonal = Boolean(mcp.body?.canAddPersonal ?? rest.canAddPersonal);
+  const canAddCustom = canManageOrg || canAddPersonal;
+  const addCustom = canAddCustom && (
+    <AddCustom
+      key={organizationId}
+      canAddTeam={canManageOrg}
+      canAddPersonal={canAddPersonal}
+      install={pluginAdmin && pluginTeam ? () => setImporting({ team: pluginTeam }) : undefined}
+      reload={() => { mcp.reload(); rest.reload(); }}
+    />
   );
+  const installDialog = pluginAdmin && pluginTeam && importing?.team === pluginTeam
+    ? <PluginImport key={pluginTeam} orgId={pluginTeam} listed={importing.listed} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
+  const catalog = React.useMemo(() => {
+    const all = found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key]);
+    if (!all || !pluginTeam) return all;
+    // Every recommended plugin can be filtered, also when no service shares its category.
+    const missing = [...new Set(listedPlugins.map((plugin) => plugin.category))].filter((id) => !all.categories.some((item) => item.id === id));
+    return { ...all, categories: [...all.categories, ...missing.map((id) => (
+      { id, displayName: id, count: listedPlugins.filter((plugin) => plugin.category === id).length }))] };
+  }, [found, locale, pluginTeam]);
   // A shared link or a team switch can name a category this catalog does not have. It shows everything then.
   const category = catalog && !catalog.categories.some((item) => item.id === pickedCategory) ? null : pickedCategory;
+
+  const listed = pluginTeam ? searchListedPlugins(pluginQuery, error && !catalog ? null : category, locale, t) : [];
 
   // One read per team (and per Retry); everything the user clicks afterwards is worked out from it here.
   React.useEffect(() => {
@@ -206,7 +219,7 @@ export function ConnectorView() {
   const connected = React.useMemo(() => (catalog?.services ?? []).filter(isConnected).sort(byName), [catalog]);
   const visibleConnected = trimmedQuery ? connected.filter((item) => matchesQuery(item, trimmedQuery)) : connected;
   useCatalogSearch("connectors", organizationId, trimmedQuery, tab === "all" ? category : null,
-    catalog && catalog.runtime !== "unconfigured" && !error && tab !== "mcp" ? (tab === "all" ? results.length + (category ? 0 : pluginCount) : visibleConnected.length) : null);
+    catalog && catalog.runtime !== "unconfigured" && !error && tab !== "mcp" ? (tab === "all" ? results.length + listed.length + (category ? 0 : pluginCount) : visibleConnected.length) : null);
   const listKey = [organizationId, category, sort, trimmedQuery].join("\n");
   const shown = revealed.list === listKey ? revealed.count : BATCH;
   const revealMore = () => {
@@ -231,6 +244,8 @@ export function ConnectorView() {
     admin={pluginAdmin} back={() => window.history.replaceState(null, "", "/connector")} />;
   const installed = pluginTeam && tab !== "connected" && (tab === "mcp" || !category)
     && <InstalledPlugins catalog={plugins} />;
+  const recommended = pluginTeam && <PluginList plugins={listed} catalog={plugins} orgId={pluginTeam}
+    install={pluginAdmin ? (plugin) => setImporting({ team: pluginTeam, listed: plugin.id }) : undefined} />;
 
   // Without the connector service there is no catalog to browse or filter; custom integrations still work.
   if (catalog?.runtime === "unconfigured") {
@@ -239,6 +254,7 @@ export function ConnectorView() {
         <PageHeader actions={addCustom} title={t("connectorTitle")} description={t("connectorRuntimeMissing")} />
         {installDialog}
         {pluginTeam && <InstalledPlugins catalog={plugins} />}
+        {recommended}
         <section aria-labelledby="connector-mcp" className="space-y-4">
           <h2 id="connector-mcp" className="text-base font-semibold text-foreground">{t("customTab")}</h2>
           <CustomList rest={rest} query="" state={mcp} />
@@ -281,6 +297,7 @@ export function ConnectorView() {
 
       <div className="space-y-10 pt-7">
         {installed}
+        {tab === "all" && recommended}
         {/* Custom integrations do not come from the OOMOL catalog, so their tab never waits for it or shows its errors. */}
         {tab !== "mcp" && error ? (
           <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={() => setRevision((value) => value + 1)} />
@@ -307,7 +324,7 @@ export function ConnectorView() {
                 {!catalog ? (
                   <GridSkeleton />
                 ) : results.length === 0 ? (
-                  (!category && pluginCount ? null : <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>)
+                  (listed.length || (!category && pluginCount) ? null : <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>)
                 ) : (
                   <>
                     <ServiceGrid services={results.slice(0, shown)} onOpen={(index) => openCatalogItem(catalogOf(results[index]), index, trimmedQuery || category ? "search" : "browse", organizationId)} />
@@ -460,26 +477,9 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   security: ShieldCheck,
 };
 
-const CATEGORY_LABEL_KEYS: Record<string, TranslationKey> = {
-  cross_border_ecommerce: "connectorCatEcommerce",
-  marketing: "connectorCatMarketing",
-  social: "connectorCatSocial",
-  finance: "connectorCatFinance",
-  data: "connectorCatData",
-  productivity: "connectorCatProductivity",
-  communication: "connectorCatCommunication",
-  documents: "connectorCatDocuments",
-  ai: "connectorCatAi",
-  storage: "connectorCatStorage",
-  design_media: "connectorCatDesignMedia",
-  location: "connectorCatLocation",
-  developer_tools: "connectorCatDeveloperTools",
-  security: "connectorCatSecurity",
-};
-
 /** OOMOL supplies English category names. Localize known categories and use OOMOL's name for new ones. */
 function categoryLabel(category: { id: string; displayName: string }, t: (key: TranslationKey) => string): string {
-  const key = CATEGORY_LABEL_KEYS[category.id];
+  const key = (CATEGORY_LABEL_KEYS as Record<string, TranslationKey>)[category.id];
   return key ? t(key) : category.displayName;
 }
 

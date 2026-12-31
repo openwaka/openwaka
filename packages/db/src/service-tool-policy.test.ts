@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { db } from "./client";
-import { deleteMcpServer } from "./mcp-server";
+import { deleteMcpServerForActor } from "./mcp-server";
 import { mcpServer } from "./schema";
 import { toolPolicyStore } from "./service-tool-policy";
 
@@ -30,7 +30,7 @@ test("overrides are scoped, atomic, resettable and follow their server, team and
   assert.equal((await toolPolicyStore({ organizationId, source: "social", targetId: "two" }).list()).size, 0);
   await dropTestUsers([user]);
   assert.equal((await db.query.serviceToolPolicy.findFirst({ where: { organizationId } }))?.updatedByUserId, null);
-  assert.equal(await deleteMcpServer(organizationId, server.id), true);
+  assert.deepEqual(await deleteMcpServerForActor(organizationId, server.id, { memberId: "", isAdmin: true }), { status: "deleted", scope: "team" });
   assert.equal((await mcp.list()).size, 0);
   assert.equal((await service.list()).size, 1);
   await dropTestOrgs([organizationId]);

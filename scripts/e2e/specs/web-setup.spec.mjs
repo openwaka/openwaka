@@ -85,7 +85,8 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   // A team made before the setup page existed: its members never saw it.
   const admin = await t.user("Lia");
   const team = await t.team(admin, "Lia Shop");
-  const page = await t.page(admin);
+  // In a narrower window the sidebar has a ring with the steps, and a click shows the rest.
+  const page = await t.page(admin, { viewport: { width: 1000, height: 720 } });
   await page.goto("/reminders");
   const card = page.getByRole("button", { name: /^Set up Waka/ });
   await card.waitFor({ timeout: 60_000 });
@@ -99,7 +100,7 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   await card.press("Enter");
   await details.waitFor();
   await waitFor(() => details.getByRole("link", { name: "Continue setup" }).evaluate((el) => el === document.activeElement), { timeout: 5_000, message: "the way on has the focus" });
-  await t.screenshot(page, "sidebar-card", { caption: "A member of a team with steps left sees Set up Waka at the bottom of the sidebar, with the steps done so far. A click shows the way back to setup." });
+  await t.screenshot(page, "sidebar-card", { caption: "A member of a team with steps left sees Set up Waka at the bottom of the narrow sidebar, with the steps done so far. A click shows the way back to setup." });
 
   await details.getByRole("link", { name: "Continue setup" }).click();
   await page.getByRole("heading", { name: title, exact: true }).waitFor({ timeout: 60_000 });
@@ -119,13 +120,14 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   const ben = await t.member(admin, team, "Ben");
   const benPage = await t.page(ben);
   await benPage.goto("/reminders");
-  const benCard = benPage.getByRole("button", { name: /^Set up Waka/ });
+  const benCard = benPage.getByRole("link", { name: /^Set up Waka/ });
   await benCard.waitFor({ timeout: 60_000 });
-  t.assert.equal(await benCard.innerText(), "1/3\nSet up Waka");
+  t.assert.match(await benCard.innerText(), /^Set up Waka\s+1\/3/);
+  await t.screenshot(benPage, "sidebar-card-wide", { caption: "The full sidebar has the same as one card that leads to setup." });
   const [member] = await t.query(`select id from member where "organizationId" = $1 and "userId" = $2`, [team.id, ben.userId]);
   await t.query(`insert into whatsapp_binding ("memberId", "waUserId", "boundAt", "teamNumber") values ($1, $2, now(), $3)`, [member.id, t.uid("wa-"), t.stack.env.WHATSAPP_DISPLAY_NUMBER]);
   await benPage.getByRole("link", { name: "Chat apps", exact: true }).click();
-  await waitFor(async () => (await benCard.innerText()) === "2/3\nSet up Waka", { timeout: 30_000, message: "the card counts the linked chat app" });
+  await waitFor(async () => /^Set up Waka\s+2\/3/.test(await benCard.innerText()), { timeout: 30_000, message: "the card counts the linked chat app" });
   await t.query(
     `insert into mcp_server (id, "organizationId", name, url, "createdByUserId", "updatedAt") values ($1, $2, 'Shop', $3, $4, now())`,
     [t.uid("e2e-"), team.id, "https://mcp.example.test/mcp", admin.userId],
@@ -292,14 +294,10 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
     await page.getByRole("link", { name: "Integrations", exact: true }).click();
     await page.waitForURL((url) => url.pathname === "/connector", { timeout: 60_000 });
-    const card = page.getByRole("button", { name: /^Set up Waka/ });
+    const card = page.getByRole("link", { name: /^Set up Waka/ });
     await card.waitFor({ timeout: 30_000 });
-    t.assert.equal(await card.innerText(), "0/3\nSet up Waka");
-    await card.click();
-    const details = page.getByRole("dialog", { name: "Set up Waka" });
-    await details.getByText("9,000 credits to unlock", { exact: true }).waitFor();
-    t.assert.equal(await details.getByRole("button", { name: "Hide setup guide" }).count(), 0);
-    await page.keyboard.press("Escape");
+    t.assert.match(await card.innerText(), /^Set up Waka\s+0\/3\s+9,000 credits to unlock$/);
+    t.assert.equal(await page.getByRole("button", { name: "Hide setup guide" }).count(), 0);
     await page.getByRole("link", { name: "Back to setup" }).click();
     await page.waitForURL((url) => url.pathname === "/setup");
 
@@ -360,7 +358,7 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     t.assert.deepEqual(sent("waka_starter_reward_shown").map(({ stage, surface }) => ({ stage, surface })), [{ stage: "slack", surface: "setup" }, { stage: "team", surface: "toast" }]);
     t.assert.deepEqual(sent("waka_starter_reward_next_clicked").map(({ stage }) => stage), ["team"]);
 
-    // In chat the message box is at the bottom, so there the announcement goes to the top.
+    // In chat the announcement comes up from below and stops right above the message box.
     for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 800]]) {
       const chat = await t.page(admin, { viewport: { width, height } });
       await chat.goto(web.url + "/chat");
@@ -368,10 +366,15 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
       await box.waitFor({ timeout: 60_000 });
       const announced = chat.locator("[data-sonner-toast]").first();
       await announced.waitFor({ timeout: 30_000 });
-      await waitFor(async () => (await announced.boundingBox()).y >= 0, { timeout: 5_000, message: "the announcement to slide in" });
-      const shown = await announced.boundingBox();
+      let shown;
+      await waitFor(async () => {
+        const before = shown;
+        shown = await announced.boundingBox();
+        return before?.y === shown.y;
+      }, { timeout: 5_000, interval: 200, message: "the announcement to slide in" });
       t.assert.ok(shown.y + shown.height < (await box.boundingBox()).y, `the ${name} announcement leaves the message box free`);
-      await t.screenshot(chat, `chat-toast-${name}`, { fullPage: false, caption: `In chat, credits are announced at the top (${name}).` });
+      t.assert.ok(shown.y > height / 2, `the ${name} announcement leaves the conversation free`);
+      await t.screenshot(chat, `chat-toast-${name}`, { fullPage: false, caption: `In chat, credits are announced above the message box (${name}).` });
       await chat.close();
     }
 

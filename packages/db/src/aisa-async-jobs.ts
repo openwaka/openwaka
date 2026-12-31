@@ -130,19 +130,23 @@ export async function closeAisaAsyncJob(tx: Database, jobId: string, chargedMicr
 export type ClaimedAisaAsyncJob = Pick<AisaAsyncJob, "jobId" | "organizationId" | "heldMicros" | "createdAt"> & { readCall: AisaAsyncReadCall };
 export type ClaimedSocialPost = { postId: string; organizationId: string; nextPollAt: Date };
 
-/** Push the next read of up to `limit` due jobs back. Reads come often at first and slow down with the time since `start`. */
+/**
+ * Push the next read of up to `limit` due jobs back. Reads come often at first and slow down with the time since `start`.
+ * The due jobs are picked once, in a CTE: inside `IN (...)` Postgres may run the locking subquery again and exceed `limit`.
+ */
 function claimDue(kind: SQL, start: SQL, limit: number) {
   return sql`
+    WITH due AS MATERIALIZED (
+      SELECT "jobId" FROM aisa_async_job job
+      WHERE status = 'pending' AND "nextPollAt" <= now() AND ${kind}
+      ORDER BY "nextPollAt" LIMIT ${limit} FOR UPDATE SKIP LOCKED
+    )
     UPDATE aisa_async_job job
     SET "nextPollAt" = now() + CASE
       WHEN now() - ${start} < interval '10 minutes' THEN (${AISA_ASYNC_MIN_POLL_INTERVAL_MS} * interval '1 millisecond')
       WHEN now() - ${start} < interval '1 hour' THEN interval '5 minutes'
       ELSE interval '30 minutes' END
-    WHERE job."jobId" IN (
-      SELECT "jobId" FROM aisa_async_job job
-      WHERE status = 'pending' AND "nextPollAt" <= now() AND ${kind}
-      ORDER BY "nextPollAt" LIMIT ${limit} FOR UPDATE SKIP LOCKED
-    )
+    FROM due WHERE job."jobId" = due."jobId"
   `;
 }
 

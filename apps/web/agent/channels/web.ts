@@ -22,6 +22,7 @@ import {
   retireActiveNextStepActions,
   saveNextStepActionSet,
   tables,
+  WEB_HISTORY_LIMIT,
   webThreadId,
   type GoalRow,
   type StoredNextStepActionSet,
@@ -40,7 +41,8 @@ import { SessionNotActiveError, type Delivery } from "eve/sessions";
 import type { ChatHistory, NewJob, NextStepActionReply, NextStepReply, NextStepStateReply, NextStepUse, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
+import { jobTitle } from "../../lib/job-title";
+import { markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
 import { appleKey, pushMessage } from "../../lib/push";
 import { continueRun } from "../lib/continued-run";
 import { installReminderHistory, recentReminderContext } from "../lib/recent-reminders";
@@ -85,6 +87,7 @@ import {
   parseChatSignIn,
   commentCardForPage,
   docAccessMarker,
+  choiceDetails,
   promptAnswers,
   readPromptAnswers,
   skillReviewMarker,
@@ -244,12 +247,13 @@ async function webHistoryTtl(threadId: string) {
 
 // Chat SDK exposes only a bot-wide history.thread setting. Override the list
 // options at the state boundary so inbound messages and durable replies agree.
+// Each message moves the whole list to the new expiry.
 // startGoal pins the existing list and finish/stop restore its idle timeout.
 const appendToList = state.appendToList.bind(state);
 state.appendToList = async (key, value, options) => {
   const threadId = key.startsWith("msg-history:") && key.slice("msg-history:".length);
-  if (!threadId || !parseWebThreadId(threadId)?.conversation) return appendToList(key, value, options);
-  return appendToList(key, value, { maxLength: 500, ttlMs: await webHistoryTtl(threadId) });
+  if (!threadId || !parseWebThreadId(threadId)) return appendToList(key, value, options);
+  return appendToList(key, value, { maxLength: WEB_HISTORY_LIMIT, ttlMs: await webHistoryTtl(threadId) });
 };
 
 // The adapter's threadIdFor is synchronous. Resolve once before it persists the inbound message. `deviceId` is the ID of the
@@ -1448,7 +1452,8 @@ function promptMarkdown(
   }
   // Markdown would run the lines of a question together.
   const asks = isBatch ? `<!--waka-batch:${interactionId}-->\n${request.prompt}` : request.prompt.replace(/ *\n(?=\S)/g, "  \n");
-  return [request.title, asks, ...options, link].filter(Boolean).join("\n");
+  const details = interactionId && !isBatch && request.kind !== "approval" ? choices.map(({ description }) => description?.trim() ?? "") : [];
+  return (details.some(Boolean) ? choiceDetails(details) + "\n\n" : "") + [request.title, asks, ...options, link].filter(Boolean).join("\n");
 }
 
 /**

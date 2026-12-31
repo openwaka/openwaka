@@ -11,7 +11,7 @@ import config from "./nsh.json";
 const SERVER = "http://localhost:3000";
 const TOKEN = "session.signature";
 const METHODS = `GET ${SERVER}/api/auth/native-app/methods`;
-const CONTEXT = `GET ${SERVER}/api/me/context?user`;
+const CONTEXT = `GET ${SERVER}/api/me/context?user&goals&activity`;
 const hello = (text = "Hi, I'm Waka.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } satisfies ChatHistory });
 const context = (team?: { id: string; name: string }) =>
   ({ body: { orgId: team?.id ?? null, organizations: team ? [{ ...team, role: "admin" }] : [], user: { name: "Ann Lee", image: null } } satisfies MemberContext });
@@ -70,7 +70,8 @@ test("names the device it signs in on, for the person's list of signed-in device
       },
       [`GET ${server}/eve/v1/web`]: hello(),
     } });
-    await app.press("role:button[Continue with Email]");
+    // A computer leaves the choice to the browser.
+    await app.press(`role:button[${name === "Mac" || name === "Windows" ? "Continue in your browser" : "Continue with Email"}]`);
     await app.openWithUrl(`waka://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
     await app.waitUntil(() => app.storage().token === TOKEN);
     expect(agents).toEqual([`Waka (${name})`]);
@@ -124,13 +125,18 @@ test("keeps every button on the screen with larger text, and the title on one li
   }
 });
 
-test("offers Apple on every system but Android", async () => {
-  for (const platform of ["ios", "macos", "windows", "android"] as const) {
+test("offers Apple on every phone but Android's, and on a computer one way, through the browser", async () => {
+  for (const platform of ["ios", "android"] as const) {
     const [[url, answer]] = Object.entries(offers("slack", "google", "apple", "email"));
     // The app on Android calls localhost 127.0.0.1.
     const app = await open("./App.tsx", { platform, network: { [url]: answer, [url.replace("localhost", "127.0.0.1")]: answer } });
     expect(app.count("role:button[Continue with Google]")).toBe(1);
     expect(app.count("role:button[Continue with Apple]")).toBe(platform === "android" ? 0 : 1);
+  }
+  for (const platform of ["macos", "windows"] as const) {
+    const app = await open("./App.tsx", { ...COMPUTER, platform, network: offers(...EVERY) });
+    await app.waitFor("text:Welcome to Waka");
+    expect([app.count("role:button[Continue in your browser]"), app.count("role:button[Continue with Google]")]).toEqual([1, 0]);
   }
 });
 
@@ -167,30 +173,51 @@ test("plays its opening the first time the app is open, never before a button wo
   const still = await open("./App.tsx", { network, reducedMotion: true });
   expect([still.count("id:opening"), still.count("id:scene")]).toEqual([0, 1]);
 
-  const computer = await open("./App.tsx", { ...COMPUTER, network });
-  expect(computer.count("id:opening")).toBe(1);
-  await computer.setViewport(800, 800);
-  await computer.setViewport(1280, 800);
-  expect([computer.count("id:opening"), computer.count("id:scene")]).toEqual([0, 1]);
+  // A tablet has the same page. Turning it does not play it again.
+  const tablet = await open("./App.tsx", { platform: "ios", width: 1180, height: 820, network });
+  expect(tablet.count("id:opening")).toBe(1);
+  await tablet.setViewport(820, 1180);
+  expect([tablet.count("id:opening") + tablet.count("id:scene"), tablet.count("role:button[Continue with Google]")]).toEqual([1, 1]);
 });
 
 test("comes back to the first screen from any way that the person cancels in the browser, where another one works", async () => {
-  for (const options of [COMMON, COMPUTER]) {
-    const { exchanged, network } = signInServer();
-    const app = await open("./App.tsx", { ...options, network: { ...offers(...EVERY), ...network } });
-    for (const name of ["Slack", "Google", "Apple", "Microsoft Teams", "AIsa", "Email"]) {
-      await app.press(`role:button[Continue with ${name}]`);
-      expect(app.count("text:Finish in your browser")).toBe(options === COMPUTER ? 1 : 0);
-      await app.openWithUrl("waka://sign-in");
-      expect([app.count("text:Finish in your browser"), app.count("text:Couldn't sign in. Try again.")]).toEqual([0, 0]);
-    }
-    await app.press("role:button[Continue with Google]");
-    const page = new URL(app.openedUrls().at(-1)!);
-    expect([app.openedUrls().length, page.searchParams.get("method")]).toEqual([7, "google"]);
-    await app.openWithUrl(`waka://signed-in?code=issued&state=${page.searchParams.get("state")}`);
-    await app.waitFor("id:ask");
-    expect(exchanged.length).toBe(1);
+  const { exchanged, network } = signInServer();
+  const app = await open("./App.tsx", { ...COMMON, network: { ...offers(...EVERY), ...network } });
+  for (const name of ["Slack", "Google", "Apple", "Microsoft Teams", "AIsa", "Email"]) {
+    await app.press(`role:button[Continue with ${name}]`);
+    await app.openWithUrl("waka://sign-in");
+    expect(app.count("text:Couldn't sign in. Try again.")).toBe(0);
   }
+  await app.press("role:button[Continue with Google]");
+  const page = new URL(app.openedUrls().at(-1)!);
+  expect([app.openedUrls().length, page.searchParams.get("method")]).toEqual([7, "google"]);
+  await app.openWithUrl(`waka://signed-in?code=issued&state=${page.searchParams.get("state")}`);
+  await app.waitFor("id:ask");
+  expect(exchanged.length).toBe(1);
+});
+
+test("signs in on a computer through the browser, where someone new sets up their team first", async () => {
+  const { exchanged, network } = signInServer();
+  const app = await open("./App.tsx", { ...COMPUTER, network: { ...offers(...EVERY), ...network } });
+  await app.press("role:button[Continue in your browser]");
+  await app.waitFor("text:Finish in your browser");
+  const page = new URL(app.openedUrls()[0]!);
+  expect([page.pathname, page.searchParams.get("method")]).toEqual(["/native-sign-in", null]);
+  // The login page leads back here when the person cancels, and so does the app itself.
+  await app.openWithUrl("waka://sign-in");
+  await app.waitFor("text:Welcome to Waka");
+
+  await app.press("role:button[New here? Set up your team]");
+  await app.waitFor("text:Finish in your browser");
+  await app.press("role:button[Back]");
+  await app.waitFor("text:Welcome to Waka");
+  await app.press("role:button[New here? Set up your team]");
+  const team = new URL(app.openedUrls().at(-1)!);
+  const next = new URL(team.searchParams.get("next")!, SERVER);
+  expect([team.pathname, next.pathname]).toEqual(["/onboarding/org", "/native-sign-in"]);
+  await app.openWithUrl(`waka://signed-in?code=issued&state=${next.searchParams.get("state")}`);
+  await app.waitFor("id:sidebar");
+  expect(exchanged.length).toBe(1);
 });
 
 test("signs in with a link that starts the app again, once", async () => {
@@ -424,7 +451,7 @@ async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23
   const stock: Job = {
     id: "stock", title: "Stock check", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null },
-    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+    cancels: 1, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   };
   // Not localhost, which the app on Android calls 127.0.0.1.
   const host = "https://waka.test";
@@ -474,7 +501,7 @@ test("says where a run of a job asks, until the member has answered it there", a
   const digest = (): Job => ({
     id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
-    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+    cancels: 1, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   });
   const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
     [CONTEXT]: context({ id: "org", name: "Green Foods" }),
@@ -497,7 +524,7 @@ test("answers on a job's page what its run asks in another app", async () => {
   const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
     id, title, service: null, state: "asks", at, from: null,
     task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
-    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+    cancels: 1, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   });
   const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
   let waits = true, reads = 0;
@@ -584,9 +611,10 @@ test("keeps paragraph breaks and indentation on multiline email approvals from a
   await chat(app);
   await app.waitFor("id:approval >> text:Send an email to nina@example.test from the Sales mailbox?");
   const texts = app.texts();
-  expect(texts).toContain("Subject: Balance notice");
+  // What the server names stands over its value, so nothing in the body can pass for it.
+  expect(texts.join("\n")).toContain("Subject\nBalance notice");
   expect(texts).toContain(expectedBody);
-  expect(texts).toContain("Cc: boss@example.test");
+  expect(texts.join("\n")).toContain("Cc\nboss@example.test");
   expect(texts).not.toContain("To: fake@example.test");
   expect(texts).not.toContain("Subject: Forged subject");
 
@@ -628,8 +656,8 @@ test("asks a team only for what is missing and for what the member can do, and n
       [`GET ${SERVER}/eve/v1/web*`]: hello(),
       [`GET ${org}/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
       [`GET ${org}/setup`]: () => { reads++; return { body: { tools, teammates: false, rewards: null } satisfies SetupState }; },
-      [`GET ${org}/members`]: { body: { members: [{ id: "ann", role, user: { name: "Ann Lee" } }] } satisfies MemberList },
-      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
+      [`GET ${org}/members`]: { body: { members: [{ id: "ann", userId: "ann", role, createdAt: "2026-12-24T09:00:00Z", user: { name: "Ann Lee", email: "ann@green.test", image: null } }] } satisfies MemberList },
+      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", connectedAt: null, canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
       [`GET ${org}/channels/slack/people`]: { body: { people: people.map((state, index) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state })), message: null } satisfies SlackPeople },
     },
   });
@@ -662,7 +690,7 @@ test("asks a team only for what is missing and for what the member can do, and n
   }
 });
 
-/** A Mac or a Windows computer, whose window has room for the home page beside another one. */
+/** A Mac or a Windows computer, whose window has room for the sidebar beside a page. */
 const COMPUTER = { platform: "macos", width: 1280, height: 800 } as const;
 
 test("signs in on a computer with the digits from the browser when its link opens nothing", async () => {
@@ -679,10 +707,10 @@ test("signs in on a computer with the digits from the browser when its link open
       [`GET ${SERVER}/eve/v1/web`]: hello(),
     },
   });
-  await app.press("role:button[Continue with Google]");
+  await app.press("role:button[Continue in your browser]");
   await app.waitFor("text:Finish in your browser");
   await app.press("role:button[Open it again]");
-  await app.press("role:button[Copy link]");
+  await app.press("role:button[Copy the link]");
   const [page, again] = app.openedUrls();
   expect([again, app.clipboard()]).toEqual([page, page]);
 
@@ -692,6 +720,44 @@ test("signs in on a computer with the digits from the browser when its link open
   await app.type("id:digits", "048213");
   await app.waitFor("id:ask");
   expect(entered).toEqual(["048214", "048213"]);
+});
+
+test("keeps the fill of Send under the pointer and while there is nothing to send", async () => {
+  const app = await open("./App.tsx", {
+    ...COMPUTER, colorScheme: "light", storage: { token: TOKEN },
+    network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+  });
+  await app.waitFor("text:Hi, I'm Waka.");
+  const send = "role:button[Send]", fill = () => app.viewStyle(send)!.backgroundColor;
+  const off = fill();
+  // Its arrow is white, and could not be seen without one.
+  expect(off ?? null).not.toBe(null);
+  await app.hover(send);
+  expect(fill()).toBe(off);
+  await app.type("id:composer", "Compare the offers");
+  await app.hover("text:Hi, I'm Waka.");
+  expect(fill()).toBe("#1029d6ff");
+  await app.hover(send);
+  await app.wait(400);
+  expect(fill()).toBe("#0c20b0ff");
+});
+
+test("draws the button that deletes an account in the full red of each theme, on which its label can be read", async () => {
+  for (const [colorScheme, red] of [["light", "#b42318ff"], ["dark", "#f97066ff"]] as const) {
+    const app = await open("./App.tsx", {
+      colorScheme, storage: { token: TOKEN },
+      network: {
+        [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+        [`GET ${SERVER}/api/me/deletion-preview`]: { body: { canDelete: true, blockedOrgs: [], billingBlockedOrgs: [], orgsToDelete: [], verificationMode: "email_otp", sessionFresh: false } },
+        [`POST ${SERVER}/api/me/deletion-code`]: { body: {} },
+      },
+    });
+    await app.press("role:button[Your account]");
+    await app.press("text:Delete account");
+    await app.press("role:button[Email me a code]");
+    await app.type("label:Code from your email", "123456");
+    expect(app.viewStyle("role:button[Delete for good]")!.backgroundColor).toBe(red);
+  }
 });
 
 test("takes files that are pasted or dropped on a computer, and leaves pasted text in the message", async () => {
@@ -722,7 +788,7 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
-  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null };
+  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, conversation: true, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null };
   const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false, unread: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
@@ -759,7 +825,7 @@ test("tells the person on a computer what waits for them, but only while they lo
   await app.setLifecycle("active");
   server.mine = [{ ...stock, state: "asks", at: "2026-12-20T08:01:00Z" }];
   await read();
-  await app.waitFor("id:job-stock >> text:Needs your answer");
+  await app.waitUntil(() => app.accessibility("id:job-stock")?.name === "Stock check, Needs your answer");
   expect(server.unread).toBe(false);
   await app.setLifecycle("background");
   await read();
@@ -849,9 +915,9 @@ test("sends the first message of a job once when the window becomes narrow and w
         },
       },
     });
-    await app.press("role:button[New job]");
-    await app.type("id:new-job", "Compare prices");
-    await app.press("role:button[Give Waka a job]");
+    await app.press("id:new-chat");
+    await app.type("id:composer", "Compare prices");
+    await app.keyboard.press("enter");
     await app.waitUntil(() => posted.length > 0);
     for (const width of [700, 1280]) {
       await app.setViewport(width, 800);
@@ -867,28 +933,26 @@ test("sends the first message of a job once when the window becomes narrow and w
   }
 });
 
-test("keeps a job that the person writes on the home page when the window becomes wide, and starts it with Enter on a computer", async () => {
+test("starts a job with Enter from the panel of a narrow window on a computer", async () => {
   const titles: unknown[] = [];
   const app = await open("./App.tsx", {
     platform: "macos", width: 700, height: 800, storage: { token: TOKEN, "welcomed:org": "1" },
     network: {
       [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList }, [`GET ${SERVER}/eve/v1/web*`]: hello(),
+      [`GET ${SERVER}/api/orgs/org/automation-templates`]: { body: { items: [] } },
       [`POST ${SERVER}/eve/v1/web`]: ({ body }: { body?: string | null }) => { titles.push((JSON.parse(body!) as { messages: { parts: { text: string }[] }[] }).messages[0]!.parts[0]!.text); return { error: "connection lost" }; },
     },
   });
-  await app.type("id:give-job", "Compare prices");
-  await app.setViewport(1280, 800);
-  expect(app.value("id:give-job")).toBe("Compare prices");
-  await app.type("id:give-job", " and shipping");
+  await app.press("role:button[New job]");
+  await app.type("id:new-job", "Compare prices and shipping");
   await app.keyboard.press("enter");
   await app.waitFor("id:job");
   await app.waitUntil(() => titles.length > 0);
   expect(titles).toEqual(["Compare prices and shipping"]);
-  expect(app.value("id:give-job")).toBe("");
 });
 
 test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {
-  const buttons = { height: 44, left: 0, right: 138 };
+  const buttons = { height: 48, left: 0, right: 138 };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform: "windows", width: 1000, storage: { token: TOKEN },
     network: {
@@ -899,12 +963,31 @@ test("keeps what a page has at its top right clear of the window's buttons on Wi
   });
   const top = (control: string) => app.layout(`role:button[${control}]`)!.y;
   await app.waitFor("text:Hi, I'm Waka.");
-  expect(top("Tools")).toBeGreaterThanOrEqual(buttons.height);
-  await app.press("role:button[Your account]");
-  await app.press("text:Docs");
+  const { x, width } = app.layout("id:bar-new")!;
+  expect(x + width).toBeLessThanOrEqual(1000 - buttons.right);
+  expect(app.count("id:under-buttons")).toBe(0);
+  await app.press("id:nav-docs");
+  await app.waitFor("id:under-buttons");
+  expect(app.layout("id:under-buttons")!.height).toBe(buttons.height);
   await app.press("text:Q3 plan");
   await app.waitFor("role:button[Ask about this doc]");
   expect(top("Ask about this doc")).toBeGreaterThanOrEqual(buttons.height);
+});
+
+test("has no title bar in a wide window: the sidebar begins under the buttons of macOS, and the page at the top", async () => {
+  const buttons = { height: 48, left: 80, right: 0 };
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN },
+    network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(), [`GET ${SERVER}/api/orgs/org/docs*`]: { body: { items: [] } } },
+    modules: { "nsh/desktop": { titleBar: buttons } },
+  });
+  await app.waitFor("text:Hi, I'm Waka.");
+  expect(app.layout("id:sidebar")!.y).toBe(0);
+  expect(app.layout("id:team-pill")!.y).toBe(buttons.height);
+  expect(app.count("id:under-buttons")).toBe(0);
+  await app.press("id:nav-docs");
+  await app.waitFor("role:header[Docs]");
+  expect(app.layout("role:header[Docs]")!.y).toBeLessThan(60);
 });
 
 test("does not ask again about notifications after a no, and says where they can be turned on", async () => {
@@ -921,8 +1004,7 @@ test("does not ask again about notifications after a no, and says where they can
   permission = "denied";
   await app.setLifecycle("background");
   await app.setLifecycle("active");
-  await app.press("role:button[Your account]");
-  await app.press("text:This computer");
+  await app.press("role:button[Settings]");
   await app.waitFor("text:Turned off in your computer's settings. Turn them on there.");
   await app.press("text:Notifications");
   expect(app.openedUrls().at(-1)).toMatch(/^x-apple\.systempreferences:/);
@@ -934,8 +1016,7 @@ test("goes on without its window on a computer, or ends with it when the person 
     ...COMPUTER, storage: { token: TOKEN }, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
     modules: { "nsh/desktop": { "Application.launchAtLogin": () => opens, "Application.setLaunchAtLogin": (on: boolean) => { opens = on; } } },
   });
-  await app.press("role:button[Your account]");
-  await app.press("text:This computer");
+  await app.press("role:button[Settings]");
   await app.press("text:Open when the computer starts");
   expect(opens).toBe(true);
 
@@ -978,7 +1059,11 @@ test("links the server's terms and privacy policy under the account, the ones it
         // The app on Android calls localhost 127.0.0.1.
         network: { ...network, ...Object.fromEntries(Object.entries(network).map(([url, answer]) => [url.replace("localhost", "127.0.0.1"), answer])) },
       });
-      await app.press("role:button[Your account]");
+      // A computer's window has them on the page of the profile in its settings.
+      if (platform === "macos" || platform === "windows") {
+        await app.press("role:button[Settings]");
+        await app.press("id:settings-account");
+      } else await app.press("role:button[Your account]");
       await app.waitFor("text:Delete account");
       const last = app.layout("role:button[Delete account]") ?? app.layout("text:Delete account")!;
       for (const [name, url] of [["Terms of Service", legal.terms], ["Privacy Policy", legal.privacy]] as const) {

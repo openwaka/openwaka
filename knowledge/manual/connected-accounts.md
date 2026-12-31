@@ -27,7 +27,7 @@ Your team can have several accounts per service, each with a unique name (1–40
 
 Under **Integrations**, **All** and **Connected** count active accounts per service by type. Open a service for status and who added or shared each account. Group totals include **Reconnecting** and **Sign-in expired**. **Needs attention** lists [expired accounts](email-notifications.md).
 
-You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can switch **Allow in external channels** (off by default) in chat or on the team account's **Access** tab. Such accounts show an **External** badge.
+You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours and leaves external channels. With external permissions enabled, admins can switch **Allow in external channels** (off by default) in chat or on the team account's **Access** tab. Such accounts show an **External** badge.
 
 ## How to use it
 

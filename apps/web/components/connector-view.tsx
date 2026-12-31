@@ -50,7 +50,6 @@ import { InstalledPlugins, PluginDetail, usePluginCatalog } from "./plugin-catal
 import { PluginList, searchListedPlugins } from "./plugin-list";
 import { listedPlugins } from "@/lib/plugin-list";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 
 type CatalogCategory = { id: string; displayName: string; count: number };
 type CatalogSort = "popular" | "name";

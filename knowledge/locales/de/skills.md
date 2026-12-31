@@ -41,7 +41,7 @@ Alle können Skills ansehen und als ZIP laden. Nur Admins verwalten Team-Skills 
 
 In der Plugin-Vorschau können Sie Skills nach Herkunft filtern oder einen Dateipfad suchen und die Datei öffnen. Ein Plugin-Skill führt zum zugehörigen Plugin. Unter **Ihre Einreichungen** können Sie [Ihre ausstehenden Entwürfe lesen](skill-submissions.md). Admins können über „Skill hinzufügen“ einen Skill erklären oder hochladen. Die Anzahl der Lesezugriffe steht bei den zuletzt gelesenen Team-Skills, sonst unter „Skill-Nutzung“. Sie zählt keine erfolgreichen Ausführungen.
 
-Öffnen Sie in der Vorschau einen Team-Skill, um die benötigten Konten, Schritte und Dateien zu sehen. Unter „Weitere Aktionen → Quelldatei ansehen“ finden Sie die vollständige SKILL.md. „Im Chat ausprobieren“ öffnet den Befehl in einem neuen Tab. Sie entscheiden, ob Sie ihn senden. Ihr bisheriger Entwurf bleibt erhalten. Deaktivierte Skills lassen sich nicht ausprobieren.
+Öffnen Sie in der Vorschau einen Team-Skill, um die benötigten Konten, Schritte und Dateien zu sehen. Unter „Weitere Aktionen → Quelldatei ansehen“ können Sie eine Datei auswählen, den Text kopieren oder das gesamte Paket herunterladen. Admins können Texte bearbeiten. Wenn jemand zuerst gespeichert hat, kopieren Sie Ihre Änderungen, bevor Sie die Datei neu laden. „Im Chat ausprobieren“ öffnet den Befehl in einem neuen Tab. Sie entscheiden, ob Sie ihn senden. Ihr bisheriger Entwurf bleibt erhalten. Deaktivierte Skills lassen sich nicht ausprobieren.
 
 Im Webchat zeigt /usage das Teamguthaben. Ihre Notizen bearbeiten Sie unter Profil → Persönlicher Kontext. Setall kann lange Notizen und aktive Team-Skills nachts kürzen, ohne eine Nachricht zu senden. Bei aktiver Abrechnung kostet das Credits.
 

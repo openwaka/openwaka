@@ -16,7 +16,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { SkillDetail } from "@/lib/api/skill-types";
 import { useLocale } from "@/lib/i18n";
 import { skillChatHref, skillCommandText, skillTitle } from "@/lib/skill-showcase";
-import { readsLabel, SKILL_FILE, skillFolderPath } from "@/lib/skills-model";
+import { readsLabel, skillFolderPath } from "@/lib/skills-model";
 import { useConnectedSkillChannels } from "@/lib/use-connected-channels";
 import { useCopy } from "@/lib/use-copy";
 import { teamSkillFileHref } from "@/lib/use-skills";
@@ -26,13 +26,13 @@ type Props = {
   shadowing?: boolean;
   exportHref?: string;
   busy: boolean;
-  edit?: () => void;
+  openSource: (edit: boolean) => void;
   toggle: () => void;
   confirmDelete: () => void;
 };
 
-/** The published copy only. Direct file links and edits still use the file workspace. */
-export function TeamSkillOverview({ skill, shadowing, exportHref, busy, edit, toggle, confirmDelete }: Props) {
+/** The published copy only. File links still open the full file workspace. */
+export function TeamSkillOverview({ skill, shadowing, exportHref, busy, openSource, toggle, confirmDelete }: Props) {
   const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const { isAdmin } = useSkillsWorkspace();
@@ -68,8 +68,8 @@ export function TeamSkillOverview({ skill, shadowing, exportHref, busy, edit, to
             <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-44">
-            {isAdmin && <DropdownMenuItem disabled={busy || !edit} onClick={edit}><Pencil />{t("skillsEdit")}</DropdownMenuItem>}
-            <DropdownMenuItem render={<Link prefetch={false} href={teamSkillFileHref(name, SKILL_FILE)} />}>
+            {isAdmin && <DropdownMenuItem disabled={busy} onClick={() => openSource(true)}><Pencil />{t("skillsEdit")}</DropdownMenuItem>}
+            <DropdownMenuItem disabled={busy} onClick={() => openSource(false)}>
               <FileText />{t("skillsViewSource")}
             </DropdownMenuItem>
             {exportHref && <DropdownMenuItem render={<a href={exportHref} download={name + ".zip"} />}>

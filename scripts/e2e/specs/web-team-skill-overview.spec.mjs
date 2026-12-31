@@ -66,12 +66,20 @@ test("team skill: members see the instructions and can try the command without s
     t.assert.equal(await zip.failure(), null);
     await page.keyboard.press("Escape");
     await menu(page, "View source");
-    await page.waitForURL(url + "?file=SKILL.md");
-    await page.getByText("Read-only", { exact: true }).waitFor();
-    await page.locator("main").getByText(/waka-connectors/).first().waitFor();
-    t.assert.equal(await page.getByRole("button", { name: "Edit", exact: true }).count(), 0);
-    await t.screenshot(page, "original", { caption: "View source shows the original SKILL.md, including the header that lists the required account." });
-    await page.goBack();
+    const source = page.getByRole("dialog", { name: "Source files" });
+    await source.getByText("Read-only", { exact: true }).waitFor();
+    const mainFile = source.getByRole("textbox", { name: "SKILL.md" });
+    t.assert.match(await mainFile.inputValue(), /waka-connectors: gmail/);
+    t.assert.equal(await mainFile.isEditable(), false);
+    t.assert.equal(await source.getByRole("button", { name: "Edit" }).count(), 0);
+    t.assert.equal(page.url(), url);
+    await t.screenshot(page, "original", { caption: "A member can see the full header and copy the original text without leaving the instructions." });
+    await source.getByRole("combobox").selectOption("regions.md");
+    const regions = source.getByRole("textbox", { name: "regions.md" });
+    t.assert.match(await regions.inputValue(), /^## Regions/);
+    t.assert.equal(await regions.isEditable(), false);
+    await page.keyboard.press("Escape");
+    await source.waitFor({ state: "hidden" });
     await page.getByRole("link", { name: "regions.md" }).click();
     await page.getByRole("heading", { name: "Regions" }).waitFor();
     t.assert.match(await page.locator("main").innerText(), /North shop and South shop/);
@@ -86,6 +94,12 @@ test("team skill: members see the instructions and can try the command without s
     t.assert.ok(meta.y > article.y + article.height);
     t.assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await t.screenshot(phone, "phone", { caption: "The phone layout keeps the steps first and moves the file details below them." });
+    await menu(phone, "View source");
+    const dialog = phone.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "SKILL.md" }).waitFor();
+    t.assert.ok(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth));
+    await t.screenshot(phone, "source-phone", { fullPage: false, caption: "File selection and ZIP download fit the phone screen." });
+    await dialog.getByRole("button", { name: "Close", exact: true }).last().click();
     await phone.getByRole("link", { name: "Back to skills" }).click();
     await phone.waitForURL(web.url + "/skills");
     t.assert.deepEqual(phone.errors, []);
@@ -112,13 +126,49 @@ test("team skill: edits still ask before discarding, and a disabled skill has no
     await page.getByRole("menuitem", { name: "Edit" }).waitFor();
     await t.screenshot(page, "admin", { caption: "Dana can read the original file, edit it, download it, turn it off or delete it." });
     await page.getByRole("menuitem", { name: "Edit" }).click();
-    const editor = page.locator("main textarea");
+    const dialog = page.getByRole("dialog", { name: "Source files" });
+    const editor = dialog.getByRole("textbox");
     const text = await editor.inputValue();
+    await editor.fill(text.replace("name: weekly-stock", "name: different-folder"));
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await dialog.getByRole("alert").waitFor();
+    t.assert.match(await editor.inputValue(), /name: different-folder/);
+    t.assert.ok(await editor.isEditable());
     await editor.fill(text.replace("Count deliveries", "Review stock levels"));
-    await page.locator('main a[href="/skills"]').first().click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Keep editing" }).click();
+    await t.screenshot(page, "editing", { caption: "An admin can edit a text file. The ZIP contains the published files." });
+    const files = dialog.getByRole("combobox");
+    await files.selectOption("regions.md");
+    const discard = page.getByRole("alertdialog");
+    await discard.getByRole("button", { name: "Keep editing" }).click();
+    t.assert.equal(await files.inputValue(), "SKILL.md");
+    await editor.press("Escape");
+    await discard.getByRole("button", { name: "Discard changes" }).waitFor();
+    await t.screenshot(page, "unsaved", { caption: "Closing without saving asks first. Escape returns to the same draft." });
+    await page.keyboard.press("Escape");
+    await discard.waitFor({ state: "hidden" });
+    await t.waitFor(() => editor.evaluate(el => document.activeElement === el), { message: "focus back in the draft" });
     t.assert.match(await editor.inputValue(), /Review stock levels/);
-    await page.getByRole("button", { name: "Save changes" }).click();
+
+    // Hold the actual request. Neither a later keystroke nor a file switch can race the save.
+    const hold = Promise.withResolvers();
+    const fileUrl = "/api/orgs/" + team.id + "/skills/" + name + "/file";
+    await page.route(u => u.pathname === fileUrl, async route => {
+      if (route.request().method() === "PUT") await hold.promise;
+      await route.continue();
+    });
+    try {
+      await Promise.all([
+        page.waitForRequest(req => req.method() === "PUT" && new URL(req.url()).pathname === fileUrl),
+        dialog.getByRole("button", { name: "Save changes" }).click(),
+      ]);
+      t.assert.equal(await files.isDisabled(), true);
+      t.assert.equal(await editor.isEditable(), false);
+      await editor.press("Escape");
+      t.assert.equal(await dialog.isVisible(), true);
+      t.assert.equal(await discard.count(), 0);
+    } finally {
+      hold.resolve();
+    }
     await page.getByRole("heading", { name: "Review stock levels" }).waitFor();
     await menu(page, "Turn off");
     await page.getByText("This skill is off. Setall won't use it.").waitFor();
@@ -142,6 +192,68 @@ test("team skill: edits still ask before discarding, and a disabled skill has no
     t.assert.deepEqual((await t.api(admin, "/api/orgs/" + team.id + "/skills")).skills, []);
     t.assert.deepEqual(page.errors, []);
     await page.close();
+  } finally {
+    remove();
+    await web.stop();
+  }
+}, { timeout: 200_000 });
+
+test("team skill: return from a file link and keep the second draft when another window saves first", async t => {
+  const admin = await t.user("Dana"), team = await t.team(admin, "North shop");
+  const remove = t.connector.addServices([["gmail", "Gmail"]]);
+  const web = await t.stack.startWeb("source-conflict", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    await setup(t, admin, team);
+    const url = web.url + "/skills/" + name;
+    const page = await t.page(admin);
+    const other = await t.page(admin);
+    const title = page.locator("main").getByRole("link", { name: "Weekly stock" });
+    const editor = page.locator("#skill-editor");
+    const discard = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
+    for (const dirty of [false, true]) {
+      await page.goto(url + "?file=SKILL.md");
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      const draft = (await editor.inputValue()) + " More notes.";
+      if (dirty) await editor.fill(draft);
+      await title.click();
+      if (dirty) {
+        await discard.getByRole("button", { name: "Keep editing" }).click();
+        t.assert.equal(await editor.inputValue(), draft);
+        t.assert.equal(page.url(), url + "?file=SKILL.md");
+        await title.click();
+        await discard.getByRole("button", { name: "Discard changes" }).click();
+      }
+      await page.getByRole("heading", { name: "Count deliveries" }).waitFor();
+      t.assert.equal(page.url(), url);
+      t.assert.equal(await editor.count(), 0);
+    }
+
+    await menu(page, "View source");
+    await page.getByRole("dialog").getByRole("button", { name: "Edit" }).click();
+    const mine = (await editor.inputValue()).replace("Count deliveries", "Review delivery costs");
+    await editor.fill(mine);
+    await other.goto(url);
+    await menu(other, "Edit");
+    const theirs = other.locator("#skill-editor");
+    await theirs.fill((await theirs.inputValue()).replace("Count deliveries", "Check counts"));
+    await other.getByRole("button", { name: "Save changes" }).click();
+    await other.getByRole("heading", { name: "Check counts" }).waitFor();
+
+    await page.getByRole("button", { name: "Save changes" }).click();
+    const conflict = page.getByRole("alertdialog", { name: "Someone else updated this file" });
+    await conflict.getByRole("button", { name: "Copy my changes" }).waitFor();
+    t.assert.equal(await editor.inputValue(), mine);
+    await t.screenshot(page, "conflict", { fullPage: false, caption: "Another window saved first. The second draft stays available to copy." });
+    await conflict.getByRole("button", { name: "Reload file" }).click();
+    await discard.getByRole("button", { name: "Discard changes" }).click();
+    await t.waitFor(async () => (await editor.inputValue()).includes("Check counts"), { message: "load the published revision" });
+    t.assert.doesNotMatch(await editor.inputValue(), /Review delivery costs/);
+    await t.screenshot(page, "reloaded", { fullPage: false, caption: "After confirming, the editor shows the version saved in the other window." });
+    await other.reload();
+    await other.getByRole("heading", { name: "Check counts" }).waitFor();
+    t.assert.deepEqual([...page.errors, ...other.errors], []);
+    await page.close();
+    await other.close();
   } finally {
     remove();
     await web.stop();

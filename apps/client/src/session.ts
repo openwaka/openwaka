@@ -15,6 +15,13 @@ const SIGN_IN = "sign-in";
 /** The session the person has left, until the server has ended it. It would go on sending its news to this phone. */
 const LEFT = "left";
 
+/**
+ * Keeps a value on this device, or with null keeps it no longer. A full disk takes nothing, and the person goes on without: the app has
+ * the value until it closes. The log names what is missing and never its value, which can be the session.
+ */
+export const keep = (name: string, value: string | null) =>
+  (value === null ? Storage.removeItem(name) : Storage.setItem(name, value)).catch((error: { code?: string }) => console.error(`"${name}" is not on the disk: ${error.code}`));
+
 let server = DEFAULT_SERVER;
 /** The first screen has its opening still to play. */
 let fresh = false;
@@ -48,7 +55,7 @@ export function takeOpening() {
 
 export async function restoreSession() {
   fresh = !await Storage.getItem(OPENED);
-  if (fresh) await Storage.setItem(OPENED, "1");
+  if (fresh) await keep(OPENED, "1");
   server = (await Storage.getItem("server")) ?? DEFAULT_SERVER;
   pending = JSON.parse(await Storage.getItem(SIGN_IN) ?? "null");
   token.set(await Storage.getItem("token"));
@@ -61,7 +68,7 @@ export async function restoreSession() {
 async function endLeft() {
   const as = await Storage.getItem(LEFT);
   const response = as && await api("/api/auth/sign-out", { method: "POST", body: {}, as }).catch(() => null);
-  if (response && response.status < 500) await Storage.removeItem(LEFT);
+  if (response && response.status < 500) await keep(LEFT, null);
 }
 
 /**
@@ -218,7 +225,7 @@ export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/meth
  */
 export async function startSignIn(method?: SignInMethod, newTeam = false) {
   pending = { state: secret(), verifier: secret(), method, newTeam };
-  await Storage.setItem(SIGN_IN, JSON.stringify(pending));
+  await keep(SIGN_IN, JSON.stringify(pending));
   await openSignIn();
 }
 
@@ -257,8 +264,8 @@ export async function finishSignIn(code: string) {
   if (token()) return;
   if (!issued) return signInError.set(true);
   pending = null;
-  await Storage.removeItem(SIGN_IN);
-  await Storage.setItem("token", issued);
+  await keep(SIGN_IN, null);
+  await keep("token", issued);
   batch(() => { token.set(issued); signedOut.set(false); });
 }
 
@@ -268,8 +275,8 @@ export const WRITTEN = "written";
 /** `gone` says that the account has ended, too. The next person on this device must not find what this one wrote. */
 export async function forgetSession(gone = false) {
   batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
-  await Storage.removeItem("token");
-  await Storage.removeItem(WRITTEN);
+  await keep("token", null);
+  await keep(WRITTEN, null);
 }
 
 /** A path on the Setall server, or another site's address unchanged. */
@@ -292,7 +299,7 @@ export function openLink(link: string) {
 }
 
 export async function signOut() {
-  await Storage.setItem(LEFT, token()!);
+  await keep(LEFT, token()!);
   await forgetSession();
   await endLeft();
 }

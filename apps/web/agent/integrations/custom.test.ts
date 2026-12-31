@@ -329,22 +329,29 @@ test("an admin sets up a REST API through integration_connect, and explicit soci
     await assert.rejects(async () => connect!.execute({ action: "connect", source, platform: "meta" } as never, f.web as never), { message: "Social and ad integrations are not configured on this deployment." });
   }
   await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
-  await assert.rejects(async () => connect!.execute({ action: "connect", source: "custom_api", draft } as never, f.web as never), /Only admins/);
+  await assert.rejects(async () => connect!.execute({ action: "connect", source: "custom_api", scope: "team", draft } as never, f.web as never), /Only admins/);
+  const personal = await connect!.execute({ action: "connect", source: "custom_api", draft: { ...draft, name: "My Billing" } } as never, f.web as never) as Row;
+  assert.match(String(personal.url), /\/connect-api\//);
+  assert.equal(personal.scope, "personal");
+  await db.update(tables.organization).set({ allowMemberCustomTools: false }).where(eq(tables.organization.id, f.orgId));
+  await assert.rejects(async () => connect!.execute({ action: "connect", source: "custom_api", draft: { ...draft, name: "Blocked API" } } as never, f.web as never), /turned off/i);
 });
 
 test("action IDs of MCP tools and REST methods route to their own handler", () => {
   assert.deepEqual(execution({ actionId: "mcp:srv:ns:tool/one two", input: { a: 1 }, scope: "team", targetId: "srv" }),
     { name: "mcp_execute", input: { actionId: "mcp:srv:ns:tool/one two", input: { a: 1 }, askFirst: undefined, language: undefined } });
+  assert.deepEqual(execution({ actionId: "mcp:srv:tool", input: {}, scope: "personal" }),
+    { name: "mcp_execute", input: { actionId: "mcp:srv:tool", input: {}, askFirst: undefined, language: undefined } });
   assert.deepEqual(execution({ actionId: "api:one:POST", input: { path: "/x", query: { n: 1 } }, body: { a: [1] } }).input,
     { actionId: "api:one:POST", askFirst: undefined, language: undefined, path: "/x", query: { n: "1" }, body: '{"a":[1]}' });
   assert.throws(() => execution({ actionId: "mcp:srv:tool", targetId: "other" }), /already names/);
-  assert.throws(() => execution({ actionId: "mcp:srv:tool", scope: "personal" }), /already names/);
+  assert.throws(() => execution({ actionId: "mcp:srv:tool", account: "other" }), /already names/);
   assert.throws(() => execution({ actionId: "mcp:srv:tool", query: { a: 1 } }), /in input/);
   assert.throws(() => execution({ actionId: "mcp:srv:to\nol" }), /Control characters/);
   assert.throws(() => execution({ items: [{ actionId: "mcp:srv:a", input: {} }, { actionId: "mcp:srv:b", input: {} }] }), /items only/);
   const batch = { service: "gmail", scope: "personal", items: [{ actionId: "gmail.send_email", input: { to: "a@example.test" } }, { actionId: "gmail.send_email", input: { to: "b@example.test" } }] };
   for (const askFirst of [true, false]) assert.deepEqual(connectorBatch.parse(execution({ ...batch, askFirst }).input), batch);
-  assert.throws(() => connection({ action: "connect", source: "mcp" }), /team admin/);
+  assert.throws(() => connection({ action: "connect", source: "mcp" }), /Integrations page/);
   assert.throws(() => connection({ action: "connect", source: "custom_api" }), /draft/);
   assert.throws(() => management({ action: "rename_account", source: "mcp" }), /manage_mcp_server/);
   assert.equal(underlyingName({ name: "integration_execute", input: { actionId: "mcp:srv:tool" } }), "mcp_execute");

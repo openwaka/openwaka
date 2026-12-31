@@ -65,10 +65,18 @@ test("adopts only the four completed migrations, preserving application objects 
     'CREATE TABLE IF NOT EXISTS "drizzle"."__drizzle_migrations" (',
     ...laterDdl,
   ]);
-  // Adoption keeps every existing object; a later migration may alter a table in place but never recreates one.
+  // Adoption keeps every existing object; a later migration may alter a table in place or drop/replace an index, but never recreates a table.
+  const droppedIndexes = new Set(
+    later.flatMap((migration) => migration.sql).flatMap((statement) =>
+      [...statement.matchAll(/DROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?"?([^"\s;]+)"?/gi)].map((match) => match[1]),
+    ),
+  );
   const adopted = await objects();
   if (later.length === 0) assert.deepEqual(adopted, before);
-  else assert.deepEqual(before.map(({ oid, relname }) => ({ oid, relname })), adopted.filter(({ oid }) => before.some((row) => row.oid === oid)).map(({ oid, relname }) => ({ oid, relname })));
+  else assert.deepEqual(
+    before.filter(({ relname }) => !droppedIndexes.has(relname)).map(({ oid, relname }) => ({ oid, relname })),
+    adopted.filter(({ oid }) => before.some((row) => row.oid === oid)).map(({ oid, relname }) => ({ oid, relname })),
+  );
   const applied = await journal();
   assert.equal(applied.length, 1 + later.length);
   assert.equal(applied[0].name, baselineName);
@@ -155,4 +163,29 @@ test("runs dismissed from Activity before its table existed stay dismissed", asy
   const { rows } = await client.query(`SELECT "organizationId", "userId", kind, outcome, "occurrenceId", at::text FROM activity_item`);
   assert.deepEqual(rows, [{ organizationId: "team", userId: "ada", kind: "run", outcome: "dismissed", occurrenceId: "dismissed", at: "2026-12-20 03:04:05" }]);
   assert.equal((await client.query("SELECT count(*)::int AS count FROM chat_state_cache")).rows[0].count, 5, "the old rows stay");
+});
+
+test("existing teams start with personal custom tools off during migration, while new teams default to on", async (t) => {
+  const name = "waka_test_personal_tools_" + randomUUID().replaceAll("-", "");
+  const url = localDatabaseUrl(process.env.DATABASE_URL, name);
+  await withAdmin(url, (admin) => admin.query(`CREATE DATABASE "${name}"`));
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  t.after(async () => { await client.end(); await dropDatabase(url); });
+  const migrations = readMigrationFiles({ migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) });
+  const index = migrations.findIndex((migration) => migration.name === "20261230122207_personal_custom_tools");
+  const apply = async (list) => { for (const statement of list.flatMap((migration) => migration.sql)) await client.query(statement); };
+  assert.ok(index > 0);
+  await apply(migrations.slice(0, index));
+  await client.query("INSERT INTO organization(id, name, slug) VALUES ('existing', 'Existing team', 'existing-team')");
+  await apply([migrations[index]]);
+  assert.equal(
+    (await client.query('SELECT "allowMemberCustomTools" FROM organization WHERE id = $1', ["existing"])).rows[0].allowMemberCustomTools,
+    false,
+  );
+  await client.query("INSERT INTO organization(id, name, slug) VALUES ('fresh', 'New team', 'new-team')");
+  assert.equal(
+    (await client.query('SELECT "allowMemberCustomTools" FROM organization WHERE id = $1', ["fresh"])).rows[0].allowMemberCustomTools,
+    true,
+  );
 });

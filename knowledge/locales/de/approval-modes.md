@@ -27,7 +27,7 @@ Für jedes Tool eines verbundenen Kontos können Sie das ändern:
 
 Die Tool-Einstellungen eines Kontos sehen Sie, wenn Sie es unter Integrationen öffnen und **Tools** wählen oder Waka fragen. Team-Admins können sie dort ändern oder zurücksetzen, im Chat nach Prüfung der Karte. Aus sperrt die Aktion. Fragen verlangt auch beim Lesen eine Freigabe. Bei Auto fragt Waka vor einer Änderung, wenn sich Ihr Auftrag nicht bestätigen lässt. Änderungen, die nur Admins vornehmen dürfen, erfordern immer eine Kartenfreigabe durch einen Admin. Automatisierungen dürfen nur lesen.
 
-Für [eigene MCP-Server](custom-mcp-servers.md) legt ein Admin sie für jedes Tool genauso fest.
+Für [eigene MCP-Server](custom-mcp-servers.md) legt bei Team-Servern ein Admin und bei persönlichen Servern der Eigentümer sie für jedes Tool genauso fest.
 
 ## Verfügbarkeit und Voraussetzungen
 

@@ -15,7 +15,7 @@ def ig_post(i, day, likes, comments=0):
 
 
 def run_file(calls):
-    """A Waka-saved aisa_run result."""
+    """A Setall-saved aisa_run result."""
     return {"calls": [{"tool": tool, "ok": True, "costUsd": 0.001, "data": data} for tool, data in calls]}
 
 

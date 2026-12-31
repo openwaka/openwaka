@@ -342,7 +342,7 @@ test("in a shared room team Docs can toggle public links, while named-reader cha
       await updateDoc(actor, doc.id, { visibility, ...(visibility === "specific" && { sharedMemberIds: [ann.id] }) });
       for (const input of changes) {
         const denial = await card(input, group).denial();
-        assert.match(denial, /^Who can open a Doc is only changed in a direct chat with Waka or with Share on its page\. Nothing changed\. .*https:\/\/slack\.com\/app_redirect\?/);
+        assert.match(denial, /^Who can open a Doc is only changed in a direct chat with Setall or with Share on its page\. Nothing changed\. .*https:\/\/slack\.com\/app_redirect\?/);
         assert.ok(denial.endsWith("/p/" + doc.id), denial);
       }
     }
@@ -350,7 +350,7 @@ test("in a shared room team Docs can toggle public links, while named-reader cha
     assert.equal(await card({ action: "turn_off_public_link" }, group).denial(), "The Doc or version could not be found in this team.");
     for (const action of ["make_public", "share_team"] as const) {
       const restrictedDenial = await card({ action }, group).denial();
-      assert.match(restrictedDenial, /^No team Doc with this ID was found here\. If it is restricted to specific people, change who can open it in a direct chat with Waka or with Share on its page\. Nothing changed\. .*https:\/\/slack\.com\/app_redirect\?/);
+      assert.match(restrictedDenial, /^No team Doc with this ID was found here\. If it is restricted to specific people, change who can open it in a direct chat with Setall or with Share on its page\. Nothing changed\. .*https:\/\/slack\.com\/app_redirect\?/);
       assert.ok(restrictedDenial.endsWith("/p/" + doc.id), restrictedDenial);
       const missingDenial = await approvalCard(manageDocTool(() => f.blobs), { action, docId: "missing-doc-id", language: "en" }, group).denial();
       assert.equal(missingDenial.replace("missing-doc-id", doc.id), restrictedDenial, "restricted and nonexistent Docs return the exact same message");

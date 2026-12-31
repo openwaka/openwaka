@@ -423,7 +423,7 @@ test("a request that reached nobody can be sent again", async t => {
   assert.deepEqual([await rows(), (await w.chat(w.hugo)).length], [1, 1]);
 });
 
-test("a card in a chat nobody opened yet leaves Waka's introduction to come", async t => {
+test("a card in a chat nobody opened yet leaves Setall's introduction to come", async t => {
   const w = await fixture(t);
   await w.ask(await w.publish(w.hugo));
   assert.equal((await w.chat(w.hugo)).length, 1);

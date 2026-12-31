@@ -36,10 +36,10 @@ const refusal = {
 
 // Sent only to verified people in this organization. An external room gets the general refusal, without names.
 const restricted = {
-  en: { ask: (names: string) => `Your Waka admin limits who can use Waka in Teams. To get access, ask ${names}.`, admin: "a Waka team admin", or: " or ", settings: "Admins can add people here" },
-  zh: { ask: (names: string) => `Waka 团队管理员限制了可以在 Teams 中使用 Waka 的人。如需使用，请联系${names}。`, admin: " Waka 团队管理员", or: " 或 ", settings: "管理员在这里添加成员" },
-  "pt-BR": { ask: (names: string) => `O administrador da Waka limitou quem pode usar a Waka no Teams. Para ter acesso, fale com ${names}.`, admin: "um administrador da equipe Waka", or: " ou ", settings: "Administradores adicionam pessoas aqui" },
-  de: { ask: (names: string) => `Ihr Waka-Admin legt fest, wer Waka in Teams nutzen darf. Wenden Sie sich für den Zugriff an ${names}.`, admin: "einen Waka-Teamadmin", or: " oder ", settings: "Admins fügen Personen hier hinzu" },
+  en: { ask: (names: string) => `Your Setall admin limits who can use Setall in Teams. To get access, ask ${names}.`, admin: "a Setall team admin", or: " or ", settings: "Admins can add people here" },
+  zh: { ask: (names: string) => `Setall 团队管理员限制了可以在 Teams 中使用 Setall 的人。如需使用，请联系${names}。`, admin: " Setall 团队管理员", or: " 或 ", settings: "管理员在这里添加成员" },
+  "pt-BR": { ask: (names: string) => `O administrador da Setall limitou quem pode usar a Setall no Teams. Para ter acesso, fale com ${names}.`, admin: "um administrador da equipe Setall", or: " ou ", settings: "Administradores adicionam pessoas aqui" },
+  de: { ask: (names: string) => `Ihr Setall-Admin legt fest, wer Setall in Teams nutzen darf. Wenden Sie sich für den Zugriff an ${names}.`, admin: "einen Setall-Teamadmin", or: " oder ", settings: "Admins fügen Personen hier hinzu" },
 };
 
 // Outsiders read it too, so it only says what they can see for themselves.
@@ -418,23 +418,23 @@ export async function noteGoalCard(activity: Click, target: TeamsHandle, { goal,
 
 const unlinked = {
   en: {
-    welcome: "Hi, I’m Waka, your AI coworker. In Microsoft Teams I can:\n1. Summarize documents and draft replies.\n2. Turn a discussion into action items.\n3. Send reminders and reports on schedule.",
-    reply: "Hi, I’m Waka. Your Microsoft organization isn’t connected to Waka yet.",
+    welcome: "Hi, I’m Setall, your AI coworker. In Microsoft Teams I can:\n1. Summarize documents and draft replies.\n2. Turn a discussion into action items.\n3. Send reminders and reports on schedule.",
+    reply: "Hi, I’m Setall. Your Microsoft organization isn’t connected to Setall yet.",
     setup: (url: string) => `To set it up, a Microsoft Teams or Global admin can sign up or sign in here: ${url}\n\nNot an admin? Send them this link.`,
   },
   zh: {
-    welcome: "你好，我是 Waka，你的 AI 同事。在 Microsoft Teams 里，我可以：\n1. 总结文档、起草回复。\n2. 把讨论整理成待办事项。\n3. 按时发送提醒和报告。",
-    reply: "你好，我是 Waka。你的 Microsoft 组织还没有连接 Waka。",
+    welcome: "你好，我是 Setall，你的 AI 同事。在 Microsoft Teams 里，我可以：\n1. 总结文档、起草回复。\n2. 把讨论整理成待办事项。\n3. 按时发送提醒和报告。",
+    reply: "你好，我是 Setall。你的 Microsoft 组织还没有连接 Setall。",
     setup: (url: string) => `使用前，请由 Microsoft Teams 管理员或全局管理员在这里注册或登录并完成设置：${url}\n\n如果你不是管理员，请把链接转给管理员。`,
   },
   "pt-BR": {
-    welcome: "Olá, sou a Waka, sua colega de trabalho com IA. No Microsoft Teams, eu posso:\n1. Resumir documentos e redigir respostas.\n2. Transformar uma conversa em próximos passos.\n3. Enviar lembretes e relatórios na hora marcada.",
-    reply: "Olá, sou a Waka. Sua organização da Microsoft ainda não está conectada à Waka.",
+    welcome: "Olá, sou a Setall, sua colega de trabalho com IA. No Microsoft Teams, eu posso:\n1. Resumir documentos e redigir respostas.\n2. Transformar uma conversa em próximos passos.\n3. Enviar lembretes e relatórios na hora marcada.",
+    reply: "Olá, sou a Setall. Sua organização da Microsoft ainda não está conectada à Setall.",
     setup: (url: string) => `Para configurar, um administrador do Microsoft Teams ou administrador global pode criar uma conta ou entrar aqui: ${url}\n\nNão é administrador? Envie este link a quem administra.`,
   },
   de: {
-    welcome: "Hallo, ich bin Waka, dein KI-Teammitglied. In Microsoft Teams kann ich:\n1. Dokumente zusammenfassen und Antworten entwerfen.\n2. Aus einer Diskussion eine Aufgabenliste machen.\n3. Erinnerungen und Berichte nach Zeitplan senden.",
-    reply: "Hallo, ich bin Waka. Deine Microsoft-Organisation ist noch nicht mit Waka verbunden.",
+    welcome: "Hallo, ich bin Setall, dein KI-Teammitglied. In Microsoft Teams kann ich:\n1. Dokumente zusammenfassen und Antworten entwerfen.\n2. Aus einer Diskussion eine Aufgabenliste machen.\n3. Erinnerungen und Berichte nach Zeitplan senden.",
+    reply: "Hallo, ich bin Setall. Deine Microsoft-Organisation ist noch nicht mit Setall verbunden.",
     setup: (url: string) => `Zum Einrichten kann sich ein Microsoft-Teams-Admin oder globaler Admin hier registrieren oder anmelden: ${url}\n\nDu bist kein Admin? Leite diesen Link weiter.`,
   },
 };
@@ -493,10 +493,10 @@ export async function welcomeUnlinked(activity: UnlinkedActivity, target: TeamsH
 }
 
 const followCopy = {
-  en: { on: "Follow-ups without a mention are on in this channel.", off: "Follow-ups without a mention are off in this channel.", forbidden: "Only Waka team admins can change follow-ups." },
-  zh: { on: "此频道已开启免提及追问。", off: "此频道已关闭免提及追问。", forbidden: "只有 Waka 团队管理员可以更改追问设置。" },
-  de: { on: "Nachfragen ohne Erwähnung sind in diesem Kanal aktiviert.", off: "Nachfragen ohne Erwähnung sind in diesem Kanal deaktiviert.", forbidden: "Nur Waka-Teamadmins können diese Einstellung ändern." },
-  "pt-BR": { on: "As respostas sem menção estão ativadas neste canal.", off: "As respostas sem menção estão desativadas neste canal.", forbidden: "Somente administradores da equipe Waka podem alterar esta opção." },
+  en: { on: "Follow-ups without a mention are on in this channel.", off: "Follow-ups without a mention are off in this channel.", forbidden: "Only Setall team admins can change follow-ups." },
+  zh: { on: "此频道已开启免提及追问。", off: "此频道已关闭免提及追问。", forbidden: "只有 Setall 团队管理员可以更改追问设置。" },
+  de: { on: "Nachfragen ohne Erwähnung sind in diesem Kanal aktiviert.", off: "Nachfragen ohne Erwähnung sind in diesem Kanal deaktiviert.", forbidden: "Nur Setall-Teamadmins können diese Einstellung ändern." },
+  "pt-BR": { on: "As respostas sem menção estão ativadas neste canal.", off: "As respostas sem menção estão desativadas neste canal.", forbidden: "Somente administradores da equipe Setall podem alterar esta opção." },
 };
 
 // Caching background text needs an internal sender, not a decision to act. Reuse that check briefly so a busy

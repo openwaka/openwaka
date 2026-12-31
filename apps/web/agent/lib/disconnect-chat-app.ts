@@ -29,23 +29,23 @@ const names = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage"
 const hints = { telegram: "telegramDisconnectHint", whatsapp: "whatsappUnlinkHint", imessage: "imessageUnlinkHint" } as const;
 const copy = {
   en: {
-    here: "Waka stops answering here.", done: "Disconnected. Waka will stop answering here.",
+    here: "Setall stops answering here.", done: "Disconnected. Setall will stop answering here.",
   },
   zh: {
-    here: "Waka 将不再在这里回复。", done: "已断开连接，Waka 将不再在这里回复。",
+    here: "Setall 将不再在这里回复。", done: "已断开连接，Setall 将不再在这里回复。",
   },
   "pt-BR": {
-    here: "A Waka deixará de responder aqui.", done: "Conexão encerrada. A Waka deixará de responder aqui.",
+    here: "A Setall deixará de responder aqui.", done: "Conexão encerrada. A Setall deixará de responder aqui.",
   },
   de: {
-    here: "Waka antwortet hier nicht mehr.", done: "Verbindung getrennt. Waka antwortet hier nicht mehr.",
+    here: "Setall antwortet hier nicht mehr.", done: "Verbindung getrennt. Setall antwortet hier nicht mehr.",
   },
 };
 
 /** Only a member's own account. Disconnecting the team's Slack or Teams deletes shared data and stays in the web console. */
 export async function disconnectChatApp(actor: Actor, { app, language }: Input, current: Principal): Promise<Change> {
   if (!app) throw new Error("Specify the chat app.");
-  if (actor.sharedRoom) throw new Error(movedToPrivate("People disconnect their own account in a direct chat with Waka or in Chat apps on the web.",
+  if (actor.sharedRoom) throw new Error(movedToPrivate("People disconnect their own account in a direct chat with Setall or in Chat apps on the web.",
     actor.privateChatUrl, consoleUrl("/channels", actor.organizationId)));
   const { memberId } = actor;
   const binding = { where: { memberId }, columns: { boundAt: true } } as const;

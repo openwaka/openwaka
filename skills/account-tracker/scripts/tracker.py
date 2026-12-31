@@ -5,7 +5,7 @@
              [--previous snapshot.json] [--collected YYYY-MM-DD] [--title TEXT] --snapshot new-snapshot.json -o spec.json
   python3 ../references/build_xlsx.py spec.json outputs/<name>.xlsx
 
-RUN.json is an `aisa_run` result saved by Waka ({"calls": [{"tool", "ok", "costUsd", "data"}]}) or
+RUN.json is an `aisa_run` result saved by Setall ({"calls": [{"tool", "ok", "costUsd", "data"}]}) or
 `aisa call --json` output ({"results": [{"tool", "successful", "customer_cost_micros_usd", "data"}]}).
 watchlist.json (optional) is [{"platform": "Instagram", "handle": "lululemon", "brand": "lululemon"}, ...]; for
 Xiaohongshu and Douyin give "id" (user id / sec_user_id). Entries that got no data are listed as Not checked.

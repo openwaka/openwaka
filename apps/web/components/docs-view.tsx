@@ -221,7 +221,7 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
             action={<Button variant="outline" onClick={clearFilters}>{tr("Clear filters", "清除筛选", "Limpar filtros", "Filter zurücksetzen")}</Button>} />
         ) : (
           <EmptyState title={tr("No docs yet", "还没有文档", "Nenhum documento ainda", "Noch keine Dokumente")}
-            description={tr("Ask Waka in chat to write a doc for your team.", "在聊天中请 Waka 为你的团队写一份文档。", "Peça à Waka no chat para escrever um documento para sua equipe.", "Bitten Sie Waka im Chat, ein Dokument für Ihr Team zu schreiben.")}
+            description={tr("Ask Setall in chat to write a doc for your team.", "在聊天中请 Setall 为你的团队写一份文档。", "Peça à Setall no chat para escrever um documento para sua equipe.", "Bitten Sie Setall im Chat, ein Dokument für Ihr Team zu schreiben.")}
             action={<Link href="/chat" className={buttonVariants()}>{tr("Open chat", "去聊天", "Abrir o chat", "Chat öffnen")}</Link>} />
         )
       ) : null}

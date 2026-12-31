@@ -66,7 +66,7 @@ test("Slack Marketplace installs without an account and signs the installer in",
     await alert("Confirm your email in Slack, then try again.").waitFor();
     t.assert.deepEqual(fake.operations, ["/api/oauth.v2.access", "/api/users.info", "/api/apps.uninstall"]);
     t.assert.equal((await page.context().cookies()).some(({ name }) => name.includes("session_token")), false);
-    await t.screenshot(page, "slack-email-required", { caption: "An installer whose email Slack has not confirmed is told what to do. Waka creates no account and removes the app from the workspace." });
+    await t.screenshot(page, "slack-email-required", { caption: "An installer whose email Slack has not confirmed is told what to do. Setall creates no account and removes the app from the workspace." });
 
     installer.confirmed = true;
     await install();
@@ -87,7 +87,7 @@ test("Slack Marketplace installs without an account and signs the installer in",
     const other = await t.page(null);
     await other.goto(web.url + "/api/slack/install");
     await other.getByRole("link", { name: "Allow", exact: true }).click();
-    await other.getByRole("alert").filter({ hasText: "already connected to a Waka team" }).waitFor();
+    await other.getByRole("alert").filter({ hasText: "already connected to a Setall team" }).waitFor();
     t.assert.equal((await other.context().cookies()).some(({ name }) => name.includes("session_token")), false);
     await t.screenshot(other, "slack-workspace-taken", { caption: "A second person installing into a workspace that already has a team is not signed in." });
 
@@ -186,7 +186,7 @@ test("Slack Marketplace continues through sign-in, team selection and Slack cons
     const member = await t.member(admin, team);
     const visitor = await t.page(member);
     await visitor.goto(web.url + login);
-    await visitor.getByText("Ask a team admin (Workspace admin) to add Waka to Slack.", { exact: true }).waitFor();
+    await visitor.getByText("Ask a team admin (Workspace admin) to add Setall to Slack.", { exact: true }).waitFor();
     t.assert.equal(await visitor.getByRole("link", add).count(), 0);
     await t.team(admin, "Product team");
     const picker = await t.page(admin);
@@ -197,7 +197,7 @@ test("Slack Marketplace continues through sign-in, team selection and Slack cons
     await picker.waitForURL(web.url + target);
     const install = picker.getByRole("link", add);
     t.assert.equal(await install.getAttribute("href"), `/api/orgs/${team.id}/channels/slack/install`);
-    await t.screenshot(picker, "slack-team", { caption: "Selecting a Waka team brings its Slack install action to the top of Chat apps." });
+    await t.screenshot(picker, "slack-team", { caption: "Selecting a Setall team brings its Slack install action to the top of Chat apps." });
     // Close the dev server's live-reload sockets before stopping this test's private web process.
     for (const tab of [page, visitor, picker]) {
       await tab.close();

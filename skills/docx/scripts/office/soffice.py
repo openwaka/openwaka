@@ -1,4 +1,4 @@
-"""OpenWaka adaptation: run headless LibreOffice with an isolated profile and stripped external links."""
+"""Setall adaptation: run headless LibreOffice with an isolated profile and stripped external links."""
 
 from __future__ import annotations
 

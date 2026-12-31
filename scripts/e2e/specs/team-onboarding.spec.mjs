@@ -50,7 +50,7 @@ test("invite: a signed-out invitee signs in inline and joins without another cli
   await t.screenshot(page, "概览-受邀人登录后自动加入，提示条在输入框上方，不挡输入框");
   // In chat the toast sits above the message box, clear of it.
   const toastBox = await page.locator("[data-sonner-toast]").first().boundingBox();
-  const messageBox = await page.getByRole("textbox", { name: "Message Waka" }).boundingBox();
+  const messageBox = await page.getByRole("textbox", { name: "Message Setall" }).boundingBox();
   t.assert.ok(toastBox && messageBox && toastBox.y >= 0 && toastBox.y + toastBox.height < messageBox.y, `toast ${JSON.stringify(toastBox)} above message box ${JSON.stringify(messageBox)}`);
   // Members see only the team name, without a rename action.
   await page.getByText("Iris Team", { exact: true }).first().waitFor();
@@ -218,7 +218,7 @@ test("Setup stops prompting for a first task after a retained web chat message",
     [team.id, owner.userId],
   );
   const page = await t.page(owner);
-  const prompt = page.getByText("Have Waka do one thing", { exact: true });
+  const prompt = page.getByText("Have Setall do one thing", { exact: true });
   const finish = page.getByRole("button", { name: "Finish setup", exact: true });
   await page.goto("/setup");
   await prompt.waitFor({ timeout: 60_000 });

@@ -76,8 +76,8 @@ test("a search shows titles at once and adds what the server found in the messag
   const found = (words: string, answer: Parameters<typeof foundChats>[1] = null, gone: string[] = []) =>
     foundChats(rows, answer, words, new Set(gone)).map(({ title, excerpt, at }) => [title, excerpt, at.slice(8, 10)]);
   assert.deepEqual(found("BLANKET"), [["Blanket prices", null, "23"]]);
-  const items = [{ id: "chat", title: "Waka", excerpt: "send the blanket samples", at: day(24) }, { id: a, title: "Old title", excerpt: "Our wool blanket is $129", at: day(22) }, { id: b, title: "Old title", excerpt: "a blanket for the flight", at: day(21) }];
-  const all = [["Blanket prices", "Our wool blanket is $129", "22"], ["Waka", "send the blanket samples", "24"], ["Visa rules", "a blanket for the flight", "21"]];
+  const items = [{ id: "chat", title: "Setall", excerpt: "send the blanket samples", at: day(24) }, { id: a, title: "Old title", excerpt: "Our wool blanket is $129", at: day(22) }, { id: b, title: "Old title", excerpt: "a blanket for the flight", at: day(21) }];
+  const all = [["Blanket prices", "Our wool blanket is $129", "22"], ["Setall", "send the blanket samples", "24"], ["Visa rules", "a blanket for the flight", "21"]];
   assert.deepEqual(found("blanket", { words: "blanket", items }), all, "with the title it has now");
   assert.deepEqual(found("blanket s", { words: "blanket", items }), [all[1]], "what still fits stays while the member types on");
   assert.deepEqual(found("blanket", { words: "blanket", items }, [b]), all.slice(0, 2), "not one that was deleted meanwhile");

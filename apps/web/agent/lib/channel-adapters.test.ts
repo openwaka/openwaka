@@ -100,7 +100,7 @@ test("Telegram updates the original batch keyboard, ignores stale callbacks and 
   }
 });
 
-test("Telegram shows a connector sign-in as Waka's card and edits it when the account is connected", async () => {
+test("Telegram shows a connector sign-in as Setall's card and edits it when the account is connected", async () => {
   const adapter = Reflect.get(telegram, "adapter");
   const posts: unknown[] = [];
   const requests: [string, Record<string, unknown>][] = [];

@@ -48,10 +48,10 @@ const setup = defineTool({
     const parsed = parseToolInput(setupSchema, input);
     const targetScope: "team" | "personal" = parsed.scope ?? (actor.isAdmin ? "team" : "personal");
     if (targetScope === "team" && !actor.isAdmin) {
-      throw new Error("Only admins can add team APIs. Ask an admin, or add a personal API in a direct chat with Waka.");
+      throw new Error("Only admins can add team APIs. Ask an admin, or add a personal API in a direct chat with Setall.");
     }
     if (targetScope === "personal") {
-      if (room.audience !== "direct") throw new Error("Personal REST APIs can only be added in a direct chat with Waka.");
+      if (room.audience !== "direct") throw new Error("Personal REST APIs can only be added in a direct chat with Setall.");
       if (!await personalCustomToolsMember(auth, room)) throw new Error("Personal custom integrations are turned off by a team admin.");
     }
     const result = await createCustomApi(actor, { ...parsed, scope: targetScope }, "chat");

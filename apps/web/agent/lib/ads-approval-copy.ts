@@ -148,8 +148,8 @@ export function adsApprovalPrompt(input: AdsPromptInput, channel = "waka-whatsap
 export function adsDisconnectPrompt(platform: string, connection: string, locale: Locale, channel = "waka-whatsapp") {
   const name = adsPlatformName(platform);
   const account = channel === "waka-web" ? connection.replace(/[\\\x60*_[\]<>~|]/g, "\\$&") : connection;
-  if (locale === "zh") return `为团队断开 ${name} 连接「${account}」？\nWaka 将无法再访问它。已有的广告系列会继续在平台上运行。`;
-  if (locale === "pt-BR") return `Desconectar a conexão "${account}" do ${name} da equipe?\nA Waka perde o acesso a ela. As campanhas continuam rodando na plataforma.`;
-  if (locale === "de") return `${name}-Verbindung „${account}“ des Teams trennen?\nWaka verliert den Zugriff darauf. Kampagnen laufen auf der Plattform weiter.`;
-  return `Disconnect the team's ${name} connection "${account}"?\nWaka loses access to it. Campaigns keep running on the platform.`;
+  if (locale === "zh") return `为团队断开 ${name} 连接「${account}」？\nSetall 将无法再访问它。已有的广告系列会继续在平台上运行。`;
+  if (locale === "pt-BR") return `Desconectar a conexão "${account}" do ${name} da equipe?\nA Setall perde o acesso a ela. As campanhas continuam rodando na plataforma.`;
+  if (locale === "de") return `${name}-Verbindung „${account}“ des Teams trennen?\nSetall verliert den Zugriff darauf. Kampagnen laufen auf der Plattform weiter.`;
+  return `Disconnect the team's ${name} connection "${account}"?\nSetall loses access to it. Campaigns keep running on the platform.`;
 }

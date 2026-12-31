@@ -21,13 +21,13 @@ test("files: team and private downloads, pagination and Chinese phone layout", a
   await file(`${team.id}/member/${member.userId}/workspace/outputs/Private.txt`, "Private report contents");
   await file(`${team.id}/team/workspace/drafts/connectors/secret.json`, "Not for the file browser");
   for (let i = 0; i < 105; i++) await file(`${team.id}/team/workspace/inbox/attachment-${String(i).padStart(3, "0")}.txt`, "Attachment");
-  // Web chat and WhatsApp uploads, and files that Waka sent, each sit in a folder named after a hash.
+  // Web chat and WhatsApp uploads, and files that Setall sent, each sit in a folder named after a hash.
   await file(`${team.id}/member/${member.userId}/workspace/inbox/${"3fa91c".repeat(4)}/合同 2027.pdf`, "Uploaded contract");
   await file(`${team.id}/member/${member.userId}/workspace/outputs/shared/${"9b".repeat(32)}/Forecast.xlsx`, "Sent forecast");
   const page = await visitorPage(t, member, { viewport: { width: 1280, height: 800 } });
   await page.goto("/files");
   await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
-  await page.getByRole("link", { name: "Made by Waka", exact: true }).click();
+  await page.getByRole("link", { name: "Made by Setall", exact: true }).click();
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   const report = page.getByRole("link", { name: "报价 #1.txt", exact: true });
   await report.waitFor();
@@ -37,7 +37,7 @@ test("files: team and private downloads, pagination and Chinese phone layout", a
   await page.goBack();
   await page.getByRole("link", { name: "Reports", exact: true }).waitFor();
   await page.goBack();
-  await page.getByText("Attachments sent to Waka in chat.").waitFor();
+  await page.getByText("Attachments sent to Setall in chat.").waitFor();
   t.assert.equal(new URL(page.url()).search, "");
   await page.goto("/files?path=outputs%2FReports");
   await report.waitFor();
@@ -61,7 +61,7 @@ test("files: team and private downloads, pagination and Chinese phone layout", a
   t.assert.ok(await (await refused).failure());
   await file(teamKey, "Team report contents");
   await page.getByRole("tab", { name: "Only you", exact: true }).click();
-  await page.getByRole("link", { name: "Made by Waka", exact: true }).click();
+  await page.getByRole("link", { name: "Made by Setall", exact: true }).click();
   await download(page, "Private.txt", "Private report contents");
   await page.getByRole("link", { name: "shared", exact: true }).click();
   await download(page, "Forecast.xlsx", "Sent forecast");
@@ -108,7 +108,7 @@ test("files: team and private downloads, pagination and Chinese phone layout", a
   const optedOut = await visitorPage(t, member);
   await optedOut.addInitScript(() => localStorage.setItem("__ph_opt_in_out_phc_e2e", "0"));
   await optedOut.goto("/files");
-  await optedOut.getByRole("link", { name: "Made by Waka", exact: true }).click();
+  await optedOut.getByRole("link", { name: "Made by Setall", exact: true }).click();
   await optedOut.getByRole("link", { name: "Reports", exact: true }).click();
   await download(optedOut, "报价 #1.txt", "Team report contents");
   await optedOut.goto("/pages");
@@ -117,7 +117,7 @@ test("files: team and private downloads, pagination and Chinese phone layout", a
   const other = await t.team(member, "Other Files Team");
   await file(`${other.id}/team/workspace/outputs/Other.txt`, "Other team contents");
   await page.goto("/files");
-  await page.getByRole("link", { name: "Made by Waka", exact: true }).click();
+  await page.getByRole("link", { name: "Made by Setall", exact: true }).click();
   await download(page, "Other.txt", "Other team contents");
   await t.waitFor(() => t.posthog.events.some(event => event.event === "waka_result_action" && event.properties.surface === "files" && event.properties.org_id === other.id && event.properties.$groups.team === other.id), { message: "download belongs to the newly selected team" });
   // Read-only workbench smoke check after adding the navigation entry.
@@ -143,7 +143,7 @@ test("files: team and private downloads, pagination and Chinese phone layout", a
   try {
     const unconfigured = await t.page(member, { viewport: { width: 1280, height: 800 } });
     await unconfigured.goto(noStorage.url + "/files");
-    await unconfigured.getByText("This installation has no workspace storage. Ask your deployment admin to enable it, then ask Waka to save a file.", { exact: true }).waitFor();
+    await unconfigured.getByText("This installation has no workspace storage. Ask your deployment admin to enable it, then ask Setall to save a file.", { exact: true }).waitFor();
     await capture(unconfigured, "files-no-storage", "Without configured storage, the page explains who can enable it and how files are saved.");
     t.assert.deepEqual(unconfigured.errors, []);
   } finally {

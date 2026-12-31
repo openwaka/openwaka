@@ -113,7 +113,7 @@ const STATUS_MEANING: Record<string, string> = {
 };
 export const isPaid = (charge: Pick<AsaasCharge, "status" | "deleted">) => charge.status === "RECEIVED" && !charge.deleted;
 export const statusMeaning = (charge: Pick<AsaasCharge, "status" | "deleted">) =>
-  charge.deleted ? "Cancelled. It can no longer be paid." : STATUS_MEANING[charge.status] ?? "Waka does not know this status. Do not call it paid.";
+  charge.deleted ? "Cancelled. It can no longer be paid." : STATUS_MEANING[charge.status] ?? "Setall does not know this status. Do not call it paid.";
 export const canCancel = (charge: AsaasCharge) =>
   !charge.deleted && charge.billingType === "PIX" && (charge.status === "PENDING" || charge.status === "OVERDUE");
 

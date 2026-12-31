@@ -63,7 +63,7 @@ test("web: a member connects their own bank, reads it in chat, signs in again an
     const said = lastUserText(prompt);
     res.setHeader("content-type", "text/event-stream");
     const turn = TURNS.find((item) => said.includes(item.said));
-    if (!turn) return void res.end(reply("intro", "Hi, I'm Waka."));
+    if (!turn) return void res.end(reply("intro", "Hi, I'm Setall."));
     const first = toolResult(prompt, turn.id), retried = `${turn.id}-retry`;
     // An expired sign-in is an error that asks for one more call, which sends the link.
     if (first?.includes("Retry once") && !toolResult(prompt, retried)) return void res.end(toolCall(retried, turn.tool, turn.input));
@@ -94,9 +94,9 @@ test("web: a member connects their own bank, reads it in chat, signs in again an
     });
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
-    await replies.filter({ hasText: "Hi, I'm Waka." }).waitFor({ timeout: 90_000 });
+    await replies.filter({ hasText: "Hi, I'm Setall." }).waitFor({ timeout: 90_000 });
     const ask = async (text) => {
-      const input = page.getByRole("textbox", { name: "Message Waka" });
+      const input = page.getByRole("textbox", { name: "Message Setall" });
       await input.fill(text);
       await input.press("Enter");
     };
@@ -115,7 +115,7 @@ test("web: a member connects their own bank, reads it in chat, signs in again an
     await connect.getByLabel("Account name").waitFor({ timeout: 30_000 });
     await connect.getByText(NOTICE).waitFor();
     t.assert.equal(plaid.calls.length, 0, "nothing reaches Plaid before the person continues");
-    await t.screenshot(connect, "bank-connect", { caption: "Before the bank's page opens, Waka says that it only reads, and that bank data goes to the AI model provider when someone asks." });
+    await t.screenshot(connect, "bank-connect", { caption: "Before the bank's page opens, Setall says that it only reads, and that bank data goes to the AI model provider when someone asks." });
     await connect.getByLabel("Account name").fill("My bank");
     await connect.getByRole("button", { name: "Continue to Plaid" }).click();
     await connect.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
@@ -130,7 +130,7 @@ test("web: a member connects their own bank, reads it in chat, signs in again an
     await ask("What did I spend in December?");
     await replies.filter({ hasText: "still pending: $25.50" }).waitFor({ timeout: 60_000 });
     t.assert.equal(await page.locator('[data-slot="chat-approval-choices"]').count(), 0);
-    await t.screenshot(page, "bank-answers", { caption: "Waka answers from the connected bank: a balance, and a payment that is still pending." });
+    await t.screenshot(page, "bank-answers", { caption: "Setall answers from the connected bank: a balance, and a payment that is still pending." });
 
     // 3. The bank wants the person to sign in again: the same page and notice, and the same connection afterwards.
     const [itemId] = plaid.items.keys();

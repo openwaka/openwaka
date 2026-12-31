@@ -12,7 +12,7 @@ it("verifies a whole signed message for exactly one matching From, with bounded 
   const resolver = new Resolver();
   mock.method(resolver, "resolveTxt", async () => [["v=DKIM1; k=rsa; p=" + key]]);
   const from = "member@example.org";
-  const message = `From: Member <${from}>\r\nTo: waka@example.com\r\nSubject: Request\r\n\r\nHello Waka\r\n`;
+  const message = `From: Member <${from}>\r\nTo: waka@example.com\r\nSubject: Request\r\n\r\nHello Setall\r\n`;
   async function sign(overrides = {}, content = message) {
     const { signatures } = await dkimSign(content, { signatureData: [{
       signingDomain: "example.org", selector: "test", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }), ...overrides,

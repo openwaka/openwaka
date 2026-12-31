@@ -40,7 +40,7 @@ type Input = z.output<typeof inputSchema>;
 
 const tool = defineWorkflowTool({
   availableInSubagents: false,
-  description: "Send the user's answer back to the teammate who asked them a question through Waka. Use it only for a question that a background note here lists. "
+  description: "Send the user's answer back to the teammate who asked them a question through Setall. Use it only for a question that a background note here lists. "
     + "When it needs approval, the user sees the exact message and chooses between the original thread and a private message, so do not ask first. Follow `next` in the result.",
   inputSchema,
   execute: answerQuestion,

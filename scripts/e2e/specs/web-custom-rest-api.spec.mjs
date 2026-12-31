@@ -26,7 +26,7 @@ test("web: create and manage team REST APIs, redeem a private link and check mob
   await field("Base URL").fill("https://example.com/orders/v1");
   for (const name of ["POST", "PATCH", "DELETE"]) await field(name).check();
   await field("API token").fill(secret);
-  await t.screenshot(page, "create", { caption: "An admin chooses the order service and the four methods Waka can use." });
+  await t.screenshot(page, "create", { caption: "An admin chooses the order service and the four methods Setall can use." });
   await button("Save", dialog).click();
   await page.waitForURL("**/connector/api/*", { timeout: 45000 });
   const detail = new URL(page.url()).pathname;
@@ -146,7 +146,7 @@ async function createFromChat(t, admin, team, page, other) {
     await chat.goto(web.url + "/chat");
     await chat.getByText("Ready to help.").waitFor({ timeout: 60000 });
     const send = async text => {
-      const input = chat.getByRole("textbox", { name: "Message Waka" });
+      const input = chat.getByRole("textbox", { name: "Message Setall" });
       await input.fill(text);
       await input.press("Enter");
     };

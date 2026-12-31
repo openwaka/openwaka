@@ -113,7 +113,7 @@ describe("notice emails", () => {
       if (fail) { fail = false; throw new Error("boom"); }
       sent.push(message);
     });
-    assert.deepEqual(sent.map((m) => [m.to, m.subject]), [["second@example.org", "Willkommen bei Waka"]]);
+    assert.deepEqual(sent.map((m) => [m.to, m.subject]), [["second@example.org", "Willkommen bei Setall"]]);
     await sendNotice({ email: "a@example.org" }, { kind: "welcome" }, null);
   });
 
@@ -176,8 +176,8 @@ describe("notice recipients", () => {
     await notifyConnectorExpired(await connect(null));
     await notifyTeamAdmins(organizationId, (team) => ({ kind: "joined_by_link", organizationId, team, member: "Bo" }));
     assert.deepEqual(sent, [
-      `Reconnect Gmail in Waka -> ${people.owner!.email}`,
-      `Reconnect Gmail in Waka -> ${people.admin!.email}`,
+      `Reconnect Gmail in Setall -> ${people.owner!.email}`,
+      `Reconnect Gmail in Setall -> ${people.admin!.email}`,
       `Bo joined Tea -> ${people.admin!.email}`,
     ]);
     assert.deepEqual(links, ["/connector/gmail", "/connector/gmail", "/members"].map(path => `https://waka.example${path}?org=${organizationId}`));
@@ -241,8 +241,8 @@ describe("expired account notices", () => {
     const { id } = await connect(people.owner.memberId);
     await notifyConnectorExpired(id);
     assert.deepEqual(dms, [{ channel: "DUOWNER", text: [
-      "**Reconnect Googledrive in Waka**",
-      "The sign-in for Googledrive (Work) in Tea expired, so Waka cannot use it until it is reconnected. Automations that need it will fail until then. Ones started by its events stay paused until someone resumes them.",
+      "**Reconnect Googledrive in Setall**",
+      "The sign-in for Googledrive (Work) in Tea expired, so Setall cannot use it until it is reconnected. Automations that need it will fail until then. Ones started by its events stay paused until someone resumes them.",
       `[Reconnect](https://waka.example/connector/googledrive?org=${organizationId})`,
     ].join("\n\n") }]);
     await db.insert(tables.connectionMemberAccess).values({ connectionId: id, organizationId, memberId: people.mate.memberId });
@@ -354,11 +354,11 @@ describe("unpaid renewal reminders", () => {
       return Response.json({ id: "email" });
     });
     assert.equal(await remindUnpaidRenewals(now), 1);
-    assert.deepEqual(subjects, [[due, "Your Waka plan payment is still due"]]);
+    assert.deepEqual(subjects, [[due, "Your Setall plan payment is still due"]]);
     // A run that starts a few minutes late covers the same window, so the next day's run does not repeat it.
     subjects.length = 0;
     await make("On the edge", 48.05);
     assert.equal(await remindUnpaidRenewals(new Date("2026-12-16T09:05:00Z")), 1);
-    assert.deepEqual(subjects, [[due, "Your Waka plan payment is still due"]]);
+    assert.deepEqual(subjects, [[due, "Your Setall plan payment is still due"]]);
   });
 });

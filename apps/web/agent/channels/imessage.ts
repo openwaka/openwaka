@@ -73,7 +73,7 @@ async function createBridge(settings: ImessageSettings) {
     keyPrefix: provider.keyPrefix,
   });
   const bridge = chatSdkChannel({
-    userName: "Waka",
+    userName: "Setall",
     adapters: { [provider.adapterName]: connection.adapter },
     state,
     routes: { [provider.adapterName]: "/eve/v1/imessage" },
@@ -243,7 +243,7 @@ export async function deliverImessageFile(threadId: unknown, file: FileUpload, a
 type ImessageChannel = Bridge["channel"];
 type ChannelState = ImessageChannel["routes"][number] extends import("eve/channels").RouteDefinition<infer State> ? State : never;
 const template = chatSdkChannel({
-  userName: "Waka",
+  userName: "Setall",
   adapters: {},
   state: createPostgresState({ client: db.$client, autoCreateSchema: false }),
   turnPolicy: "steer",

@@ -72,7 +72,7 @@ test("Slack setup and settings share the public channel picker, with explicit ex
     await search.fill("");
     await box("#design").check();
     await shot(t, page, "slack-picker", "Choose internal public channels after Slack approval. Shared channels need an explicit selection.");
-    await dialog.getByRole("button", { name: "Add Waka to 2 channels" }).click();
+    await dialog.getByRole("button", { name: "Add Setall to 2 channels" }).click();
     await dialog.waitFor({ state: "hidden" });
     t.assert.deepEqual(joins.sort(), ["CJOIN1", "CJOIN2"]);
     await page.getByRole("region", { name: "Slack", exact: true }).getByRole("link", { name: "Manage", exact: true }).click();
@@ -81,7 +81,7 @@ test("Slack setup and settings share the public channel picker, with explicit ex
     t.assert.ok(await box("#launch").isDisabled());
     legacy = true;
     await box("#sales").check();
-    await dialog.getByRole("button", { name: "Add Waka to 1 channel" }).click();
+    await dialog.getByRole("button", { name: "Add Setall to 1 channel" }).click();
     await dialog.getByRole("link", { name: /Reconnect Slack/ }).waitFor();
     await dialog.getByText("/invite @Setall", { exact: true }).waitFor();
     await page.locator("[data-sonner-toast]").first().waitFor({ state: "hidden" });
@@ -154,7 +154,7 @@ test("Web composer steers a live Eve turn, drains the queue once, preserves Stop
     }, { cleanEnv: true });
     const page = await visitorPage(t, owner);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     const stop = page.getByRole("button", { name: "Stop", exact: true });
     const tray = page.getByRole("region", { name: "Messages to send after this reply" });

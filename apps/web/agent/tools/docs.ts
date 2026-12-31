@@ -112,7 +112,7 @@ const publishInputSchema = z
     markdownPath: z.string().trim().min(1).max(1000).optional(),
     docId: z.string().trim().min(1).max(128).optional(),
     expectedVersion: z.number().int().positive().optional(),
-    data: docDataSchema.optional().describe("Live data for an html page: up to 10 reads that Waka repeats every refreshMinutes (default 60) while people look at it."),
+    data: docDataSchema.optional().describe("Live data for an html page: up to 10 reads that Setall repeats every refreshMinutes (default 60) while people look at it."),
     attachments: z
       .array(z.object({
         path: z.string().trim().min(1).max(1000).describe("Workspace path of the file."),
@@ -945,7 +945,7 @@ export function publishDocTool(
           format: result.version.sourceFormat,
           visibility: result.doc.visibility,
           ...(readers && { sharing: "Shared with the people currently in this goal and workspace admins." +
-            (args.visibility === "team" ? " To share with the whole team, the Doc creator or an admin can ask Waka in a direct chat to share this Doc with the team and approve the change." : "") }),
+            (args.visibility === "team" ? " To share with the whole team, the Doc creator or an admin can ask Setall in a direct chat to share this Doc with the team and approve the change." : "") }),
           ...(result.doc.visibility === "team" && needsChatFiles ? { requesterCannotOpenTeamDoc: true } : {}),
           attachments: attachments.map((item) => ({ name: posix.basename(item.path), size: item.bytes.byteLength })),
           ...(warnings.length ? { warnings } : {}),
@@ -1091,7 +1091,7 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
   const teamBroad = turnOff || action === "make_public" || action === "share_team";
   // Changing named readers or narrowing to private names people on the card and result, so keep it in a direct chat.
   if (actor.teamOnly && !teamBroad) {
-    throw new Error(movedToPrivate("Who can open a Doc is only changed in a direct chat with Waka or with Share on its page. Nothing changed.",
+    throw new Error(movedToPrivate("Who can open a Doc is only changed in a direct chat with Setall or with Share on its page. Nothing changed.",
       await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
   }
   let read;
@@ -1099,7 +1099,7 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
     read = await readDoc({ ...actor, docId });
   } catch (error) {
     if (actor.teamOnly && error instanceof DocError && error.code === "not_found" && (action === "share_team" || action === "make_public")) {
-      throw new Error(movedToPrivate("No team Doc with this ID was found here. If it is restricted to specific people, change who can open it in a direct chat with Waka or with Share on its page. Nothing changed.",
+      throw new Error(movedToPrivate("No team Doc with this ID was found here. If it is restricted to specific people, change who can open it in a direct chat with Setall or with Share on its page. Nothing changed.",
         await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
     }
     throw error;
@@ -1140,7 +1140,7 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
   const sourceAccounts = sources.length ? await docDataAccounts(sources) : [];
   if (sourceAccounts.some(({ personal }, index) => personal && sources[index]!.memberId !== memberId)) throw new DocError("data_owner_required");
   if (actor.teamOnly && sourceAccounts.some(({ personal }) => personal)) {
-    throw new Error(movedToPrivate("This Doc uses a personal live data source, so making it public is confirmed in a direct chat with Waka or with Share on its page. Nothing changed.",
+    throw new Error(movedToPrivate("This Doc uses a personal live data source, so making it public is confirmed in a direct chat with Setall or with Share on its page. Nothing changed.",
       await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
   }
   const confirmData = sources.length ? await docDataConfirmation(currentVersionId, sources, visibility, after) : undefined;

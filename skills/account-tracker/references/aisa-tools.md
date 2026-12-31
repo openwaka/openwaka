@@ -91,7 +91,7 @@ Every JSON object below is **one entry inside the `calls` array** (no other keys
 - Returns `data.aweme_list[]` with `aweme_id`, `desc`, `create_time` (epoch seconds), `statistics` (`digg_count`, `comment_count`, `share_count`, `collect_count`; `play_count` is 0), `is_top`, `author.sec_uid`. If the latest videos are missing, retry once with `"channel": "lite"`.
 
 ## Output Handling
-Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass every Stage 1 and Stage 2 path to `scripts/tracker.py digest`, which accepts both Waka's saved `aisa_run` files and `aisa call --json` output and sums the actual spend from them.
+Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass every Stage 1 and Stage 2 path to `scripts/tracker.py digest`, which accepts both Setall's saved `aisa_run` files and `aisa call --json` output and sums the actual spend from them.
 
 ## Fallback Rule
 If a pinned tool returns `invalid_arguments`, call `aisa_get_schema()` on that exact name once, re-quote and re-run. If a platform has no working tool, mark its accounts **Not checked**.

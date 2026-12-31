@@ -16,19 +16,19 @@ test("web: the Docs index shows the groups as cards and ⌘K search finds an art
   const page = await t.page(null);
   const response = await page.goto("/docs");
   t.assert.equal(response.status(), 200);
-  await page.getByRole("heading", { level: 1, name: "Waka documentation" }).waitFor({ timeout: 60_000 });
-  t.assert.equal(await page.title(), "Waka Docs");
+  await page.getByRole("heading", { level: 1, name: "Setall documentation" }).waitFor({ timeout: 60_000 });
+  t.assert.equal(await page.title(), "Setall Docs");
   t.assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), `${new URL(t.base).origin}/docs`);
   t.assert.equal(await page.locator('link[hreflang="zh-Hans"]').getAttribute("href"), `${new URL(t.base).origin}/zh/docs`);
   t.assert.equal(await page.locator('link[hreflang="pt-BR"]').getAttribute("href"), `${new URL(t.base).origin}/pt-br/docs`);
 
   const groups = await page.locator("#nd-page section h2").allTextContents();
   t.assert.deepEqual(groups.slice(0, 3), ["Getting started", "Chat apps", "Capabilities"]);
-  t.assert.deepEqual((await page.locator("#nd-page section").first().locator("[data-card] h3").allTextContents()).slice(0, 2), ["What Waka is", "Getting started"], "what Waka is comes first");
+  t.assert.deepEqual((await page.locator("#nd-page section").first().locator("[data-card] h3").allTextContents()).slice(0, 2), ["What Setall is", "Getting started"], "what Setall is comes first");
   t.assert.ok(!groups.includes("Boundaries"), "a group without published articles is left out");
-  t.assert.equal(await page.getByRole("link", { name: /What Waka does not do/ }).count(), 0, "internal articles are not listed");
+  t.assert.equal(await page.getByRole("link", { name: /What Setall does not do/ }).count(), 0, "internal articles are not listed");
   for (const description of await page.locator("#nd-page [data-card] p").allTextContents()) t.assert.ok(description.length <= 91, description);
-  t.assert.deepEqual(await page.locator("#nd-sidebar a[href^='/docs/']").first().textContent(), "What Waka is", "the sidebar starts with what Waka is");
+  t.assert.deepEqual(await page.locator("#nd-sidebar a[href^='/docs/']").first().textContent(), "What Setall is", "the sidebar starts with what Setall is");
   // The top bar is translucent, so compare the color it is painted with.
   const paint = (selector) => page.locator(selector).first().evaluate((el) => {
     const context = document.createElement("canvas").getContext("2d");
@@ -58,7 +58,7 @@ test("web: a Docs article has its sidebar, table of contents, prev/next and Copy
   await page.locator("#nd-page [data-card]").filter({ hasText: ARTICLE.title }).click();
   await page.waitForURL(`**/docs/${ARTICLE.id}`);
   await page.getByRole("heading", { level: 1, name: ARTICLE.title }).waitFor({ timeout: 60_000 });
-  t.assert.equal(await page.title(), `${ARTICLE.title} · Waka Docs`);
+  t.assert.equal(await page.title(), `${ARTICLE.title} · Setall Docs`);
   t.assert.equal(await page.locator('#nd-sidebar a[aria-current="page"]').textContent(), ARTICLE.title, "the sidebar marks the current article");
   t.assert.equal((await page.locator("#nd-page > div").first().textContent()).trim(), ARTICLE.group, "the breadcrumb names the group");
 
@@ -126,7 +126,7 @@ test("web: the Docs serve Markdown and llms.txt, and 404 what is not published",
   const llms = await page.request.get(`${t.base}/llms.txt`);
   t.assert.equal(llms.status(), 200);
   const index = await llms.text();
-  t.assert.ok(index.startsWith("# Waka\n\n> "), index.slice(0, 40));
+  t.assert.ok(index.startsWith("# Setall\n\n> "), index.slice(0, 40));
   t.assert.match(index, new RegExp(`\\n## ${ARTICLE.group}\\n`));
   t.assert.ok(index.includes(`- [${ARTICLE.title}](${origin}/docs/${ARTICLE.id}.md): `));
   t.assert.ok(!index.includes("unsupported-and-boundaries"), "internal articles are not listed");
@@ -183,9 +183,9 @@ test("web: the Docs in Chinese and Portuguese, with search and the language swit
   const zhTitle = translatedTitle("zh", ARTICLE.id);
   const response = await page.goto("/zh/docs");
   t.assert.equal(response.status(), 200);
-  await page.getByRole("heading", { level: 1, name: "Waka 使用文档" }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: "Setall 使用文档" }).waitFor({ timeout: 60_000 });
   t.assert.equal(await page.locator("html").getAttribute("lang"), "zh-Hans");
-  t.assert.equal(await page.title(), "Waka 文档");
+  t.assert.equal(await page.title(), "Setall 文档");
   t.assert.deepEqual((await page.locator("#nd-page section h2").allTextContents()).slice(0, 2), ["入门", "聊天应用"]);
   t.assert.equal(await page.locator("#nd-sidebar a[href^='/zh/docs/']").count(), await page.locator("#nd-page [data-card]").count(), "the sidebar links stay in Chinese");
   t.assert.equal(await page.locator("#nd-sidebar a[href^='/docs/']").count(), 0);

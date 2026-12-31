@@ -117,7 +117,7 @@ test("connects a bank for one person, keeps the token sealed and shows it to nob
   assert.match(started.authorizationUrl, /^https:\/\/secure\.plaid\.com\/hl\//);
   const { body } = plaid.calls.find(({ path }) => path === "/link/token/create")!;
   assert.deepEqual(body, {
-    client_name: "Waka", language: "en", country_codes: ["US"], user: { client_user_id: member.memberId }, products: ["transactions"],
+    client_name: "Setall", language: "en", country_codes: ["US"], user: { client_user_id: member.memberId }, products: ["transactions"],
     transactions: { days_requested: 730 }, hosted_link: { completion_redirect_uri: "http://localhost:3000/connector/callback" },
   });
   assert.deepEqual((await page()).accounts, [], "nothing is listed before the bank's page is finished");
@@ -137,7 +137,7 @@ test("connects a bank for one person, keeps the token sealed and shows it to nob
   assert.equal(lines.filter((line) => line.includes("waka.billing.plaid_unreconciled") && line.includes("item_connected")).length, 1);
 });
 
-test("reads accounts, balances and transactions with only the fields Waka names", async (t) => {
+test("reads accounts, balances and transactions with only the fields Setall names", async (t) => {
   const { plaid, connect, run, lines } = await setup(t);
   await connect();
   const accounts = await run("plaid.list_accounts");

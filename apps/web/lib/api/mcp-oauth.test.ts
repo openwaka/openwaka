@@ -150,7 +150,7 @@ describe("mcp oauth", () => {
     const doc = mcpClientMetadata("https://openwaka.com");
     assert.deepEqual(doc, {
       client_id: "https://openwaka.com/oauth/mcp-client",
-      client_name: "Waka",
+      client_name: "Setall",
       client_uri: "https://openwaka.com",
       logo_uri: "https://openwaka.com/apple-icon.png",
       redirect_uris: ["https://openwaka.com/api/mcp-oauth/callback"],

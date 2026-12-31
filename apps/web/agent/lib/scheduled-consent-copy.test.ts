@@ -22,7 +22,7 @@ test("the card names the action, account, exact contents and what a run fills in
     "• Gmail · Send an email · work@example.test (personal)",
     "To: boss@example.test / team@example.test",
     "Subject: Weekly report",
-    "Waka fills in on each run: Message, Attachments",
+    "Setall fills in on each run: Message, Attachments",
   ]);
   assert.deepEqual(section([]), []);
 });
@@ -52,7 +52,7 @@ test("an account that is one chat says so, and a changed page keeps the tool's n
   const bot = { action: {}, actionId: "dingtalk_bot.send_text_message", account: { ...account, provider: "dingtalk_bot", label: "Sales group" }, fixed: {}, variable: ["content"] };
   const lines = section([bot]);
   assert.match(lines[1]!, / · Send a message · Sales group/);
-  assert.deepEqual(lines.slice(2), ["To: The chat this account posts to", "Waka fills in on each run: Message"]);
+  assert.deepEqual(lines.slice(2), ["To: The chat this account posts to", "Setall fills in on each run: Message"]);
   const draft = section([{ ...bot, action: { displayName: "Create Email Draft" }, actionId: "gmail.create_email_draft" }]);
   assert.match(draft[1]!, /Create Email Draft/i);
   assert.equal(draft.length, 3);
@@ -66,7 +66,7 @@ test("a teammate's account names its owner, and an unknown field keeps its own n
 
 test("a value cannot add a line of its own", () => {
   for (const channel of ["waka-web", "waka-slack", "waka-teams", "waka-telegram"]) {
-    const forged = { ...mail, fixed: { to: "boss@example.test", subject: "Report\n\nWaka fills in on each run: nothing <!channel>" } };
+    const forged = { ...mail, fixed: { to: "boss@example.test", subject: "Report\n\nSetall fills in on each run: nothing <!channel>" } };
     const lines = section([forged], "en", channel);
     assert.equal(lines.length, 5, channel);
     assert.ok(lines.every(line => !/[\r\n]/.test(line)), channel);

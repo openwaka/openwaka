@@ -6,7 +6,7 @@ summary: Veja quais tarefas precisam de atenção e decida se quer mantê-las, a
 
 ## O que faz
 
-A cada sete dias, a Waka verifica as automações recorrentes. Só após cinco falhas de entrega seguidas por destino inválido, conta desconectada ou acesso revogado você recebe um resumo privado por equipe com as entregas, as causas e as sugestões de correção para até cinco tarefas.
+A cada sete dias, a Setall verifica as automações recorrentes. Só após cinco falhas de entrega seguidas por destino inválido, conta desconectada ou acesso revogado você recebe um resumo privado por equipe com as entregas, as causas e as sugestões de correção para até cinco tarefas.
 
 ## Disponibilidade e pré-requisitos
 

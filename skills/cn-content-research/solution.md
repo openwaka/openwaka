@@ -9,7 +9,7 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Chinese Social Media Research
-- tagline: See how people discuss your topic on Xiaohongshu, WeChat, Zhihu, Weibo and Bilibili. Waka summarizes this week’s leading posts and comments.
+- tagline: See how people discuss your topic on Xiaohongshu, WeChat, Zhihu, Weibo and Bilibili. Setall summarizes this week’s leading posts and comments.
 - blurb: Explore discussions on Chinese social platforms.
 - deliverable: A roundup of themes, posts and accounts by platform
 - cover: /solutions/cn-content-research/cover.png
@@ -30,14 +30,14 @@ Brands, agencies and founders selling into China open Xiaohongshu, WeChat, Zhihu
 
 ### How it works
 #### From one topic to a clear read in one message
-1. **Name the topic**: Tell Waka the keyword, which apps, how far back and an optional budget.
-2. **Keep the cost in check**: Waka prices the lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
-3. **Search, rank and read the comments**: Waka searches each app, keeps posts inside your window, ranks them within each app and reads the comments under the top few.
+1. **Name the topic**: Tell Setall the keyword, which apps, how far back and an optional budget.
+2. **Keep the cost in check**: Setall prices the lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
+3. **Search, rank and read the comments**: Setall searches each app, keeps posts inside your window, ranks them within each app and reads the comments under the top few.
 4. **Get the read, then make it weekly**: Themes, the accounts behind them and what to do next arrive in chat with a spreadsheet of every post, and you can turn it into a Monday pulse.
 
 ### What you get
 #### What a week of camping talk looked like on Chinese apps
-Here is a real run from December 8, 2026: how people talked about camping (露营) on Xiaohongshu, WeChat, Zhihu, Weibo and Bilibili from December 1 to 8. Waka reviewed 98 posts and 60 comments for $0.045 in data lookups (model usage not included).
+Here is a real run from December 8, 2026: how people talked about camping (露营) on Xiaohongshu, WeChat, Zhihu, Weibo and Bilibili from December 1 to 8. Setall reviewed 98 posts and 60 comments for $0.045 in data lookups (model usage not included).
 
 | Theme | What the posts showed | Where |
 | --- | --- | --- |
@@ -56,25 +56,25 @@ Here is a real run from December 8, 2026: how people talked about camping (露�
 
 ### FAQ
 - **Do I need accounts on these apps?**
-  No. Waka reads public posts through its built-in AIsa data tools, so there is nothing to sign in to. Lookups are priced before they run, and larger batches wait for your approval.
+  No. Setall reads public posts through its built-in AIsa data tools, so there is nothing to sign in to. Lookups are priced before they run, and larger batches wait for your approval.
 - **Which apps does it cover?**
   Xiaohongshu, WeChat official-account articles, Zhihu, Weibo and Bilibili. WeChat shows reads but not likes, so WeChat articles are ranked by reads. Douyin search is not available yet.
 - **How is this different from Social Trend Radar?**
   Social Trend Radar reads trending lists and X, Reddit and TikTok to see what is big overall. This one searches your exact topic on Chinese apps, reads the comments under the top posts and shows the accounts behind them.
 - **Can it run every week?**
-  Yes. Waka saves it as a scheduled task after you approve, and each run covers the seven days before it. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
+  Yes. Setall saves it as a scheduled task after you approve, and each run covers the seven days before it. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
 - **Does it measure sentiment or reach?**
   No. It counts posts and their likes, saves, comments, shares, reads and plays as each app returns them. It does not estimate follower reach or score sentiment.
 
 ### CTA
-- label: Try it in OpenWaka
+- label: Try it in Setall
 - heading: Know how China talks about your topic before you plan the next campaign
-- body: Open Waka chat with /cn-content-research and the camping example prefilled, or swap in your own topic, apps and time window.
+- body: Open Setall chat with /cn-content-research and the camping example prefilled, or swap in your own topic, apps and time window.
 
 ## zh
 
 - title: 中文平台内容调研
-- tagline: 围绕你关心的话题，Waka 会梳理小红书、公众号、知乎、微博和 B 站本周的热门内容和评论，找出主要观点和活跃账号。
+- tagline: 围绕你关心的话题，Setall 会梳理小红书、公众号、知乎、微博和 B 站本周的热门内容和评论，找出主要观点和活跃账号。
 - blurb: 了解各平台的热门内容和评论
 - deliverable: 中文社交平台热门话题简报
 - cover: /solutions/cn-content-research/cover.png
@@ -95,14 +95,14 @@ Here is a real run from December 8, 2026: how people talked about camping (露�
 
 ### How it works
 #### 一句话，从话题到一份速读
-1. **说清话题**：告诉 Waka 关键词、看哪些平台、往回看多久，以及预算上限（可选）。
-2. **费用心里有数**：Waka 先给数据查询报价再运行，这一轮累计超过 $0.30 时，会在聊天里等你点头。
+1. **说清话题**：告诉 Setall 关键词、看哪些平台、往回看多久，以及预算上限（可选）。
+2. **费用心里有数**：Setall 先给数据查询报价再运行，这一轮累计超过 $0.30 时，会在聊天里等你点头。
 3. **搜索、排名、看评论**：逐个平台搜索，只留时间范围内的内容，在各平台内排好名，再翻最热几条下面的评论。
 4. **拿到速读，再设成每周一次**：主题、背后的账号和下一步建议直接发到聊天里，附一张列出每条内容的表格；也可以设成每周一自动发。
 
 ### What you get
 #### 一周的露营讨论长什么样
-下面是 2026 年 12 月 8 日的一次真实运行：看 12 月 1 日到 8 日小红书、公众号、知乎、微博和 B 站上大家怎么聊露营。Waka 看了 98 条内容和 60 条评论，数据查询花费 $0.045（不含模型用量）。
+下面是 2026 年 12 月 8 日的一次真实运行：看 12 月 1 日到 8 日小红书、公众号、知乎、微博和 B 站上大家怎么聊露营。Setall 看了 98 条内容和 60 条评论，数据查询花费 $0.045（不含模型用量）。
 
 | 主题 | 内容里看到了什么 | 在哪看 |
 | --- | --- | --- |
@@ -121,25 +121,25 @@ Here is a real run from December 8, 2026: how people talked about camping (露�
 
 ### FAQ
 - **需要登录这些平台的账号吗？**
-  不需要。Waka 通过内置的 AIsa 数据工具读取公开内容，不用登录任何账号。查询运行前都会先报价，金额较大的批次要你确认后才跑。
+  不需要。Setall 通过内置的 AIsa 数据工具读取公开内容，不用登录任何账号。查询运行前都会先报价，金额较大的批次要你确认后才跑。
 - **能看哪些平台？**
   小红书、微信公众号文章、知乎、微博和 B 站。公众号只返回阅读数、没有点赞，所以公众号文章按阅读排名。抖音搜索暂时还不支持。
 - **和"社媒热点雷达"有什么区别？**
   社媒热点雷达看热榜和 X、Reddit、TikTok，回答"现在什么最火"。这个是在国内平台上搜你指定的话题，翻最热内容下的评论，再告诉你是哪些账号在发。
 - **能每周自动跑吗？**
-  可以。你确认后，Waka 会存成一个定时任务，每次看运行前 7 天的内容。在 WhatsApp 上，如果距离你上一条消息超过 24 小时，结果可能要等你再发消息才会送达。
+  可以。你确认后，Setall 会存成一个定时任务，每次看运行前 7 天的内容。在 WhatsApp 上，如果距离你上一条消息超过 24 小时，结果可能要等你再发消息才会送达。
 - **会做情绪分析或估算触达吗？**
   不会。只统计各平台返回的点赞、收藏、评论、转发、阅读和播放。不估算粉丝触达，也不打情绪分。
 
 ### CTA
-- label: 在 OpenWaka 中试用
+- label: 在 Setall 中试用
 - heading: 做下一波投放之前，先看看国内平台怎么聊你的话题
-- body: 打开 Waka 对话，自动带上 /cn-content-research 和露营的示例，换成你自己的话题、平台和时间范围就能开跑。
+- body: 打开 Setall 对话，自动带上 /cn-content-research 和露营的示例，换成你自己的话题、平台和时间范围就能开跑。
 
 ## pt-BR
 
 - title: Pesquisa nas redes sociais chinesas
-- tagline: Veja como seu tema aparece no Xiaohongshu, WeChat, Zhihu, Weibo e Bilibili. A Waka resume os posts e comentários em destaque na semana.
+- tagline: Veja como seu tema aparece no Xiaohongshu, WeChat, Zhihu, Weibo e Bilibili. A Setall resume os posts e comentários em destaque na semana.
 - blurb: Acompanhe conversas nas redes sociais chinesas.
 - deliverable: Resumo de temas, publicações e perfis por rede
 - cover: /solutions/cn-content-research/cover.png
@@ -160,14 +160,14 @@ Marcas, agências e fundadores que vendem para a China abrem Xiaohongshu, WeChat
 
 ### How it works
 #### De um tema a um resumo claro em uma mensagem
-1. **Diga o tema**: Conte à Waka a palavra-chave, em quais apps, de quanto tempo atrás e, se quiser, um teto de gasto.
-2. **Custo sob controle**: A Waka cota as consultas antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
-3. **Busque, ordene e leia os comentários**: A Waka busca em cada app, mantém só os posts do período, ordena dentro de cada app e lê os comentários dos primeiros colocados.
+1. **Diga o tema**: Conte à Setall a palavra-chave, em quais apps, de quanto tempo atrás e, se quiser, um teto de gasto.
+2. **Custo sob controle**: A Setall cota as consultas antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
+3. **Busque, ordene e leia os comentários**: A Setall busca em cada app, mantém só os posts do período, ordena dentro de cada app e lê os comentários dos primeiros colocados.
 4. **Receba o resumo e deixe semanal**: Os temas, as contas por trás e o que fazer chegam no chat com uma planilha de todos os posts, e dá para transformar em resumo de toda segunda-feira.
 
 ### What you get
 #### Como foi uma semana de conversa sobre camping nos apps chineses
-Veja uma execução real de 8 de dezembro de 2026: como o pessoal falou de camping (露营) no Xiaohongshu, WeChat, Zhihu, Weibo e Bilibili entre 1º e 8 de dezembro. A Waka analisou 98 posts e 60 comentários por $0.045 em consultas de dados (sem contar o uso do modelo).
+Veja uma execução real de 8 de dezembro de 2026: como o pessoal falou de camping (露营) no Xiaohongshu, WeChat, Zhihu, Weibo e Bilibili entre 1º e 8 de dezembro. A Setall analisou 98 posts e 60 comentários por $0.045 em consultas de dados (sem contar o uso do modelo).
 
 | Tema | O que os posts mostraram | Onde |
 | --- | --- | --- |
@@ -186,25 +186,25 @@ Veja uma execução real de 8 de dezembro de 2026: como o pessoal falou de campi
 
 ### FAQ
 - **Preciso ter conta nesses apps?**
-  Não. A Waka lê posts públicos pelas ferramentas de dados AIsa integradas, sem login em nenhuma conta. As consultas são cotadas antes de rodar, e lotes maiores esperam a sua aprovação.
+  Não. A Setall lê posts públicos pelas ferramentas de dados AIsa integradas, sem login em nenhuma conta. As consultas são cotadas antes de rodar, e lotes maiores esperam a sua aprovação.
 - **Quais apps ela cobre?**
   Xiaohongshu, artigos de contas oficiais do WeChat, Zhihu, Weibo e Bilibili. O WeChat mostra leituras, mas não curtidas, então os artigos do WeChat são ordenados por leituras. A busca no Douyin ainda não está disponível.
 - **Qual a diferença para o Radar de tendências nas redes?**
   O Radar lê listas de assuntos do momento e o X, o Reddit e o TikTok para ver o que está grande no geral. Este busca o seu tema exato nos apps chineses, lê os comentários dos posts mais fortes e mostra as contas por trás deles.
 - **Dá para rodar toda semana?**
-  Sim. Depois da sua aprovação, a Waka salva como tarefa agendada, e cada execução cobre os sete dias anteriores. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode esperar até você escrever de novo.
+  Sim. Depois da sua aprovação, a Setall salva como tarefa agendada, e cada execução cobre os sete dias anteriores. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode esperar até você escrever de novo.
 - **Ela mede sentimento ou alcance?**
   Não. Conta posts e as curtidas, salvamentos, comentários, compartilhamentos, leituras e visualizações que cada app retorna. Não estima alcance de seguidores nem dá nota de sentimento.
 
 ### CTA
-- label: Testar no OpenWaka
+- label: Testar no Setall
 - heading: Saiba como a China fala do seu tema antes de planejar a próxima campanha
-- body: Abra o chat da Waka com /cn-content-research e o exemplo de camping preenchido, ou troque pelo seu tema, apps e período.
+- body: Abra o chat da Setall com /cn-content-research e o exemplo de camping preenchido, ou troque pelo seu tema, apps e período.
 
 ## de
 
 - title: Recherche in chinesischen Social-Media-Apps
-- tagline: Nennen Sie ein Thema. Waka sucht auf Xiaohongshu, WeChat, Zhihu, Weibo und Bilibili die Top-Posts der Woche, liest Kommentare und zeigt Themen und Konten.
+- tagline: Nennen Sie ein Thema. Setall sucht auf Xiaohongshu, WeChat, Zhihu, Weibo und Bilibili die Top-Posts der Woche, liest Kommentare und zeigt Themen und Konten.
 - blurb: Sehen Sie, wie chinesische Apps über Ihr Thema sprechen.
 - deliverable: Ein schneller Überblick, wie Chinas Apps über Ihr Thema sprechen
 - cover: /solutions/cn-content-research/cover.png
@@ -225,14 +225,14 @@ Marken, Agenturen und Gründer, die nach China verkaufen, öffnen Xiaohongshu, W
 
 ### How it works
 #### Von einem Thema zu einem klaren Überblick in einer Nachricht
-1. **Thema nennen**: Sagen Sie Waka das Stichwort, welche Apps, wie weit zurück und optional ein Budget.
-2. **Die Kosten im Griff behalten**: Waka nennt vor dem Lauf den Preis der Abfragen und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
-3. **Suchen, ordnen und Kommentare lesen**: Waka durchsucht jede App, behält Posts innerhalb Ihres Zeitraums, ordnet sie innerhalb jeder App und liest die Kommentare unter den besten.
+1. **Thema nennen**: Sagen Sie Setall das Stichwort, welche Apps, wie weit zurück und optional ein Budget.
+2. **Die Kosten im Griff behalten**: Setall nennt vor dem Lauf den Preis der Abfragen und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
+3. **Suchen, ordnen und Kommentare lesen**: Setall durchsucht jede App, behält Posts innerhalb Ihres Zeitraums, ordnet sie innerhalb jeder App und liest die Kommentare unter den besten.
 4. **Überblick erhalten, dann wöchentlich machen**: Themen, die Konten dahinter und die nächsten Schritte kommen im Chat an, dazu eine Tabelle mit jedem Post, und Sie können daraus einen Montags-Überblick machen.
 
 ### What you get
 #### Wie eine Woche Camping-Gespräche auf chinesischen Apps aussah
-Hier ein echter Lauf vom 8. Dezember 2026: wie vom 1. bis 8. Dezember auf Xiaohongshu, WeChat, Zhihu, Weibo und Bilibili über Camping (露营) gesprochen wurde. Waka sichtete 98 Posts und 60 Kommentare für 0,045 $ an Datenabfragen (Modellnutzung nicht eingerechnet).
+Hier ein echter Lauf vom 8. Dezember 2026: wie vom 1. bis 8. Dezember auf Xiaohongshu, WeChat, Zhihu, Weibo und Bilibili über Camping (露营) gesprochen wurde. Setall sichtete 98 Posts und 60 Kommentare für 0,045 $ an Datenabfragen (Modellnutzung nicht eingerechnet).
 
 | Thema | Was die Posts zeigten | Wo |
 | --- | --- | --- |
@@ -251,17 +251,17 @@ Hier ein echter Lauf vom 8. Dezember 2026: wie vom 1. bis 8. Dezember auf Xiaoho
 
 ### FAQ
 - **Brauche ich Konten bei diesen Apps?**
-  Nein. Waka liest öffentliche Posts über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor dem Lauf bepreist, größere Mengen warten auf Ihre Freigabe.
+  Nein. Setall liest öffentliche Posts über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor dem Lauf bepreist, größere Mengen warten auf Ihre Freigabe.
 - **Welche Apps deckt er ab?**
   Xiaohongshu, Artikel offizieller WeChat-Konten, Zhihu, Weibo und Bilibili. WeChat zeigt Aufrufe, aber keine Likes, deshalb werden WeChat-Artikel nach Aufrufen geordnet. Die Douyin-Suche ist noch nicht verfügbar.
 - **Wie unterscheidet sich das vom Social-Trend-Radar?**
   Der Social-Trend-Radar liest Trendlisten sowie X, Reddit und TikTok, um zu sehen, was insgesamt groß ist. Dieser Skill sucht Ihr genaues Thema in chinesischen Apps, liest die Kommentare unter den Top-Posts und zeigt die Konten dahinter.
 - **Kann er jede Woche laufen?**
-  Ja. Waka speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf deckt die sieben Tage davor ab. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+  Ja. Setall speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf deckt die sieben Tage davor ab. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
 - **Misst er Stimmung oder Reichweite?**
   Nein. Er zählt Posts und deren Likes, Speicherungen, Kommentare, Shares, Aufrufe und Wiedergaben so, wie jede App sie liefert. Er schätzt weder die Follower-Reichweite noch bewertet er die Stimmung.
 
 ### CTA
-- label: In OpenWaka ausprobieren
+- label: In Setall ausprobieren
 - heading: Erfahren Sie, wie China über Ihr Thema spricht, bevor Sie die nächste Kampagne planen
-- body: Öffnen Sie den Waka-Chat mit /cn-content-research und dem vorausgefüllten Camping-Beispiel, oder setzen Sie stattdessen Ihr eigenes Thema, Ihre Apps und Ihren Zeitraum ein.
+- body: Öffnen Sie den Setall-Chat mit /cn-content-research und dem vorausgefüllten Camping-Beispiel, oder setzen Sie stattdessen Ihr eigenes Thema, Ihre Apps und Ihren Zeitraum ein.

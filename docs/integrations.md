@@ -344,6 +344,8 @@ There is no team-wide setting. [`needsActionApproval`](../apps/web/agent/integra
 | `integration_connect`, `disconnect` | Requests confirmation before disconnecting an account |
 | `integration_connect`, `connect` or `reconnect` | Connects or reconnects an account when the person asks |
 
+For single actions and batches, the [execution tool](../apps/web/agent/tools/integrations.ts) warns the model that Gmail can silently replace an unverified `fromEmail` with the mailbox address. The connector exposes that address through `gmail.get_profile` but cannot list verified aliases. If the requested sender is uncertain, the model should name the fallback and ask the person to choose before requesting approval. This is guidance for the model. The connector does not validate senders.
+
 Rules enforced in code:
 
 - Accounts are resolved from the database for the current team and member; the model passes only the account name and scope, never an identifier. An account shared by a teammate has scope `personal` and a `sharedBy` name, which approval cards show as well.

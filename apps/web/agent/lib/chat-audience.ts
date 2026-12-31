@@ -8,7 +8,7 @@ import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
-import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, slackUnanswered, slackWorthRetrying, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
+import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, slackUnanswered, slackWorthRetrying, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, isSlackGuest, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
@@ -53,9 +53,8 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const verified = [botUserId];
   let reviewRecipient: SlackReviewRecipient | undefined;
   if (scheduled) {
-    // A new post in a 1:1 DM needs no channel membership. Its peer is matched to the recipient below.
-    const newPost = !threadTs && room.audience !== "direct";
-    if (newPost && (!room.isMember || room.archived || room.isGroupDm)) return unknown;
+    // Thread replies need the same live room checks as new posts. A DM is bound to its peer below.
+    if (room.audience !== "direct" && (room.archived || (room.isGroupDm ? !threadTs : !room.isMember))) return unknown;
     await requireMember(auth);
     const recipient = identity.memberId ?? attrs.scheduledRecipientMemberId;
     if (recipient === undefined && attrs.scheduledVisibility === "org") {
@@ -81,12 +80,14 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     if (linked?.id !== recipient) return unknown;
     if (attrs.goalId) {
       if (attrs.slackUserId && linked.slackUserId !== attrs.slackUserId) return unknown;
-      // Public visibility does not imply membership, even on a reply in an existing thread.
-      if (room.audience !== "direct" && (!room.isMember || room.archived || room.isGroupDm ||
-          (room.audience !== "public" && room.audience !== "private") ||
-          !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal))) return unknown;
+      if (room.audience !== "direct" && (room.isGroupDm || (room.audience !== "public" && room.audience !== "private"))) return unknown;
     }
-    if (newPost && room.audience !== "public" && !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal)) return unknown;
+    // Goals require membership even in public channels. Ordinary tasks may use a public channel.
+    if (room.audience !== "direct" && (attrs.goalId || room.audience !== "public")) {
+      // For group DMs Slack omits is_member. Check both participants in the same list.
+      const members = await slackChannelMembers(botToken, channelId, signal);
+      if (!members?.has(linked.slackUserId) || (room.isGroupDm && !members.has(botUserId))) return unknown;
+    }
     reviewRecipient = { userId: member.userId, memberId: recipient, slackUserId: linked.slackUserId };
   } else {
     const sender = attrs.slackUserId;

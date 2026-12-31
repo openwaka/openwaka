@@ -4,7 +4,7 @@ import { mkdir, readFile, realpath, symlink, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { createReminder, db, grantManualCredits, readCreditBalance, LocalDirBlobStore, sandboxSpaceMounts, tables } from "@waka/db";
+import { createReminder, db, ensureChat, grantManualCredits, readCreditBalance, LocalDirBlobStore, sandboxSpaceMounts, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 import type { SandboxRunOptions } from "eve/sandbox";
 import { z } from "zod";
@@ -230,6 +230,53 @@ test("an internal Slack room becoming external unmounts storage and saves comple
   assert.match(String(bash.path), /^\/tmp\/waka-scratch\/drafts\/bash\/[\da-f-]+\.json$/);
   assert.equal(writes.get(String(bash.path)), JSON.stringify(command));
   assert.ok(calls.every(call => !call.env?.AWS_SESSION_TOKEN));
+});
+
+test("a scheduled Slack thread verifies the current channel and recipient on every run", async t => {
+  const { orgId, userId, memberId, room, makeContext } = await slackWorkspace(t);
+  async function scheduled(channelId: string) {
+    const { teamId: slackTeamId } = makeContext(channelId).channel.metadata;
+    const threadId = channelId + ":123.456";
+    const chat = await ensureChat({ organizationId: orgId, platform: "slack", channelId: threadId, threadRootId: memberId,
+      chatType: channelId.startsWith("D") ? "p2p" : "group" });
+    const segment = { organizationId: orgId, turnId: randomUUID(), chatId: chat.id, parts: [] };
+    const scheduledSegmentId = randomUUID();
+    await db.insert(tables.message).values({ ...segment, id: segment.turnId, role: "user", createdByUserId: userId });
+    await db.insert(tables.message).values({ ...segment, id: scheduledSegmentId, role: "assistant", status: "unknown" });
+    const current = memberAuth("waka-slack", { orgId, memberId: null, userId: null }, {
+      scheduledVisibility: "org", scheduledRecipientMemberId: memberId,
+      scheduledOccurrenceId: randomUUID(), scheduledSegmentId, threadId, slackTeamId,
+    });
+    return () => chatAudience({ current });
+  }
+
+  const thread = await scheduled("CPRIVATE");
+  room.members = ["UBOT", "USENDER"];
+  assert.equal((await thread()).audience, "private");
+  room.members = ["UBOT"];
+  assert.equal((await thread()).teamAllowed, false);
+  const publicThread = await scheduled("CPUBLIC");
+  assert.equal((await publicThread()).audience, "public");
+  const group = await scheduled("GTHREAD");
+  assert.equal((await group()).teamAllowed, false);
+  room.members.push("USENDER");
+  room.joined = false;
+  assert.equal((await group()).audience, "group");
+  room.members = ["USENDER"];
+  assert.equal((await group()).teamAllowed, false);
+  room.members = ["UBOT", "USENDER"];
+  assert.equal((await thread()).teamAllowed, false);
+  room.joined = true;
+  room.archived = true;
+  assert.equal((await thread()).teamAllowed, false);
+  room.archived = false;
+  assert.equal((await thread()).teamAllowed, true);
+  room.members = [];
+  room.joined = false;
+  const direct = await scheduled("DMEMBER");
+  assert.equal((await direct()).audience, "direct");
+  room.peer = "UOTHER";
+  assert.equal((await direct()).teamAllowed, false);
 });
 
 test("Slack shows team tools and schedule guidance only to verified audiences", async t => {

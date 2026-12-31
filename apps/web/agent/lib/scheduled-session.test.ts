@@ -431,7 +431,7 @@ test("scheduled Slack memory follows the current recipient's workspace role and 
     if (String(url).endsWith("/conversations.info")) {
       const dm = body.channel.startsWith("D");
       return Response.json({ ok: true, channel: { id: body.channel, is_im: dm, user: dm ? peer : undefined,
-        is_channel: !dm, is_shared: false, is_private: false } });
+        is_channel: !dm, is_member: !dm, is_shared: false, is_private: false } });
     }
     const byEmail = String(url).endsWith("/users.lookupByEmail");
     assert.ok(byEmail || String(url).endsWith("/users.info"));
@@ -979,7 +979,7 @@ test("a Slack room's recent run outcomes follow the audience recorded by each ru
     const body = Object.fromEntries(new URLSearchParams(String(init.body)));
     if (String(url).endsWith("/conversations.info")) {
       audienceLookups++;
-      return Response.json({ ok: true, channel: { id: body.channel, is_channel: true, is_shared: shared, is_ext_shared: shared, is_private: false } });
+      return Response.json({ ok: true, channel: { id: body.channel, is_channel: true, is_member: true, is_shared: shared, is_ext_shared: shared, is_private: false } });
     }
     return Response.json({ ok: true, user: { id: "UMEMBER", team_id: slackTeamId, is_restricted: false, profile: { email } } });
   });

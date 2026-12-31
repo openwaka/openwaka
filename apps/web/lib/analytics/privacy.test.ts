@@ -249,6 +249,14 @@ test("a plugin update event never includes the review, package or its changes", 
   assert.deepEqual(productProperties("waka_plugin_request_sent", { outcome: "sent", plugin: "inventory", admins: "Bob" }), { outcome: "sent" });
 });
 
+test("reading a plugin skill records only the location, position band and response category", () => {
+  const fields = { text: "content", filename: "SKILL.md", name: "stock", directory: "store", fingerprint: "sample" };
+  const click = { catalog: "skills", entry_point: "plugin_preview", rank_band: "first" };
+  assert.deepEqual(productProperties("waka_catalog_item_opened", { ...click, ...fields }), click);
+  const response = { source_kind: "zip", outcome: "skill" };
+  assert.deepEqual(productProperties("waka_plugin_preview_finished", { ...response, ...fields }), response);
+});
+
 test("plugin link intent keeps the destination kind, never the destination or package", () => {
   const fields = { url: "https://example.org/terms", plugin: "example", filename: "setup.md" };
   for (const destination of ["privacy", "terms", "repository"]) {

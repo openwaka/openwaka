@@ -6,7 +6,9 @@ const commit = "ef".repeat(20);
 const catalog = (name) => ({
   ".claude-plugin/plugin.json": JSON.stringify({ name, version: "1.4", author: { name: "Inventory Labs" } }),
   ".mcp.json": JSON.stringify({ mcpServers: { inventory: { type: "http", url: "https://catalog.example.test/mcp" }, local: { command: "stock" } } }),
-  "skills/stock/SKILL.md": "---\nname: stock\ndescription: Check today's inventory.\n---\nCheck stock.",
+  "skills/stock/SKILL.md": "---\nname: stock\ndescription: Check today's inventory.\n---\n" +
+    "# Stock by warehouse\n\n1. Check the current quantity for each location.\n2. Flag products with fewer than **five units**.\n" +
+    "3. Include the date and time of the last count.\n\n## Suggested reorder\n\nCompare stock with recent sales.\n\nCheck stock.",
   "scripts/inventory.py": "print('sample')",
 });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
@@ -43,12 +45,37 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await upload(dialog, { "SKILL.md": catalog("stock")["skills/stock/SKILL.md"] });
     await dialog.getByRole("link", { name: "Open Skills" }).waitFor();
     await button(dialog, "Back").click();
-    await upload(dialog, catalog("inventory"));
+    const local = catalog("inventory");
+    local["skills/stock/SKILL.md"] += "\n\n![sample](https://media.example.test/photo.png) [guide](https://media.example.test/guide)";
+    const requests = [];
+    await page.route("https://media.example.test/**", route => {
+      requests.push(route.request().url());
+      return route.abort();
+    });
+    await upload(dialog, local);
     await dialog.getByText("catalog.example.test", { exact: true }).waitFor();
     await dialog.getByText("Inventory Labs", { exact: true }).waitFor();
     t.assert.equal(await dialog.getByText(/inventory\.py|SKILL\.md/).count(), 0);
     t.assert.deepEqual(await list(), []);
     await t.screenshot(page, "package-preview", { caption: "Review skills, service domains and skipped items before installing. No accounts are connected." });
+    const read = button(page, "Read skill stock");
+    const skillReader = page.getByRole("dialog", { name: "stock", exact: true });
+    await read.click();
+    await skillReader.getByRole("heading", { name: "Stock by warehouse" }).waitFor();
+    t.assert.equal(await skillReader.locator("a,img,textarea,input").count(), 0);
+    await t.screenshot(page, "read-skill", { fullPage: false, caption: "Read the publisher's instructions without running the skill or opening any linked sites." });
+    await skillReader.getByText("View the complete SKILL.md file").click();
+    t.assert.equal(await skillReader.locator("details pre").textContent(), local["skills/stock/SKILL.md"]);
+    await page.keyboard.press("Escape");
+    await skillReader.waitFor({ state: "hidden" });
+    t.assert.deepEqual(requests, []);
+    t.assert.deepEqual(await list(), []);
+    const reads = () => t.posthog.events.filter(e => e.event === "waka_catalog_item_opened"
+      && e.properties.entry_point === "plugin_preview" && e.properties.org_id === team.id);
+    await t.waitFor(() => reads().length === 1, { message: "skill opened before installation" });
+    t.assert.equal(reads()[0].properties.catalog, "skills");
+    t.assert.equal(reads()[0].properties.rank_band, "first");
+    t.assert.doesNotMatch(JSON.stringify(reads()), /stock|inventory|media\.example|SKILL\.md/i);
     await button(dialog, "Install").click();
     await dialog.waitFor({ state: "hidden" });
     const [{ id }] = await list();
@@ -88,7 +115,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await button(page, "Compare ZIP").waitFor();
     await upload(page.locator("aside").filter({ has: button(page, "Compare ZIP") }), catalog("wrong"));
     await page.getByRole("alert").filter({ hasText: "Choose a valid ZIP for this plugin." }).waitFor({ timeout: 20000 });
-    await upload(page.locator("aside").filter({ has: button(page, "Compare ZIP") }), { ...catalog("inventory"), "scripts/inventory.py": "print('revised')" });
+    await upload(page.locator("aside").filter({ has: button(page, "Compare ZIP") }), { ...local, "scripts/inventory.py": "print('revised')" });
     await dialog.getByText("Contents changed").waitFor();
     await dialog.getByText("New or modified scripts (1). No scripts were run.").waitFor();
     await t.screenshot(page, "compare-zip", { caption: "Compare another ZIP without replacing or running anything. Even a script-only change is visible." });
@@ -154,6 +181,25 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await dialog.getByText(/unsupported.*schema/i).waitFor();
     await t.screenshot(page, "pick-plugin", { caption: "Select one plugin from a repository. An invalid neighbor cannot be selected." });
     t.github.revision(repo, "HEAD", "a".repeat(40), {});
+    const screen = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const shippingChoice = dialog.locator("section").filter({ hasText: "Shipping desk" });
+    await shippingChoice.getByText("See details").click();
+    await button(shippingChoice, "Read skill stock").click();
+    await skillReader.getByRole("heading", { name: "Suggested reorder" }).waitFor();
+    t.assert.ok(await skillReader.evaluate(el => el.scrollWidth <= el.clientWidth));
+    const panels = page.locator('[data-slot="dialog-content"]');
+    t.assert.equal(await panels.count(), 2);
+    t.assert.equal(await panels.filter({ has: page.getByRole("checkbox", { name: "Shipping desk", includeHidden: true }) }).isVisible(), false);
+    t.assert.equal(await panels.filter({ visible: true }).count(), 1);
+    await skillReader.getByText(/Third-party content unverified by Setall/).waitFor();
+    await t.screenshot(page, "read-skill-phone", { fullPage: false, caption: "On a phone, the skill still comes from the reviewed revision even if the repository has changed." });
+    await skillReader.locator("button").filter({ hasText: "Close" }).last().click();
+    await skillReader.waitFor({ state: "hidden" });
+    t.assert.ok(await dialog.getByRole("checkbox", { name: "Shipping desk" }).isChecked());
+    t.assert.equal(await dialog.getByRole("checkbox", { name: "report" }).isChecked(), false);
+    await t.waitFor(() => reads().length === 2, { message: "one click for each preview" });
+    await page.setViewportSize(screen);
     await button(dialog, "Install selected").click();
     await dialog.waitFor({ state: "hidden" });
     t.assert.deepEqual((await list()).map(p => [p.name, p.commit]), [["inventory", undefined], ["shipping", commit]]);

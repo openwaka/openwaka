@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import type { previewPlugins } from "@/lib/api/plugin-preview";
 import { inspectPluginSource } from "@/lib/api/real-client";
+import { openCatalogItem } from "@/lib/analytics/catalog-interactions";
+import { Markdown } from "./markdown";
 import { Button, buttonVariants } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
@@ -18,6 +20,12 @@ type Choice = Extract<Preview["plugins"][number], { ok: true }> & { fingerprint:
 type Result = { kind: Preview["kind"]; plugins: (Choice | { directory: string; ok: false; error: string })[];
   next?: number; total: number; github?: string; commit?: string; branch?: string | null; listed?: string; zip?: File };
 type Source = Pick<Result, "github" | "commit" | "branch" | "listed" | "zip">;
+
+type Reading = {
+  item: Choice; index: number; skill: Choice["skills"][number];
+  content?: { text: string; instructions: string };
+  error?: TranslationKey;
+};
 
 function sourceForm(source: Source) {
   const form = new FormData();
@@ -72,6 +80,7 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
   const [busy, setBusy] = React.useState(!!listed);
   const [selected, setSelected] = React.useState<string[]>([]);
   const [installed, setInstalled] = React.useState<string[]>([]);
+  const [reading, setReading] = React.useState<Reading>();
   const multiple = !!result && result.total > 1;
   const picked = result?.plugins.filter((p): p is Choice => p.ok && selected.includes(p.directory)) ?? [];
   async function preview(source: Source, offset = 0) {
@@ -96,6 +105,25 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
   const start = React.useEffectEvent(() => { if (listed) void load({ listed }); });
   React.useEffect(() => start(), []);
 
+  async function readSkill(item: Choice, index: number) {
+    if (busy || !result) return;
+    openCatalogItem("skills", index, "plugin_preview", orgId);
+    const skill = item.skills[index];
+    const pending = { item, index, skill };
+    setReading(pending);
+    const form = sourceForm(result);
+    form.set("directory", item.directory);
+    form.set("fingerprint", item.fingerprint);
+    form.set("skill", skill.name);
+    const { status, body } = await inspectPluginSource(orgId, form);
+    const { text, instructions } = body;
+    // Closing this reader or opening a different skill supersedes the pending response.
+    setReading(current => current !== pending ? current
+      : status === 200 && typeof text === "string" && typeof instructions === "string"
+        ? { ...pending, content: { text, instructions } }
+        : { ...pending, error: body.error === "rate_limit" || body.error === "preview_changed" ? failure(body.error) : "pluginSkillFailed" });
+  }
+
   async function install() {
     if (busy || !result || !picked.length) return;
     setBusy(true);
@@ -119,7 +147,8 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
     close();
   }
   return <Dialog open onOpenChange={open => { if (!open && !busy) close(); }}>
-    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={!busy}>
+    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 transition-none sm:max-w-xl" showCloseButton={!busy}
+      style={reading ? { visibility: "hidden" } : undefined}>
       <DialogHeader className="min-w-0 px-6 pt-6 pr-12 pb-4 text-left">
         <DialogTitle className="[overflow-wrap:anywhere]">{!result ? t(listed ? "pluginReview" : "pluginImport") : multiple ? t("pluginFound", { n: result.total }) : t("pluginReview")}</DialogTitle>
         <DialogDescription className="[overflow-wrap:anywhere]">{result?.github || result?.zip?.name || t("pluginReadOnly")}</DialogDescription>
@@ -162,6 +191,7 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
             </div>;
             const done = installed.includes(item.directory);
             const checked = selected.includes(item.directory);
+            const contents = <PluginContents item={item} onRead={busy ? undefined : i => void readSkill(item, i)} />;
             return <section key={item.directory} className={"space-y-3 rounded-xl border p-3 " + (checked && multiple ? "border-primary/40 bg-primary/5" : "")}>
               <label className="flex items-center gap-3">
                 {multiple && <input type="checkbox" className="size-4 shrink-0 accent-primary" aria-label={packageTitle(item)}
@@ -172,7 +202,7 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
               </label>
               {multiple && <p className="text-2sm text-muted-foreground">{[item.directory, ...item.connections.map(c => c.domain)].filter(Boolean).join(" · ")}</p>}
               <Warnings item={item} />
-              {multiple ? <details><summary className="cursor-pointer text-primary">{t("pluginInspect")}</summary><PluginContents item={item} /></details> : <PluginContents item={item} />}
+              {multiple ? <details><summary className="cursor-pointer text-primary">{t("pluginInspect")}</summary>{contents}</details> : contents}
             </section>;
           })}
           {result.next !== undefined && <Button variant="outline" disabled={busy} onClick={() => preview(result, result.next)}>{t("pluginMore")}</Button>}
@@ -192,6 +222,35 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
           </Button>}
         </DialogFooter>
       </div>
+      {reading && <Dialog open onOpenChange={open => { if (!open) setReading(undefined); }}>
+        <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-[760px]">
+          <DialogHeader className="min-w-0 px-5 pt-5 pr-12 pb-4 text-left [overflow-wrap:anywhere] sm:px-6 sm:pt-6 sm:pr-12">
+            <DialogTitle className="max-h-[12dvh] overflow-auto">{reading.skill.name}</DialogTitle>
+            <DialogDescription className="max-h-[12dvh] overflow-auto">{t("pluginSkillFrom", { name: packageTitle(reading.item) })}</DialogDescription>
+            <p className="mt-2 flex items-start gap-2 rounded-lg bg-muted p-3 text-2sm">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />{t("pluginSkillLanguage")}
+            </p>
+          </DialogHeader>
+          <div className="mx-5 min-w-0 overflow-auto rounded-xl border p-4 [overflow-wrap:anywhere] sm:mx-6 sm:p-5" tabIndex={0}>
+            {reading.content ? <>
+              <p className="mb-6 text-md leading-6 text-muted-foreground">{reading.skill.description}</p>
+              <Markdown variant="document" inert source={reading.content.instructions} className="[&>:first-child]:mt-0" />
+              <details className="mt-5 border-t pt-4">
+                <summary className="cursor-pointer font-medium text-primary">{t("pluginSkillOriginal")}</summary>
+                <pre className="mt-3 font-mono text-2sm whitespace-pre-wrap">{reading.content.text}</pre>
+              </details>
+            </> : reading.error ? <div className="space-y-3">
+              <p role="alert">{t(reading.error)}</p>
+              {reading.error !== "pluginChanged" && <Button variant="outline"
+                onClick={() => readSkill(reading.item, reading.index)}>{t("retry")}</Button>}
+            </div> : <div role="status" className="flex justify-center py-8"><Loader2 className="size-5 animate-spin" aria-label={t("filesLoading")} /></div>}
+          </div>
+          <div className="mt-5 flex items-center justify-between gap-3 border-t px-5 py-4 sm:px-6">
+            <span className="text-2sm text-muted-foreground">{t("skillsReadOnly")}</span>
+            <Button variant="outline" onClick={() => setReading(undefined)}>{t("close")}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>}
     </DialogContent>
   </Dialog>;
 }

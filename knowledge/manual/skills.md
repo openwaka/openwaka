@@ -44,21 +44,23 @@ Anyone can browse and download ZIPs on Skills. Only admins can manage team skill
 
 ## How to use it
 
-Open a skill, including one you just imported. Under **Accounts for this skill**, choose **Connect** now or later. Only accounts you can use show as connected. Ask an admin for ad or social accounts. Unknown names have no link.
+In any skill, even right after import, choose **Accounts for this skill → Connect** now or later. Only usable accounts show as connected. Ask an admin for ad or social accounts. Unknown names have no link.
 
 Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. Waka may silently shorten long notes and active team skills overnight, using credits if billing is on.
 
 Only you can see **Skills → My preferences** for your team. Ask Waka privately to forget a [personal memory](memory.md). Choose **Edit** to change profile notes in Profile → Personal context.
 
-To choose a skill, start with its command, like "/xlsx clean up this sheet". In Slack, even in DMs, mention Waka first.
+Start with a command like "/xlsx clean up this sheet". In Slack, including DMs, mention Waka first.
 
-Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
+Admins can create, edit, remove or install team skills in chat or import a ZIP, folder or public GitHub repository on Skills.
+
+In plugin previews, admins can open a skill’s full SKILL.md before installing.
 
 Teach Waka with a screen recording in web chat, a Slack DM or a channel thread mentioning Waka. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Waka to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
 
 Admins customize built-ins by editing a renamed team copy. A same-name team skill overrides the built-in.
 
-“Turn off our weekly-brief team skill.” An admin can ask for this in chat. If a built-in skill has the same name, specify which one.
+Admins can ask in chat, “Turn off our weekly-brief team skill.” Specify team or built-in if names overlap.
 
 ## Limits and boundaries
 

@@ -1,7 +1,7 @@
 ---
 id: waka-app-files
 title: Arquivos no app da Setall
-summary: No app da Setall, abra os anexos que você enviou e os arquivos que a Setall concluiu, veja imagens, salve um arquivo no computador ou compartilhe-o do celular.
+summary: No app da Setall, abra os anexos que você enviou e os arquivos que a Setall concluiu, veja imagens, salve um arquivo no computador e encontre-o lá, ou compartilhe-o do celular.
 ---
 
 ## O que faz
@@ -20,15 +20,15 @@ summary: No app da Setall, abra os anexos que você enviou e os arquivos que a S
 2. **Escolha de quem são os arquivos.** **Arquivos da equipe** são de todos na equipe. **Só você** mostra os seus.
 3. **Abra uma pasta.** **Recebidos** tem os anexos, e **Feitos pela Setall**, os arquivos prontos. As pastas vêm primeiro. No computador, clique na seta ou em um nome acima da lista para voltar. No celular, volte como em qualquer outro app. Mais arquivos aparecem enquanto você rola a lista, e no celular você pode puxá-la para baixo para atualizá-la.
 4. **Veja uma imagem.** Clique ou toque nela. No celular, amplie com dois dedos.
-5. **Leve um arquivo com você.** Clique ou toque nele. No computador, escolha onde salvar. No celular, escolha em qual app abrir ou salve-o no aparelho.
-6. **Se um download falhar,** o motivo aparece abaixo do nome do arquivo. Escolha **Tentar de novo**. Se o arquivo foi excluído ou movido, escolha **Atualizar a lista**.
+5. **Leve um arquivo com você.** Clique ou toque nele. No computador, escolha onde salvar. Depois, **Salvo** aparece abaixo do nome, com um botão que mostra o arquivo na pasta: **Mostrar no Finder** no Mac, **Mostrar na pasta** no Windows. O botão fica ali até você sair de **Arquivos**. Uma imagem também o mostra depois de baixada. No celular, escolha em qual app abrir ou salve-o no aparelho.
+6. **Se um download falhar,** o motivo aparece abaixo do nome do arquivo. Escolha **Tentar de novo**. Se o arquivo foi excluído ou movido, escolha **Atualizar a lista**. Se você mesmo moveu ou excluiu a cópia no computador, escolha **Baixar de novo**.
 
 ## Limites
 
 - Aqui você só pode ver. Para mudar, renomear ou excluir um arquivo, ou salvar um novo, peça à Setall no chat.
 - A página não tem busca e não mostra rascunhos. Peça um rascunho à Setall no seu chat privado.
 - Um arquivo com mais de 8 MB abre no navegador. Uma seta para cima e para a direita indica isso. Talvez você precise entrar na sua conta lá primeiro.
-- Vídeos e documentos não abrem dentro do app.
+- Vídeos e documentos não abrem dentro do app. Salve o arquivo no computador e abra-o pela pasta.
 - Os documentos que a Setall publicou não ficam aqui. Eles têm a própria página, **Documentos**.
 
 ## Equívocos comuns

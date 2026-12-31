@@ -5346,6 +5346,42 @@ files.saved:
   pt-BR: "Salvo"
   de: "Gespeichert"
 
+files.show_finder:
+  en: "Show in Finder"
+  zh: "在 Finder 中显示"
+  pt-BR: "Mostrar no Finder"
+  de: "Im Finder zeigen"
+
+files.show_folder:
+  en: "Show in folder"
+  zh: "在文件夹中显示"
+  pt-BR: "Mostrar na pasta"
+  de: "Im Ordner anzeigen"
+
+files.moved:
+  en: "The saved file was moved or deleted."
+  zh: "存好的文件已被移走或删除。"
+  pt-BR: "O arquivo salvo foi movido ou excluído."
+  de: "Die gespeicherte Datei wurde verschoben oder gelöscht."
+
+files.again:
+  en: "Download again"
+  zh: "重新下载"
+  pt-BR: "Baixar de novo"
+  de: "Erneut herunterladen"
+
+files.unrevealed:
+  en: "It's saved, but its folder didn't open."
+  zh: "文件已存好，但没能打开它所在的文件夹。"
+  pt-BR: "O arquivo foi salvo, mas a pasta não abriu."
+  de: "Die Datei ist gespeichert, aber ihr Ordner ließ sich nicht öffnen."
+
+files.kept:
+  en: "Saved “%{name}”"
+  zh: "“%{name}”已保存"
+  pt-BR: "“%{name}” foi salvo"
+  de: "„%{name}“ gespeichert"
+
 skills.title:
   en: "Skills"
   zh: "技能"

@@ -10,6 +10,8 @@ type Routes = { [route: string]: Network[keyof Network] };
 const PHONE = { platform: "ios", width: 402, height: 874 } as const;
 const COMPUTER = { platform: "macos", width: 1280, height: 800 } as const;
 const NARROW = { platform: "macos", width: 680, height: 520 } as const;
+/** The page alone: as wide as beside the sidebar of the narrowest window, and with just enough room for the size and the date in columns of their own. */
+const [SLIM, WINDOWS] = [{ platform: "macos", width: 464, height: 520 }, { platform: "windows", width: 680, height: 520 }] as const;
 
 const dir = (name: string): WorkspaceEntry => ({ name, kind: "directory", size: null, updatedAt: null });
 const file = (name: string, size = 2048, path?: string): WorkspaceEntry => ({ name, ...(path && { path }), kind: "file", size, updatedAt: "2026-12-20T08:00:00Z" });
@@ -68,8 +70,8 @@ const rows = (app: App) => app.texts("id:files >> role:button");
 
 /** The files on a device that a test can use (files.fixture.tsx). The app starts signed out and with the server of a developer there. */
 const LOCAL = "http://localhost:3000";
-async function device(of: typeof PHONE | typeof COMPUTER, folder: () => Answer, answer: Network[keyof Network]) {
-  const app = await open("./files.fixture.tsx", { ...of, localeSettings: { languages: ["en"] }, network: {
+async function device(of: typeof PHONE | typeof COMPUTER | typeof SLIM | typeof WINDOWS, folder: () => Answer, answer: Network[keyof Network], language = "en") {
+  const app = await open("./files.fixture.tsx", { ...of, localeSettings: { languages: [language] }, network: {
     [`GET ${LOCAL}/api/me/context*`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
     [`GET ${LOCAL}/api/orgs/org/workspace-files?*`]: () => folder(),
     [`GET ${LOCAL}/api/orgs/org/workspace-files/download?*`]: answer,
@@ -236,7 +238,7 @@ test("saves a file where the person says, and says beside it why that did not wo
   await app.press(`${row} >> role:button`);
   release();
   await app.waitFor("text:Couldn't download this file.");
-  expect([app.count("id:lost"), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([1, 1]);
+  expect([app.count("id:lost"), app.count(`${row} >> text:2 KB`), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([1, 1, 1]);
   status = 200;
   await app.press("role:button[Try again sales.csv]");
   await app.waitFor("text:Downloading…");
@@ -248,7 +250,13 @@ test("saves a file where the person says, and says beside it why that did not wo
   release();
   await app.waitFor("text:Saved");
   await app.waitFor("text:wrote /desk/sales.csv: a;b");
-  await app.waitFor("text:Saved", { state: "gone" });
+  // The row stays as it is until they press it again. A dialog that they close changes nothing.
+  await app.wait(2_500);
+  await app.press("role:button[Show in Finder sales.csv]");
+  await app.waitFor("text:showed /desk/sales.csv");
+  await app.press(`${row} >> role:button >> nth=0`);
+  await app.waitFor("text:asked for sales.csv");
+  expect([app.count("text:Saved"), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([1, 3]);
 
   // Someone has deleted the other one since.
   status = 404;
@@ -263,7 +271,84 @@ test("saves a file where the person says, and says beside it why that did not wo
   folder = listing([file("sales.csv")]);
   await app.press("role:button[Try again]");
   await app.waitFor("text:other.csv", { state: "gone" });
-  expect([app.count("id:lost"), app.count("text:Couldn't load this"), app.texts("id:file-row")]).toEqual([0, 0, ["sales.csv2 KBDec 20, 2026"]]);
+  expect([app.count("id:lost"), app.count("text:Couldn't load this"), app.texts("id:file-row")]).toEqual([0, 0, ["sales.csvSavedShow in Finder"]]);
+});
+
+test("leads to a saved file in the file manager, and says why it cannot", async () => {
+  for (const [of, language, show, saved] of [[COMPUTER, "en", "Show in Finder", "Saved"], [SLIM, "zh-CN", "在 Finder 中显示", "已保存"], [SLIM, "pt-BR", "Mostrar no Finder", "Salvo"], [WINDOWS, "en", "Show in folder", "Saved"], [WINDOWS, "de", "Im Ordner anzeigen", "Gespeichert"]] as const) {
+    const app = await device(of, () => listing([file("desk Sales of all shops in the north and the south.csv"), file("deep.csv")]), { body: "a;b" }, language);
+    const heights = () => [0, 1].map((at) => app.layout(`id:file-row >> nth=${at}`)!.height);
+    const before = heights();
+    for (const at of [0, 1]) {
+      await app.press(`id:file-row >> nth=${at} >> role:button`);
+      await app.waitFor(`id:file-row >> nth=${at} >> text:${saved}`);
+    }
+    // Nothing moves, and all of it fits.
+    expect(heights()).toEqual(before);
+    const [row, button] = [app.layout("id:file-row >> nth=0")!, app.layout(`role:button[${show} desk Sales of all shops in the north and the south.csv]`)!];
+    expect(button.x + button.width < row.x + row.width - 40).toBe(true);
+    await app.press(`role:button[${show} desk Sales of all shops in the north and the south.csv]`);
+    await app.waitFor("text:showed /desk/desk Sales of all shops in the north and the south.csv");
+    if (language !== "en") continue;
+
+    await app.press(`role:button[${show} deep.csv]`);
+    await app.waitFor("text:It's saved, but its folder didn't open.");
+    await app.press("text:Tidy");
+    // It is still the file that they look for, and not another download.
+    await app.press("role:button[Try again deep.csv]");
+    await app.waitFor("text:The saved file was moved or deleted.");
+    await app.press("role:button[Download again deep.csv]");
+    await app.waitFor(`id:file-row >> nth=1 >> text:${saved}`);
+    expect([app.count("id:lost"), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([0, 3]);
+  }
+});
+
+test("leaves no part of a file on a full disk", async () => {
+  const app = await device(COMPUTER, () => listing([file("full.csv")]), { body: "a;b" });
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("text:Couldn't save it there. Choose another place.");
+  expect(app.count("text:removed /full.csv/full.csv")).toBe(1);
+});
+
+test("says that a file is saved to whoever has left the page, with the way to it", async () => {
+  let [release, status] = [() => {}, 200];
+  const start = async (name = "desk.csv", language = "en") => {
+    const app = await device(COMPUTER, () => listing([file(name)]), async () => { await new Promise<void>((resolve) => { release = resolve; }); return { status, body: "a;b" }; }, language);
+    await app.press("id:file-row >> role:button");
+    await app.waitFor(`text:${language === "en" ? "Downloading…" : "正在下载…"}`);
+    await app.press("text:Away");
+    release();
+    return app;
+  };
+  const app = await start();
+  await app.waitFor("text:Saved “desk.csv”");
+  await app.press("role:button[Show in Finder]");
+  await app.waitFor("text:showed /desk.csv/desk.csv");
+  // It goes with the team. While it still stands, its button does nothing for the next one.
+  const other = await start();
+  await other.waitFor("text:Saved “desk.csv”");
+  await other.press("role:button[Other team]");
+  await other.press("role:button[Show in Finder]");
+  await other.wait(300);
+  expect(other.count("text:wrote /desk.csv/desk.csv: a;b")).toBe(1);
+  status = 503;
+  const failed = await start();
+  await failed.waitFor("text:Couldn't download “desk.csv”");
+  await failed.press("role:button[Start over]");
+  await failed.waitFor("role:alert", { state: "gone", timeout: 1_000 });
+  // Of a long name the message leaves out the end, and not that the file is saved. This one would fit if a line could begin with ".numbers".
+  status = 200;
+  await (await start("十二月的店铺全景销售表.numbers", "zh-CN")).waitFor("text:/^“十二月.*…”已保存$/");
+});
+
+test("asks once for the place of a file, however often it is pressed", async () => {
+  const app = await device(COMPUTER, () => listing([file("sales.csv")]), { body: "a;b" });
+  await app.press("role:button[Hold]");
+  // The person closes the first dialog. A second one would have a place for the file.
+  for (let press = 0; press < 2; press++) await app.press("id:file-row >> role:button");
+  await app.press("role:button[Go on]");
+  await app.wait(300);
+  expect([app.count("text:asked for sales.csv"), app.count("id:lost"), app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([1, 0, 0]);
 });
 
 test("hands a file to the apps of a phone", async () => {
@@ -300,6 +385,27 @@ test("does nothing with a file once the member is in another team", async () => 
   await phone.press("role:button[Other team]");
   await phone.press("role:button[Go on]");
   await phone.waitFor("text:removed ${cacheDir}/shared/Q3 plan.pdf");
+
+  /** A computer whose downloads wait for `come`. */
+  const waiting = async (...names: string[]) => {
+    let come = () => {};
+    const came = new Promise<void>((resolve) => { come = resolve; });
+    const app = await device(COMPUTER, () => listing(names.map((name) => file(name))), async () => { await came; return { body: "a;b" }; });
+    for (const at of names.keys()) await app.press(`id:file-row >> nth=${at} >> role:button`);
+    await app.waitFor(`id:file-row >> nth=${names.length - 1} >> text:Downloading…`);
+    await app.press("role:button[Hold]");
+    come();
+    await app.wait(300);
+    return app;
+  };
+  // While a computer writes it, for someone who has left the page: they do not hear of it any more.
+  const away = await waiting("desk.csv");
+  await away.press("role:button[Away]");
+  await away.press("role:button[Other team]");
+  await away.press("role:button[Go on]");
+  await away.waitFor("text:wrote /desk.csv/desk.csv: a;b");
+  await away.wait(300);
+  expect(away.count("text:Saved “desk.csv”")).toBe(0);
 });
 
 test("leaves a file that this device cannot take to the browser, and says so before", async () => {
@@ -343,6 +449,25 @@ test("shows a picture as large as the page, and comes back to the same place in 
   const [shown, room] = [app.layout("label:shop 20.png")!, app.layout("id:picture")!];
   // All of it is there, at its own proportions.
   expect([Math.round(shown.width / shown.height * 100), shown.width <= room.width - 40, app.count("role:button[Download]")]).toEqual([200, true, 1]);
+});
+
+test("leads to a saved picture in the file manager, from its own page and from its row", async () => {
+  const app = await device(SLIM, () => listing([file("desk shop.png")]), { body: PICTURE });
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("label:desk shop.png");
+  const { y } = app.layout("label:desk shop.png")!;
+  await app.press("role:button[Download]");
+  await app.press("role:button[Show in Finder desk shop.png]");
+  await app.waitFor("text:showed /desk/desk shop.png");
+  // The picture stays where it is, and its bytes are here already.
+  expect([app.layout("label:desk shop.png")!.y, app.requests().filter(({ url }) => url.includes("/download")).length]).toEqual([y, 1]);
+  await app.press("text:Tidy");
+  await app.press("role:button[Show in Finder desk shop.png]");
+  await app.waitFor("text:The saved file was moved or deleted.");
+  await app.press("role:button[Download again desk shop.png]");
+  await app.waitFor("text:Saved");
+  await app.press("role:button[Back]");
+  await app.waitFor("id:file-row >> role:button[Show in Finder desk shop.png]");
 });
 
 test("fits the rows into a narrow window and a phone, and pulls a phone's folder again", async () => {

@@ -4,6 +4,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { conversationFileKey, shareConversationFile } from "../../lib/api/chat-file";
 import { chatUploadUrl, headChatUpload, parseChatUploadUrl, readChatUpload } from "../../lib/api/chat-upload";
 import { authBaseURL } from "../../lib/auth/origin";
+import { currentLink } from "../../lib/previous-hosts";
 import { chatFileLink } from "@waka/protocol/chat-media";
 import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
 
@@ -89,7 +90,7 @@ export async function fetchWebUpload(
 ) {
   const { orgId, userId } = context?.session.auth.current?.attributes ?? {};
   if (!url.startsWith(UPLOAD_REF) || typeof orgId !== "string" || typeof userId !== "string") return null;
-  const link = url.slice(UPLOAD_REF.length);
+  const link = currentLink(url.slice(UPLOAD_REF.length));
   const own = parseChatUploadUrl(link);
   if (own) {
     const file = own.orgId === orgId && await readChatUpload(orgId, userId, own.hash, own.filename);

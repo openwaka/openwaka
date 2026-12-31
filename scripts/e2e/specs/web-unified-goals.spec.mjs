@@ -757,8 +757,7 @@ test(
         await gatePage.waitForTimeout(300);
         await gatePage.locator('[data-slot="skeleton"]').first().waitFor({ timeout: 5_000 });
         t.assert.equal(await gatePage.getByRole("button", { name: /约 10 场客户访谈/ }).count(), 0, "Slow reminders must not show half-loaded goals list");
-        // The sidebar can say how much of the setup is done, so look only in the page.
-        t.assert.equal(await gatePage.locator("main").getByRole("button", { name: /已完成/ }).count(), 0, "Slow reminders must not show wrong Completed count");
+        t.assert.equal(await gatePage.getByRole("button", { name: /^已完成/ }).count(), 0, "Slow reminders must not show wrong Completed count");
         releaseReminders();
         await gatePage.getByRole("button", { name: /约 10 场客户访谈/ }).waitFor({ timeout: 30_000 });
         await gatePage.getByRole("button", { name: /给财务发付款凭证/ }).waitFor();

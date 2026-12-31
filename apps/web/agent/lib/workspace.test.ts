@@ -279,11 +279,16 @@ test("a mounted workspace requires the original member on every call", async (t)
   assert.equal(await workspaceDirectory(ctx), "/member/workspace");
   assert.equal(run.mock.calls[1]?.arguments[0].env?.WAKA_SKILLS, "ro");
 
+  row.role = "admin";
+  const automated = { ...member, attributes: { ...member.attributes, webIntroduction: "true" } };
+  await workspaceDirectory({ ...ctx, session: { auth: { current: automated, initiator: member } } });
+  assert.equal(run.mock.calls[2]?.arguments[0].env?.WAKA_SKILLS, "ro:automated");
+
   row = undefined;
   await assert.rejects(workspaceDirectory(ctx), /current workspace member is required/);
   row = { id: "replacement", role: "admin" };
   await assert.rejects(workspaceDirectory(ctx), /current workspace member is required/);
-  assert.equal(ctx.getSandbox.mock.callCount(), 2);
+  assert.equal(ctx.getSandbox.mock.callCount(), 3);
 });
 
 test("guards writes to team skills in the local workspace", async (t) => {
@@ -329,6 +334,12 @@ test("guards writes to team skills in the local workspace", async (t) => {
   role = "admin";
   await run("/team/skills/report/SKILL.md");
   assert.equal(paths[3], "/team/skills/report/SKILL.md");
+
+  for (const attribute of ["scheduledOccurrenceId", "scheduledSegmentId", "scheduledReminderId", "eventRunId", "webIntroduction"]) {
+    await assert.rejects(run("/team/skills/report/SKILL.md", {
+      ...member, attributes: { ...member.attributes, [attribute]: "run" },
+    }), /Only an admin can change team skills/);
+  }
   assert.equal(findMember.mock.callCount(), 3);
 
   await assert.rejects(run("/team/skills/report/SKILL.md", {

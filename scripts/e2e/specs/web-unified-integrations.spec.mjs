@@ -237,7 +237,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations", a
     // The next run of the schedule tells the admin in web chat, where one click disconnects the account.
     const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
     t.assert.equal(tick.status, 200, await tick.text());
-    // This stack has no model, so Waka has introduced itself before.
+    // This stack has no model, so Setall has introduced itself before.
     await t.query(`INSERT INTO chat_state_cache (key_prefix, cache_key, value)
       SELECT 'web', 'intro:web:' || id || ':chat', 'true' FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, admin.userId]);
     await page.goto(web.url + "/chat");
@@ -246,7 +246,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations", a
     await notice.getByRole("button", { name: "Disconnect" }).waitFor();
     await t.screenshot(page, "admin-notice", { caption: "The admin reads who connected the account and can undo it.", fullPage: false });
     await notice.getByRole("button", { name: "Disconnect" }).click();
-    await notice.getByText("Disconnected. Waka can no longer use this account.").waitFor();
+    await notice.getByText("Disconnected. Setall can no longer use this account.").waitFor();
     await t.screenshot(page, "admin-disconnected", { caption: "One click disconnects it.", fullPage: false });
     t.assert.equal(calls.filter((call) => call === "DELETE /apis/v1/social/accounts/acc_YT1").length, 1);
 

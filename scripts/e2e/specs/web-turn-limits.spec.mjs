@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { test } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const INTRO = "Hi, I'm Waka, your team's AI coworker.";
+const INTRO = "Hi, I'm Setall, your team's AI coworker.";
 const PROMPT = "Setall paused this conversation as a safety check";
 
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
@@ -75,7 +75,7 @@ async function openChat(t, web, owner) {
   const replies = page.locator(".is-assistant");
   await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
   const send = async (text) => {
-    await page.getByRole("textbox", { name: "Message Waka" }).fill(text);
+    await page.getByRole("textbox", { name: "Message Setall" }).fill(text);
     await page.getByRole("button", { name: "Send", exact: true }).click();
   };
   return { page, replies, send };
@@ -102,7 +102,7 @@ test("a turn pauses once it spends its own limit, continues on Approve, and the 
     const prompt = replies.filter({ hasText: PROMPT });
     await prompt.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
     t.assert.equal(gateway.calls(task), 3, "the turn pauses before its fourth model call");
-    await t.screenshot(page, "turn-spend-paused", { caption: "With a custom US$1 limit, Waka pauses after three US$0.40 steps." });
+    await t.screenshot(page, "turn-spend-paused", { caption: "With a custom US$1 limit, Setall pauses after three US$0.40 steps." });
 
     await prompt.getByRole("button", { name: "Approve", exact: true }).click();
     await replies.filter({ hasText: "Loop finished." }).waitFor({ timeout: 30_000 });

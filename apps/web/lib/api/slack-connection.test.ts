@@ -484,7 +484,7 @@ test("installing while connected accepts only the connected workspace and change
   assert.deepEqual(await policies(), kept);
   assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_PURGE_PREFIX, cacheKey: { like: orgId + ":%" } } }), undefined, "no purge is scheduled");
   assert.deepEqual(fetch.mock.calls.slice(calls).map(call => [new URL(String(call.arguments[0])).pathname, new Headers(call.arguments[1]?.headers).get("authorization")]).slice(1),
-    [["/api/apps.uninstall", "Bearer xoxb-other"]], "Waka leaves the workspace chosen by mistake, not the connected one");
+    [["/api/apps.uninstall", "Bearer xoxb-other"]], "Setall leaves the workspace chosen by mistake, not the connected one");
 
   await finish(await start(), "connected", { query: { code: "reinstall" } });
   assert.equal(await resolveSlackBotToken({ teamId: "TPRIMARY" }), "xoxb-new");

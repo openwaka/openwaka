@@ -23,17 +23,17 @@ Se a prévia de plugins estiver ativa na equipe, consulte o status do serviço n
 Antes de desinstalar, confira as habilidades e conexões do plugin. Os dados de acesso dessas conexões também serão removidos. Contas conectadas separadamente permanecem. Tarefas e metas continuam, mas os resultados podem mudar. Você pode abri-las antes e depois da desinstalação. A busca por nome não mostra tarefas privadas de colegas e pode deixar de fora usos indiretos.
 
 1. Escolha **Adicionar integração → Servidor MCP**. Admins podem escolher **Equipe** ou **Só eu**; outros membros adicionam servidores **Só eu**. Informe um nome (de 1 a 40 caracteres, único na sua lista pessoal ou na lista da equipe) e o endereço do servidor, que precisa começar com https://.
-2. Escolha como a Waka faz login no servidor: "Nenhuma", um token Bearer, cabeçalhos personalizados (até 10, por exemplo um cabeçalho de chave de API) ou OAuth.
+2. Escolha como a Setall faz login no servidor: "Nenhuma", um token Bearer, cabeçalhos personalizados (até 10, por exemplo um cabeçalho de chave de API) ou OAuth.
 3. Use "Testar conexão". O teste se conecta ao servidor e lista as ferramentas dele.
-4. Num servidor OAuth, abra o servidor e escolha "Autorizar", depois autorize o acesso na janela que abrir. Use "Autorizar novamente" depois, se precisar. Se o acesso deixar de funcionar, os admins recebem um e-mail para servidores da equipe (ou o dono recebe para servidores pessoais) com o link do servidor, e a Waka dá esse link no chat quando você precisar dele. É possível autorizar servidores diferentes em abas separadas. Para o mesmo servidor, conclua na janela mais recente. Se o endereço mudar, recomece. Um servidor salvo sem autorização válida não conta como conectado.
-5. Peça a tarefa à Waka no chat, com palavras simples. Ela procura a ferramenta certa no servidor e a usa.
+4. Num servidor OAuth, abra o servidor e escolha "Autorizar", depois autorize o acesso na janela que abrir. Use "Autorizar novamente" depois, se precisar. Se o acesso deixar de funcionar, os admins recebem um e-mail para servidores da equipe (ou o dono recebe para servidores pessoais) com o link do servidor, e a Setall dá esse link no chat quando você precisar dele. É possível autorizar servidores diferentes em abas separadas. Para o mesmo servidor, conclua na janela mais recente. Se o endereço mudar, recomece. Um servidor salvo sem autorização válida não conta como conectado.
+5. Peça a tarefa à Setall no chat, com palavras simples. Ela procura a ferramenta certa no servidor e a usa.
 
-Um servidor desativado mantém as configurações, mas a Waka não o usa até ele ser ativado de novo. Onde as permissões externas estiverem ativadas para a equipe, servidores MCP da equipe ficam desativados por padrão em canais externos; um admin pode ativar **Permitir em canais externos** nas configurações de um servidor da equipe, e servidores liberados exibem o selo **External**. Servidores MCP pessoais nunca funcionam em canais compartilhados ou externos.
+Um servidor desativado mantém as configurações, mas a Setall não o usa até ele ser ativado de novo. Onde as permissões externas estiverem ativadas para a equipe, servidores MCP da equipe ficam desativados por padrão em canais externos; um admin pode ativar **Permitir em canais externos** nas configurações de um servidor da equipe, e servidores liberados exibem o selo **External**. Servidores MCP pessoais nunca funcionam em canais compartilhados ou externos.
 
 Abra um servidor para ver as "Ferramentas" dele. Um admin escolhe para cada ferramenta em servidores da equipe, e o dono escolhe nos servidores pessoais, ali ou no chat:
 
-- **Auto**: a Waka usa a ferramenta quando você pede ou quando uma chamada não destrutiva é considerada somente leitura sem efeitos externos; caso contrário, pergunta antes.
-- **Perguntar**: a Waka pergunta sempre, até para ler.
+- **Auto**: a Setall usa a ferramenta quando você pede ou quando uma chamada não destrutiva é considerada somente leitura sem efeitos externos; caso contrário, pergunta antes.
+- **Perguntar**: a Setall pergunta sempre, até para ler.
 - **Desativar**: ninguém pode usar a ferramenta.
 
 "Restaurar padrões" remove essas escolhas, e as regras abaixo voltam a valer. Se o servidor não responder, só aparecem as ferramentas com uma escolha salva, e só é possível restaurar o padrão delas.
@@ -42,17 +42,17 @@ Administradores podem permitir ou bloquear o uso em canais externos pelo chat. C
 
 ## Limites
 
-- As ferramentas marcadas como somente leitura são executadas diretamente. As marcadas como destrutivas sempre perguntam. Para as demais, nos seus chats e nas verificações de metas, a Waka confere se você pediu isso (ou se a chamada é estritamente somente leitura), quem será afetado e se algo pode ser perdido de vez. Na dúvida, ela [pergunta antes](approval-modes.md). As automações só podem usar as ferramentas de leitura e as que um admin colocou em Auto. Em canais externos, tudo que não for leitura pede aprovação, mesmo em Auto.
+- As ferramentas marcadas como somente leitura são executadas diretamente. As marcadas como destrutivas sempre perguntam. Para as demais, nos seus chats e nas verificações de metas, a Setall confere se você pediu isso (ou se a chamada é estritamente somente leitura), quem será afetado e se algo pode ser perdido de vez. Na dúvida, ela [pergunta antes](approval-modes.md). As automações só podem usar as ferramentas de leitura e as que um admin colocou em Auto. Em canais externos, tudo que não for leitura pede aprovação, mesmo em Auto.
 - Os [dados ao vivo](sites.md) de uma página usam apenas servidores MCP da equipe e param de atualizar quando um admin coloca a ferramenta em Perguntar ou Desativar.
 - Em servidores da equipe, todos usam as mesmas credenciais informadas ou autorizadas pelo admin. Servidores pessoais usam apenas as credenciais do dono e funcionam só em conversas diretas e automações pessoais agendadas entregues no próprio chat direto (nunca em canais, canais externos, metas ou automações por evento). Em [canais autorizados do Slack Connect](channel-slack.md) e em [conversas externas do Teams](channel-teams.md), só ficam disponíveis servidores da equipe ativados e marcados como **External** por um admin.
 - O endereço precisa ser seguro (https) e público. Endereços de rede privada e local são recusados, e redirecionamentos não são seguidos.
 - Só os serviços de plugins aceitam aplicativos OAuth registrados manualmente. Trocar de conta remove o acesso e as escolhas anteriores.
 - Não é possível ver as credenciais depois de salvar. Editar o login substitui as credenciais; apontar o servidor para outro host exige informá-las de novo, e mudar o endereço de um servidor OAuth exige autorizar de novo.
 - Um teste lista até 500 ferramentas e desiste depois de 15 segundos.
-- Se um servidor falhar durante um pedido, aquela chamada de ferramenta falha e a Waka avisa você; ela não marca o servidor como quebrado.
+- Se um servidor falhar durante um pedido, aquela chamada de ferramenta falha e a Setall avisa você; ela não marca o servidor como quebrado.
 
 ## Equívocos comuns
 
 - "Só admins podem adicionar um servidor MCP personalizado." Admins adicionam servidores da equipe; qualquer membro pode adicionar servidores MCP pessoais (**Só eu**) enquanto a opção estiver ativada nas configurações da equipe.
 - "Um servidor MCP personalizado aparece nos serviços conectados." Servidores da equipe e pessoais ficam em Personalizadas; servidores da equipe são compartilhados com todos, e os pessoais ficam visíveis só para você.
-- "A indicação de somente leitura sempre prevalece." Se o servidor também marcar a ferramenta como destrutiva, a Waka pergunta. Um admin também pode colocar qualquer ferramenta em Perguntar ou Desativar.
+- "A indicação de somente leitura sempre prevalece." Se o servidor também marcar a ferramenta como destrutiva, a Setall pergunta. Um admin também pode colocar qualquer ferramenta em Perguntar ou Desativar.

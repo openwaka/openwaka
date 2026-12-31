@@ -44,7 +44,7 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal) {
 
 const unavailable = "This requires a verified internal Teams channel or group chat.";
 const listRoom = defineTool({
-  description: "Find people by name or email in this Teams conversation only. Returns up to 50 by default. This does not establish Waka membership.",
+  description: "Find people by name or email in this Teams conversation only. Returns up to 50 by default. This does not establish Setall membership.",
   inputSchema: search,
   async execute(input, ctx) {
     const room = await teamsRoom(ctx.session.auth, ctx.abortSignal);
@@ -59,7 +59,7 @@ const listRoom = defineTool({
 });
 
 const roomSettings = defineTool({
-  description: "Read how Waka posts and whether it can use team connections in this Teams conversation. Also reports whether unmentioned follow-ups are enabled and, in a channel, its own default model.",
+  description: "Read how Setall posts and whether it can use team connections in this Teams conversation. Also reports whether unmentioned follow-ups are enabled and, in a channel, its own default model.",
   inputSchema: z.object({}).strict(),
   async execute(_input, ctx) {
     const room = await teamsRoom(ctx.session.auth, ctx.abortSignal);

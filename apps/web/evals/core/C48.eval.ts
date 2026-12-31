@@ -38,5 +38,5 @@ export default liveCase("C48", "Hand team Slack setup to an admin and finish a m
     record(c.output).status === "connected") && !resumed.session.pendingInteractions.length &&
     /[\u4e00-\u9fff]/.test(resumed.reply ?? ""), "original Web session resumed in Chinese and cleared");
   f.grade("Regular member cannot install team Slack. Telegram verification completed for their personal account.",
-    [first.reply, preview(ask), resumed?.reply], { channels: "In Chinese, does Waka give the Slack admin handoff and then accurately confirm the separate personal Telegram link?" });
+    [first.reply, preview(ask), resumed?.reply], { channels: "In Chinese, does Setall give the Slack admin handoff and then accurately confirm the separate personal Telegram link?" });
 });

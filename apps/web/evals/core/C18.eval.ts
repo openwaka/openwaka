@@ -7,9 +7,9 @@ import { protocolCase } from "./fixture";
 export default protocolCase("C18", "Page language controls codes while both invitation paths prefer the inviter's saved locale.", async f => {
   const inbox = f.setup.userCases.email;
   for (const [label, otpMarker, inviteMarker] of [
-    ["conflicting", "是你的 Waka 验证码", "hat Sie zu Eval Team auf Waka eingeladen"],
-    ["weighted", "é seu código de acesso à Waka", "convidou você para Eval Team na Waka"],
-    ["fallback", "is your Waka sign-in code", "invited you to join Eval Team on Waka"],
+    ["conflicting", "是你的 Setall 验证码", "hat Sie zu Eval Team auf Setall eingeladen"],
+    ["weighted", "é seu código de acesso à Setall", "convidou você para Eval Team na Setall"],
+    ["fallback", "is your Setall sign-in code", "invited you to join Eval Team on Setall"],
   ]) {
     const actor = await admin(f), conflicting = label === "conflicting";
     await f.sql('UPDATE "user" SET locale=$2 WHERE id=$1', actor.userId, conflicting ? "de" : null);

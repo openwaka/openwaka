@@ -9,7 +9,7 @@ const modelId = "anthropic/claude-sonnet-5.5";
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
 const TOTAL = "Is this total right?", RENAME = "Rename this file to Q4 plan, final", BUDGET = "Rename this file to Budget 2027", PRICE = "What do we charge Contoso?";
 
-test("a member asks Waka in comments on a Google Doc", async (t) => {
+test("a member asks Setall in comments on a Google Doc", async (t) => {
   const member = await t.user("Dana Reyes");
   const team = await t.team(member, "Northwind");
   const [{ id: memberId }] = await t.query(`SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, member.userId]);
@@ -125,15 +125,15 @@ test("a member asks Waka in comments on a Google Doc", async (t) => {
     await waitFor(() => toggle.isChecked(), { timeout: 30_000 });
     // Requests count from the moment the switch was turned on.
     const replied = await ask(TOTAL);
-    await replied(/^Waka: Yes\. The three regions add up to €48,200\.$/);
+    await replied(/^Setall: Yes\. The three regions add up to €48,200\.$/);
     t.assert.ok(prompts.some((text) => text.includes(TOTAL)));
     await poll();
     t.assert.equal(comments[0].replies.length, 1, "a request is answered once");
 
     const changed = await ask(RENAME);
-    await changed(/^Waka: I need your approval/);
+    await changed(/^Setall: I need your approval/);
     const rebudgeted = await ask(BUDGET, budgetComments);
-    await rebudgeted(/^Waka: I need your approval/);
+    await rebudgeted(/^Setall: I need your approval/);
     t.assert.deepEqual([file.name, budget.name], ["Q4 plan", "Budget"], "nothing changes before the approval");
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
@@ -151,21 +151,21 @@ test("a member asks Waka in comments on a Google Doc", async (t) => {
     t.assert.deepEqual([file.name, budget.name], ["Q4 plan", "Budget"]);
     await t.screenshot(page, "approval-later", { caption: "Both cards still wait after another message in the chat." });
     await approve("Q4 plan").click();
-    await changed(/^Waka: Done\. The file is now called/);
+    await changed(/^Setall: Done\. The file is now called/);
     t.assert.deepEqual([file.name, budget.name], ["Q4 plan, final", "Budget"], "a click answers its own card only");
     await replies.filter({ hasText: "now called “Q4 plan, final”" }).waitFor({ timeout: 60_000 });
     await card("Q4 plan").getByText("Approved").waitFor({ timeout: 30_000 });
     await waitFor(() => approve("Budget").isEnabled(), { timeout: 30_000 });
-    await t.screenshot(page, "approved", { caption: "After the click Waka renames that file and puts the result in the comment and in web chat. The other card still waits." });
+    await t.screenshot(page, "approved", { caption: "After the click Setall renames that file and puts the result in the comment and in web chat. The other card still waits." });
     await approve("Budget").click();
-    await rebudgeted(/^Waka: Done\. The file is now called “Budget 2027”/);
+    await rebudgeted(/^Setall: Done\. The file is now called “Budget 2027”/);
     await replies.filter({ hasText: "now called “Budget 2027”" }).waitFor({ timeout: 60_000 });
     t.assert.equal(budget.name, "Budget 2027");
     t.assert.equal(t.connector.executions.filter((call) => call.actionId === "googledrive.files.update").length, 2);
 
     permissions.push({ type: "anyone", emailAddress: null, domain: null, displayName: null });
     const priced = await ask(PRICE);
-    await priced(/^Waka: I sent you the answer in web chat/);
+    await priced(/^Setall: I sent you the answer in web chat/);
     await page.reload();
     await replies.filter({ hasText: "now called “Budget 2027”" }).waitFor({ timeout: 60_000 });
     const link = page.getByRole("link", { name: "Review and post" });
@@ -182,8 +182,8 @@ test("a member asks Waka in comments on a Google Doc", async (t) => {
     await t.screenshot(phone, "review-phone", { caption: "The same page on a phone." });
     await page.getByRole("button", { name: "Post", exact: true }).click();
     await page.getByText("Posted in the comments").waitFor({ timeout: 30_000 });
-    await priced(/^Waka: Contoso pays €900 a month until June\.$/);
-    await t.screenshot(page, "posted", { caption: "The answer replaces Waka’s note in the comment." });
+    await priced(/^Setall: Contoso pays €900 a month until June\.$/);
+    await t.screenshot(page, "posted", { caption: "The answer replaces Setall’s note in the comment." });
     await phone.getByRole("button", { name: "Post", exact: true }).click();
     await phone.getByRole("heading").filter({ hasNotText: "Post this answer" }).waitFor({ timeout: 30_000 });
     t.assert.equal(t.connector.executions.filter((call) => String(call.input.content).includes("Contoso pays")).length, 1, "the link works once");

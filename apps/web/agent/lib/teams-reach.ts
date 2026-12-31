@@ -139,7 +139,7 @@ export async function reachableTeamsPlaces(source: TeamsSource, signal: AbortSig
 
 export const plainPlaceName = (value: string) => value.replace(/^#/, "").replace(/\s*[›>/]\s*/g, "›").replace(/\s+/g, " ").trim().toLowerCase();
 
-const unchecked = () => new TeamsReachError("Teams did not answer for every team and group chat, so the result is incomplete. Try again shortly, or ask Waka in that conversation.");
+const unchecked = () => new TeamsReachError("Teams did not answer for every team and group chat, so the result is incomplete. Try again shortly, or ask Setall in that conversation.");
 
 /**
  * Find one place by name, "Team › Channel" or ID, and verify it again. `pinned` skips names after an approval.
@@ -157,7 +157,7 @@ export async function resolveTeamsPlace(source: TeamsSource, requested: string |
       const { places, complete } = await reach(source, signal, source.room);
       place = places.find(item => item.id === source.room);
       if (!place && !complete) throw unchecked();
-      if (!place) throw new TeamsReachError("Waka cannot read this conversation's name, so it cannot ask for approval of a separate post here. Answer in this conversation instead.");
+      if (!place) throw new TeamsReachError("Setall cannot read this conversation's name, so it cannot ask for approval of a separate post here. Answer in this conversation instead.");
     }
   } else {
     const { places, complete } = await reach(source, signal, pinned);
@@ -170,16 +170,16 @@ export async function resolveTeamsPlace(source: TeamsSource, requested: string |
     place = matches[0];
     // An ID does not help: the person approving could not tell the two apart either.
     if (place && !pinned && (matches.length > 1 || (posting && places.some(item => item !== place && plainPlaceName(full(item)) === plainPlaceName(names[0]!))))) {
-      throw new TeamsReachError(`More than one place is called ${names[0]}, so Waka cannot tell which one is meant. Ask the person to mention Waka in that conversation instead.`);
+      throw new TeamsReachError(`More than one place is called ${names[0]}, so Setall cannot tell which one is meant. Ask the person to mention Setall in that conversation instead.`);
     }
     if (!complete && !pinned && (posting || !place)) throw unchecked();
   }
   const verified = place && await verify(source, place.scope, place.id, signal);
   if (!place || !verified) {
     throw new TeamsReachError(source.scope === "personal"
-      ? "No Teams channel or group chat with that name is available to this person. Waka must be added there, they must belong to it, and it must have no outside participants. Call list_teams_rooms to see the available names, then try again."
+      ? "No Teams channel or group chat with that name is available to this person. Setall must be added there, they must belong to it, and it must have no outside participants. Call list_teams_rooms to see the available names, then try again."
       : "That place is not available from this conversation. " + (source.scope === "channel"
-        ? "Only standard channels of this Teams team can be used here." : "Only this group chat can be used here.") + " For others, ask in a private chat with Waka.");
+        ? "Only standard channels of this Teams team can be used here." : "Only this group chat can be used here.") + " For others, ask in a private chat with Setall.");
   }
   return { ...verified, place, attrs: roomAttrs(source, place.scope, place.id) };
 }
@@ -205,8 +205,8 @@ async function resolveTeamsPerson(source: TeamsSource, requested: string, signal
   }
   if (!complete) throw unchecked();
   throw new TeamsReachError(source.scope === "personal"
-    ? "No colleague with that name shares a Teams team or group chat with this person and Waka. Ask for their email or full name."
-    : "Nobody with that name is in this conversation. For other colleagues, ask in a private chat with Waka.");
+    ? "No colleague with that name shares a Teams team or group chat with this person and Setall. Ask for their email or full name."
+    : "Nobody with that name is in this conversation. For other colleagues, ask in a private chat with Setall.");
 }
 
 export type TeamsDraft = {
@@ -292,7 +292,7 @@ export async function sendTeamsDraft(auth: MemberAuth, input: Input, draft: Team
   let state = { ...base, conversationType: destination.scope as Scope, conversationId: destination.room };
   if (draft.kind === "person") {
     const dm = await openPrivateChat(teamsHandle(channel, state), destination.tenant, destination.botId, draft.target);
-    if (!dm) return { ok: false, error: "teams_recipient_unavailable", message: `Teams did not let Waka message ${draft.label}. Nothing was sent. They may need to add Waka first.` };
+    if (!dm) return { ok: false, error: "teams_recipient_unavailable", message: `Teams did not let Setall message ${draft.label}. Nothing was sent. They may need to add Setall first.` };
     state = { ...base, conversationType: "personal", conversationId: dm };
   }
   signal.throwIfAborted();

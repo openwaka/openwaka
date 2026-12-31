@@ -191,7 +191,7 @@ export function InviteView({ orgId, icons, home }: { orgId: string; /** The logo
         <div className="mt-3 flex gap-3 overflow-y-auto rounded-2xl bg-muted p-4">
           <WakaMark className="size-10 shrink-0" />
           <div className="min-w-0">
-            <p className="text-md font-semibold">Waka</p>
+            <p className="text-md font-semibold">Setall</p>
             <p className="text-md">{slack && slack !== "failed" ? slack.message : null}</p>
           </div>
         </div>

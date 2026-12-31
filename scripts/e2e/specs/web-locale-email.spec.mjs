@@ -33,7 +33,7 @@ test("locale: switching to Chinese is saved on the account; the invite email fol
   let since = t.mail.cursor();
   await t.api(admin, "/api/auth/organization/invite-member", { method: "POST", body: { email: invitee, role: "member", organizationId: team.id } });
   const invite = await t.mail.waitFor((m) => m.to === invitee, { since, message: "invitation email" });
-  t.assert.equal(invite.subject, `Lin Admin (${admin.email}) 邀请你加入 Waka 上的团队「Lin Team」`);
+  t.assert.equal(invite.subject, `Lin Admin (${admin.email}) 邀请你加入 Setall 上的团队「Lin Team」`);
   t.assert.match(invite.text, /以成员身份加入/);
   t.assert.doesNotMatch(`${invite.subject}\n${invite.text}`, /invited|Sign in/);
 
@@ -46,7 +46,7 @@ test("locale: switching to Chinese is saved on the account; the invite email fol
   since = t.mail.cursor();
   await t.api(admin, "/api/auth/organization/invite-member", { method: "POST", body: { email: second, role: "admin", organizationId: team.id } });
   const english = await t.mail.waitFor((m) => m.to === second, { since, message: "second invitation email" });
-  t.assert.equal(english.subject, `Lin Admin (${admin.email}) invited you to join Lin Team on Waka`);
+  t.assert.equal(english.subject, `Lin Admin (${admin.email}) invited you to join Lin Team on Setall`);
   t.assert.ok(!hasChinese(english.text));
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 150_000 });
@@ -60,7 +60,7 @@ test("locale: a sign-in code asked for on a Chinese page is in Chinese, and the 
   await page.getByRole("button", { name: "继续" }).click();
   await page.getByLabel("邮件里的验证码").waitFor({ timeout: 60_000 });
   const mail = await t.mail.waitFor((m) => m.to === email, { since, message: "sign-in code email" });
-  const code = /^(\d{6}) 是你的 Waka 验证码$/.exec(mail.subject)?.[1];
+  const code = /^(\d{6}) 是你的 Setall 验证码$/.exec(mail.subject)?.[1];
   t.assert.ok(code, `Chinese subject with the code first: ${mail.subject}`);
   t.assert.match(mail.text, new RegExp(`验证码是 ${code}，10 分钟内有效`));
   t.assert.doesNotMatch(mail.text, /sign-in code|expires/);
@@ -78,7 +78,7 @@ test("locale: a sign-in code asked for on a Chinese page is in Chinese, and the 
   });
   t.assert.equal(sent.status, 200);
   const english = await t.mail.waitFor((m) => m.to === email, { since: englishSince, message: "English sign-in code email" });
-  t.assert.match(english.subject, /^\d{6} is your Waka sign-in code$/);
+  t.assert.match(english.subject, /^\d{6} is your Setall sign-in code$/);
   t.assert.ok(!hasChinese(english.text));
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
 

@@ -10,7 +10,7 @@ import { teamAccountAccess, type TeamAccountActor } from "./team-account-access"
 
 /**
  * What happens to an ad or social account once its sign-in is complete. AIsa makes it available to the team at once, so
- * Waka checks the person again, disconnects an account they may not add, and leaves a notice about the others for the
+ * Setall checks the person again, disconnects an account they may not add, and leaves a notice about the others for the
  * team's admins (team-account-notices.ts).
  */
 

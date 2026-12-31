@@ -20,7 +20,7 @@ import { record } from "./tool-support";
 
 /**
  * Connecting an ad platform or a social media account, from chat or on the Integrations page. The person signs in on
- * AIsa's page, which cannot send the browser back to a self-hosted Waka. So each open sign-in keeps a row, and Waka asks
+ * AIsa's page, which cannot send the browser back to a self-hosted Setall. So each open sign-in keeps a row, and Setall asks
  * AIsa how it went: while the link's request lasts (watchAisaSignIn) or the page asks (consoleSignInState), and then with
  * the reminder schedule (checkAisaSignIns). The person can close the browser as soon as they approved access.
  */
@@ -120,23 +120,23 @@ export function aisaPlatformName(product: AisaProduct, platform: string): string
 const TEXT: Record<Locale, { open: (platform: string, after: string) => string; after: Record<AisaProduct | "x", string> }> = {
   en: {
     open: (platform, after) => `Open the link to connect ${platform} for the team. Check first which ${platform} account this browser is signed in to: that's the one that gets connected. ${after} The link works only for a short time and only for you, so don't forward it. Once you approve access, I'll carry on here.`,
-    after: { ads: "Everyone on the team can then use its ad accounts in Waka, which asks before every change.", social: "Everyone on the team can then use it to post.",
-      x: "Everyone on the team can then use it in Waka. X asks you to allow more than posting: also reading and sending direct messages, liking and bookmarking posts, following accounts and hiding replies." },
+    after: { ads: "Everyone on the team can then use its ad accounts in Setall, which asks before every change.", social: "Everyone on the team can then use it to post.",
+      x: "Everyone on the team can then use it in Setall. X asks you to allow more than posting: also reading and sending direct messages, liking and bookmarking posts, following accounts and hiding replies." },
   },
   zh: {
     open: (platform, after) => `打开链接，为团队连接 ${platform}。先看清这个浏览器当前登录的是哪个 ${platform} 账号：连上的就是它。${after}链接很快会失效，只供你本人使用，请不要转发。你授权后，我会在这里接着做。`,
-    after: { ads: "连接后，团队里的每个人都可以在 Waka 里使用它的广告账户，每次改动前 Waka 都会先问。", social: "连接后，团队里的每个人都可以用它发帖。",
-      x: "连接后，团队里的每个人都可以在 Waka 里使用它。X 请你授权的不只是发帖，还包括读取和发送私信、点赞、加书签、关注，以及隐藏回复。" },
+    after: { ads: "连接后，团队里的每个人都可以在 Setall 里使用它的广告账户，每次改动前 Setall 都会先问。", social: "连接后，团队里的每个人都可以用它发帖。",
+      x: "连接后，团队里的每个人都可以在 Setall 里使用它。X 请你授权的不只是发帖，还包括读取和发送私信、点赞、加书签、关注，以及隐藏回复。" },
   },
   "pt-BR": {
     open: (platform, after) => `Abra o link para conectar ${platform} para a equipe. Confira antes em qual conta do ${platform} este navegador está conectado: é essa que será vinculada. ${after} O link vale por pouco tempo e só para você, então não o encaminhe. Depois que você autorizar, eu continuo aqui.`,
-    after: { ads: "Depois disso, todos da equipe poderão usar as contas de anúncios dela na Waka, que pede confirmação antes de cada alteração.", social: "Depois disso, todos da equipe poderão usá-la para postar.",
-      x: "Depois disso, todos da equipe poderão usá-la na Waka. O X pede permissão para mais do que postar: também para ler e enviar mensagens diretas, curtir e salvar posts, seguir contas e ocultar respostas." },
+    after: { ads: "Depois disso, todos da equipe poderão usar as contas de anúncios dela na Setall, que pede confirmação antes de cada alteração.", social: "Depois disso, todos da equipe poderão usá-la para postar.",
+      x: "Depois disso, todos da equipe poderão usá-la na Setall. O X pede permissão para mais do que postar: também para ler e enviar mensagens diretas, curtir e salvar posts, seguir contas e ocultar respostas." },
   },
   de: {
     open: (platform, after) => `Öffnen Sie den Link, um ${platform} für das Team zu verbinden. Prüfen Sie zuerst, mit welchem ${platform}-Konto dieser Browser angemeldet ist: Genau dieses wird verbunden. ${after} Der Link gilt nur kurze Zeit und nur für Sie, leiten Sie ihn also nicht weiter. Sobald Sie den Zugriff freigegeben haben, mache ich hier weiter.`,
-    after: { ads: "Danach kann jeder im Team die zugehörigen Werbekonten in Waka verwenden. Vor jeder Änderung fragt Waka nach.", social: "Danach kann jeder im Team damit posten.",
-      x: "Danach kann jeder im Team es in Waka verwenden. X bittet um mehr Rechte als nur zum Posten: auch zum Lesen und Senden von Direktnachrichten, zum Liken und Merken von Beiträgen, zum Folgen von Konten und zum Ausblenden von Antworten." },
+    after: { ads: "Danach kann jeder im Team die zugehörigen Werbekonten in Setall verwenden. Vor jeder Änderung fragt Setall nach.", social: "Danach kann jeder im Team damit posten.",
+      x: "Danach kann jeder im Team es in Setall verwenden. X bittet um mehr Rechte als nur zum Posten: auch zum Lesen und Senden von Direktnachrichten, zum Liken und Merken von Beiträgen, zum Folgen von Konten und zum Ausblenden von Antworten." },
   },
 };
 

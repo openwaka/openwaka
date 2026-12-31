@@ -256,7 +256,7 @@ test("interactive channels steer but each reminder queues behind running and pau
     assert.equal(await card.request({ session, toolInput: input } as never), "not-applicable");
     const prompt = card.prompt({ input } as never);
     assert.match(prompt, /First run: .*09:00.*UTC/);
-    assert.ok(prompt.includes(`Destination: Private ${app} chat with Waka`));
+    assert.ok(prompt.includes(`Destination: Private ${app} chat with Setall`));
   });
   const { reminderSender } = await import("../schedules/reminders");
   const { default: web, retireWebTurn, replyText } = await import("../channels/web");
@@ -1157,7 +1157,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     const created = await tools.schedule_task.execute(proposal, toolCtx);
     assert.ok("task" in created);
     assert.equal(created.task.visibility, scope === "personal" ? "personal" : "org");
-    assert.equal(created.task.destination, scope === "personal" ? "Private Microsoft Teams chat with Waka" : "Microsoft Teams · channel (this thread)");
+    assert.equal(created.task.destination, scope === "personal" ? "Private Microsoft Teams chat with Setall" : "Microsoft Teams · channel (this thread)");
     const list = await tools.list_scheduled_tasks.execute({}, toolCtx);
     assert.ok("tasks" in list);
     assert.ok(list.tasks.some(task => task.id === created.task.id));

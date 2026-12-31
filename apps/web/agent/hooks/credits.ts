@@ -127,7 +127,7 @@ export default defineHook({
     // A message can also join a continuation that already runs.
     async "delivery.consumed"({ data }, ctx) {
       if (billingEnabled() && await calledOff(ctx, delivery(ctx.view, data.deliveryId), data.turnId)) {
-        ctx.cancel("The person called off the request that Waka continued.");
+        ctx.cancel("The person called off the request that Setall continued.");
       }
     },
     async "model.requested"({ data }, ctx) {

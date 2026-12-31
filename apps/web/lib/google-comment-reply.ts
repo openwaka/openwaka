@@ -35,7 +35,7 @@ export const commentCopy = {
 } satisfies Record<Locale, Record<string, string>>;
 
 /** Every reply Waka writes starts like this, in every language. It is how Waka tells its own replies from the person's. */
-export const COMMENT_PREFIX = "Waka: ";
+export const COMMENT_PREFIX = "Setall: ";
 
 export async function driveAction(account: GoogleCommentSource["account"], action: string, input: Record<string, unknown>) {
   const { connectedAccountId, providerConfigId, remoteUserId } = account;

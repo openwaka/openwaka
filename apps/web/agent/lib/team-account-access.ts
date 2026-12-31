@@ -59,14 +59,14 @@ export async function teamAccountAccess(actor: TeamAccountActor | null, action: 
 export function connectRefusal(access: TeamAccountAccess, accounts: "ad accounts" | "social accounts") {
   if (access === "allowed") return null;
   if (access === "unverified") {
-    return { ok: false, status: "membership_unverified", error: `Waka could not check that this person is a full member of the company, so no sign-in was started or confirmed. Try again in a moment. A team admin can also connect the team's ${accounts}.` };
+    return { ok: false, status: "membership_unverified", error: `Setall could not check that this person is a full member of the company, so no sign-in was started or confirmed. Try again in a moment. A team admin can also connect the team's ${accounts}.` };
   }
   return { ok: false, status: "not_full_member", error: `Only full members of the company can connect ${accounts}. Guests and people from other organizations cannot. Ask a full member or a team admin to do it.` };
 }
 
 /**
- * A guest in the company's Slack can still be a member of the Waka team, by invitation or join link, and can write from web
- * chat. So a team that uses Slack is asked there. Someone Slack does not know counts by their Waka membership alone.
+ * A guest in the company's Slack can still be a member of the Setall team, by invitation or join link, and can write from web
+ * chat. So a team that uses Slack is asked there. Someone Slack does not know counts by their Setall membership alone.
  */
 async function slackStanding(actor: TeamAccountActor, email: string): Promise<TeamAccountAccess> {
   const links = await db.query.slackConnection.findMany({ where: { organizationId: actor.organizationId }, columns: { slackTeamId: true } });

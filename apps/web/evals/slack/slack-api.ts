@@ -11,7 +11,7 @@ export type Call = { op: string; fields: Fields; ok?: boolean; error?: string; s
 type FileInfo = Fields & { id: string; channels: string[]; name: string; mimetype: string; size: number };
 type Fault = { error: string; status?: number; retryAfter?: number };
 const names = { alice: "Alice Chen", bob: "Bob Rivera", carol: "Carol Patel", dave: "Dave Kim",
-  guest: "Eve Lane", priya: "Priya Shah", partner: "Sam Lee", bot: "Waka", deleted: "Former Member",
+  guest: "Eve Lane", priya: "Priya Shah", partner: "Sam Lee", bot: "Setall", deleted: "Former Member",
   stranger: "Visitor", app: "Calendar App", other: "Paper Bot" };
 export type Actor = keyof typeof names;
 

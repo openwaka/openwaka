@@ -247,7 +247,7 @@ export class OomolProjectClient {
         body: {
           service: input.service,
           slug: input.slug,
-          displayName: `Waka ${input.service}`,
+          displayName: `Setall ${input.service}`,
           authType: "oauth2",
           oauth: {
             clientConfigSource: "custom",
@@ -420,7 +420,7 @@ export class OomolProjectClient {
     const body: Record<string, unknown> = {
       service: input.service,
       slug,
-      displayName: `Waka ${input.service}`,
+      displayName: `Setall ${input.service}`,
       authType: input.authType,
     };
     if (input.authType === "oauth2") body.oauth = { clientConfigSource: "system" };

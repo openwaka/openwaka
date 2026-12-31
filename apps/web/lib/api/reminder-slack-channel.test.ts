@@ -138,7 +138,7 @@ test("without a channel the task is personal and writes to the member's own DM, 
   assert.deepEqual(slack, [["open", "USENDER"]]);
 });
 
-test("without im:write the task's title opens a DM that Waka does not know yet, once", async t => {
+test("without im:write the task's title opens a DM that Setall does not know yet, once", async t => {
   const w = await setup(t);
   const slack = captureSlackDms(t, false);
   const { status, firstResultSent, reminder } = await create(w, { title: "Sales *today*", firstResult: "Sales are up." });
@@ -158,7 +158,7 @@ test("without im:write the task's title opens a DM that Waka does not know yet, 
   assert.deepEqual(slack, [["open", "USENDER"], ["post", "USENDER", "**自动任务「Renamed」**"]]);
 });
 
-test("a task for the DM is saved only when Waka can write there, and stays when the first report did not arrive", async t => {
+test("a task for the DM is saved only when Setall can write there, and stays when the first report did not arrive", async t => {
   const w = await setup(t);
   const { answers } = w;
   const count = () => db.$count(tables.reminder, eq(tables.reminder.organizationId, w.orgId));
@@ -246,7 +246,7 @@ test("a refused channel has its own code and saves nothing", async t => {
   assert.equal((await create(w, { channelId: "CPRIVATE" })).error, "slack_not_connected");
 });
 
-test("an admin's choice brings Waka into a public channel, never into a shared one", async t => {
+test("an admin's choice brings Setall into a public channel, never into a shared one", async t => {
   const w = await setup(t, "admin");
   Object.assign(w.room, { joined: false, external: true });
   assert.equal((await create(w, { channelId: "CPUBLIC" })).error, "slack_channel_external");

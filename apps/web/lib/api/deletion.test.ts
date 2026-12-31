@@ -214,7 +214,7 @@ describe("self-service account and team deletion", () => {
     assert.deepEqual(delBody.deletedOrgIds, [orgId]);
     await verifyRemoval();
     assert.deepEqual(site.calls.removed, ["api.vercel.com", "console.neon.tech"]);
-    assert.deepEqual(notices, [`Your Waka account was deleted -> ${email}`]);
+    assert.deepEqual(notices, [`Your Setall account was deleted -> ${email}`]);
 
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
     assert.equal(await db.$count(tables.session, eq(tables.session.userId, userId)), 0);

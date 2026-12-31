@@ -62,7 +62,7 @@ export async function declineUnshown(session: Session | undefined, request: Requ
 async function decline(sessionId: string, { auth, call, orgId }: NonNullable<ReturnType<typeof pinOf>>, { interactionId, locale }: Request, post: Post, again: boolean) {
   if (!again) rejectedApproval(auth, "details_undelivered");
   await failDetails(...call).catch(() => console.warn("An approval without its details could not be marked"));
-  const { reason } = deniedApproval(new ReviewTooLong("Waka declined this itself: not all of the details to review reached this chat, so the user saw no approval card."), { current: auth });
+  const { reason } = deniedApproval(new ReviewTooLong("Setall declined this itself: not all of the details to review reached this chat, so the user saw no approval card."), { current: auth });
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       // The same key each time, because an answer that did arrive would count as a new message the second time.

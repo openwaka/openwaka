@@ -86,7 +86,7 @@ export async function startPixUpgrade(stripe: Stripe, organizationId: string, su
         amountMicros: value.amountMicros.toString(), periodEnd: String(current.current_period_end),
         periodStart: String(current.current_period_start),
       },
-    }, { amount, currency: "brl", description: "Waka plan upgrade (prorated)" });
+    }, { amount, currency: "brl", description: "Setall plan upgrade (prorated)" });
     checkout = invoice;
     if (invoice.status === "paid") {
       if (await applyLockedPixUpgrade(stripe, invoice, db)) applied = invoice;

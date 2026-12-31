@@ -23,27 +23,27 @@ type Copy = {
 };
 const COPY: Record<Locale, Copy> = {
   en: {
-    heading: site => `Waka needs you on ${site}`,
+    heading: site => `Setall needs you on ${site}`,
     open: ["Open the browser", " and do it there yourself"],
-    last: minutes => `Only you can open it, for ${minutes} min. Waka does not see what you type. Are you done?`,
+    last: minutes => `Only you can open it, for ${minutes} min. Setall does not see what you type. Are you done?`,
     done: "Done", skip: "Skip",
   },
   zh: {
     heading: site => `需要你在 ${site} 上操作`,
     open: ["打开浏览器", "，自己完成"],
-    last: minutes => `只有你能打开，${minutes} 分钟内有效。你输入的内容 Waka 看不到。完成了吗？`,
+    last: minutes => `只有你能打开，${minutes} 分钟内有效。你输入的内容 Setall 看不到。完成了吗？`,
     done: "完成", skip: "跳过",
   },
   "pt-BR": {
-    heading: site => `A Waka precisa de você em ${site}`,
+    heading: site => `A Setall precisa de você em ${site}`,
     open: ["Abra o navegador", " e faça isso lá"],
-    last: minutes => `Só você pode abrir, por ${minutes} min. A Waka não vê o que você digita. Já terminou?`,
+    last: minutes => `Só você pode abrir, por ${minutes} min. A Setall não vê o que você digita. Já terminou?`,
     done: "Concluído", skip: "Pular",
   },
   de: {
-    heading: site => `Waka braucht Sie auf ${site}`,
+    heading: site => `Setall braucht Sie auf ${site}`,
     open: ["Öffnen Sie den Browser", " und erledigen Sie es dort selbst"],
-    last: minutes => `Nur Sie können ihn öffnen, ${minutes} Min. lang. Waka sieht nicht, was Sie eingeben. Sind Sie fertig?`,
+    last: minutes => `Nur Sie können ihn öffnen, ${minutes} Min. lang. Setall sieht nicht, was Sie eingeben. Sind Sie fertig?`,
     done: "Fertig", skip: "Überspringen",
   },
 };
@@ -70,7 +70,7 @@ export async function offerBrowser(reason: string, callback: string, ctx: Workfl
   const [site, url] = [await pageHost(ctx), liveBrowserUrl(ctx.session.id)];
   if (!site) return "Open the website first.";
   if (!url || !await shareBrowser(ctx, { reason, callback })) {
-    return "This Waka cannot show the browser to the person. Stop, and report that this website needs them to sign in.";
+    return "This Setall cannot show the browser to the person. Stop, and report that this website needs them to sign in.";
   }
   const waitMs = Number(process.env.WAKA_E2E_BROWSER_WAIT_MS) || WAIT_MS;
   const locale = inferApprovalLocale(reason, await memberLocale(userId));

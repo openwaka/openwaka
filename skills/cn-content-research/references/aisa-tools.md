@@ -69,7 +69,7 @@ Every JSON object below is **one entry inside the `calls` array**. Pass only `to
 - **WeChat article comments**: `post_tikhub_wechat_mp_v2_fetch_article_comments` returned 0 comments (`empty_reason: no_result`) on the most-read article and still charged $0.01. Skip it.
 
 ## Output Handling
-Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass the paths to `scripts/cn_content.py posts`, which accepts both Waka's saved `aisa_run` files and `aisa call --json` output and sums the actual spend from them.
+Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass the paths to `scripts/cn_content.py posts`, which accepts both Setall's saved `aisa_run` files and `aisa call --json` output and sums the actual spend from them.
 
 ## Fallback Rule
 If a pinned tool returns `invalid_arguments`, call `aisa_get_schema()` on that exact name once, re-quote and re-run. If a platform still has no working tool, mark it **Not checked**.

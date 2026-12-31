@@ -6,7 +6,7 @@ import { visitorPage } from "../analytics-page.mjs";
 import { test, waitFor } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.6";
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const SHORT = "Which of them is overdue?";
 const LONG = "Compare the overdue invoices with last month and put the largest three at the top of the list";
 const CHINESE = "把逾期的发票按金额从大到小排好，再列出每张的负责人";
@@ -40,7 +40,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
       const said = await answer;
       if (typeof said === "number") return res.writeHead(said, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "Mock model error" } }));
       return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        content: [{ type: "text", text: said === "NONE" ? said : `Waka, ${said}` }], finishReason: { unified: "stop" }, usage, warnings: [], providerMetadata: { gateway: { cost: "0.000070" } },
+        content: [{ type: "text", text: said === "NONE" ? said : `Setall, ${said}` }], finishReason: { unified: "stop" }, usage, warnings: [], providerMetadata: { gateway: { cost: "0.000070" } },
       }));
     }
     const said = messageText(body.prompt.findLast((message) => message.role === "user") ?? {});
@@ -65,7 +65,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
       WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
       WAKA_MODEL: modelId, AI_GATEWAY_API_KEY: "test-gateway-key", AISA_API_KEY: "", RESEND_API_KEY: "", WAKA_BILLING: "1",
     }, { cleanEnv: true });
-    const open = async (options, name = "Message Waka", job) => {
+    const open = async (options, name = "Message Setall", job) => {
       const page = await visitorPage(t, owner, options);
       await page.goto(web.url + "/chat" + (job ? `?job=${job}` : ""));
       const input = page.getByRole("textbox", { name });
@@ -106,7 +106,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     t.assert.equal(await input.getAttribute("aria-describedby"), await announced.getAttribute("id"));
     t.assert.equal(await input.getAttribute("placeholder"), "");
     await suggestion.locator("kbd", { hasText: "Tab" }).waitFor();
-    await t.screenshot(page, "desktop", { caption: "Waka finished its reply. The empty box shows one suggested next message with a Tab hint." });
+    await t.screenshot(page, "desktop", { caption: "Setall finished its reply. The empty box shows one suggested next message with a Tab hint." });
     const before = await sent();
     await input.press("Enter");
     // Shift+Tab leaves the box and the suggestion alone.
@@ -138,7 +138,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     await suggestion.getByText(LONG).first().waitFor({ timeout: 10_000 });
     await input.press("Escape");
     t.assert.equal(await suggestion.count(), 0);
-    t.assert.equal(await input.getAttribute("placeholder"), "Message Waka");
+    t.assert.equal(await input.getAttribute("placeholder"), "Message Setall");
     t.assert.equal(await focused(input), true);
     await input.press("Tab");
     t.assert.equal(await focused(input), false);
@@ -216,7 +216,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
       t.assert.equal(await send(`Nothing to suggest ${nothing}`), 200);
       await page.waitForTimeout(500);
       t.assert.equal(await suggestion.count(), 0);
-      t.assert.equal(await input.getAttribute("placeholder"), "Message Waka");
+      t.assert.equal(await input.getAttribute("placeholder"), "Message Setall");
       t.assert.equal(await page.getByRole("alert").filter({ hasText: /\S/ }).count(), 0);
     }
     answer = SHORT;
@@ -246,7 +246,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     t.assert.equal(asked.length, total);
 
     // On a phone the whole suggestion is readable. A tap on it opens the box to write something else, a tap on the arrow takes it. The desktop page is still open and does not get there first.
-    for (const [locale, label, text] of [["en", "Message Waka", CHINESE], ["zh", "给 Waka 发消息", LONG]]) {
+    for (const [locale, label, text] of [["en", "Message Setall", CHINESE], ["zh", "给 Setall 发消息", LONG]]) {
       await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, owner.userId]);
       const width = locale === "zh" ? 390 : 375;
       const phone = await open({ locale, viewport: { width, height: 844 }, touch: true }, label);
@@ -275,7 +275,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
       await phone.page.close();
     }
 
-    const chinese = await open({ locale: "zh" }, "给 Waka 发消息");
+    const chinese = await open({ locale: "zh" }, "给 Setall 发消息");
     await chinese.replies.first().waitFor({ timeout: 60_000 });
     answer = CHINESE;
     await chinese.send("哪些发票逾期了？");
@@ -292,7 +292,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     });
     t.assert.equal(started.status, 200);
     await started.text();
-    const job = await open({ locale: "zh", viewport: { width: 1280, height: 900 } }, "给 Waka 发消息", jobId);
+    const job = await open({ locale: "zh", viewport: { width: 1280, height: 900 } }, "给 Setall 发消息", jobId);
     await job.replies.first().waitFor({ timeout: 60_000 });
     answer = SHORT;
     await job.send("#e2e compare job invoices");

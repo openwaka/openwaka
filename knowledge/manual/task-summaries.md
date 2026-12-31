@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Every seven days, Waka checks for recurring automations that failed to deliver five times in a row because a destination or account is unavailable or access was revoked. Only then do you get a private summary per team with delivery counts, reasons and suggested fixes for up to five tasks.
+Every seven days, Setall checks for recurring automations that failed to deliver five times in a row because a destination or account is unavailable or access was revoked. Only then do you get a private summary per team with delivery counts, reasons and suggested fixes for up to five tasks.
 
 ## Availability and prerequisites
 

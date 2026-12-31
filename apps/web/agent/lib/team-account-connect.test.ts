@@ -142,7 +142,7 @@ async function fixture(t: TestContext) {
   const disconnect = (kind: Kind, userId: string, targetId: string) => answered(disconnectServiceAccount(page(userId), { orgId, source: kind, targetId }));
   /** One run of the schedule. */
   const tick = async () => { await checkAisaSignIns(); await sendAccountNotices(); };
-  /** The person finishes on the platform's page. Nothing tells Waka. */
+  /** The person finishes on the platform's page. Nothing tells Setall. */
   function finish(kind: Kind, sessionId: string, id = kind === "ads" ? "adc_LIN" : "acc_LIN") {
     if (!accounts[kind].some(item => item.id === id)) {
       accounts[kind].push(kind === "ads" ? { id, platform: "meta", profileId, displayName: "Acme [Store]", status: "active" } : { id, platform: "twitter", profileId, username: "acme", status: "active" });
@@ -248,7 +248,7 @@ test("the permission is one rule for people: role for managing, full membership 
   assert.equal(teamAccountActor({ current: outside }), null);
   assert.deepEqual([await teamAccountAccess(null, "connect"), await teamAccountAccess(null, "manage")], ["not_full_member", "admin_required"]);
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, w.orgId));
-  assert.equal(await teamAccountAccess(who(w.gus), "connect"), "allowed", "without Slack, the Waka membership counts");
+  assert.equal(await teamAccountAccess(who(w.gus), "connect"), "allowed", "without Slack, the Setall membership counts");
 });
 
 test("a member cannot disconnect, in chat, in Slack or on the web", async t => {

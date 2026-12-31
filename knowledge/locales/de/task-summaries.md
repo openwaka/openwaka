@@ -6,7 +6,7 @@ summary: Aufgaben mit Handlungsbedarf prüfen, ändern oder pausieren.
 
 ## Überblick
 
-Alle sieben Tage prüft Waka wiederkehrende Aufgaben. Nur wenn die Zustellung fünfmal in Folge an einem ungültigen Ziel, einer getrennten Verbindung oder fehlenden Rechten scheitert, erhalten Sie pro Team eine private Übersicht mit Zustellzahlen, Ursachen und Lösungsvorschlägen für bis zu fünf Aufgaben.
+Alle sieben Tage prüft Setall wiederkehrende Aufgaben. Nur wenn die Zustellung fünfmal in Folge an einem ungültigen Ziel, einer getrennten Verbindung oder fehlenden Rechten scheitert, erhalten Sie pro Team eine private Übersicht mit Zustellzahlen, Ursachen und Lösungsvorschlägen für bis zu fünf Aufgaben.
 
 ## Verfügbarkeit und Voraussetzungen
 

@@ -1,8 +1,8 @@
-# AIsa Data Collection Runbook (Waka Real MCP)
+# AIsa Data Collection Runbook (Setall Real MCP)
 
-All fresh market data collection runs through Waka's built-in AIsa MCP tools (`aisa_search()`, `aisa_get_schema()`, `aisa_quote()`, `aisa_run()`). Never invent data, never call external URLs with hardcoded credentials, and never substitute cached JSON from another keyword or date.
+All fresh market data collection runs through Setall's built-in AIsa MCP tools (`aisa_search()`, `aisa_get_schema()`, `aisa_quote()`, `aisa_run()`). Never invent data, never call external URLs with hardcoded credentials, and never substitute cached JSON from another keyword or date.
 
-## 1. Exact Waka AIsa MCP tool flow
+## 1. Exact Setall AIsa MCP tool flow
 
 1. **Discover / verify schemas (free)**:
    - Call `aisa_search()` in plain English if you need to confirm current tool names for Linkfox SellerSprite, Keepa, SIF, Amazon Product Detail, Reviews, or 1688.
@@ -12,7 +12,7 @@ All fresh market data collection runs through Waka's built-in AIsa MCP tools (`a
    - After each stage is ingested, run `python3 scripts/collect_stage.py plan-next --run-dir <run-dir>` to generate the exact next-stage `calls` array.
 3. **Quote and run one consolidated batch per wave.** Pack all independent calls of the current wave (up to 20 calls/batch—e.g. `primary_search` + `supplemental_search` in Wave 1; `keepa_reverse_parents` + `sif_identity` + `variation_probe` in Wave 2; independent Stage-2 tools in Wave 3) into **one** `aisa_quote()` → `aisa_run()` batch in the same turn instead of splitting small batches that trigger repeated approvals. Respect the requester’s budget ceiling; slice returned `calls[]` by stage before `collect_stage.py ingest`.
 4. **Persist evidence.**
-   - **Real Waka `aisa_run()` output shape**:
+   - **Real Setall `aisa_run()` output shape**:
      ```json
      {
        "ok": true,

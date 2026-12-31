@@ -19,7 +19,7 @@ async function connection({ organizationId }: Actor) {
 }
 
 function requirePrivateChat(actor: Actor) {
-  if (actor.sharedRoom) throw new Error(movedToPrivate("Teams access lists are available only in a private chat with Waka or in Chat apps on the web.",
+  if (actor.sharedRoom) throw new Error(movedToPrivate("Teams access lists are available only in a private chat with Setall or in Chat apps on the web.",
     actor.privateChatUrl, consoleUrl("/channels", actor.organizationId)));
 }
 
@@ -31,7 +31,7 @@ export async function teamsSettings(actor: Actor, auth?: MemberAuth) {
   if (!connectionId || !await teamsEnabled(actor.organizationId)) throw new Error("Microsoft Teams is not connected for this team.");
   const switches = { allowAutoJoin, allowExternalConnections, fileReadEnabled, changeSwitchesAt: (teamsAppOrigin() ?? "") + withOrg("/channels", actor.organizationId) };
   const allChannels = await channels(actor);
-  const note = "A Teams team appears after Waka is added to it or first used in one of its channels. Private chats and group chats have no channel model.";
+  const note = "A Teams team appears after Setall is added to it or first used in one of its channels. Private chats and group chats have no channel model.";
   if (actor.sharedRoom) {
     const attrs = auth?.current?.authenticator === "waka-teams" && auth.current.attributes.teamsConnectionId === connectionId
       ? auth.current.attributes : undefined;
@@ -46,7 +46,7 @@ export async function teamsSettings(actor: Actor, auth?: MemberAuth) {
       ...(otherTeamChannelsCount > 0 && {
         otherTeamChannelsCount,
         otherChannelsNote: movedToPrivate(
-          `${otherTeamChannelsCount} channel${otherTeamChannelsCount === 1 ? "" : "s"} in other Microsoft Teams teams are not listed in shared rooms. View all channels in a private chat with Waka or in Chat apps on the web.`,
+          `${otherTeamChannelsCount} channel${otherTeamChannelsCount === 1 ? "" : "s"} in other Microsoft Teams teams are not listed in shared rooms. View all channels in a private chat with Setall or in Chat apps on the web.`,
           actor.privateChatUrl, consoleUrl("/channels", actor.organizationId),
         ),
       }),
@@ -73,7 +73,7 @@ export async function changeTeamsModel(actor: Actor, { channel: wanted, teamsTea
   const matches = (await channels(actor)).filter(item => plain(item.name) === plain(wanted) && (!teamsTeam || plain(item.teamName) === plain(teamsTeam)));
   if (matches.length > 1) throw new Error(`Several Teams teams have this channel: ${matches.map(item => item.teamName).join(", ")}. Ask which one, then pass teamsTeam.`);
   const [channel] = matches;
-  if (!channel) throw new Error(`Waka is not in a Teams channel named "${wanted}".`);
+  if (!channel) throw new Error(`Setall is not in a Teams channel named "${wanted}".`);
   if (channel.defaultModel === defaultModel) throw new Error("The channel already uses this setting. Nothing changed.");
   return {
     heading: "teamsModel",
@@ -103,7 +103,7 @@ export async function changeTeamsAccess(actor: Actor, input: Input): Promise<Cha
   if (!people.length) throw new Error("These people already have this setting. Nothing changed.");
   const leaving = people.filter(person => person.from === "allow").length;
   if (leaving && leaving === current.allowed.length) {
-    throw new Error("This empties the list of allowed people, which opens Waka in Teams to everyone. That is done in Chat apps on the web. Nothing changed.");
+    throw new Error("This empties the list of allowed people, which opens Setall in Teams to everyone. That is done in Chat apps on the web. Nothing changed.");
   }
   return {
     heading: "teamsAccess",

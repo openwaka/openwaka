@@ -48,7 +48,7 @@ Site-wide thread search. All values are strings.
 - Returns `data.tweets[]` with `text`, `url`, `createdAt`, `isRetweet` and `metrics` (`likes`, `replies`, `retweets`, `quotes`).
 
 ## Output Handling
-Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass the paths to `scripts/signals.py collect`, which accepts both Waka's saved `aisa_run` files and `aisa call --json` output, and sums the actual spend from them.
+Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass the paths to `scripts/signals.py collect`, which accepts both Setall's saved `aisa_run` files and `aisa call --json` output, and sums the actual spend from them.
 
 ## Fallback Rule
 If a pinned tool returns `invalid_arguments`, call `aisa_get_schema()` on that exact name once, re-quote and re-run. If a platform has no working tool, mark it **Not checked**.

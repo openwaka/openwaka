@@ -294,7 +294,7 @@ export function prepareSocialCall(op: SocialOperation, input: SocialCallInput, p
     return encodeURIComponent(value);
   });
 
-  const notProfile = "Do not pass profileId: Waka adds the team's profile.";
+  const notProfile = "Do not pass profileId: Setall adds the team's profile.";
   const declared = new Map(op.params.filter((param) => param.in === "query" && param.name !== "profileId").map((param) => [param.name, param]));
   const takesProfile = op.params.some((param) => param.in === "query" && param.name === "profileId");
   const query = new URLSearchParams();
@@ -673,7 +673,7 @@ export function socialOperationDetail(op: SocialOperation) {
     name, required, ...(description && { description: clip(description, 300) }), ...(schema && { schema: trimSchema(schema, 1) }),
   });
   const notes = [
-    "Name accounts by accountId (acc_...) from integration_search and posts by their pst_ id. Never pass profileId: Waka adds the team's profile.",
+    "Name accounts by accountId (acc_...) from integration_search and posts by their pst_ id. Never pass profileId: Setall adds the team's profile.",
     op.scope === "social:read"
       ? "Read: runs without approval."
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",

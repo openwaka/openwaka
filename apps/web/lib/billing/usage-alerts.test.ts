@@ -192,7 +192,7 @@ test("the temporary grace of an unpaid renewal does not alert, and paying it doe
   assert.match(inEnglish(await spend(10)).subject, /28% left/);
 });
 
-test("a usage alert opens with what Waka did, then what is left and for how long", t => {
+test("a usage alert opens with what Setall did, then what is left and for how long", t => {
   t.mock.property(process, "env", { ...process.env, WAKA_CREDIT_USD: "0.0025" });
   const work = { requests: 1214, people: 11, docs: 7, automationRuns: 1 };
   const alert = (locale: "en" | "zh" | "pt-BR" | "de", hours: number | null, done: typeof work | null = work) => creditDm(locale, "org-1", {
@@ -200,22 +200,22 @@ test("a usage alert opens with what Waka did, then what is left and for how long
     runOutAt: hours === null ? null : new Date(Date.now() + hours * 3_600_000).toISOString(),
   }).text.split("\n");
   assert.deepEqual(alert("en", 8), [
-    "Waka credits: 30% left",
+    "Setall credits: 30% left",
     "Since credits were last added, I’ve handled 1,214 requests for 11 people, written 7 docs, and run 1 automation.",
     "25,436 credits left, enough for about 8 more hours at the last 7 days’ pace. At zero credits, I’ll pause replies and scheduled automations for the whole team.",
   ]);
   assert.deepEqual(alert("zh", 8), [
-    "Waka 积分还剩 30%",
+    "Setall 积分还剩 30%",
     "上次补充积分后，我为 11 位同事处理了 1,214 次请求，写了 7 份文档，跑了 1 次自动任务。",
     "还剩 25,436 积分，按最近 7 天的用量大约还能用 8 小时。积分用完后，我会暂停回复，全队按时间运行的自动任务也会暂停。",
   ]);
   assert.deepEqual(alert("pt-BR", 1), [
-    "Créditos Waka: restam 30%",
+    "Créditos Setall: restam 30%",
     "Desde a última adição de créditos, atendi 1.214 solicitações de 11 pessoas, escrevi 7 documentos e executei 1 automação.",
     "Restam 25.436 créditos, suficientes para cerca de mais 1 hora no ritmo dos últimos 7 dias. Quando os créditos acabarem, vou pausar as respostas e as automações por horário de toda a equipe.",
   ]);
   assert.deepEqual(alert("de", 50), [
-    "Waka-Guthaben: noch 30\u00a0%",
+    "Setall-Guthaben: noch 30\u00a0%",
     "Seit dem letzten Aufladen habe ich 1.214 Anfragen von 11 Personen bearbeitet, 7 Dokumente geschrieben und 1 Automatisierung ausgeführt.",
     "Noch 25.436 Credits verfügbar. Beim Verbrauch der letzten 7 Tage reicht das noch für etwa 2 Tage. Bei null Credits pausiere ich Antworten und geplante Automatisierungen für das ganze Team.",
   ]);
@@ -277,7 +277,7 @@ async function slackTeam(t: TestContext) {
     const event = await events.next();
     assert.deepEqual([event.event, event.distinct_id, event.properties.org_id, event.properties.kind, event.properties.outcome],
       ["waka_credit_dm_finished", "org:" + orgId, orgId, kind, expected]);
-    assert.doesNotMatch(JSON.stringify(event), /example\.test|billing-auto|Waka credits|Private report/);
+    assert.doesNotMatch(JSON.stringify(event), /example\.test|billing-auto|Setall credits|Private report/);
     return posts.splice(0);
   };
   return { ...fixture, team, lookups, slack, outcome, events, held: () => readLowCreditNotice(orgId, "admin-turn") };

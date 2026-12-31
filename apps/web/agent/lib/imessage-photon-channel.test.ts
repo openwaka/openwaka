@@ -58,7 +58,7 @@ const photon = createServer(async (request, response) => {
   const project = `/v1/projects/${PROJECT}`;
   const stamps = { projectId: PROJECT, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
   if (request.method === "GET" && path === project) {
-    return reply(api.project?.status ?? 200, api.project?.body ?? { ...stamps, name: "Waka", slug: "waka", organizationId: "pho_org_1", deletedAt: null, managedBy: null });
+    return reply(api.project?.status ?? 200, api.project?.body ?? { ...stamps, name: "Setall", slug: "waka", organizationId: "pho_org_1", deletedAt: null, managedBy: null });
   }
   const rest = path.startsWith(`${project}/`) ? path.slice(project.length) : "";
   if (request.method === "POST" && rest === "/messages") {
@@ -257,14 +257,14 @@ describe("imessage channel through Photon", { concurrency: 1 }, () => {
     const handle = newHandle();
     const start = requests.length;
     const { code } = await startImessageBinding(memberId);
-    await deliver(signed(received(handle, `Link me to Waka: ${code}`, { line: SHARED })));
+    await deliver(signed(received(handle, `Link me to Setall: ${code}`, { line: SHARED })));
     assert.equal(await imessageMemberOf(handle), null);
     await deliver(signed(received(handle, "YES", { line: SHARED })));
     const row = await db.query.imessageBinding.findFirst({ where: { memberId } });
     assert.deepEqual(row && { handle: row.handle, threadId: row.threadId, line: row.line }, { handle, threadId: threadOf(handle), line: PROJECT });
     // Both replies went to the sender's Space, from the Agent User that received the messages.
     assert.deepEqual(textsSince(start), [
-      { spaceId: spaceOf(handle), senderId: AGENT, text: "Link this number to Waka for Corner Shop? Reply YES to link it, or NO to cancel." },
+      { spaceId: spaceOf(handle), senderId: AGENT, text: "Link this number to Setall for Corner Shop? Reply YES to link it, or NO to cancel." },
       { spaceId: spaceOf(handle), senderId: AGENT, text: linkedWelcome.en("Corner Shop") },
     ]);
     assert.equal(turns.length, 0);
@@ -384,7 +384,7 @@ describe("imessage channel through Photon", { concurrency: 1 }, () => {
     assert.deepEqual(turns.slice(start).map((turn) => turn.options.idempotencyKey).sort(), [first.data.object.id, second.data.object.id].sort());
   });
 
-  it("gives Waka a file the member sends, read from Photon when the turn needs it, and sends a file back", async () => {
+  it("gives Setall a file the member sends, read from Photon when the turn needs it, and sends a file back", async () => {
     photonEnv();
     const handle = newHandle();
     await link(handle);

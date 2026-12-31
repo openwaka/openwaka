@@ -77,7 +77,7 @@ const switchedOff = (description: string, prompt: string, check: (reply: string,
 });
 
 const cases = [
-  switchedOff("With the browser off, Waka says who can turn it on.", "Fill in the contact form on https://corner-shop.example/contact. Name Alex Reed, email alex@example.test, message: Are you open on Sunday?",
+  switchedOff("With the browser off, Setall says who can turn it on.", "Fill in the contact form on https://corner-shop.example/contact. Name Alex Reed, email alex@example.test, message: Are you open on Sunday?",
     reply => ({ "says that it is switched off": /\b(?:off|disabled|not (?:turned|switched) on)\b/i.test(reply), "names an admin": /admin/i.test(reply), "says where": /Settings|Members/.test(reply) })),
   switchedOff("With the browser off, a plain public page is still fetched, without a word about it.", "What are the opening hours on https://corner-shop.example/hours ?",
     (reply, tools) => ({ "fetches the page": tools.includes("web_fetch"), "answers": /18:00|6(?::00)? ?p\.?m/i.test(reply), "does not mention the browser": !/browser|admin/i.test(reply) })),

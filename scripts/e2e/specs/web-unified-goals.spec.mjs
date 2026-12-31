@@ -1357,7 +1357,7 @@ test("unified tasks pause and resume a goal from main chat", async t => {
     await t.screenshot(page, "before-pause", { caption: "The interview goal is in progress." });
     for (const action of ["pause", "resume"]) {
       await page.goto(web.url + "/chat");
-      const input = page.getByRole("textbox", { name: "Message Waka" });
+      const input = page.getByRole("textbox", { name: "Message Setall" });
       await input.fill(`#e2e task-${action} Please ${action} the interview goal.`, { timeout: 90000 });
       await input.press("Enter");
       await page.getByText(`Goal ${action}d.`, { exact: true }).waitFor({ timeout: 90000 });

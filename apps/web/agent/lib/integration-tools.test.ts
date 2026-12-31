@@ -2215,7 +2215,7 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
   assert.equal(getTokenCalls, 0);
 });
 
-test("the call that adds an account Waka can watch tells the model once that it may offer that", async t => {
+test("the call that adds an account Setall can watch tells the model once that it may offer that", async t => {
   t.mock.property(process, "env", { ...process.env, VERCEL: "" });
   const orgId = randomUUID();
   await db.insert(tables.organization).values({ id: orgId, name: "Watch", slug: orgId });

@@ -4,7 +4,7 @@
   ads.py parse RUN.json [RUN.json ...] [--brand NAME] [--collected YYYY-MM-DD] [--limit N] -o spec.json
   python3 ../references/build_xlsx.py spec.json outputs/ad-library-teardown.xlsx
 
-RUN.json is either an `aisa_run` result saved by Waka ({"calls": [{"tool", "ok", "costUsd", "data"}]})
+RUN.json is either an `aisa_run` result saved by Setall ({"calls": [{"tool", "ok", "costUsd", "data"}]})
 or `aisa call --json` output ({"results": [{"tool", "successful", "customer_cost_micros_usd", "data"}]}).
 Every count, date, copy snippet and URL comes verbatim from the saved results; nothing is estimated.
 """

@@ -881,7 +881,7 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   assert.match(await reason(disconnect, member, { accountId: "acc_L1" }, "call-disc-member"), /Only a team admin/);
   assert.equal(await ask(disconnect, room, { accountId: "acc_L1", language: "de" }, "call-disc-room"), "user-approval");
   const de = disconnect.approval!.prompt({ input: { accountId: "acc_L1", language: "de" }, callId: "call-disc-room" });
-  assert.equal(de, "LinkedIn-Konto „Acme Inc“ des Teams trennen?\nWaka verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf LinkedIn.");
+  assert.equal(de, "LinkedIn-Konto „Acme Inc“ des Teams trennen?\nSetall verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf LinkedIn.");
   assert.equal(inferApprovalLocale(de), "de");
   assert.match(await reason(disconnect, admin, { accountId: "acc_B1" }, "call-disc-foreign"), /not one of this team's/);
   await assert.rejects(() => run(disconnect, room, { accountId: "acc_L1" }, "call-disc-room"), /confirmation/);

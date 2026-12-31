@@ -154,7 +154,7 @@ test("a run asks its creator also for what a chat would do without a card, and n
 test("Always for this task covers later runs, shows on the task page and can be taken away there", async t => {
   const w = await world(t), task = await w.recurring(), run = await task.next();
   const step = await run.step();
-  assert.match(step.prompt, /“Always for this task” lets every later run do this without asking:\s+To: boss@example\.test\s+Waka fills in on each run: Subject, Message/);
+  assert.match(step.prompt, /“Always for this task” lets every later run do this without asking:\s+To: boss@example\.test\s+Setall fills in on each run: Subject, Message/);
   assert.equal((await step.answer("always")).sent, 1);
   assert.deepEqual(await w.held(task.id), [{ fixed: { to: "boss@example.test" }, variable: ["subject", "body"], connectionId: w.connectionId, connectedAccountId: "grant-" + w.connectionId, actionId: send, approvedByUserId: w.f.userId }]);
   const later = await task.next();

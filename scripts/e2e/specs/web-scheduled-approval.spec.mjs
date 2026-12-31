@@ -25,7 +25,7 @@ async function startGateway() {
     const messages = JSON.parse(Buffer.concat(chunks).toString()).prompt;
     const trigger = messages.findLastIndex((message) => message.role === "user" && JSON.stringify(message).includes(instruction));
     const run = JSON.stringify(messages.slice(trigger));
-    const step = trigger < 0 ? { text: "Hi, I'm Waka, your team's AI coworker." }
+    const step = trigger < 0 ? { text: "Hi, I'm Setall, your team's AI coworker." }
       : !run.includes("comment-step") ? { tool: "comment-step-" + randomUUID() }
       : { text: /did not allow it|Nobody answered/.test(run) ? "The numbers are ready. The comment was not posted." : "The numbers are posted." };
     const parts = step.text ? [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: step.text }, { type: "text-end", id: "r" }]

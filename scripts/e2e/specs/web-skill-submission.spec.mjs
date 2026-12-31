@@ -87,7 +87,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
       res.end(sse({ type: "tool-call", toolCallId: `call-${Object.keys(SCENES).indexOf(ask)}-${next}`, toolName, input: JSON.stringify(input) }) + finish(true));
       return;
     }
-    const text = scene?.answer ?? "Hi, I'm Waka.";
+    const text = scene?.answer ?? "Hi, I'm Setall.";
     res.end(sse({ type: "text-start", id: "r" }) + sse({ type: "text-delta", id: "r", delta: text }) + sse({ type: "text-end", id: "r" }) + finish(false));
   }).listen(0, "127.0.0.1");
   await once(gateway, "listening");
@@ -105,7 +105,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await linPage.goto(web.url + "/chat");
     await linPage.locator(".is-assistant").first().waitFor({ timeout: 180_000 }); // the first visit's introduction
     const ask = async (message, target = linPage) => {
-      const input = target.getByRole("textbox", { name: "Message Waka" });
+      const input = target.getByRole("textbox", { name: "Message Setall" });
       await target.getByRole("button", { name: "Send" }).waitFor({ timeout: 60_000 });
       await input.fill(message);
       await input.press("Enter");
@@ -117,7 +117,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     // 1. Lin submits. The confirmation says what is sent, to whom, and points at the address left in the text.
     const confirm = await ask("Save this as a team skill");
     for (const line of [NAME, "li…@acme.co", "Ada Admin"]) await confirm.getByText(line).first().waitFor();
-    await t.screenshot(linPage, "1-member-confirms", { caption: "Lin confirms what goes to the admins. Waka points out an email address left in the draft." });
+    await t.screenshot(linPage, "1-member-confirms", { caption: "Lin confirms what goes to the admins. Setall points out an email address left in the draft." });
     await confirm.getByRole("button", { name: "Approve", exact: true }).click();
     await linPage.getByText("I sent it to Ada.").waitFor({ timeout: 60_000 });
 
@@ -130,7 +130,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await card.getByText("## Steps").waitFor({ timeout: 60_000 });
     await card.getByText("allowed-tools: Read").waitFor();
     // The card is all her first visit holds, so Waka still introduces itself.
-    await page.getByText("Hi, I'm Waka.").waitFor({ timeout: 60_000 });
+    await page.getByText("Hi, I'm Setall.").waitFor({ timeout: 60_000 });
     await page.getByText("Lin Member submitted a skill for you to publish").waitFor();
     await card.getByText("SKILL.md, line 11: li…@acme.co").waitFor();
     t.assert.equal(await page.getByText("Start with a ready-to-run playbook").count(), 0);

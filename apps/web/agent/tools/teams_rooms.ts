@@ -22,7 +22,7 @@ async function source(auth: MemberAuth, signal: AbortSignal) {
 
 const list = defineTool({
   availableInSubagents: false,
-  description: "List the Microsoft Teams channels and group chats that this person belongs to and Waka is in. In a channel, only standard channels of the same Teams team. " +
+  description: "List the Microsoft Teams channels and group chats that this person belongs to and Setall is in. In a channel, only standard channels of the same Teams team. " +
     "Refer to a channel as \"Team › Channel\" and to a group chat by its people. Never show IDs.",
   inputSchema: z.object({ query: z.string().trim().max(100).optional().describe("Part of a channel, team or person's name.") }).strict(),
   async execute({ query }, ctx) {
@@ -34,7 +34,7 @@ const list = defineTool({
       rooms: found.slice(0, 100).map(place => ({ name: teamsPlaceLabel(place), type: place.scope === "channel" ? "channel" : "group chat", id: place.id })),
       truncated: found.length > 100,
       ...(!complete && { incomplete: "Teams did not answer for some teams or group chats. Tell the person that places may be missing." }),
-      note: "A place appears after Waka is added there or first used there. Places with outside participants and private or shared channels are not listed.",
+      note: "A place appears after Setall is added there or first used there. Places with outside participants and private or shared channels are not listed.",
     };
   },
 });
@@ -56,7 +56,7 @@ const history = defineTool({
 
 // Never resolve a name again after the request was reviewed.
 const drafts = defineState<{ turnId: string; calls: Record<string, TeamsDraft & { reason?: ReviewReason }> }>("waka.teams.outgoingDrafts", () => ({ turnId: "", calls: {} }));
-const text = z.string().trim().min(1).max(20_000).describe("The Markdown message. Waka adds the sender's name.");
+const text = z.string().trim().min(1).max(20_000).describe("The Markdown message. Setall adds the sender's name.");
 
 function senderTool<T extends z.ZodType<{ text: string }>>(kind: TeamsDraft["kind"], description: string, inputSchema: T, to: (input: z.output<T>) => string) {
   const draftInput = (input: z.output<T>) => ({ kind, requested: to(input), body: input.text });
@@ -98,7 +98,7 @@ export const interactiveTools = {
       "For ordinary replies, answer in this conversation without this tool. When it needs approval, the requester sees a card by itself. If several places match, ask which one. " +
       "Afterwards confirm briefly without repeating the text.",
     z.object({ room: z.string().trim().min(1).max(300).describe("Channel name, \"Team › Channel\", an ID from list_teams_rooms, or \"current\" for a new post here."), text }).strict(), input => input.room),
-  send_teams_dm: senderTool("person", "Send a private Microsoft Teams message to a colleague, only when the person explicitly asks. They must share a Teams team or group chat with the requester and Waka. " +
+  send_teams_dm: senderTool("person", "Send a private Microsoft Teams message to a colleague, only when the person explicitly asks. They must share a Teams team or group chat with the requester and Setall. " +
       "When it needs approval, the requester sees a card by itself. If several people match, ask which one. Afterwards confirm briefly without repeating the text.",
     z.object({ recipient: z.string().trim().min(1).max(200).describe("A colleague's full name or email."), text }).strict(), input => input.recipient),
 };

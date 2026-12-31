@@ -168,7 +168,7 @@ export function renderReport(run, { asset = href, note = "", story = null, log =
   const dot = (ok) => `<span class="dot ${ok ? "ok" : "fail"}" aria-hidden="true"></span>`;
   let toc;
   let sections;
-  let title = "Waka 改动演示";
+  let title = "Setall 改动演示";
   let lead = "";
   if (story) {
     const { changes, others } = matchStory(story, run.tests, log);

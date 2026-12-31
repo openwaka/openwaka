@@ -1,4 +1,4 @@
-// Several conversations in the web console: a new one, switching while Waka works, reload and Back, deleting, a phone, a narrow window and the narrow sidebar.
+// Several conversations in the web console: a new one, switching while Setall works, reload and Back, deleting, a phone, a narrow window and the narrow sidebar.
 import { visitorPage } from "../analytics-page.mjs";
 import { startGateway } from "../fake-gateway.mjs";
 import { test } from "../harness.mjs";
@@ -31,7 +31,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
   try {
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
     web = await t.stack.startWeb("web-conversations", { ...stackEnv, ...gateway.env }, { cleanEnv: true });
-    const parts = (page, { box = "Message Waka", nav = "Navigation" } = {}) => {
+    const parts = (page, { box = "Message Setall", nav = "Navigation" } = {}) => {
       const pane = page.locator("[data-chat-pane]:not([hidden])");
       return {
         pane, box: pane.getByRole("textbox", { name: box }), replies: pane.locator(".is-assistant"), own: pane.locator(".is-user"),
@@ -83,11 +83,11 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     gateway.hold(SUPPLIERS);
     await box.press("Enter");
     await at(page, `?job=${first}`);
-    await row(SUPPLIERS).getByRole("img", { name: "Waka is working" }).waitFor();
+    await row(SUPPLIERS).getByRole("img", { name: "Setall is working" }).waitFor();
     await replies.filter({ hasText: "Here is how they compare." }).waitFor({ timeout: 60_000 });
     t.assert.equal(await row(SUPPLIERS).getAttribute("aria-current"), "page");
     t.assert.equal(await page.title(), `${SUPPLIERS} · Setall`);
-    await t.screenshot(page, "working", { caption: "The first message starts it: the conversation is in the list with its first line as the title, and a spinner while Waka works." });
+    await t.screenshot(page, "working", { caption: "The first message starts it: the conversation is in the list with its first line as the title, and a spinner while Setall works." });
 
     // Waka goes on there while another conversation gets its answer.
     await add.click();
@@ -137,7 +137,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await row(LAUNCH).click();
     await at(page, `?job=${second}`);
     await chat.getByRole("img", { name: "Waiting for you" }).waitFor({ timeout: 30_000 });
-    await t.screenshot(page, "asks", { caption: "Waka asks something in the main chat: Chat has an amber dot while another conversation is open." });
+    await t.screenshot(page, "asks", { caption: "Setall asks something in the main chat: Chat has an amber dot while another conversation is open." });
 
     // What was not sent goes out again with one click.
     const lost = (route) => route.request().method() === "POST" ? route.abort("internetdisconnected") : route.continue();
@@ -249,7 +249,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     for (const [name, viewport] of [["zh-dark", { width: 1440, height: 900 }], ["zh-dark-phone", { width: 375, height: 812 }]]) {
       const zh = await t.page(lin, { locale: "zh", viewport, touch: viewport.width < 768 });
       await zh.context().addCookies([{ name: "waka_appearance", value: "theme=dark&sidebar=wide", url: web.url }]);
-      const words = parts(zh, { box: "给 Waka 发消息", nav: "导航" });
+      const words = parts(zh, { box: "给 Setall 发消息", nav: "导航" });
       await zh.goto(web.url + `/chat?job=${lins}`);
       await words.replies.filter({ hasText: "早到五天" }).waitFor({ timeout: 60_000 });
       if (viewport.width < 768) {
@@ -267,9 +267,9 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await page.setViewportSize({ width: 1280, height: 480 });
     await page.goto(web.url + await row(WEEKLY).getAttribute("href"));
     await nav.locator("a[data-chat][aria-current=page]").waitFor();
-    await page.getByRole("link", { name: /^Set up Waka/ }).waitFor();
+    await page.getByRole("link", { name: /^Set up Setall/ }).waitFor();
     await t.waitFor(async () => {
-      const [open, card] = await Promise.all([nav.locator("a[data-chat][aria-current=page]"), page.getByRole("link", { name: /^Set up Waka/ })].map((part) => part.boundingBox()));
+      const [open, card] = await Promise.all([nav.locator("a[data-chat][aria-current=page]"), page.getByRole("link", { name: /^Set up Setall/ })].map((part) => part.boundingBox()));
       return open.y > 0 && open.y + open.height <= card.y;
     }, { message: "the open conversation to be above the setup card" });
     await chat.click();

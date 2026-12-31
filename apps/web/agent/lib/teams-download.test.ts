@@ -16,7 +16,7 @@ import { teamsDownloadCard } from "./teams-download";
 
 after(async () => { await db.$client.end(); });
 
-test("Teams room file cards require current Waka and Teams access on every download", async t => {
+test("Teams room file cards require current Setall and Teams access on every download", async t => {
   const orgId = randomUUID(), tenant = randomUUID(), installation = randomUUID();
   const dir = await mkdtemp(join(tmpdir(), "teams-download-"));
   t.mock.property(process, "env", {

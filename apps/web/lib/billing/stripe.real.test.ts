@@ -23,7 +23,7 @@ it("grants Stripe test-mode subscription and top-up credits and opens an invoice
   const [pack] = packsFromPrices(available, "usd");
   assert.ok(pack, "Create a test-mode USD pack with a waka_topup_* lookup key and waka_value_usd");
   const id = randomUUID();
-  const customer = await stripe.customers.create({ name: "Waka Stripe integration test", metadata: { wakaTest: id } });
+  const customer = await stripe.customers.create({ name: "Setall Stripe integration test", metadata: { wakaTest: id } });
   let subscriptionId: string | undefined;
   try {
     const method = await stripe.paymentMethods.attach("pm_card_visa", { customer: customer.id });
@@ -84,7 +84,7 @@ it("pre-applies a shared promotion to USD subscription Checkout in Stripe test m
   const prices = await stripe.prices.list({ active: true, expand: ["data.currency_options"], type: "recurring", limit: 100 }).autoPagingToArray({ limit: 1000 });
   const [plan] = plansFromPrices(prices, "usd");
   assert.ok(plan, "Create a test-mode monthly USD price with a waka_plan_* lookup key");
-  const customer = await stripe.customers.create({ name: "Waka card Checkout integration test" });
+  const customer = await stripe.customers.create({ name: "Setall card Checkout integration test" });
   let checkoutId: string | undefined;
   let couponId: string | undefined;
   try {
@@ -129,7 +129,7 @@ it("creates a BRL Checkout subscription mandate and a hosted Pix top-up invoice 
   const [pack] = packsFromPrices(oneTime, "brl");
   assert.ok(plan && pack, "Configure BRL test-mode plan and pack prices with waka_value_usd");
   // Checkout saves the payer's email on the customer; Stripe needs it for the send_invoice Pix invoices.
-  const customer = await stripe.customers.create({ name: "Waka Pix integration test", email: "pix-integration@example.test" });
+  const customer = await stripe.customers.create({ name: "Setall Pix integration test", email: "pix-integration@example.test" });
   let checkoutId: string | undefined;
   let invoiceId: string | undefined;
   try {
@@ -152,7 +152,7 @@ it("creates a BRL Checkout subscription mandate and a hosted Pix top-up invoice 
     const invoice = await createPurchaseInvoice(stripe, {
       customer: customer.id, currency: "brl", collection_method: "send_invoice", days_until_due: 7,
       payment_settings: pixInvoiceSettings(), metadata: { waka_kind: "top_up", amountMicros: pack.amountMicros },
-    }, { pricing: { price: pack.priceId }, description: "Waka credits" });
+    }, { pricing: { price: pack.priceId }, description: "Setall credits" });
     invoiceId = invoice.id;
     assert.equal(invoice.status, "open");
     assert.equal(invoice.currency, "brl");

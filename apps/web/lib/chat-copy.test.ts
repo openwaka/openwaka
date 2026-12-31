@@ -45,7 +45,7 @@ test("Chinese next to a mark is read as the page reads it", () => {
   assert.match(html, /<a href="https:\/\/waka\.example\/p\/1">https:\/\/waka\.example\/p\/1<\/a>，明天/);
 });
 
-test("files and docs of Waka keep an address that works elsewhere, and no script goes along", () => {
+test("files and docs of Setall keep an address that works elsewhere, and no script goes along", () => {
   assert.equal(of("[sales.csv](/api/orgs/o/files/f/sales.csv)").text, "sales.csv (https://waka.example/api/orgs/o/files/f/sales.csv)");
   assert.equal(of("See [example.com/prices](https://www.example.com/prices/).").text, "See example.com/prices.", "an address is not said twice");
   assert.equal(of("Write to ana@example.com").text, "Write to ana@example.com");

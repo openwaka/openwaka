@@ -46,7 +46,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
       const row = (title) => nav.locator("a[data-chat]").filter({ hasText: title });
       return {
         nav, group, row, menu: page.getByRole("menu"), item: (name) => page.getByRole("menuitem", { name, exact: true }), dialog: page.getByRole("dialog"), aside: nav.getByRole("button", { name: "Archived", exact: true }),
-        note: page.locator("[data-sonner-toast]"), undo: nav.getByRole("button", { name: "Undo", exact: true }), box: page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Waka" }), field: page.getByRole("combobox", { name: "Search chats and pages" }), option: page.getByRole("option"),
+        note: page.locator("[data-sonner-toast]"), undo: nav.getByRole("button", { name: "Undo", exact: true }), box: page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Setall" }), field: page.getByRole("combobox", { name: "Search chats and pages" }), option: page.getByRole("option"),
         names: async () => Object.fromEntries(await Promise.all(["Pinned", "Recent", "Archived"].map(async (name) => [name, await group(name).allInnerTexts()]))),
         choices: async () => { await page.getByRole("menuitem").first().waitFor(); return page.getByRole("menuitem").allInnerTexts(); },
         options: async (title) => { await page.getByRole("menu").waitFor({ state: "detached" }); await row(title).hover(); await nav.getByRole("button", { name: `Options for ${title}`, exact: true }).click(); },
@@ -177,7 +177,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await page.mouse.move(720, 500);
     await box.fill(more);
     await box.press("Enter");
-    await group("Archived").getByRole("img", { name: "Waka is working" }).waitFor({ timeout: 30_000 });
+    await group("Archived").getByRole("img", { name: "Setall is working" }).waitFor({ timeout: 30_000 });
     await api(`/${ids[DECK]}`, "PATCH", { title: "Board deck for October", pinned: true });
     gateway.release(more);
     await page.getByText(`You said: ${more}`).waitFor({ timeout: 60_000 });

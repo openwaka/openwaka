@@ -213,7 +213,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     if (operation === "conversations.info") {
       if (fields.channel === "CUNKNOWN") return json({ ok: false, error: "missing_scope" });
       return json({ ok: true, channel: { id: fields.channel, name: fields.channel === shared ? "partners" : undefined,
-        is_im: fields.channel === dm, user: outsiderId, is_shared: fields.channel === shared, is_private: false, is_channel: fields.channel !== dm } });
+        is_im: fields.channel === dm, user: outsiderId, is_shared: fields.channel === shared, is_private: false, is_channel: fields.channel !== dm, is_member: fields.channel !== dm } });
     }
     if (operation === "conversations.replies" && [shared, "CUNKNOWN"].includes(fields.channel)) {
       return json({ ok: true, messages: [

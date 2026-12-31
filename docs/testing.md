@@ -155,7 +155,7 @@ From `apps/client`, `nsh check` type-checks and `nsh test` runs headless. Its co
 The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S60. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
 
 - `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 28 cases must pass with no errors or skips. The 27 protocol cases must pass at least 1,113 hard gates and the billing case at least 43 (1,156 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
-- `pnpm evals:slack:live` uses a development `AI_GATEWAY_API_KEY` from the shell or root `.env` on demand. It prints `REGRESSED`, `IMPROVED` or `UNCHANGED` per case. A lost pass or a failed deterministic check fails the command even if another case improves.
+- `pnpm evals:slack:live` uses a development `AI_GATEWAY_API_KEY` from the shell or root `.env` on demand. Append distinct live IDs, such as `S02 S58`, to run only those. It prints `REGRESSED`, `IMPROVED` or `UNCHANGED` per case. A lost pass or a failed deterministic check fails the command even if another case improves.
 
 [S36](../apps/web/evals/slack/S36.eval.ts) sends signed messages from two members during one generation. It checks the active turn, the sender of the next turn, the single delivered reply and ownership of open controls. A second exchange verifies that a sign-in card in the thread opens only for its requester, separate first-use confirmations for two speakers in one thread, repeat reads and the default team account.
 
@@ -243,9 +243,11 @@ pnpm evals:scorecard --offline                  # 138 scripted cases, free
 pnpm evals:scorecard --offline core/C01         # one case
 pnpm evals:scorecard --live                     # 138 real-model cases with the product default, costs money
 pnpm evals:scorecard --live --runs 3            # the same three times, then the range
-WAKA_MODEL=<provider/model> pnpm evals:scorecard --live   # the same cases with another model
+pnpm evals:scorecard --live --model <provider/model>      # the same cases with another model
+pnpm evals:scorecard --live --cases <list.json> --max-usd 5     # the cases of a list, with a spending limit
 pnpm evals:scorecard --live core everyday/E05   # some suites or cases
 pnpm evals:scorecard --range <scorecard.json> <scorecard.json> <scorecard.json>
+pnpm evals:scorecard --models <scorecard.json> <scorecard.json> ...          # compare models
 pnpm evals:scorecard --from --commit <sha> apps/web/.eve/evals/<run> ...     # score saved results again
 ```
 
@@ -257,13 +259,13 @@ Before a live run:
 2. Prepare the Office image as for the [everyday evals](#everyday-evals) and run `node apps/web/scripts/build-docs-runtime.mjs`.
 3. Set a development `AI_GATEWAY_API_KEY` in the shell. The Slack suite does not accept `VERCEL_OIDC_TOKEN`.
 4. Commit your changes. The scorecard records the commit and marks uncommitted changes.
-5. To test another model than the product default, set [`WAKA_MODEL`](#model-and-judge).
+5. To test another model than the product default, use `--model` or set [`WAKA_MODEL`](#model-and-judge).
 
-Do not run another eval command in the same checkout at the same time. Slack and user cases run as whole suites, except that `--live` accepts single user cases. If one suite could not run, run it again and join its Eve folders with the saved ones through `--from`.
+Do not run another eval command in the same checkout at the same time. Offline user cases run only as a whole suite. Every other suite accepts single cases. If one suite could not run, run it again and join its Eve folders with the saved ones through `--from`.
 
 #### Model and judge
 
-`WAKA_MODEL` is the only setting that changes the tested model, for the scorecard and for each suite's own live command. It comes from the shell, then from the root `.env`. Without it, the suites test the product default, [`DEFAULT_WORKSPACE_MODEL_ID`](../apps/web/lib/default-model.ts). Offline runs ignore it.
+`WAKA_MODEL` is the only setting that changes the tested model, for the scorecard and for each suite's own live command. It comes from the shell, then from the root `.env`. Without it, the suites test the product default, [`DEFAULT_WORKSPACE_MODEL_ID`](../apps/web/lib/default-model.ts). Offline runs ignore it. `--model <id>` sets it for one scorecard command.
 
 Before the first paid call, the command [looks up](../scripts/eval-model.mjs) the model in the AI Gateway's public list. It stops if the ID is not there, or if the model is not a language model with tool use and a context window of at least 200,000 tokens. The suites state that window for every model.
 
@@ -272,6 +274,19 @@ The judge does not follow `WAKA_MODEL`, so scores of different models stay compa
 Time limits, call limits and the pass rules are the same for every model. A slower model can therefore end in more `timeout` results, and one that takes more steps in more `failed` ones. Costs are the amounts that the AI Gateway reports, so no price needs an update.
 
 Each case records the model that its requests asked for. The scorecard warns when it mixes models.
+
+#### Compare models
+
+[`model-comparison.json`](../apps/web/evals/model-comparison.json) lists 50 live cases, ten per suite, with the reason for each. When the list was chosen, 40 of them passed in each of three runs with the product default and 10 failed at least once, six of those because of the model. Cases whose own checks were wrong or in doubt are left out.
+
+```bash
+pnpm evals:scorecard --live --runs 3 --max-usd 5 --cases apps/web/evals/model-comparison.json --model <provider/model>
+pnpm evals:scorecard --models <scorecard.json of every run and model>
+```
+
+Run the first command for each model on the same commit, then give all saved scorecards to the second. It joins the runs of each model and prints, in total and per suite, the pass rate, score, agent cost per case, median and 95th percentile time, amount spent and graded results. It then lists the cases that did not pass equally often with every model. `--cases` also limits `--models` to a list, so that full scorecards can be used. The command refuses scorecards of different commits, scoring or cases.
+
+`--max-usd` is a limit for each run. The command checks it before it starts a suite, so a run can exceed it by the cost of one suite. The suites that did not start count as `missing`, and the remaining runs do not start. A cost that was not reported is not counted. For a hard limit, also set a budget on the Gateway key.
 
 #### Metrics
 

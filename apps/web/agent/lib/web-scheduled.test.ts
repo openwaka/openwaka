@@ -76,6 +76,20 @@ test("ambiguous input keeps the conversation's language, then uses the team repl
   }
 });
 
+test("a separate personal reminder follows its own instruction even with a team reply language", async () => {
+  await db.update(tables.organization).set({ replyLanguage: "en" }).where(eq(tables.organization.id, orgId));
+  try {
+    const personal = { ...auth, attributes: { ...auth.attributes, scheduledOccurrenceId: "once",
+      scheduledContextMode: "task", scheduledVisibility: "personal" } };
+    const text = String((await languageFor(personal))?.content);
+    assert.match(text, /language of (?:its|the task) instruction/);
+    assert.match(text, /names its output language/);
+    assert.doesNotMatch(text, /whatever language the conversation/);
+  } finally {
+    await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
+  }
+});
+
 test("web chat offers the reminder tools and creates, lists, updates and cancels its own task", async () => {
   const session = { auth: { current: auth } };
   const ctx = { session, now: new Date(), memo: async (_key: unknown, run: () => unknown) => run() } as unknown as DynamicContext;

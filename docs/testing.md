@@ -520,8 +520,10 @@ test("web: a member sees the team name", async (t) => {
 | `t.stack` | `startWeb`, `startEve`, `env`, `webUrl`, `db` |
 
 `test(name, fn, opts)` takes `timeout` (default 90 s) and the stack switches `billing`, `stripe` and `oneTimeTopUps`. Write assertions on database rows and fake-service records as well as on the page.
+
 A page created without `appearance` has the default narrow sidebar. Pass `appearance: "sidebar=wide"` for a case about the wide one.
 
+The product's name changed from Waka to Setall in steps, and specs kept waiting for the old one. For a text with the name in it, read `copy.en.<key>` from [`copy.mjs`](../scripts/e2e/copy.mjs), which has the console's own dictionary, or `load()` the file that writes it. A [script test](../scripts/e2e/e2e.test.mjs) on every code PR fails when a spec looks for a text that the app has only under the other name.
 
 ### GitHub workflow
 
@@ -688,6 +690,7 @@ If the same kind of failure comes back in another place, replace the single test
 | Tests failed on slow machines ([#275](https://github.com/setall-ai/setall/pull/275), [#312](https://github.com/setall-ai/setall/pull/312)) | Wait for the state itself, not for a time or an assumed order | Review |
 | Tests passed, but the agent could not be deployed: a tool that Eve bundles as a workflow imported a file that led to the database client | A file that a `"use workflow"` tool imports reaches no Node builtin and no `@waka/db` | [`workflow-bundle.test.mjs`](../scripts/workflow-bundle.test.mjs) |
 | Two e2e specs still expected the old behavior after it changed ([#374](https://github.com/setall-ai/setall/pull/374)) | Run the specs that cover the changed behavior before merging | The daily e2e run, after the merge. Before it: review |
+| Texts changed the product's name, and five e2e cases still waited for the old one ([#810](https://github.com/setall-ai/setall/pull/810), [#826](https://github.com/setall-ai/setall/pull/826), [#832](https://github.com/setall-ai/setall/pull/832)) | Read a text with the name in it [from the app](#writing-a-spec) | [`e2e.test.mjs`](../scripts/e2e/e2e.test.mjs) |
 | A click on a suggested question withdrew the person's own open approval, because a queued message was taken to wait for it ([#749](https://github.com/setall-ai/setall/pull/749)) | Eve ends a request when the person it waits for sends any message. Before sending one for them, check that nothing waits for them | [`slack-next-step.test.ts`](../apps/web/agent/lib/slack-next-step.test.ts). Other senders: review |
 
 **Testing credits.** To test a credit limit or alert, use a test deployment and set a test team's balance just above the line, then send one short message. The charge has to cross the line: a balance already below it does not start an automatic top-up. Credits taken back through the platform API restart the 70% and 90% alerts from what is left. Do not spend real credits to get there, and do not run paid checks against production.

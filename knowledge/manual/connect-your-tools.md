@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-Waka checks inputs and uses a connected account you can access to act in shops, ad networks and business apps. For most social and ad platforms an admin signs in for the team. Existing app accounts still work.
+Waka checks inputs and uses accounts you can access in shops, ad networks and apps. Admins sign in for the team on most social and ad platforms. Existing app accounts still work.
 
 ## Availability and prerequisites
 
@@ -23,7 +23,7 @@ Any member can connect a private account or one for the whole team, and can shar
 
 ## How to use it
 
-You can also choose **Connect** on a [skill](skills.md) that lists the service. For an expired social account, admins can choose **Reconnect**. If several accounts have expired, choose one first.
+Choose **Connect** on a [skill](skills.md). Admins can **Reconnect** expired social accounts, choosing one if several match.
 
 Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 

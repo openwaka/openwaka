@@ -7,12 +7,13 @@ import { cn } from "cn";
 import { TeammatePicker } from "@/components/connector-access";
 import { GoalCapDialog, GoalPeopleRemoveDialog, GoalShareDialog } from "@/components/goal-dialogs";
 import { goalEnded } from "@/components/goal-parts";
+import { scheduleText } from "@/components/reminder-parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
-import { cadenceOf, describeSchedule } from "@/lib/api/reminder-view-model";
+import { cadenceOf } from "@/lib/api/reminder-view-model";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { pageWatch, type EventSource } from "@/lib/event-view-model";
@@ -186,15 +187,14 @@ export function useScheduleSummary() {
   const viewerZone = useMemberTimeZone();
   return React.useCallback(
     (reminder: ReminderItem): string => {
-      const zone = reminder.timeZone || viewerZone;
       const cadence = cadenceOf(reminder.schedule);
       if (cadence === "daily" || cadence === "workdays") {
-        return describeSchedule(reminder.schedule, locale);
+        return scheduleText(reminder, viewerZone, locale);
       }
       if (reminder.status === "active" && reminder.nextRunAt) {
-        return t("unifiedGoalsNextAt", { time: formatNextDate(reminder.nextRunAt, zone, locale) });
+        return t("unifiedGoalsNextAt", { time: formatNextDate(reminder.nextRunAt, viewerZone, locale) });
       }
-      return describeSchedule(reminder.schedule, locale);
+      return scheduleText(reminder, viewerZone, locale);
     },
     [locale, t, viewerZone],
   );

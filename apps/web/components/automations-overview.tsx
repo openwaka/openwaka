@@ -1,22 +1,22 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Clock, Mail, Search, Zap } from "lucide-react";
+import { ChevronRight, Clock, Mail, Zap } from "lucide-react";
 import { cn } from "cn";
 
 import { useNow } from "@/hooks/use-now";
-import { PageLoadError } from "@/components/page-header";
-import { runStatusKey, useReminderCopy } from "@/components/reminder-parts";
+import { EmptyState } from "@/components/empty-state";
+import { Breadcrumb, PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
+import { runStatusKey, scheduleText, useReminderCopy } from "@/components/reminder-parts";
 import { SystemRoutinesView } from "@/components/system-routines-view";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GoalCheckCardModal, OneTimeReminderCardModal } from "@/components/unified-goal-modals";
 import { useEventTriggerLabel, useTeamBalanceState, useWaitingText } from "@/components/unified-goal-shared";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useGoals } from "@/hooks/use-goals";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
-import { describeSchedule } from "@/lib/api/reminder-view-model";
 import { loadReasonKey } from "@/lib/error-copy";
 import { eventItems, sourceState } from "@/lib/event-view-model";
 import { plain, soon } from "@/lib/goal-days";
@@ -81,7 +81,11 @@ function AutomationsOverviewContent() {
   const stoppedRows = React.useMemo(() => filterOverviewRows(overview.stopped, query), [overview.stopped, query]);
   const showStopped = stoppedOpen || searching;
 
-  const loading = dataSource !== "live" && !syncError && !eventList.data && !eventList.error;
+  // Rows show as soon as one of the lists is here. That there are none is known once all of them answered.
+  const pending = (dataSource !== "live" && !syncError) || [eventList, goalsQuery].some((list) => !list.data && !list.error);
+  const failed = Boolean(syncError || eventList.error || goalsQuery.error);
+  const none = !runningRows.length && !stoppedRows.length;
+  const loading = none && pending;
 
   const openRow = (row: OverviewRow, trigger: HTMLElement | null) => {
     lastRowRef.current = trigger;
@@ -116,7 +120,7 @@ function AutomationsOverviewContent() {
       if (row.stoppedReason === "goal_completed") return t("unifiedGoalsOverviewGoalDone");
       return t("remindersStatusCompleted");
     }
-    if (row.reminder) return describeSchedule(row.reminder.schedule, locale);
+    if (row.reminder) return scheduleText(row.reminder, viewerZone, locale);
     if (row.event) return triggerLabel(row.event.source);
     if (row.goal?.nextCheckAt) return soon(row.goal.nextCheckAt, now, viewerZone, locale);
     return "";
@@ -126,7 +130,7 @@ function AutomationsOverviewContent() {
     if (row.reminder) {
       const taskState = resolveTaskPauseState({ kind: "reminder", reminder: row.reminder });
       const last = row.reminder.simulationHistory[0];
-      const time = last?.runAt ? formatAt(last.runAt, row.reminder.timeZone) : null;
+      const time = last?.runAt ? formatAt(last.runAt, viewerZone) : null;
       if (taskState.systemPause && taskState.waiting) {
         return { text: waitingText(taskState.waiting), time, isError: true };
       }
@@ -178,34 +182,23 @@ function AutomationsOverviewContent() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[800px] space-y-6">
-      {/* Header: < Goals + Automations (44.png) */}
-      <header className="space-y-2">
-        <Link
-          href="/goals"
-          className="inline-flex items-center gap-1 rounded-xs text-2sm text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <ChevronLeft aria-hidden className="size-4" strokeWidth={1.8} />
-          {t("navGoals")}
-        </Link>
-        <h1 className="text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-foreground">{t("remindersTitle")}</h1>
-      </header>
+    <div className="min-w-0 max-w-full space-y-6">
+      <Breadcrumb items={[{ href: "/goals", label: t("navGoals") }]} current={t("remindersTitle")} />
+      <PageHeader title={t("remindersTitle")} />
 
       {/* Search (44.png, O1, O4) */}
-      <div className="relative">
-        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          type="search"
-          aria-label={t("unifiedGoalsOverviewSearch")}
-          placeholder={t("unifiedGoalsOverviewSearch")}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="h-10 w-full rounded-xl border border-input bg-card pr-3 pl-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
-        />
-      </div>
+      <SearchInput
+        wrapperClassName="sm:w-full"
+        placeholder={t("unifiedGoalsOverviewSearch")}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
 
       {syncError ? (
         <PageLoadError error={syncError} onRetry={reloadWorkbench} />
+      ) : null}
+      {goalsQuery.error && !goalsQuery.data && !syncError ? (
+        <PageLoadError error={loadErrorText(goalsQuery.error)} onRetry={() => void goalsQuery.reload()} />
       ) : null}
       {eventList.error ? (
         <PageLoadError
@@ -219,15 +212,17 @@ function AutomationsOverviewContent() {
       ) : (
         <div className="space-y-8">
           {/* Running table (O1, O3) */}
-          <section aria-labelledby="overview-running-heading" className="space-y-3">
-            <h2 id="overview-running-heading" className="text-2sm font-semibold text-success">
-              {t("unifiedGoalsOverviewRunning")}
-            </h2>
-            {runningRows.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                {t(searching ? "unifiedGoalsOverviewNoMatch" : "unifiedGoalsOverviewEmpty")}
-              </p>
-            ) : (
+          {runningRows.length === 0 ? searching ? (
+            // A search can still find what does not run.
+            none ? <EmptyState title={t("unifiedGoalsOverviewNoMatch")} action={<Button variant="outline" onClick={() => setQuery("")}>{t("clear")}</Button>} /> : null
+          ) : (
+            // An error above says why nothing is here.
+            failed ? null : <EmptyState title={t("unifiedGoalsOverviewEmpty")} />
+          ) : (
+            <section aria-labelledby="overview-running-heading" className="space-y-3">
+              <h2 id="overview-running-heading" className="text-2sm font-semibold text-success">
+                {t("unifiedGoalsOverviewRunning")}
+              </h2>
               <ul className="divide-y divide-divider-subtle border-b border-divider-subtle">
                 {runningRows.map((row) => (
                   <OverviewRowItem
@@ -239,8 +234,8 @@ function AutomationsOverviewContent() {
                   />
                 ))}
               </ul>
-            )}
-          </section>
+            </section>
+          )}
 
           {/* Not running N (collapsed by default, expands on search, O4, 45.png) */}
           {stoppedRows.length > 0 ? (

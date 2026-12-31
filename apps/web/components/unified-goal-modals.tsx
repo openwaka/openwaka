@@ -41,6 +41,7 @@ import {
   isCreatorOnly,
   privateChatNoteKey,
   runStatusKey,
+  scheduleText,
   useChannelReady,
   useReminderActions,
   useReminderCopy,
@@ -69,13 +70,13 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
-import { describeSchedule, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
+import { mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
+import { dayText } from "@/lib/dates";
 import { errorCopyKey, loadReasonKey } from "@/lib/error-copy";
 import { pageWatch, sourceState, type EventItem } from "@/lib/event-view-model";
 import { dateLabel, plain, soon } from "@/lib/goal-days";
 import type { GoalDetail, GoalWatch } from "@/lib/goals";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { shortDay } from "@/lib/locale";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { formatDuration, isChannelProblem } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
@@ -800,7 +801,11 @@ function ScheduledTaskModal({
       setNotRun(result);
       return;
     }
-    if (result.reused && !runInProgress(result.status)) setNotRun(result);
+    // Less than a minute after a run the server gives that one back, which can be over.
+    if (!runInProgress(result.status)) {
+      setRunningOptimistic(false);
+      if (result.reused) setNotRun(result);
+    }
     setExpandedRunId(result.runId);
     await load();
   };
@@ -867,6 +872,7 @@ function ScheduledTaskModal({
     const isCancelled = item.status === "cancelled";
     const creatorOnly = isCreatorOnly(item);
     const ready = channelReady(item);
+    const runsWeekly = !!item.weeklyFrom && !!item.nextRunAt && item.nextRunAt >= item.weeklyFrom;
     const taskState = resolveTaskPauseState({ kind: "reminder", reminder: item });
     const canEdit = item.canManage && !isCancelled && !isOnce;
     const canResume = taskState.canResume;
@@ -893,10 +899,7 @@ function ScheduledTaskModal({
         <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
           <div className="min-w-0 flex-1">
             <DialogTitle className="text-lg leading-snug font-semibold break-words text-foreground">{item.title}</DialogTitle>
-            <p className="mt-1 text-2sm text-muted-foreground">
-              {describeSchedule(item.schedule, locale)}
-              {item.timeZone !== userTimeZone ? ` · ${item.timeZone}` : ""}
-            </p>
+            <p className="mt-1 text-2sm text-muted-foreground">{scheduleText(item, userTimeZone, locale)}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {hasMenu ? (
@@ -991,11 +994,11 @@ function ScheduledTaskModal({
           {item.weeklyFrom ? (
             <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted px-4 py-3 text-2sm">
               <span className="min-w-0 flex-1 text-foreground">
-                {t("remindersUnreadBanner", { date: shortDay(new Date(item.weeklyFrom), item.timeZone, locale) })}
+                {runsWeekly ? t("remindersWeeklyBanner") : t("remindersUnreadBanner", { date: dayText(item.weeklyFrom, locale, { timeZone: userTimeZone }) })}
               </span>
               {item.canManage ? (
                 <Button size="sm" variant="outline" onClick={() => void actions.keep(item).then(() => void load())}>
-                  {t("remindersActionKeep")}
+                  {t(runsWeekly ? "remindersActionUsual" : "remindersActionKeep")}
                 </Button>
               ) : null}
             </div>
@@ -1006,7 +1009,7 @@ function ScheduledTaskModal({
             {isActive && item.nextRunAt ? (
               <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
                 <span className="text-muted-foreground">{t("remindersColNextRun")}</span>
-                <span className="font-medium text-foreground tabular-nums">{formatAt(item.nextRunAt, item.timeZone)}</span>
+                <span className="font-medium text-foreground tabular-nums">{formatAt(item.nextRunAt, userTimeZone)}</span>
               </div>
             ) : null}
             <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
@@ -1096,7 +1099,7 @@ function ScheduledTaskModal({
                           {running ? t("unifiedGoalsRunningNow") : summaryLine}
                         </span>
                         <span className="shrink-0 text-2sm text-muted-foreground tabular-nums">
-                          {run.runAt ? shortDay(new Date(run.runAt), item.timeZone, locale) : ""}
+                          {run.runAt ? dayText(run.runAt, locale, { timeZone: userTimeZone }) : ""}
                         </span>
                         <ChevronRight
                           aria-hidden
@@ -1109,7 +1112,7 @@ function ScheduledTaskModal({
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="tabular-nums">#{run.number}</span>
                             <span>·</span>
-                            <span className="tabular-nums">{formatAt(run.runAt, item.timeZone)}</span>
+                            <span className="tabular-nums">{formatAt(run.runAt, userTimeZone)}</span>
                             {run.durationMs !== null ? (
                               <>
                                 <span>·</span>

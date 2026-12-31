@@ -4,9 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { PageLoadError } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
+import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { ReminderDetailView } from "@/components/reminder-detail-view";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
@@ -64,12 +65,13 @@ function UnifiedReminderRedirect({ reminderId }: { reminderId: string }) {
 
   if (resource.error instanceof LoadError && resource.error.status === 404) {
     return (
-      <div className="mx-auto max-w-[560px] py-12 text-center">
-        <h1 className="text-lg font-semibold text-foreground">{t("remindersNotFoundTitle")}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{t("remindersNotFoundDesc")}</p>
-        <Button className="mt-5" variant="outline" nativeButton={false} render={<Link href="/goals" />}>
-          {t("goalsBack")}
-        </Button>
+      <div className="space-y-6">
+        <Breadcrumb items={[{ href: "/goals", label: t("navGoals") }]} />
+        <EmptyState
+          title={t("remindersNotFoundTitle")}
+          description={t("remindersNotFoundDesc")}
+          action={<Link href="/goals" className={buttonVariants({ variant: "outline" })}>{t("goalsBack")}</Link>}
+        />
       </div>
     );
   }
@@ -79,7 +81,7 @@ function UnifiedReminderRedirect({ reminderId }: { reminderId: string }) {
 
 function RedirectSkeleton() {
   return (
-    <div aria-busy="true" className="mx-auto max-w-[760px] space-y-4 py-8">
+    <div aria-busy="true" className="space-y-6">
       <Skeleton className="h-6 w-48" />
       <Skeleton className="h-24 w-full rounded-xl" />
     </div>

@@ -1904,7 +1904,7 @@
     }
   },
   "Slack": {
-    "nameNote": "Setall hieß früher Waka. In Slack wird die App weiterhin als Waka angezeigt.",
+    "nameNote": "Setall hieß früher Waka.",
     "headline": "Ihr KI-Kollege",
     "accent": "in Slack",
     "intro": "Fragen Sie Setall in einem Channel oder per Direktnachricht. Setall findet und liest Teamdateien und Dokumente, verbindet Ihre Tools und erledigt geplante Aufgaben wie den wöchentlichen Verkaufsbericht.",

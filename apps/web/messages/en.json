@@ -1904,7 +1904,7 @@
     }
   },
   "Slack": {
-    "nameNote": "Setall, formerly Waka, still appears as Waka in Slack.",
+    "nameNote": "Setall was formerly called Waka.",
     "headline": "Your AI teammate",
     "accent": "in Slack",
     "intro": "Ask Setall a question in a channel or a direct message. Setall can find and read team files and docs, connect to your tools and run scheduled tasks like posting a weekly sales report.",

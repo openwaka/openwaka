@@ -459,6 +459,21 @@ test("does nothing with a file once the member is in another team", async () => 
     expect(await stored(phone)).toBe("stored old.pdf");
   }
 
+  // While a phone makes the folder for it: it is not written at all, and the folder goes.
+  for (const teams of [["two"], ["two", "org"]]) {
+    const phone = await device(PHONE, () => listing([file("Q3 plan.pdf")]), { body: "pdf" });
+    await phone.press("role:button[Hold folders]");
+    await phone.press("id:file-row >> role:button");
+    await phone.waitFor("text:Downloading…");
+    await phone.wait(200);
+    await visitTeams(phone, ...teams);
+    await phone.press("role:button[Go on]");
+    await phone.waitFor("text:made own");
+    await phone.wait(500);
+    // Had it been written, that or its removal would be the last thing said.
+    expect([phone.count("text:made own"), phone.count("text:/^shared /"), await stored(phone)]).toEqual([1, 0, "stored old.pdf"]);
+  }
+
   /** A computer whose downloads wait for `come`. */
   const waiting = async (...names: string[]) => {
     let come = () => {};

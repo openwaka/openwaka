@@ -16,7 +16,7 @@ const brief = (path: string) => path.replace(`${SHARED}/`, "").replace(/^[0-9a-f
  * written, a good one, and closes it again. Any other file goes to a folder by the first word of its name: nothing fits into `full`, and the
  * file manager cannot show what is in `deep`. A phone has one share sheet at a time, which closes after a moment, and the app that got the
  * file reads it later. An earlier version of the app has left `old.pdf` there. After "Hold" the dialog and the disk wait for "Go on", and
- * the member may be in another team by then. "Other team" goes there and back, "Sign in again" ends the session and begins another, and
+ * after "Hold folders" only a new folder does. The member may be in another team by then. "Other team" goes there and back, "Sign in again" ends the session and begins another, and
  * "Start over" is what the app does with the next team. "Stored" names what is on the disk, "Tidy" empties it, and "Away" leaves the files,
  * and comes back to them.
  */
@@ -35,11 +35,12 @@ function Files() {
   const folderAt = (path: string) => { if (disk.get(path) !== null) throw refuse(disk.has(path) ? "ENOTDIR" : "ENOENT"); };
   let writing = false;
   let [held, release] = [Promise.resolve(), () => {}];
-  const hold = () => { held = new Promise((resolve) => { release = resolve; }); };
+  let foldersOnly = false;
+  const hold = (only: boolean) => { foldersOnly = only; held = new Promise((resolve) => { release = resolve; }); };
   const device: Device = {
     ask: async (name) => { said.set(`asked for ${name}`); await held; return name === "sales.csv" ? places.shift() ?? null : `/${name.split(" ")[0]}/${name}`; },
     disk: {
-      mkdir: async (path) => { disk.set(path, null); },
+      mkdir: async (path) => { if (foldersOnly) await held; disk.set(path, null); said.set(`made ${brief(path)}`); },
       readdir: async (path) => { folderAt(path); return inside(path).map((at) => at.slice(path.length + 1)).filter((name) => !name.includes("/")); },
       rmdir: async (path) => { folderAt(path); if (inside(path).length) throw refuse("ENOTEMPTY"); disk.delete(path); },
       unlink: async (path) => { if (!disk.get(path)) throw refuse(disk.has(path) ? "EPERM" : "ENOENT"); disk.delete(path); said.set(`removed ${brief(path)}`); },
@@ -92,7 +93,8 @@ function Files() {
       <Text>{said()}</Text>
       <Text>{shared().join("; ")}</Text>
       <View class="flex-row flex-wrap gap-3">
-        <Do name="Hold" onPress={hold} />
+        <Do name="Hold" onPress={() => hold(false)} />
+        <Do name="Hold folders" onPress={() => hold(true)} />
         <Do name="Go on" onPress={() => release()} />
         <Do name="Other team" onPress={() => void switchTeam(me()!.orgId === "org" ? "two" : "org")} />
         <Do name="Sign in again" onPress={() => void signInAgain()} />

@@ -113,8 +113,8 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
         if (!place) {
           // The app that got the last one may still read it.
           for (const old of handed.splice(0, handed.length - 1)) await clear(old, disk);
-          if (!wanted()) return;
           await disk.mkdir(folder, { recursive: true });
+          if (!wanted()) return void await clear(folder, disk);
         }
         await disk.writeFile(target, all);
         if (place) return "done";

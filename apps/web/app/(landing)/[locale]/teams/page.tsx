@@ -3,9 +3,10 @@ import { getMessages } from "next-intl/server";
 import { ArrowRight, ArrowUpRight, MessagesSquare, ShieldCheck } from "lucide-react";
 import { keepWords } from "@/components/landing/keep-words";
 import { LANDING_FRAME, LandingPageShell } from "@/components/landing/landing-primitives";
+import { getLandingMessages } from "@/components/landing/messages";
 import { MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { localePath, publicPageMetadata } from "@/i18n/metadata";
-import { docHref, SUPPORT_PATH, TEAMS_PATH } from "@/lib/landing-path";
+import { docHref, PRIVACY_PATH, SUPPORT_PATH, TEAMS_PATH } from "@/lib/landing-path";
 import { teamsAiNotice } from "@/lib/teams-ai";
 import type { Locale } from "@/lib/locale";
 
@@ -20,6 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function TeamsPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   const { Teams: copy } = await getMessages();
+  const { landing: { footer } } = await getLandingMessages();
   return (
     <LandingPageShell path={TEAMS_PATH} locale={locale}>
       <section aria-labelledby="teams-title" className={`${LANDING_FRAME} grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-2 lg:gap-14`}>
@@ -75,6 +77,10 @@ export default async function TeamsPage({ params }: Props) {
           <div className="max-w-[86ch]">
             <h3 id="teams-permissions" className="text-lg font-semibold">{keepWords(copy.permissions.title)}</h3>
             <p className={`mt-2 leading-[1.65] ${MUTED}`}>{copy.permissions.body}</p>
+            <div className="flex flex-wrap gap-x-6 pt-3 text-[15px] font-semibold text-[var(--blue)]">
+              <a className="hover:underline" href={localePath(PRIVACY_PATH, locale)}>{footer.privacy}</a>
+              <a className="hover:underline" href={localePath(SUPPORT_PATH, locale)}>{footer.support}</a>
+            </div>
           </div>
         </aside>
       </section>

@@ -301,20 +301,21 @@ export function parseSlackAppHomeMessagesOpen(
   return { channel, user };
 }
 
-const SLACK_CONNECTED_NOTE: Record<Locale, (list: string) => string> = {
-  en: (list) => `Already connected for your team: ${list} — mention @Setall here to use them right away.`,
-  zh: (list) => `团队已连接的工具：${list}，在这个频道里 @Setall 即可直接使用。`,
-  "pt-BR": (list) => `Já conectado para a equipe: ${list} — mencione @Setall aqui para usar agora mesmo.`,
-  de: (list) => `Bereits für Ihr Team verbunden: ${list} — erwähnen Sie @Setall hier, um sie direkt zu nutzen.`,
+const SLACK_CONNECTED_NOTE: Record<Locale, (list: string, mention: string) => string> = {
+  en: (list, mention) => `Already connected for your team: ${list} — mention ${mention} here to use them right away.`,
+  zh: (list, mention) => `团队已连接的工具：${list}，在这个频道里 ${mention} 即可直接使用。`,
+  "pt-BR": (list, mention) => `Já conectado para a equipe: ${list} — mencione ${mention} aqui para usar agora mesmo.`,
+  de: (list, mention) => `Bereits für Ihr Team verbunden: ${list} — erwähnen Sie ${mention} hier, um sie direkt zu nutzen.`,
 };
 
 /** Build the Slack channel greeting, optionally naming active team tools already connected for verified internal channels. */
 function slackChannelGreeting(locale: Locale, botUserId: string, connected?: ConnectedSummary): string {
-  const base = SLACK_GREETING[locale].replaceAll("@Setall", `<@${botUserId}>`);
+  const mention = `<@${botUserId}>`;
+  const base = SLACK_GREETING[locale].replaceAll("@Setall", mention);
   if (!hasConnectedItems(connected)) return base;
   const list = formatConnectedListForLocale(connected!, locale);
   if (!list) return base;
-  const note = SLACK_CONNECTED_NOTE[locale](list);
+  const note = SLACK_CONNECTED_NOTE[locale](list, mention);
   const split = base.lastIndexOf("\n\n");
   if (split < 0) return `${base}\n\n${note}`;
   return `${base.slice(0, split)}\n\n${note}${base.slice(split)}`;

@@ -190,7 +190,7 @@ test("answers that are posted while Waka cannot continue ask for a mention, not 
   await f.press();
   await f.submit();
   assert.equal(f.all("chat.postMessage").length, 2);
-  assert.match(f.all("chat.postEphemeral")[0].text, /Mention Waka/);
+  assert.match(f.all("chat.postEphemeral")[0].text, /Mention <@UBOT>/);
 });
 
 test("anyone answers remain in thread history without waking Waka, only while the room and member qualify", async t => {

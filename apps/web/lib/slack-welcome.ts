@@ -2,6 +2,7 @@ import { db, tables } from "@waka/db";
 import { callSlackApi } from "eve/channels/slack";
 import { createHash } from "node:crypto";
 
+import { escapeSlackTextChunk } from "../agent/lib/approval-ux";
 import { verificationApi } from "../agent/lib/slack-channel-meta";
 import { claimSlackHistoryRead, claimSlackHomeWelcome, releaseSlackHomeWelcome } from "../agent/lib/slack-thread-cache";
 import { captureProductEvent } from "./analytics/product-server";
@@ -45,7 +46,7 @@ export async function welcomeSlackUser(
       db.query.user.findFirst({ where: { id: userId }, columns: { locale: true } }),
     ]);
     const locale = isLocale(team?.replyLanguage) ? team.replyLanguage : isLocale(user?.locale) ? user.locale : "en";
-    const name = app.slackTeamName;
+    const name = escapeSlackTextChunk(app.slackTeamName);
     const text = trigger === "install" ? {
       en: `Welcome! Setall is connected to ${name}. DM me to draft a follow-up, or mention <@${app.botUserId}> in a channel to summarize a discussion. Choose how I work in each channel in Chat apps → Slack → Manage.`,
       zh: `你好，Setall 已接入 ${name}！可以私聊让我起草跟进邮件，也可以在频道里提及 <@${app.botUserId}> 总结讨论。在「聊天应用 → Slack → 管理」里可以设置各个频道。`,
@@ -58,7 +59,7 @@ export async function welcomeSlackUser(
       de: "Hallo, ich bin Waka! Ich kann Antworten entwerfen und Besprechungsnotizen ordnen. Senden Sie help für weitere Ideen.",
     }[locale];
     const result = await callSlackApi({ botToken: app.botToken, operation: "chat.postMessage",
-      api: verificationApi(AbortSignal.timeout(2000)), body: { channel: slackUser, text, mrkdwn: false, unfurl_links: false } });
+      api: verificationApi(AbortSignal.timeout(2000)), body: { channel: slackUser, text, mrkdwn: trigger === "install", unfurl_links: false } });
     captureProductEvent("waka_channel_welcome_sent", { orgId, userId, source: "slack" },
       { channel: "slack", trigger, outcome: result.ok ? "success" : "failed" });
     if (!result.ok) await release();

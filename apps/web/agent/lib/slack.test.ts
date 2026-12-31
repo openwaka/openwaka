@@ -1135,7 +1135,7 @@ test("Slack channel greeting lists active team tools only in verified internal c
   // Verified internal channel includes active team connector + MCP, never personal account.
   assert.equal((await post(joined("CINT"), { signedWith: secret })).status, 200);
   const internalText = posts.at(-1)?.text ?? "";
-  assert.match(internalText, /Already connected for your team: Shopify \(Team Store\), Ops MCP/);
+  assert.match(internalText, /Already connected for your team: Shopify \(Team Store\), Ops MCP — mention <@UBOT> here/);
   assert.doesNotMatch(internalText, /Private Mail/);
 
   // Joining again, or a message that could not be saved, starts a new day of saving.

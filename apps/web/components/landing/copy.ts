@@ -5,14 +5,14 @@
  */
 
 /** The chat apps a deployment can connect. Web chat is how everyone starts, not shown as one of them. */
-export const SURFACES = ["whatsapp", "telegram", "slack"] as const;
+export const SURFACES = ["slack", "teams", "whatsapp", "telegram"] as const;
 export type Surface = (typeof SURFACES)[number];
 
 /** Chat apps the product pages name (`Channels.names`). */
 export type ChannelId = "whatsapp" | "slack";
 
 /** The homepage demo's tabs, in order: each re-skins the demo window as that app. Slack opens first. */
-export const DEMO_APPS = ["slack", "whatsapp", "telegram"] as const;
+export const DEMO_APPS = ["slack", "teams", "whatsapp", "telegram"] as const;
 export type DemoApp = (typeof DEMO_APPS)[number];
 
 export type DemoFile = { name: string; size: string; type: "sheet" | "doc" | "pdf" };
@@ -60,6 +60,7 @@ export type LandingCopy = {
     ask: string;
     /** `{n}` is the thread's reply count; `{chat}` is the open channel. */
     slack: DemoAppCopy & { workspace: string; channels: string; replies: string; composer: string };
+    teams: DemoAppCopy & { team: string; channels: string; replies: string; composer: string };
     whatsapp: DemoAppCopy & { chats: string; composer: string };
     telegram: DemoAppCopy & { chats: string; bot: string; composer: string };
   };

@@ -64,13 +64,13 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   t.assert.equal(await repository.locator('svg[aria-hidden="true"]').count(), 1);
   t.assert.equal(await repository.getByText("GitHub", { exact: true }).count(), 1);
   const channels = hero.locator("p > span").filter({ has: page.locator("svg") });
-  t.assert.equal(await channels.locator('svg[aria-hidden="true"]').count(), 3);
-  t.assert.deepEqual(await channels.locator("[data-hero-channel]").allTextContents(), ["Slack", "WhatsApp", "Telegram"]);
+  t.assert.equal(await channels.locator('svg[aria-hidden="true"]').count(), 4);
+  t.assert.deepEqual(await channels.locator("[data-hero-channel]").allTextContents(), ["Slack", "Microsoft Teams", "WhatsApp", "Telegram"]);
   for (const badge of await channels.locator("[data-hero-channel]").all()) {
     t.assert.equal(await badge.evaluate((el) => getComputedStyle(el).opacity), "1");
     t.assert.equal(await badge.evaluate((el) => getComputedStyle(el).animationName), "none");
   }
-  t.assert.equal(await channels.locator(".sr-only").textContent(), "Slack、WhatsApp、Telegram");
+  t.assert.equal(await channels.locator(".sr-only").textContent(), "Slack、Microsoft Teams、WhatsApp、Telegram");
   const panorama = hero.locator(".panorama");
   const heroTitle = page.getByRole("heading", { level: 1 });
   const heroViewport = page.viewportSize();
@@ -94,10 +94,10 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
 
   t.assert.equal(await page.getByText("即将支持").count(), 0, "no chat app is marked as coming soon");
   const surfaces = page.locator("#channels").getByRole("listitem");
-  t.assert.deepEqual(await surfaces.getByRole("heading", { level: 3 }).allTextContents(), ["WhatsApp", "Telegram", "Slack"]);
+  t.assert.deepEqual(await surfaces.getByRole("heading", { level: 3 }).allTextContents(), ["Slack", "Microsoft Teams", "WhatsApp", "Telegram"]);
   // Each card opens the demo on its app's tab.
-  t.assert.deepEqual(await surfaces.evaluateAll((items) => items.map((item) => item.querySelector("a").getAttribute("href"))), ["#demo-whatsapp", "#demo-telegram", "#demo-slack"]);
-  t.assert.equal(await surfaces.locator("svg").count(), 3, "each surface shows its mark");
+  t.assert.deepEqual(await surfaces.evaluateAll((items) => items.map((item) => item.querySelector("a").getAttribute("href"))), ["#demo-slack", "#demo-teams", "#demo-whatsapp", "#demo-telegram"]);
+  t.assert.equal(await surfaces.locator("svg").count(), 4, "each surface shows its mark");
   // Every card fits its cell at phone and tablet widths (the page's overflow-x-hidden would hide a spill).
   const viewport = page.viewportSize();
   for (const width of [390, 768]) {
@@ -113,7 +113,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   const demo = page.locator("#what");
   await demo.scrollIntoViewIfNeeded();
   const tabs = demo.getByRole("tablist", { name: "选择聊天应用查看演示" });
-  t.assert.deepEqual(await tabs.getByRole("tab").allTextContents(), ["Slack", "WhatsApp", "Telegram"]);
+  t.assert.deepEqual(await tabs.getByRole("tab").allTextContents(), ["Slack", "Microsoft Teams", "WhatsApp", "Telegram"]);
   t.assert.equal(await tabs.getByRole("tab", { name: "Slack" }).getAttribute("aria-selected"), "true");
   const figure = demo.getByRole("figure");
   await figure.waitFor();
@@ -153,6 +153,15 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   // Arrow keys move between the tabs; each re-skins the window as that app and starts at its first chat.
   await tabs.getByRole("tab", { name: "Slack" }).focus();
   await page.keyboard.press("ArrowRight");
+  t.assert.equal(await tabs.getByRole("tab", { name: "Microsoft Teams" }).getAttribute("aria-selected"), "true");
+  await played("teams", "结账流程我该先测哪几个场景");
+  await t.screenshot(page, "landing-zh-demo-teams", { caption: "示意 · Microsoft Teams：Mia @Setall 整理周四调价上线交接清单，Leo 在同频道追问", locator: figure });
+  await demo.locator("#demo-panel-teams").getByRole("button", { name: /客户同步/ }).click();
+  await played("teams", "邮件已发出");
+  t.assert.ok(await demo.locator("#demo-panel-teams ol:not([aria-hidden])").getByText("已批准（@Mia）").isVisible(), "the Teams card shows who answered");
+  await t.screenshot(page, "landing-zh-demo-teams-approval", { caption: "示意 · Microsoft Teams：外发客户复盘邮件前通过卡片批准后发出", locator: figure });
+  await page.keyboard.press("ArrowRight");
+  await tabs.getByRole("tab", { name: "WhatsApp" }).click();
   t.assert.equal(await tabs.getByRole("tab", { name: "WhatsApp" }).getAttribute("aria-selected"), "true");
   await played("whatsapp", "哪条投得最久");
   await t.screenshot(page, "landing-zh-demo-whatsapp", { caption: "示意 · WhatsApp：米色聊天背景，自己的消息是绿色气泡带蓝色双勾", locator: figure });
@@ -163,6 +172,8 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   await demo.getByRole("button", { name: "暂停演示" }).click();
   await demo.getByRole("button", { name: "播放演示" }).waitFor();
   // A chat-app card opens the demo on its tab.
+  await page.locator("#channels").getByRole("link", { name: "查看 Teams 演示" }).click();
+  await tabs.getByRole("tab", { name: "Microsoft Teams", selected: true }).waitFor();
   await page.locator("#channels").getByRole("link", { name: "查看 Telegram 演示" }).click();
   await tabs.getByRole("tab", { name: "Telegram", selected: true }).waitFor();
 
@@ -203,7 +214,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
 
   // FAQ: four show, the rest behind "show all"; every answer is in the HTML and in FAQPage data.
   await page.getByText("Setall 能处理哪些文件？").click();
-  await page.getByText("在 WhatsApp、Telegram 或 Slack 里，可以把图片、PDF 和其他文件发给 Setall。", { exact: false }).waitFor();
+  await page.getByText("在网页或 Slack、Microsoft Teams、Telegram、WhatsApp 里，都可以把图片、PDF 和其他文件发给 Setall。", { exact: false }).waitFor();
   t.assert.equal(await page.getByText("谁能看到我的对话和私人文件？").isVisible(), false);
   await page.getByText("查看全部 7 个问题").click();
   await page.getByText("谁能看到我的对话和私人文件？").waitFor();
@@ -234,7 +245,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   const enDemo = en.locator("#what").getByRole("figure", { name: /Slack channel sample/ });
   await enDemo.getByText("Rival Shoes has 14 active ads", { exact: false }).first().waitFor({ state: "attached" });
   await en.getByRole("heading", { name: "In the chat apps you already use" }).waitFor();
-  t.assert.deepEqual(await en.locator("#channels").getByRole("heading", { level: 3 }).allTextContents(), ["WhatsApp", "Telegram", "Slack"]);
+  t.assert.deepEqual(await en.locator("#channels").getByRole("heading", { level: 3 }).allTextContents(), ["Slack", "Microsoft Teams", "WhatsApp", "Telegram"]);
   // The closing period stays on the rotating word's line instead of a line of its own.
   const enRotate = en.getByRole("heading", { name: /^Let Setall handle client reports/ });
   t.assert.equal(await enRotate.locator("br").count(), 1, "English breaks once, after the opening words");
@@ -489,25 +500,27 @@ test("web: landing navigation and social links match the homepage metadata", asy
   t.assert.deepEqual(phone.errors, []);
 }, { timeout: 120_000 });
 
-test("web: the homepage, the Resources menu and the footer lead to the Slack page and the template library", async (t) => {
+test("web: the homepage, the Resources menu and the footer lead to the Slack and Teams pages and the template library", async (t) => {
   const COPY = {
-    en: { prefix: "", add: "Add to Slack", templates: "Automation templates", resources: "Resources" },
-    zh: { prefix: "/zh", add: "添加到 Slack", templates: "自动化模板", resources: "资源" },
-    "pt-BR": { prefix: "/pt-br", add: "Adicionar ao Slack", templates: "Modelos de automação", resources: "Recursos" },
-    de: { prefix: "/de", add: "Zu Slack hinzufügen", templates: "Automatisierungsvorlagen", resources: "Ressourcen" },
+    en: { prefix: "", add: "Add to Slack", teamsAdd: "Set up Microsoft Teams", templates: "Automation templates", resources: "Resources" },
+    zh: { prefix: "/zh", add: "添加到 Slack", teamsAdd: "接入 Teams", templates: "自动化模板", resources: "资源" },
+    "pt-BR": { prefix: "/pt-br", add: "Adicionar ao Slack", teamsAdd: "Configurar no Teams", templates: "Modelos de automação", resources: "Recursos" },
+    de: { prefix: "/de", add: "Zu Slack hinzufügen", teamsAdd: "In Teams einrichten", templates: "Automatisierungsvorlagen", resources: "Ressourcen" },
   };
-  for (const [locale, { prefix, add, templates, resources }] of Object.entries(COPY)) {
+  for (const [locale, { prefix, add, teamsAdd, templates, resources }] of Object.entries(COPY)) {
     const page = await t.page(null, { locale, viewport: { width: 1440, height: 900 } });
     await page.goto(prefix || "/");
     await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
-    // The Slack card keeps its demo link and adds the install page, in the page's language.
+    // The Slack and Teams cards keep their demo links and link to their dedicated pages, in the page's language.
     const card = page.locator("#channels").getByRole("link", { name: add });
     t.assert.equal(await card.getAttribute("href"), `${prefix}/slack`, `${locale}: Slack card`);
+    const teamsCard = page.locator("#channels").getByRole("link", { name: teamsAdd });
+    t.assert.equal(await teamsCard.getAttribute("href"), `${prefix}/teams`, `${locale}: Teams card`);
+    t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${locale}: no horizontal scroll at 1440px`);
     const footer = page.getByRole("contentinfo");
     t.assert.equal(await footer.getByRole("link", { name: "Slack", exact: true }).getAttribute("href"), `${prefix}/slack`, `${locale}: footer Slack`);
+    t.assert.equal(await footer.getByRole("link", { name: "Microsoft Teams", exact: true }).getAttribute("href"), `${prefix}/teams`, `${locale}: footer Microsoft Teams`);
     t.assert.equal(await footer.getByRole("link", { name: templates, exact: true }).getAttribute("href"), `${prefix}/templates`, `${locale}: footer templates`);
-    // The Teams setup guide is published but not promoted.
-    t.assert.equal(await page.locator('a[href$="/teams"]').count(), 0, `${locale}: no link to the Teams setup guide`);
     const menuButton = page.getByRole("banner").getByRole("button", { name: resources });
     await menuButton.click();
     const menuLink = page.locator("#nav-resources").getByRole("link", { name: templates, exact: true });
@@ -516,12 +529,16 @@ test("web: the homepage, the Resources menu and the footer lead to the Slack pag
       await t.screenshot(page, "resources-menu-templates", { fullPage: false, caption: "The Resources menu lists Automation templates under Docs." });
       await page.keyboard.press("Escape");
       await card.scrollIntoViewIfNeeded();
-      await t.screenshot(page, "slack-card-install", { caption: "The homepage's Slack card links the demo and the install page.", locator: page.locator("#channels") });
-      await t.screenshot(page, "footer-slack-templates", { caption: "The footer lists Slack under Product and Automation templates under Resources.", locator: footer });
+      await t.screenshot(page, "slack-card-install", { caption: "The homepage's Slack and Microsoft Teams cards link to their demos and dedicated pages.", locator: page.locator("#channels") });
+      await t.screenshot(page, "footer-slack-templates", { caption: "The footer lists Slack and Microsoft Teams under Product and Automation templates under Resources.", locator: footer });
     }
     if (locale === "zh") {
       await page.keyboard.press("Escape");
-      await card.click();
+      await teamsCard.click();
+      await page.waitForURL("**/zh/teams");
+      await page.getByRole("heading", { level: 1, name: /Teams/ }).waitFor();
+      await page.goto("/zh");
+      await page.locator("#channels").getByRole("link", { name: add }).click();
       await page.waitForURL("**/zh/slack");
       await page.getByRole("heading", { level: 1 }).waitFor();
       await page.goto("/zh/templates");

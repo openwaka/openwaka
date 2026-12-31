@@ -43,6 +43,11 @@ exec)
   vars=()
   while true; do case $1 in -i) shift ;; --env) vars+=("$2"); shift 2 ;; *) break ;; esac; done
   box=$1; shift
+  if [[ -n "$WAKA_TEST_COMMAND_OUTPUT" && "$1" == "/bin/bash" ]]; then
+    cat "$WAKA_TEST_COMMAND_OUTPUT"
+    printf '中' >&2
+    exit 0
+  fi
   args=()
   for arg in "$@"; do args+=("\${arg//\\/tmp\\/event-script/$box/event-script}"); done
   exec env -i "PATH=$PATH" "\${vars[@]//\\/tmp\\/event-script/$box/event-script}" "\${args[@]}" ;;
@@ -169,13 +174,66 @@ test("a sandbox is always closed, and its failure is not blamed on the script", 
   assert.equal(closed.mock.callCount(), 4);
 });
 
+test("Docker counts both output streams in bytes and removes the sandbox on overflow", { skip: realDocker }, async t => {
+  const data = join(docker, "output");
+  t.mock.property(process, "env", { ...process.env, WAKA_TEST_COMMAND_OUTPUT: data });
+  const input = { scriptSource: "pass", payload: "{}" };
+  await writeFile(data, "a".repeat(64 * 1024 - 3));
+  const fits = await runEventScript(input);
+  assert.equal(fits.ok && fits.stderr, "中");
+  await writeFile(data, "a".repeat(64 * 1024 - 2));
+  const exceeds = await runEventScript(input);
+  assert.equal(exceeds.ok, false);
+  assert.equal(exceeds.unavailable, false);
+  assert.equal(exceeds.output, null);
+  assert.match(exceeds.error!, /64 KiB.*truncated/);
+  assert.deepEqual((await readdir(docker)).filter(name => name.startsWith("box.")), []);
+});
+
+test("hosted commands stop reading at the shared output limit and still close after a failed stop", async t => {
+  const calls: string[] = [];
+  const box = {
+    writeFiles: async () => {},
+    runCommand: async () => ({
+      logs() {
+        async function* lines() {
+          yield { stream: "stderr", data: "x".repeat(32 * 1024) };
+          yield { stream: "stdout", data: "y".repeat(32 * 1024) };
+          yield { stream: "stderr", data: "z" };
+          calls.push("read after limit");
+        }
+        return Object.assign(lines(), { close: () => { calls.push("close"); } });
+      },
+      async kill(signal: string) { calls.push(signal); throw new Error("command already exited"); },
+      async wait() { calls.push("wait"); return { exitCode: 0 }; },
+    }),
+    delete: async () => { calls.push("delete"); },
+  };
+  t.mock.method(Sandbox, "create", async () => box as never);
+  t.mock.property(process, "env", { ...process.env, VERCEL: "1" });
+  const result = await runEventScript({ scriptSource: "pass", payload: "{}" });
+  assert.equal(result.ok, false);
+  assert.equal(result.timedOut, false);
+  assert.equal(result.unavailable, false);
+  assert.equal(result.output, null);
+  assert.match(result.error!, /64 KiB.*truncated/);
+  assert.deepEqual(calls, ["close", "SIGKILL", "delete"]);
+});
+
 test("Vercel runs the same command in a new, disposable sandbox without the server's environment", async t => {
   const calls: Record<string, unknown>[] = [];
   const box = {
     writeFiles: async (files: { path: string }[]) => { calls.push({ files: files.map(file => file.path) }); },
     runCommand: async (command: Record<string, unknown>) => {
       calls.push(command);
-      return { exitCode: 0, stdout: async () => "done", stderr: async () => "" };
+      return {
+        logs: () => Object.assign((async function* () {
+          yield { stream: "stdout", data: "do" };
+          yield { stream: "stderr", data: "note" };
+          yield { stream: "stdout", data: "ne" };
+        })(), { close() {} }),
+        wait: async () => ({ exitCode: 0 }),
+      };
     },
     delete: async () => { calls.push({ deleted: true }); },
   };
@@ -184,6 +242,8 @@ test("Vercel runs the same command in a new, disposable sandbox without the serv
   t.after(() => { delete process.env.VERCEL; });
   const result = await runEventScript({ scriptSource: "pass", payload: "{}", timeoutMs: 5000 }, { openSandbox: openScriptSandbox });
   assert.equal(result.output, "done");
+  assert.equal(result.ok && result.stderr, "note");
+  assert.equal(calls[1].detached, true);
   const { signal, ...options } = (create.mock.calls[0].arguments as unknown[])[0] as Record<string, unknown>;
   assert.ok(signal instanceof AbortSignal);
   assert.deepEqual(options, { image: VERCEL_WORKSPACE_IMAGE, timeout: 65_000, persistent: false, resources: { vcpus: 1 } });

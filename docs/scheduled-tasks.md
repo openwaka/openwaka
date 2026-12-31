@@ -556,6 +556,7 @@ A script handler suits frequent events that need filtering, formatting or a fixe
 | --- | --- | --- |
 | Exit 0 with output | `completed`. The output, up to 8,000 characters of Markdown, goes to the chosen chat. Webhook and Slack runs keep the first 500 characters. App runs keep only the outcome. | Failure count cleared |
 | Exit 0 without output | `skipped`, nothing sent | Failure count cleared |
+| Sandbox command returns over 64 KiB of standard output and standard error combined | `failed`. Docker and Vercel stop collecting output, request termination, and discard the partial result. The caller reports truncation and deletes the sandbox. This limit applies to the streams returned by the wrapper after normal file clipping. | Failure counted |
 | Any other exit code | `failed`, with the exit code for apps or the last 1,000 characters of standard error for webhooks and Slack | Failure counted |
 | Over 10 minutes, or 30 seconds for a [page watch](#public-page-and-feed-watches) | `failed`, with "Script timed out after 10 minutes." or "… 30 seconds." | Failure counted |
 | Sandbox unavailable | `failed`, with that reason | Recorded as last error; failure not counted toward auto-pause |

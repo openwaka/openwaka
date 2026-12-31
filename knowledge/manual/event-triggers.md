@@ -47,13 +47,13 @@ If access fails, Setall stops delivery and alerts you once in web chat, your lin
 
 ## Limits and boundaries
 
-Some apps check only every few minutes. Events can cost extra, even for scripts. For a daily digest, use a schedule. With automations in **Goals**, completing one in chat pauses it. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new automation. Pausing all automations pauses the subscription. Deleting the last one ends it.
+Some apps check every few minutes. Events may cost extra, even with scripts. Schedule daily digests. Completing a **Goals** automation in chat pauses it. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new one. Pausing all automations pauses the subscription. Deleting the last ends it.
 
 Slack listeners can cover one channel or all eligible channels you can read. A Teams listener covers one standard channel and its replies, not edits, deletions, group chats or meetings. Disconnecting Teams deletes it. Do not let it post to its channel through a connected account, or it starts itself again. Setall skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, with up to 10 script runs at once and 30 a minute.
 
-Scripts run in isolation up to 10 minutes per event, without files, accounts or memory. Live runs can reach the internet; previews cannot. Never put passwords in one. Scripts allow up to 16,000 characters and send up to 8,000 per event.
+Scripts run up to 10 minutes without your files, accounts or memory. Only live runs have internet access. Never include passwords. Scripts allow 16,000 characters and send up to 8,000 per event. If the sandbox returns over 64 KiB of text and errors combined, the run stops without sending.
 
-Setall pauses an automation after three consecutive failures and tells its creator. Timeouts count, brief outages do not. Fix the error, then resume. Pausing it again clears the failure count but keeps the error. Late results cannot change the count while paused.
+After three straight failures, Setall pauses the automation and notifies its creator. Timeouts count, brief outages do not. Fix it and resume. Pausing again resets the count but keeps the error. Late results cannot change the count while paused.
 
 ## Common misconceptions
 

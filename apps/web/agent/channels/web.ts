@@ -297,7 +297,8 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (typeof attrs?.webThreadId !== "string") return;
   const shown = await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
-      promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
+      promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)),
+    prompt.request.kind === "sign-in" && prompt.request.link ? { signIn: true } : undefined);
   if (!shown) return;
   approvalShown(channelState, session, prompt.interactionId, locale);
   await track(session.auth, "asks");
@@ -1215,7 +1216,7 @@ export async function postWebGoalReply(threadId: string, id: string, text: strin
 }
 
 /** False when the thread was about a job that the member deleted meanwhile, so nothing was written. */
-export async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string; link?: RunLink | null }) {
+export async function appendReply(threadId: string, id: string, text: string, options?: { heading?: string; link?: RunLink | null } | { signIn: true }) {
   await bridge.bot.initialize();
   const history = bridge.bot.history.thread;
   // Eve serializes channel events for a turn. A replay after a successful append sees the same id.
@@ -1224,7 +1225,10 @@ export async function appendReply(threadId: string, id: string, text: string, sc
   }
   const dateSent = new Date();
   if (!await trackReply(threadId, dateSent)) return false;
+  const scheduled = options && !("signIn" in options) ? options : undefined;
   const formatted = scheduled && !scheduled.heading ? root([paragraph([textNode(text)])]) : parseMarkdown(text);
+  // The SDK persists the document, not the raw payload. Only showPrompt can attach this flag to a new reply.
+  if (options && "signIn" in options) formatted.data = Object.assign({}, formatted.data, { wakaSignIn: true });
   if (scheduled?.heading) formatted.children.unshift(paragraph([textNode(scheduled.heading)]));
   if (scheduled?.link) {
     const { hint, label, path } = scheduled.link;
@@ -1587,13 +1591,19 @@ function replyMarkdown({ text, formatted }: Message) {
 function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: WebUpload[] = [], viewer?: string) {
   const baseText = message.author.isMe ? replyMarkdown(message) : message.text;
   const text = settledSignIn ? chatSignInSettledMarkdown(baseText, settledSignIn) : baseText;
+  const data = message.formatted.data;
+  const issuedSignIn = message.author.isMe && (settledSignIn || (data && "wakaSignIn" in data && data.wakaSignIn === true));
   return {
     id: message.id,
     role: message.author.isMe ? "assistant" as const : "user" as const,
-    // The author is someone else in the goal.
-    metadata: { at: message.metadata.dateSent.toISOString(), ...(viewer && !message.author.isMe && message.author.userId !== viewer && { author: {
-      memberId: message.author.userId, name: message.author.fullName || message.author.userName,
-    } }) },
+    metadata: {
+      at: message.metadata.dateSent.toISOString(),
+      ...(issuedSignIn && { issuedSignIn: true }),
+      // The author is someone else in the goal.
+      ...(viewer && !message.author.isMe && message.author.userId !== viewer && { author: {
+        memberId: message.author.userId, name: message.author.fullName || message.author.userName,
+      } }),
+    },
     parts: [
       ...files.map((file) => ({ type: "file" as const, url: file.url, filename: file.filename, mediaType: file.mediaType })),
       ...(text ? [{ type: "text" as const, text }] : []),

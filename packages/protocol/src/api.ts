@@ -11,7 +11,8 @@ export type ChatHistory = {
   messages: {
     id: string;
     role: "user" | "assistant";
-    metadata?: { at: string };
+    /** Only the server's sign-in interaction is eligible for a native sign-in card. */
+    metadata?: { at: string; issuedSignIn?: boolean };
     parts: ({ type: "text"; text: string } | { type: "file"; url: string; filename: string })[];
   }[];
   /** The member's message that Waka works on now, and since when. Not while it waits for an answer. */

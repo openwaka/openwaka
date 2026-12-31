@@ -65,7 +65,7 @@ export function useSideChatSplit(): boolean {
  * side-chat flows (2b, 2c).
  * - Desktop (`>= 1100px`): docked right panel (`400px–680px`), header shows title + optional subtitle + Close (`X`).
  * - Narrow / medium (`< 1100px`): full-viewport overlay (`z-45`, below `z-50` sub-dialogs/menus), header shows
- *   top-left Back (`←`) + title + optional subtitle, with covered content marked inert + aria-hidden and Tab trapped.
+ *   top-left Back (`←`) + title + optional subtitle, with covered content marked inert and Tab trapped.
  * - Always portaled into `document.body` so resizing across 1100px never remounts the active chat.
  * - Keeps bottom toasts centered in the left pane on desktop so they never cover the side chat.
  */
@@ -112,22 +112,20 @@ export function SideChatShell({
   }, [split]);
 
   // On narrow/medium screens where the side chat covers the full viewport, make covered content (app shell +
-  // underlay modal) inert and hidden from assistive tech, move initial focus into the panel, and trap Tab/Esc.
+  // underlay modal) inert, move initial focus into the panel, and trap Tab/Esc.
   const closeEvent = React.useEffectEvent(onClose);
   React.useEffect(() => {
     if (split || !hydrated) return;
     const panel = panelRef.current;
     if (!panel) return;
 
-    const saved = new Map<HTMLElement, { inert: boolean; ariaHidden: string | null }>();
+    // `inert` also hides from assistive tech. `aria-hidden` stays with Base UI, which sets it behind the detail modal.
+    const saved = new Map<HTMLElement, boolean>();
     const syncInert = () => {
       for (const child of document.body.children) {
         if (!isCoveredBodySibling(child, panel)) continue;
-        if (!saved.has(child)) {
-          saved.set(child, { inert: child.inert, ariaHidden: child.getAttribute("aria-hidden") });
-        }
+        if (!saved.has(child)) saved.set(child, child.inert);
         child.inert = true;
-        child.setAttribute("aria-hidden", "true");
       }
     };
     syncInert();
@@ -175,11 +173,7 @@ export function SideChatShell({
     return () => {
       observer.disconnect();
       document.removeEventListener("keydown", onKeyDown);
-      for (const [el, prev] of saved) {
-        el.inert = prev.inert;
-        if (prev.ariaHidden === null) el.removeAttribute("aria-hidden");
-        else el.setAttribute("aria-hidden", prev.ariaHidden);
-      }
+      for (const [el, inert] of saved) el.inert = inert;
     };
   }, [hydrated, split]);
 

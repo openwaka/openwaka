@@ -1050,6 +1050,12 @@ test("unified goals side chat narrow (<1100px): title-to-detail, Esc stack, Tab/
         return Boolean(dialog && document.activeElement && dialog.contains(document.activeElement));
       });
       t.assert.equal(focusInModal, true, `${label} ② Esc #2 must return focus into detail modal`);
+      // The list behind the modal is hidden from screen readers again, and is free once the modal closes.
+      const listState = () => page.evaluate(() => {
+        const list = document.querySelector("h1");
+        return { hidden: Boolean(list?.closest('[aria-hidden="true"]')), inert: Boolean(list?.closest("[inert]")) };
+      });
+      t.assert.deepEqual(await listState(), { hidden: true, inert: false }, `${label} ② list behind the detail modal`);
       await saveFix1Proof(page, `${label}-03-after-esc-modal.png`);
 
       // Esc #3: closes Goal Detail Modal & restores focus to originating row
@@ -1057,6 +1063,7 @@ test("unified goals side chat narrow (<1100px): title-to-detail, Esc stack, Tab/
       await modal.waitFor({ state: "detached", timeout: 10_000 });
       const activeRowKey = await page.evaluate(() => document.activeElement?.getAttribute("data-goal-row-key"));
       t.assert.equal(activeRowKey, `goal:${goalB.id}`, `${label} ② Esc #3 must return focus to originating goal row`);
+      t.assert.deepEqual(await listState(), { hidden: false, inert: false }, `${label} ② list after everything closed`);
 
       // Also verify ④ resize from 390 -> 1440 -> 390 when chat is open directly from list
       if (label === "390") {

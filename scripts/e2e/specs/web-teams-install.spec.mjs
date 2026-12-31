@@ -80,15 +80,17 @@ test("Teams setup shows the connection, restricts package access and disconnects
     t.assert.equal(zip.status(), 200);
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
     await t.screenshot(page, "teams-connected", { caption: "The settings page shows the organization ID, who connected it and the three steps to install the app." });
-    const autoJoin = access.getByRole("switch", { name: "Let people join Setall from Teams" });
+    // Other settings can still show "Saved" when this switch finishes saving.
+    const rows = access.locator(":scope > div > div");
+    const joinRow = rows.filter({ has: page.getByRole("switch", { name: "Let people join Setall from Teams" }) });
+    const autoJoin = joinRow.getByRole("switch");
     const onHint = access.getByText(/when they first use Setall in Teams/);
     const offHint = access.getByText(/Only existing members of this Setall team/);
     await onHint.waitFor();
     t.assert.equal(await autoJoin.isChecked(), true);
     await page.route("**" + path, route => route.abort("failed"), { times: 1 });
-    const failure = access.getByRole("alert").filter({ hasText: "Not saved." });
     await autoJoin.click();
-    await failure.waitFor();
+    await joinRow.getByRole("alert").filter({ hasText: "Not saved." }).waitFor();
     await onHint.waitFor();
     t.assert.equal(await autoJoin.isChecked(), true);
     await t.screenshot(page, "teams-auto-join-error", { fullPage: false, caption: "A failed save leaves automatic joining on and shows an error." });
@@ -102,7 +104,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
       await autoJoin.click();
       t.assert.equal((await saved).status(), 200);
       await (allowed ? onHint : offHint).waitFor();
-      await access.getByRole("status").filter({ hasText: "Saved" }).waitFor();
+      await joinRow.getByRole("status").filter({ hasText: "Saved" }).waitFor();
       t.assert.equal(await autoJoin.isChecked(), allowed);
       const state = await page.request.get(web.url + path);
       t.assert.equal((await state.json()).allowAutoJoin, allowed);
@@ -145,13 +147,14 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await consentButton.waitFor();
     await t.query('UPDATE teams_connection SET "graphFilesAppId" = $1 WHERE "organizationId" = $2', [graphAppId, team.id]);
     await page.goto(web.url + "/channels/teams?teams=files_enabled");
-    const disableReading = access.getByRole("button", { name: "Turn off in Setall" });
+    const filesRow = rows.filter({ has: page.getByRole("button", { name: "Turn off in Setall" }) });
+    const disableReading = filesRow.getByRole("button", { name: "Turn off in Setall" });
     await disableReading.waitFor();
     await access.getByText(/remove the grant in Microsoft Entra/).waitFor();
     await t.screenshot(page, "teams-files-on", { locator: access, caption: "With a seeded grant, the administrator can stop direct reading in Setall and see where to revoke Microsoft's permission." });
     await page.route("**" + consentPath, route => route.abort("failed"), { times: 1 });
     await disableReading.click();
-    await failure.waitFor();
+    await filesRow.getByRole("alert").filter({ hasText: "Not saved." }).waitFor();
     await disableReading.waitFor();
     await page.route("**" + consentPath, async route => {
       const response = await route.fetch({ headers: { ...route.request().headers(), origin } });

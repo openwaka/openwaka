@@ -146,8 +146,8 @@ describe("mcp oauth", () => {
   });
 
   it("serves the client ID metadata document only for HTTPS deployments", () => {
-    assert.equal(mcpClientMetadata(env), null);
-    const doc = mcpClientMetadata({ ...process.env, BETTER_AUTH_URL: "https://openwaka.com" });
+    assert.equal(mcpClientMetadata("http://localhost:3000"), null);
+    const doc = mcpClientMetadata("https://openwaka.com");
     assert.deepEqual(doc, {
       client_id: "https://openwaka.com/oauth/mcp-client",
       client_name: "Setall",

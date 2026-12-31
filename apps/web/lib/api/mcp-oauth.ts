@@ -210,8 +210,8 @@ export async function completeMcpOAuth(
 }
 
 /** Waka's OAuth client ID metadata document. Its URL is the client_id; authorization servers that support it skip registration. */
-export function mcpClientMetadata(env: NodeJS.ProcessEnv = process.env): Record<string, unknown> | null {
-  const base = appBaseURL(env)?.replace(/\/+$/, "");
+export function mcpClientMetadata(origin = appBaseURL()): Record<string, unknown> | null {
+  const base = origin?.replace(/\/+$/, "");
   if (!base?.startsWith("https://")) return null;
   return {
     client_id: `${base}${CLIENT_METADATA_PATH}`,

@@ -137,6 +137,20 @@ test("Stop cancels only a matching receipt in the signed-in member's goal conver
   assert.equal(cancel.mock.callCount(), 2);
 });
 
+test("chat history keeps the sign-in designation on the issued reply alone", async t => {
+  const { web, history, memberId } = await fixture(t);
+  const thread = webThreadId(memberId);
+  const text = chatSignInMarkdown("Sign in", "Store", "https://waka.example.test/connect/store");
+  await web.appendReply(thread, "note", text);
+  await web.appendReply(thread, "issued", text, { signIn: true });
+  await web.appendReply(thread, "note", text, { signIn: true });
+  const saved = await history(true);
+  assert.equal(saved.length, 2);
+  assert.equal(saved[0].metadata.issuedSignIn, undefined);
+  assert.equal(saved[1].metadata.issuedSignIn, true);
+  assert.deepEqual(await history(true), saved);
+});
+
 test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires after 90 days", async t => {
   const { web, memberId, threadId, actor, history, start } = await fixture(t);
   await web.deliverNotice(memberId, "main", "Main reply");

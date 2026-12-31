@@ -1404,6 +1404,7 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
                   <AssistantAvatar className={chat ? "flex size-7" : undefined} />
                   <AssistantText
                     messageId={message.id}
+                    issuedSignIn={(message.metadata as { issuedSignIn?: boolean } | undefined)?.issuedSignIn === true}
                     orgId={orgId}
                     text={textOf(message)}
                     isAnimating={message.id === writing}
@@ -1605,6 +1606,7 @@ function whenVisible(element: Element, report: () => void) {
 
 /** A reply as markdown. A scheduled task's result shows its heading line as a small label above the reply. */
 function AssistantText({
+  issuedSignIn,
   messageId,
   orgId,
   text,
@@ -1625,6 +1627,7 @@ function AssistantText({
   onAskAgain?: () => void;
   stopped: boolean;
   surface: "chat" | "goal";
+  issuedSignIn: boolean;
   messageId: string;
   orgId?: string | null;
   text: string;
@@ -1638,7 +1641,7 @@ function AssistantText({
   const access = docAccessMessage(text);
   const card = submission || access?.request;
   const scheduled = isAnimating ? null : scheduledReply(text);
-  const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
+  const signIn = !issuedSignIn || scheduled || resolvedPrompt ? null : parseChatSignIn(text);
   const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body
     // The rest of the message is the link that stands in for the card in places without it.
     : card ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
@@ -1720,7 +1723,7 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
-    // Only an approval follow-up needs an immediate read. History omits the live acknowledgment.
+    // Read sign-in and approval follow-ups immediately. Only stored replies carry the card type.
     const finished = wasStreaming.current && !streaming;
     const finishedFollowUp = finished && approvalFollowUp.current && approvalFollowUp.current === replied.current;
     wasStreaming.current = streaming;
@@ -1755,7 +1758,7 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
     // A background reply can arrive with the final status, after the last history read.
     const ended = previousInterval.current > 0 && !interval;
     previousInterval.current = interval;
-    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || (finished && listed)) void refresh();
+    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || (finished && (listed || elsewhere))) void refresh();
     deferred.current = streaming;
     const stop = () => {
       controller.abort();

@@ -1566,6 +1566,7 @@
   "connectPersonalTitle": "Ihr {service}-Konto verbinden",
   "connectTeamTitle": "{service} für Ihr Team verbinden",
   "connectReconnectTitle": "{service} erneut verbinden",
+  "connectTargetTeam": "Team · {org}",
   "connectScopePersonal": "Persönliches Konto, nur {name} kann es nutzen",
   "connectScopeTeam": "Teamkonto, alle in {org} können es nutzen",
   "connectScopeReconnect": "Die Anmeldung für „{label}“ ist abgelaufen",

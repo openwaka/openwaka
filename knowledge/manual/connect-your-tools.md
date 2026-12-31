@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-Setall checks inputs and uses accounts you can access in shops, ad networks and apps. Admins sign in for the team on most social and ad platforms. Existing app accounts still work.
+Setall checks inputs and uses accounts you can access in shops, ad networks and apps. On most social and ad platforms, one member signs in for the whole team. Existing app accounts still work.
 
 ## Availability and prerequisites
 

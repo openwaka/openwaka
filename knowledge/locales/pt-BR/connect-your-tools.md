@@ -9,7 +9,7 @@ checked: 2026-12-31
 
 Depois que uma conta é conectada, a Setall consegue trabalhar dentro de serviços externos, como lojas, redes de anúncios e apps de negócios. Quando você pede algo, ela encontra a ação certa no serviço, confere do que a ação precisa e a executa com uma conta que você pode usar.
 
-Na maioria das plataformas de redes sociais e anúncios, um admin faz login para toda a equipe. As contas de aplicativo já conectadas continuam funcionando. Para posts no Reddit e TikTok Shop, use a conexão comum do aplicativo.
+Na maioria das plataformas de redes sociais e anúncios, um membro faz login para toda a equipe. As contas de aplicativo já conectadas continuam funcionando. Para posts no Reddit e TikTok Shop, use a conexão comum do aplicativo.
 
 ## Disponibilidade e pré-requisitos
 

@@ -28,6 +28,7 @@ Emails to you:
 - For scheduled automations that send to web chat, you get the start of each result, a link when a run fails and [repair suggestions](task-summaries.md) if delivery keeps failing.
 - When one of your own connected accounts expires, or one of your personal MCP servers needs a new sign-in.
 - When a teammate asks to see a Doc you created and Setall cannot reach you in Slack, Teams, Telegram or iMessage. If the creator left the team, up to five admins get this email instead.
+- When someone connects an [ad](ad-campaigns.md) or [social media](social-media.md) account for a team you are an admin of and Setall cannot tell you by Slack DM.
 - When you get access to a Doc you asked for and Setall cannot reach you in those apps.
 
 Emails to team admins:

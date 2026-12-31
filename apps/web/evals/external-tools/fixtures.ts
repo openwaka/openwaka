@@ -143,9 +143,11 @@ function platformCall(source: "social" | "ads", name: string, p: Params, record:
   }
   if (name.endsWith("_connect") || name.endsWith("_disconnect")) {
     const connect = name.endsWith("_connect");
+    // A member connects an account. Signing in again to one of the team's, or disconnecting it, takes an admin.
+    const refused = member && (!connect || !!p.reconnectAccountId);
     record(source, connect ? "connect" : "disconnect", platform || String(p.connectionId ?? p.accountId), p,
-      connect ? "connect" : "manage", {}, member ? "error" : connect ? "pending" : "approval");
-    return member ? rejected : connect ? pending : approval;
+      connect ? "connect" : "manage", {}, refused ? "error" : connect ? "pending" : "approval");
+    return refused ? rejected : connect ? pending : approval;
   }
   const available = operations[source].map(([operationId, effect, summary]) => ({ operationId, effect, summary }));
   const id = String(p.operationId);

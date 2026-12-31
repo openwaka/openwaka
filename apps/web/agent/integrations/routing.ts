@@ -119,7 +119,7 @@ export function connection(raw: unknown, available: ConnectionAvailability = { a
       provider = "oomol";
     }
     else if (source === "oomol" && available.oomol) provider = "oomol";
-    else throw new Error("Team social and ad accounts cannot be connected or managed from this chat. Ask a team admin to manage them on the Integrations page in the web console, or in web chat or Slack.");
+    else throw new Error("Team social and ad accounts cannot be connected or managed from this chat. A full member of the company can connect one on the Integrations page in the web console, or in web chat or Slack. Reconnecting and disconnecting need a team admin.");
   }
   const disconnect = action === "disconnect";
   if (provider === "oomol") {

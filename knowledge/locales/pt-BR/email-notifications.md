@@ -21,6 +21,7 @@ E-mails para você:
 - Nas automações agendadas que enviam resultados para o chat web, você recebe o início de cada resultado e um link quando a execução falha. Se a entrega falhar várias vezes, você recebe [sugestões de correção](task-summaries.md).
 - Quando uma das suas próprias contas conectadas expira ou um dos seus servidores MCP pessoais precisa de um novo login.
 - Quando um colega pede para ver um Doc que você criou e a Setall não consegue falar com você no Slack, Teams, Telegram ou iMessage. Se quem criou o Doc saiu da equipe, até cinco admins recebem este e-mail.
+- Quando alguém conecta uma conta de [anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) para uma equipe em que você é admin e a Setall não consegue avisar você por DM no Slack.
 - Quando você recebe acesso a um Doc que pediu para ver e a Setall não consegue falar com você nesses apps.
 
 E-mails para os admins da equipe:

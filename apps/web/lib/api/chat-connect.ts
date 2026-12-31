@@ -41,7 +41,7 @@ import { PLAID_SERVICE } from "../plaid/service";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import { isStartUpdate, updateHref } from "../start-updates";
 import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
-import { aisaPlatformName, aisaSignInUrl, watchAisaSignIn } from "../../agent/lib/aisa-sign-in";
+import { aisaPlatformName, aisaSignInAccess, aisaSignInUrl, watchAisaSignIn } from "../../agent/lib/aisa-sign-in";
 import { connectorFingerprint } from "../../agent/lib/connector-batch";
 import { rememberRoomSignIn } from "../connector-approval-target";
 import {
@@ -223,8 +223,8 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
   // link goes only to them, and they could as well connect a personal account and share it with the team.
   const reconnectsOwn = link.scope === "team" && Boolean(summary.account?.connectedByRequester);
   const addsToTeam = link.kind !== "channel" && link.scope === "team" && !link.connectionId;
-  // AIsa's accounts are for admins only.
-  const adminRequired = byAisa ? !isOrgAdminRole(summary.actor.role) : link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
+  // AIsa's page takes whoever opens it, so the person's own standing is read again here.
+  const adminRequired = byAisa ? await aisaSignInAccess(link.callbackUrl) !== "allowed" : link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
   // A signed-in browser must match the intended recipient, including personal links and reconnects.
   const signedInAsOther = sessionUserId !== null && sessionUserId !== link.userId;
   const needsConsole = link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage");

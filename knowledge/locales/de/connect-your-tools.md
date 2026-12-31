@@ -9,7 +9,7 @@ checked: 2026-12-31
 
 Sobald ein Konto verbunden ist, kann Setall in externen Diensten arbeiten, etwa in Shops, Werbenetzwerken und Business-Apps. Bitten Sie um etwas, findet er die passende Aktion im Dienst, prüft, was die Aktion braucht, und führt sie mit einem Konto aus, das Sie nutzen können.
 
-Bei den meisten Social-Media- und Werbeplattformen meldet sich ein Team-Admin für das ganze Team an. Früher verbundene App-Konten bleiben nutzbar. Für Reddit-Beiträge und TikTok Shop nutzen Sie die normale App-Verbindung.
+Bei den meisten Social-Media- und Werbeplattformen meldet sich ein Mitglied für das ganze Team an. Früher verbundene App-Konten bleiben nutzbar. Für Reddit-Beiträge und TikTok Shop nutzen Sie die normale App-Verbindung.
 
 ## Verfügbarkeit und Voraussetzungen
 

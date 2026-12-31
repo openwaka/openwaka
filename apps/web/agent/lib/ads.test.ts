@@ -1,7 +1,7 @@
 import { approvalCard } from "./approval-fixture";
 import { integrationTools } from "../tools/integrations";
 import { toolPolicyStore, db, tables, webThreadId } from "@waka/db";
-import { sql, eq, inArray } from "drizzle-orm";
+import { sql, and, eq, inArray, like } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -792,7 +792,7 @@ test("unified API and chat share team policies, enforce admin access and reject 
   assert.equal(await ask(unified.integration_execute, member, read, "reset"), "not-applicable");
 });
 
-test("the Integrations page connects and disconnects ad accounts for team admins only", async t => {
+test("members connect ad accounts on the Integrations page, and only team admins disconnect them", async t => {
   const env = { ...testEnv, WAKA_DEV_HEADER_AUTH: "1" };
   t.mock.property(process, "env", env);
   const { POST: start } = await import("../../app/api/orgs/[orgId]/integrations/[source]/connect/route");
@@ -813,12 +813,10 @@ test("the Integrations page connects and disconnects ad accounts for team admins
   const disconnect = async (userId: string, targetId: string) =>
     (await remove(request(userId), { params: Promise.resolve({ orgId, source: "ads", targetId }) })).status;
 
-  // Members see the accounts and cannot change which ones there are.
   connections.set("adc_A3", { id: "adc_A3", platform: "tiktok", profileId: teamProfile, displayName: "Acme TikTok", status: "active" });
   t.after(() => connections.delete("adc_A3"));
   const before = seen.length;
-  assert.equal((await connect(memberUserId, { platform: "meta" })).status, 403);
-  assert.equal((await check(memberUserId)).status, 403);
+  assert.deepEqual(await connect(memberUserId, { platform: "meta", reconnectId: "adc_A1" }), { status: 403, body: { error: "forbidden_role" } });
   assert.equal(await disconnect(memberUserId, "adc_A3"), 403);
   for (const bad of [{ platform: "youtube" }, { platform: "" }, { platform: "meta", profileId: "prf_other_team" }]) {
     assert.equal((await connect(adminUserId, bad)).status, 400);
@@ -836,6 +834,7 @@ test("the Integrations page connects and disconnects ad accounts for team admins
   assert.equal(sentStart.query.get("force"), "true");
 
   assert.equal((await check(adminUserId, "../profiles")).status, 400);
+  assert.equal((await check(memberUserId)).status, 404, "someone else's sign-in");
   for (const [signIn, expected] of [
     [{ state: "pending" }, { state: "pending" }],
     [{ state: "completed", connectionId: "adc_A3" }, { state: "connected", targetId: "adc_A3" }],
@@ -843,8 +842,11 @@ test("the Integrations page connects and disconnects ad accounts for team admins
     [{ state: "failed", error: { code: "access_denied" } }, { state: "failed", reason: "denied" }],
     [{ state: "expired" }, { state: "failed", reason: "expired" }],
   ] as const) {
+    await db.delete(tables.chatStateCache).where(and(like(tables.chatStateCache.keyPrefix, "aisa-%"), like(tables.chatStateCache.value, `%${orgId}%`)));
+    assert.equal((await connect(memberUserId, { platform: "meta" })).status, 200);
     state.signIn = signIn;
-    assert.deepEqual((await check(adminUserId)).body, expected);
+    assert.deepEqual((await check(memberUserId)).body, expected);
+    assert.deepEqual((await check(memberUserId)).body, expected, "a page that asks again gets the same answer");
   }
 
   assert.equal(await disconnect(adminUserId, "adc_B1"), 404);
@@ -857,7 +859,7 @@ test("the Integrations page connects and disconnects ad accounts for team admins
   assert.ok(!list.accounts.some((account: { targetId: string }) => account.targetId === "adc_A3"));
 });
 
-test("scheduled runs and Slack guests cannot change ads, and only admins connect or disconnect from a direct chat", async (t) => {
+test("scheduled runs and Slack guests cannot change ads, and only admins disconnect", async (t) => {
   const scheduled = makeSession(null, null, "waka-web", { scheduledOccurrenceId: "occ_ads", threadId: "thread", scheduledSegmentId: "seg" });
   const change = { operationId: "createCampaign", connectionId: "adc_A1", body: { name: "Night run", budgetAmount: 10 } };
   const before = seen.length;
@@ -879,9 +881,9 @@ test("scheduled runs and Slack guests cannot change ads, and only admins connect
   assert.ok("ads_connect" in await turnAds({ session: admin }));
 
   const member = makeSession(memberUserId, memberMemberId);
-  assert.equal((await run(tools.ads_connect, member, { platform: "meta" }, "call-connect-member")).status, "admin_required");
+  await assert.rejects(() => run(tools.ads_connect, member, { platform: "meta" }, "call-connect-member"), /ads:meta:/);
   const room = await adminRoom(t);
-  // The room gets a button for the admin who asked: the turn waits for their sign-in.
+  // The room gets a button for the person who asked: the turn waits for their sign-in.
   await assert.rejects(() => run(tools.ads_connect, room, { platform: "meta", language: "zh" }, "call-connect-room"), /ads:meta:/);
   await assert.rejects(() => run(tools.ads_connect, admin, { platform: "meta" }, "call-connect"), /ads:meta:/);
   const start = sent("GET", /^\/apis\/v1\/ads\/connect\/meta$/).at(-1)!;

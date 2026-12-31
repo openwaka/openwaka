@@ -22,6 +22,7 @@ import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
 import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
+import { ConnectedAccountCard } from "@/components/connected-account";
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
 import { ComposerModelPicker } from "@/components/composer-model-picker";
 import { useModelSettings } from "@/components/model-picker";
@@ -83,6 +84,7 @@ import {
   isPostedCard,
   loadContinuedRun,
   promptInteraction,
+  connectedAccountOf,
   skillReviewId,
   withoutPromptAnswers,
   workingBrowser,
@@ -1639,6 +1641,7 @@ function AssistantText({
   const submission = skillReviewId(text);
   const access = docAccessMessage(text);
   const card = submission || access?.request;
+  const connected = connectedAccountOf(text);
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = !issuedSignIn || scheduled || resolvedPrompt ? null : parseChatSignIn(text);
   const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body
@@ -1664,6 +1667,7 @@ function AssistantText({
       ) : null}
       {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
       {access?.request ? <DocAccessCard request={access.request} /> : null}
+      {connected && orgId ? <ConnectedAccountCard key={connected.id} orgId={orgId} kind={connected.kind} id={connected.id} /> : null}
       {signIn ? <ChatSignInCard messageId={messageId} orgId={orgId} service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
       {resolvedPrompt?.prompt.goal ? (
         <GoalPlanCard surface={surface} plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />

@@ -21,6 +21,7 @@ E-Mails an Sie:
 - Bei geplanten Automatisierungen im Web-Chat erhalten Sie den Anfang jedes Ergebnisses und bei Fehlern einen Link zum Lauf. Bei wiederholten Zustellfehlern erhalten Sie [Lösungsvorschläge](task-summaries.md).
 - Wenn eines Ihrer eigenen verbundenen Konten abläuft oder einer Ihrer persönlichen MCP-Server eine neue Anmeldung braucht.
 - Wenn ein Teammitglied ein von Ihnen erstelltes Doc sehen möchte und Setall Sie in Slack, Teams, Telegram und iMessage nicht erreicht. Ist die erstellende Person nicht mehr im Team, erhalten stattdessen bis zu fünf Admins diese E-Mail.
+- Wenn jemand ein [Werbekonto](ad-campaigns.md) oder ein [Social-Media-Konto](social-media.md) für ein Team verbindet, in dem Sie Admin sind, und Setall Ihnen das nicht per Slack-DM mitteilen kann.
 - Wenn Sie Zugriff auf ein angefragtes Doc bekommen und Setall Sie in diesen Apps nicht erreicht.
 
 E-Mails an die Admins des Teams:

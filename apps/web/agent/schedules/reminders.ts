@@ -22,6 +22,7 @@ import { runScheduledTaskSummaries, summaryTeamsForTick } from "../lib/task-summ
 import { slackThreadTarget } from "../lib/slack-auth";
 import { cleanSlackProgress } from "../lib/slack-progress";
 import { expireAllSlackReviews } from "../lib/slack-external-review";
+import { sendAccountNotices } from "../lib/team-account-notices";
 import { teamsRun } from "../lib/teams-scheduled";
 import { checkWaitingApprovals } from "../lib/waiting-approvals";
 import { flushPrivateStorageCleanup } from "../../lib/api/blob-runtime";
@@ -46,6 +47,7 @@ export default defineSchedule({
         // These call other services. They run last so a slow one cannot delay a due task.
         for (const run of paused ?? []) await noticePausedHandler(run);
         await checkAisaSignIns().catch(() => console.warn("Ad and social sign-in check unavailable"));
+        await sendAccountNotices().catch(() => console.warn("Connected account notices unavailable"));
         await checkPages(to).catch(() => console.warn("Page check unavailable"));
         await cleanSlackProgress().catch(() => console.warn("Slack progress cleanup unavailable"));
         await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));

@@ -1,5 +1,5 @@
 import { db, tables, webThreadId } from "@waka/db";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -43,6 +43,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST") profiles.push({ id: "prf_team", name: JSON.parse(Buffer.concat(chunks).toString()).name, isDefault: false, createdAt: new Date().toISOString() });
     return send(req.method === "POST" ? profiles.at(-1) : { data: profiles, nextCursor: null });
   }
+  if (pathname === "/apis/v1/ads/connections") return send({ data: [...connections.values()], nextCursor: null });
   if (pathname === "/apis/v1/social/accounts") return send({ data: [...accounts.values()], nextCursor: null });
   const [, kind, id] = pathname.match(/^\/apis\/v1\/(?:ads|social)\/(connect\/sessions|connections|connect)\/([^/]+)$/) ?? [];
   if (kind === "connect") {
@@ -103,7 +104,9 @@ const start = async (token: string) => (await startChatConnect(new Request(`${ba
   method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin: base }, body: new URLSearchParams({ token }).toString(),
 }))).headers.get("location");
 const signedInAs = (userId: string | null) => setSessionResolverForTests(async () => userId);
-const rows = () => db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "aisa-sign-in"));
+/** This team's open sign-ins. Other test files share the table. */
+const open = and(eq(tables.chatStateCache.keyPrefix, "aisa-sign-in"), like(tables.chatStateCache.value, `%${orgId}%`));
+const rows = () => db.select().from(tables.chatStateCache).where(open);
 
 before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -134,7 +137,7 @@ beforeEach(async () => {
   answer = "delivered";
   lifetimeMs = 60_000;
   signedInAs(adminUserId);
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'aisa-sign-in'`);
+  await db.delete(tables.chatStateCache).where(and(like(tables.chatStateCache.keyPrefix, "aisa-%"), like(tables.chatStateCache.value, `%${orgId}%`)));
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
 });
 
@@ -193,18 +196,26 @@ test("a social account is picked up seconds after the admin approved it", async 
   assert.deepEqual([result.status, (result.account as { accountId: string }).accountId], ["connected", "acc_1"]);
 });
 
-test("only the admin who asked reaches the platform's page", async () => {
+test("only the person who asked reaches the platform's page", async () => {
   const token = await chatOf().ask("social", "tiktok");
   signedInAs(null);
   assert.equal(await start(token), `/login?next=${encodeURIComponent(`/connect/${token}`)}`);
   signedInAs(memberUserId);
   assert.equal(await start(token), `/connect/${token}?stay=1`, "a forwarded link only says whose it is");
   signedInAs(adminUserId);
+  assert.ok((await start(token))!.startsWith(PAGE));
+
+  signedInAs(memberUserId);
+  const own = await chatOf(memberUserId, memberMemberId).ask("social", "tiktok");
+  assert.ok((await start(own))!.startsWith(PAGE), "a member connects an account of their own");
+  accounts.set("acc_old", { id: "acc_old", platform: "tiktok", profileId: "prf_team", displayName: "Acme", username: null, status: "active" });
+  const again = { platform: "tiktok", reconnectAccountId: "acc_old", language: "en" };
+  assert.equal((await chatOf(memberUserId, memberMemberId).run("social", again)).status, "admin_required", "signing in again to a team account stays with the admins");
+  const admin = chatOf();
+  await assert.rejects(() => admin.run("social", again), Waiting);
+  signedInAs(adminUserId);
   await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, adminMemberId));
-  assert.match((await start(token))!, /state=admin_required/);
-  const member = await chatOf(memberUserId, memberMemberId).run("social", { platform: "tiktok" });
-  assert.equal(member.status, "admin_required");
-  assert.equal((await rows()).length, 1, "a member's request starts nothing");
+  assert.match((await start(new URL(admin.card!.url).pathname.split("/").at(-1)!))!, /state=admin_required/, "the role is read again");
 });
 
 test("a sign-in that failed, belongs to another team or ran out tells the chat why", async () => {
@@ -230,7 +241,7 @@ test("a sign-in that failed, belongs to another team or ran out tells the chat w
   await checkAisaSignIns();
   assert.equal(delivered.some((item) => item.url === chat.callbackUrl), false);
   await db.update(tables.chatStateCache).set({ value: sql`jsonb_set(value::jsonb, '{expiresAt}', to_jsonb(${Date.now() - 10 * 60_000}::bigint))::text` })
-    .where(and(eq(tables.chatStateCache.keyPrefix, "aisa-sign-in")));
+    .where(open);
   await checkAisaSignIns();
   assert.deepEqual(delivered.at(-1), { url: chat.callbackUrl, params: { outcome: "failed", error: "expired" } });
 });

@@ -167,8 +167,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations", a
     t.assert.equal(await self.getByRole("tab", { name: "Settings" }).count(), 0);
     await t.screenshot(self, "member-tools", { caption: "A member sees the permissions without changing them." });
     await self.goto(web.url + "/connector/instagram");
-    await self.getByText("Ask a team admin (Alex Chen) to connect an account.").waitFor();
-    t.assert.equal(await self.getByRole("button", { name: "Add account" }).count(), 0);
+    await self.getByRole("button", { name: "Add account" }).waitFor();
 
     await click(page.getByRole("button", { name: "All off" }));
     await selected("List posts", "Off");
@@ -209,34 +208,56 @@ test("web: one Integrations page for AIsa, platforms and custom integrations", a
     t.assert.deepEqual(await policies(), []);
     await t.query('UPDATE mcp_server SET url = $1 WHERE id = $2', [t.mcp.url, server.id]);
 
-    // X asks for more than posting, so its dialog says what else before the admin goes there.
+    // X asks for more than posting, so its dialog says what else before the person goes there.
     const xAccess = /direct messages, liking and bookmarking posts, following accounts and hiding replies/;
     await page.goto(web.url + "/connector/twitter");
     await page.getByRole("button", { name: "Add account" }).click();
     await page.getByRole("dialog").getByText(xAccess).waitFor();
     await t.screenshot(page, "connect-x", { caption: "Connecting X names the access beyond posting.", fullPage: false });
 
-    // Connect a YouTube account. The sign-in page never comes back, so the page asks how it went.
-    await page.context().route("https://connect.example.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Allow access?</h1>" }));
-    await page.goto(web.url + "/connector/youtube");
-    await page.getByText("No accounts connected yet").waitFor();
-    await page.getByRole("button", { name: "Add account" }).click();
-    await page.getByRole("button", { name: "Continue to YouTube" }).waitFor();
-    t.assert.equal(await page.getByText(xAccess).count(), 0);
-    const opened = page.context().waitForEvent("page");
-    await page.getByRole("button", { name: "Continue to YouTube" }).click();
+    // A member connects a YouTube account. The sign-in page never comes back, so the page asks how it went.
+    await self.context().route("https://connect.example.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Allow access?</h1>" }));
+    await self.goto(web.url + "/connector/youtube");
+    await self.getByText("No accounts connected yet").waitFor();
+    await self.getByRole("button", { name: "Add account" }).click();
+    await self.getByRole("button", { name: "Continue to YouTube" }).waitFor();
+    t.assert.equal(await self.getByText(xAccess).count(), 0);
+    await t.screenshot(self, "member-connect", { caption: "A member can add an account for the team.", fullPage: false });
+    const opened = self.context().waitForEvent("page");
+    await self.getByRole("button", { name: "Continue to YouTube" }).click();
     const platform = await opened;
     await platform.getByRole("heading", { name: "Allow access?" }).waitFor();
-    await page.getByText("Finish signing in in the new window.", { exact: false }).waitFor();
+    await self.getByText("Finish signing in in the new window.", { exact: false }).waitFor();
     await platform.close();
     accounts.push({ id: "acc_YT1", platform: "youtube", profileId: "prf_team", displayName: "Northwind Films", username: "northwindfilms", status: "active" });
     signIn = { id: "cs_e2e", state: "completed", accountId: "acc_YT1", profileId: "prf_team" };
-    await page.getByRole("link", { name: "Northwind Films" }).click();
+    await self.getByRole("link", { name: "Northwind Films" }).waitFor();
+    await t.screenshot(self, "member-connected", { caption: "The account is ready for the whole team.", fullPage: false });
+
+    // The next run of the schedule tells the admin in web chat, where one click disconnects the account.
+    const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
+    t.assert.equal(tick.status, 200, await tick.text());
+    // This stack has no model, so Setall has introduced itself before.
+    await t.query(`INSERT INTO chat_state_cache (key_prefix, cache_key, value)
+      SELECT 'web', 'intro:web:' || id || ':chat', 'true' FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, admin.userId]);
+    await page.goto(web.url + "/chat");
+    const notice = page.locator('[data-slot="connected-account"]');
+    await page.getByText("Maya Silva connected the YouTube account Northwind Films for the team").waitFor({ timeout: 90_000 });
+    await notice.getByRole("button", { name: "Disconnect" }).waitFor();
+    await t.screenshot(page, "admin-notice", { caption: "The admin reads who connected the account and can undo it.", fullPage: false });
+    await notice.getByRole("button", { name: "Disconnect" }).click();
+    await notice.getByText("Disconnected. Setall can no longer use this account.").waitFor();
+    await t.screenshot(page, "admin-disconnected", { caption: "One click disconnects it.", fullPage: false });
+    t.assert.equal(calls.filter((call) => call === "DELETE /apis/v1/social/accounts/acc_YT1").length, 1);
+
+    // The account's page disconnects too.
+    await page.goto(web.url + "/connector/instagram");
+    await page.getByRole("link", { name: "Northwind Studio" }).click();
     await page.getByRole("tab", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Disconnect" }).click();
     await page.getByRole("button", { name: "Yes, disconnect" }).click();
     await page.getByText("No accounts connected yet").waitFor();
-    t.assert.ok(calls.includes("DELETE /apis/v1/social/accounts/acc_YT1"));
+    t.assert.ok(calls.includes("DELETE /apis/v1/social/accounts/acc_IG1"));
 
     await page.goto(web.url + "/connector/aisa");
     await page.getByRole("heading", { name: "AIsa", level: 1 }).waitFor();

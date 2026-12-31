@@ -22,7 +22,7 @@ Main pages:
 - [Goals](slack-goals.md): ongoing work toward a result.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, [email Setall](channel-email.md) and open the team's Slack or Teams.
 - [Automations](scheduled-tasks.md): your and team automations in a list, scheduled ones in a calendar. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
-- Integrations: accounts, custom APIs and MCP servers. Admins connect ad and social accounts here or in chat; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
+- Integrations: accounts, custom APIs and MCP servers. Members connect [ad](ad-campaigns.md) and [social](social-media.md) accounts here or in chat, and admins disconnect them.
 - Docs: search, open, download or share published Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md).
 - [Files](files-and-code.md): download attachments and finished files. **Team files** is for all members; **Only you** is private. Ask Setall for other files.
 - Skills: browse, download and connect accounts for skills. Admins see recent usage. My preferences: your memories and profile notes.

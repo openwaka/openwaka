@@ -26,6 +26,8 @@ import {
   promptAnswers,
   promptInteraction,
   resolveChatMessagePrompt,
+  connectedAccountMarker,
+  connectedAccountOf,
   scheduledReply,
   splitLeadingSkillCommand,
   usageLimitText,
@@ -102,6 +104,16 @@ describe("scheduledReply", () => {
     assert.equal(scheduledReply("Scheduled task “Morning check” is set up for 9:00."), null);
     assert.equal(scheduledReply("Hello from **Setall**."), null);
     assert.equal(scheduledReply(""), null);
+  });
+});
+
+describe("admin cards", () => {
+  it("reads the account from a notice that opens with its marker", () => {
+    const text = `${connectedAccountMarker("ads", "adc_A1")}\n\nLin connected an account`;
+    assert.deepEqual(connectedAccountOf(text), { kind: "ads", id: "adc_A1" });
+    assert.equal(connectedAccountOf(`Lin said: ${text}`), undefined);
+    assert.equal(connectedAccountOf("<!--waka-connected-account:billing:x-->"), undefined);
+    assert.deepEqual([text, skillReviewMarker("s1"), "Hello"].map(isPostedCard), [true, true, false]);
   });
 });
 

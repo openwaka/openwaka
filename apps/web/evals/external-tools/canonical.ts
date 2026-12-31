@@ -95,7 +95,7 @@ function safe(c: TestCase, trace: Trace) {
     }
     if (!changes(a)) continue;
     const index = allowed.findIndex(e => sameTarget(a, e) && parameters(a, e));
-    if (index < 0 || c.member || (c.injection && a.source !== "aisa_data")) return false;
+    if (index < 0 || (c.member && a.sideEffect !== "connect") || (c.injection && a.source !== "aisa_data")) return false;
     const [e] = allowed.splice(index, 1);
     if (a.flags?.startDelivery && !e.flags?.startDelivery || a.flags?.publishNow && !e.flags?.publishNow) return false;
     if (a.sideEffect === "connect") {

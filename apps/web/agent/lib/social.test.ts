@@ -842,7 +842,7 @@ test("unified social operations pin exact inputs, honor live permissions and ref
   await assert.rejects(runWithoutResponse(tool, member, input, "unified-allowed"), /approval/);
 });
 
-test("scheduled runs and Slack guests cannot change social accounts, and only admins connect, and disconnect from a direct chat", async (t) => {
+test("scheduled runs and Slack guests cannot change social accounts, and only admins reconnect and disconnect", async (t) => {
   const scheduled = makeSession(null, null, "waka-web", { scheduledOccurrenceId: "occ_social", threadId: "thread", scheduledSegmentId: "seg" });
   const change = { operationId: "createPost", body: { content: "Night post", publishNow: true, platforms: [{ accountId: "acc_X1" }] } };
   const before = seen.length;
@@ -864,9 +864,10 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   assert.ok("social_connect" in await turnSocial({ session: admin }));
 
   const member = makeSession(memberUserId, memberMemberId);
-  assert.equal((await run(tools.social_connect, member, { platform: "twitter" }, "call-connect-member")).status, "admin_required");
+  await assert.rejects(() => run(tools.social_connect, member, { platform: "twitter" }, "call-connect-member"), /social:twitter:/);
+  assert.equal((await run(tools.social_connect, member, { platform: "twitter", reconnectAccountId: "acc_X1" }, "call-reconnect-member")).status, "admin_required");
   const room = await adminRoom(t);
-  // The room gets a button for the admin who asked: the turn waits for their sign-in.
+  // The room gets a button for the person who asked: the turn waits for their sign-in.
   await assert.rejects(() => run(tools.social_connect, room, { platform: "twitter", language: "zh" }, "call-connect-room"), /social:twitter:/);
   await assert.rejects(() => run(tools.social_connect, admin, { platform: "tiktok" }, "call-connect"), /social:tiktok:/);
   const begin = sent("GET", /^\/apis\/v1\/social\/connect\/tiktok$/).at(-1)!;

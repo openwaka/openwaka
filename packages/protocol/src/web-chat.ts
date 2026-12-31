@@ -104,6 +104,16 @@ const GOAL_PLAN = /<!--waka-goal:[\w-]+\.([\w-]+)--> *\n/;
 export const skillReviewMarker = (submissionId: string) => `<!--waka-skill-review:${submissionId}-->`;
 export const skillReviewId = (text: string) => /^<!--waka-skill-review:([\w-]+)-->/.exec(text.trimStart())?.[1];
 
+/** The AIsa product a shared team account belongs to. */
+export type AccountKind = "ads" | "social";
+
+/** Opens the message that tells an admin about an ad or social account someone connected. The page adds the Disconnect button. */
+export const connectedAccountMarker = (kind: AccountKind, id: string) => `<!--waka-connected-account:${kind}:${id}-->`;
+export function connectedAccountOf(text: string): { kind: AccountKind; id: string } | undefined {
+  const [, kind, id] = /^<!--waka-connected-account:(ads|social):(\w+)-->/.exec(text.trimStart()) ?? [];
+  return id ? { kind: kind as AccountKind, id } : undefined;
+}
+
 /** A member who asked to open a Doc. */
 export type DocAccessRequest = { docId: string; memberId: string };
 const DOC_ACCESS = /^\s*<!--waka-doc-access(?::([\w-]+):([\w-]+))?-->\s*/;
@@ -120,7 +130,7 @@ export function docAccessMessage(text: string): { body: string; request?: DocAcc
 }
 
 /** A card or note that Setall puts into the chat by itself, not as a reply. It does not count as the start of a conversation. */
-export const isPostedCard = (text: string) => skillReviewId(text) !== undefined || docAccessMessage(text) !== null;
+export const isPostedCard = (text: string) => skillReviewId(text) !== undefined || connectedAccountOf(text) !== undefined || docAccessMessage(text) !== null;
 
 /** The session of the browser that works right now, from a reply as it streams. */
 export const workingBrowser = (text: string) => /<!--waka-browser:([^>]*)-->$/.exec(text)?.[1];

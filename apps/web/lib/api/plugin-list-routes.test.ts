@@ -275,6 +275,29 @@ describe("installing from the plugin list", () => {
     assert.deepEqual(source.calls, []);
   });
 
+  it("finds declared platform aliases and keeps social and advertising requirements distinct", async t => {
+    const tree = files("Mention Google Ads.");
+    tree["skills/plan/SKILL.md"] = tree["skills/plan/SKILL.md"]!.replace("---\n\nMention", "metadata:\n  waka-connectors: facebook\n---\n\nMention");
+    tree["skills/googleads/SKILL.md"] = "---\nname: googleads\ndescription: Use Google Ads.\n---\n\nNo declaration.";
+    github(t, { [reviewed]: tree });
+    const plugin = await installed();
+    as(member);
+    const skills = async (query: string) => {
+      const response = await catalogRoute(new Request("http://localhost/api?skillsFor=" + query), ctx());
+      assert.equal(response.status, 200);
+      return (await response.json()).skills as { name: string; managed?: boolean; plugin?: string; sources?: string[] }[];
+    };
+    const google = await skills("googleads&unified=1");
+    assert.deepEqual(google.find(s => s.name === "client-report"), { name: "client-report", managed: true, sources: ["ads"] });
+    assert.ok(!google.some(s => s.plugin));
+    const meta = await skills("meta&unified=1");
+    assert.deepEqual(meta.find(s => s.name === "client-report")?.sources, ["ads"]);
+    assert.deepEqual(meta.filter(s => s.plugin), [{ name: "plan", plugin: plugin.id, sources: ["social"] }]);
+    assert.ok(!(await skills("facebook")).some(s => s.name === "client-report"));
+    assert.ok(!(await skills("meta")).some(s => s.plugin));
+    assert.ok((await skills("googleads")).some(s => s.name === "client-report"));
+  });
+
   it("lets a member see the installed plugin but not preview, install or update it, and hides everything from other teams", async t => {
     const source = github(t, { [reviewed]: files("Read by us.") });
     const plugin = await installed();

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { visitorPage } from "../analytics-page.mjs";
 import { startGateway } from "../fake-gateway.mjs";
 import { zipFiles } from "../fake-github.mjs";
@@ -98,5 +100,48 @@ test("plugin details: declared skills, private and team accounts and a separate 
     remove();
     await web?.stop();
     await gateway.stop();
+  }
+});
+
+test("plugin platforms: open a built-in skill from Google Ads and distinguish Facebook from Meta Ads", async t => {
+  const admin = await t.user("Shop Admin"), team = await t.team(admin, "Bookshop"), member = await t.member(admin, team, "Riley");
+  const profile = { id: "prf_team", name: "waka-org-" + team.id, isDefault: false, createdAt: "2026-01-01T00:00:00Z" };
+  const server = createServer((req, res) => {
+    const data = {
+      "/apis/v1/social/profiles": [profile],
+      "/apis/v1/social/accounts": [{ id: "acc_FB1", platform: "facebook", profileId: profile.id, displayName: "Shop news", status: "active" }],
+      "/apis/v1/ads/connections": [{ id: "adc_G1", platform: "google", profileId: profile.id, displayName: "Shop search", status: "active" }],
+    }[new URL(req.url, "http://localhost").pathname];
+    res.writeHead(data ? 200 : 404, { "content-type": "application/json" }).end(JSON.stringify({ data, nextCursor: null }));
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  let web;
+  try {
+    web = await t.stack.startWeb("plugin-platforms", {
+      AISA_API_KEY: "e2e-fake-aisa-key", AISA_API_URL: origin, AISA_MCP_URL: origin, WAKA_FLAG_PLUGIN_PREVIEW: team.id,
+    });
+    const page = await visitorPage(t, member, { viewport: { width: 390, height: 844 } });
+    const related = page.getByRole("region", { name: "Skills that use this app" });
+    const link = related.getByRole("link").filter({ hasText: "client-report" });
+    await page.goto(web.url + "/connector/meta");
+    await page.getByRole("listitem").filter({ hasText: "Shop news" }).getByText("Social account").waitFor({ timeout: 60_000 });
+    await link.getByText("Ad account").waitFor();
+    t.assert.equal(await link.getByText("Social account").count(), 0);
+    await t.screenshot(page, "meta", { caption: "Facebook is connected for social posts. The report still needs a separate advertising account." });
+    await page.goto(web.url + "/connector/googleads");
+    await link.getByText("Ad account").waitFor();
+    t.assert.equal(await link.getAttribute("href"), "/skills/client-report?source=managed");
+    await t.screenshot(page, "google-ads", { caption: "Google Ads links to the built-in report through its declared requirement." });
+    await link.click();
+    await page.waitForURL(web.url + "/skills/client-report?source=managed");
+    const row = label => page.getByRole("listitem").filter({ has: page.getByText(label, { exact: true }) });
+    await row("Google Ads").getByText("Connected").waitFor({ timeout: 60_000 });
+    await row("Meta Ads").getByText("Ask an admin").waitFor();
+    await t.screenshot(page, "report", { caption: "The report shows Google Ads as connected. The social account does not satisfy Meta Ads." });
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await web?.stop();
+    server.close();
   }
 });

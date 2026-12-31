@@ -9,6 +9,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import { sendJson } from "@/lib/api/real-client";
 import { appEventExamples } from "@/lib/app-event-examples";
 import { useLocale } from "@/lib/i18n";
+import type { ServiceSource } from "@/lib/integration-platforms";
 import { withOrg } from "@/lib/org-link";
 import { skillHref } from "@/lib/use-skills";
 import { Button } from "./ui/button";
@@ -36,12 +37,14 @@ export function PluginExamples({ orgId, service, watch }: { orgId: string; servi
   </section>;
 }
 
-type Match = { name: string; plugin?: string; managed?: boolean };
+type Match = { name: string; plugin?: string; managed?: boolean; sources?: ServiceSource[] };
 
-export function AppSkills({ orgId, service }: { orgId: string; service: string }) {
+export function AppSkills({ orgId, service, unified = false }: { orgId: string; service: string; unified?: boolean }) {
   const { t } = useLocale();
-  const { data, error, mutate } = useSWR(["plugin-app-skills", orgId, service], async () => {
-    const { status, body } = await sendJson("/api/orgs/" + orgId + "/plugins/catalog?skillsFor=" + encodeURIComponent(service), "GET");
+  const query = new URLSearchParams({ skillsFor: service });
+  if (unified) query.set("unified", "1");
+  const { data, error, mutate } = useSWR("/api/orgs/" + orgId + "/plugins/catalog?" + query, async url => {
+    const { status, body } = await sendJson(url, "GET");
     return status === 200 && Array.isArray(body.skills) ? body.skills as Match[] : null;
   });
   if (error || data === null) return <p className="text-sm text-muted-foreground">{t("pluginSkillsUnavailable")}{" "}
@@ -56,7 +59,10 @@ export function AppSkills({ orgId, service }: { orgId: string; service: string }
           onNavigate={() => openCatalogItem(skill.plugin ? "plugins" : "skills", index, "browse", orgId)}
           className="flex items-center gap-3 px-4 py-3 hover:bg-accent focus-visible:underline [overflow-wrap:anywhere]">
           <GraduationCap className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          {skill.name}
+          <span className="min-w-0 flex-1">{skill.name}</span>
+          {skill.sources && <span className="text-2sm text-muted-foreground">
+            {skill.sources.map(source => t(source === "ads" ? "integrationKindAds" : "integrationKindSocial")).join(" · ")}
+          </span>}
         </Link>
       </li>
     ))}</ul>

@@ -32,7 +32,7 @@ Choosing a service on the website opens an editable chat draft after sign-in. Ac
 3. Approve access in the service window (use the link if blocked), paste an API key or enter the requested credentials.
 4. Ask Setall in web chat, for example “Check yesterday’s orders.” After connecting Gmail or Notion, pick an event to [watch for](event-triggers.md), edit the draft and send it. Chat may offer this once.
 
-In preview, app pages list skills that name the app. You can choose an account when you use a skill. Example questions open in a new tab. Edit and send them yourself.
+In preview, apps list skills that use them. Social and ad accounts are separate. Pick an account when asked. Examples open in a new tab to edit and send.
 
 If the service rejects your credentials and explains why, only you see the reason.
 

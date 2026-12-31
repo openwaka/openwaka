@@ -13,6 +13,7 @@ import {
 import { useConnectorBreadcrumbs, ServiceIcon } from "@/components/connector-shared";
 import { EmptyState } from "@/components/empty-state";
 import { Breadcrumb, PageLoadError } from "@/components/page-header";
+import { AppSkills } from "@/components/plugin-examples";
 import { ServiceConnectDialog } from "@/components/service-connect-dialog";
 import { SettingRow, SettingsSection } from "@/components/settings-panel";
 import { ToolPolicyTable } from "@/components/tool-policy-table";
@@ -155,6 +156,7 @@ function PlatformView({ orgId, service, platform, body, error, reload }: {
           </AccountGroup>
         ))}
       </div>
+      {body.pluginPreview && <AppSkills orgId={orgId} service={platform.id} unified />}
       {connecting ? (
         <ServiceConnectDialog orgId={orgId} platform={platform}
           onClose={() => { setConnecting(false); reload(); }} onConnected={() => { setConnecting(false); reload(); }} />

@@ -14,6 +14,7 @@ Sie müssen nichts einrichten. In einem Kanal, den nur Ihr Team lesen kann, blei
 
 ## Verwendung
 
+- **Rückfragen stellen.** Nach einer Aufgabe bietet Waka bis zu drei Schaltflächen an. In verifizierten internen Kanälen kann jedes Mitglied jede Rückfrage einmal stellen. Der Thread zeigt den Namen und die Frage. Waka antwortet mit den Zugriffsrechten der Person, die klickt. Die Schaltflächen bleiben verfügbar, bis die ursprünglich fragende Person erneut schreibt, über diese Karte einen Zeitplan festlegt oder sieben Tage vergangen sind. Nur diese Person kann den Zeitplan festlegen oder Schaltflächen in Direktnachrichten nutzen. Die Freigaberegeln bleiben gleich. Admins können Vorschläge unter Mitglieder → Einstellungen ausschalten.
 - **Eine Karte in Ihrer DM öffnen.** Folgen Sie dem Link im Hinweis, den Waka in dem Thread hinterlässt, in dem Sie gefragt haben. Andere sehen weder den Hinweis noch die Karte.
 - **In einem Kanal mit externen Personen posten.** Bitten Sie in einem internen Kanal: „Poste diese Zusammenfassung in #partner-launch.“ Die Karte mit dem Text erscheint im selben Thread, und nur Sie können sie freigeben. **Alles ansehen** zeigt den Rest eines langen Textes. Danach antwortet Waka dort mit einem Link zum Beitrag.
 - **Sehen, was eine Schaltfläche bewirkt hat.** Eine Zeile ersetzt den Entwurf in Ihrer DM: veröffentlicht, mit Link, oder verworfen. Konnte Waka nicht posten, nennt Waka den Grund, und der Entwurf bleibt. Beheben Sie die Ursache, laden Sie zum Beispiel @Waka in den Kanal ein, und klicken Sie erneut.

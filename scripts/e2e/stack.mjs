@@ -152,6 +152,9 @@ export function buildStackEnv({
     WAKA_BILLING: billing ? "1" : "",
     // Specs give every test its own teams, so the shared stack hosts many. team-limit.spec.mjs checks the one-team default.
     WAKA_MULTI_TEAM: "1",
+    // Match the window used to compute the default 20% compaction threshold. Fake catalogs often report
+    // 200k, which would compact even a first turn once the instructions and tool schemas exceed 40k.
+    WAKA_MODEL_CONTEXT_TOKENS: "1000000",
     // Without a prepared image, the first turn to open a sandbox installs LibreOffice and the other workspace packages.
     // That takes longer than specs wait for a reply. A spec that needs those packages sets this to "".
     WAKA_E2E_BASE_SANDBOX: "1",

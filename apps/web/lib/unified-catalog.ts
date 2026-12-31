@@ -21,6 +21,7 @@ type BuiltIn = { source: "aisa_data"; targetId: string; status: "active" | "disa
 
 /** GET /api/orgs/:orgId/integrations: every account the member can use and what is built in. */
 export type Integrations = {
+  pluginPreview?: boolean;
   accounts: (AppAccount | ServiceAccount | CustomIntegration | Asaas | BuiltIn)[];
   canManage: boolean;
   aisaTurnLimitMicros: number;

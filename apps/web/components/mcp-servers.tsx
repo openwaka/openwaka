@@ -5,7 +5,7 @@ import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-inter
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Code, Plus, Server, X } from "lucide-react";
+import { ChevronRight, Code, PackagePlus, Plus, Server, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { CustomApiDialog } from "./custom-api-form";
@@ -70,7 +70,7 @@ export function useMcpServers() {
   return { body, error, reload: () => setRevision((value) => value + 1) };
 }
 
-export function AddCustom({ reload }: { reload: () => void }) {
+export function AddCustom({ reload, install }: { reload: () => void; install?: () => void }) {
   const { t } = useLocale();
   const router = useRouter();
   const [adding, setAdding] = React.useState<"api" | "mcp" | null>(null);
@@ -83,6 +83,7 @@ export function AddCustom({ reload }: { reload: () => void }) {
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button />}><Plus aria-hidden />{t("customAdd")}</DropdownMenuTrigger>
       <DropdownMenuContent>
+        {install && <DropdownMenuItem onClick={install}><PackagePlus aria-hidden />{t("pluginImport")}</DropdownMenuItem>}
         <DropdownMenuItem onClick={() => setAdding("api")}><Code aria-hidden />API</DropdownMenuItem>
         <DropdownMenuItem onClick={() => setAdding("mcp")}><Server aria-hidden />{t("customServer")}</DropdownMenuItem>
       </DropdownMenuContent>
@@ -107,8 +108,8 @@ export function useCustomApis() {
   return { apis: result?.org === organizationId ? result.apis : undefined, reload: () => setRevision(n => n + 1) };
 }
 
-export function CustomList({ query, state, rest }: {
-  query: string; state: ReturnType<typeof useMcpServers>; rest: ReturnType<typeof useCustomApis>;
+export function CustomList({ query, state, rest, pluginCount = 0 }: {
+  pluginCount?: number; query: string; state: ReturnType<typeof useMcpServers>; rest: ReturnType<typeof useCustomApis>;
 }) {
   const { t } = useLocale();
   const { body, error, reload } = state;
@@ -117,11 +118,11 @@ export function CustomList({ query, state, rest }: {
   const needle = query.trim().toLowerCase();
   const servers = needle ? all.filter((server) => `${server.name} ${server.url}`.toLowerCase().includes(needle)) : all;
   const apis = (rest.apis ?? []).filter(api => `${api.name} ${api.baseUrl}`.toLowerCase().includes(needle));
-  useCatalogSearch("custom", organizationId, needle, null, body && rest.apis && !error ? servers.length + apis.length : null);
+  useCatalogSearch("custom", organizationId, needle, null, body && rest.apis && !error ? servers.length + apis.length + pluginCount : null);
   if (error) return <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={reload} />;
   if (rest.apis === null) return <PageLoadError message={t("connectorLoadError")} onRetry={rest.reload} />;
   if (!body || !rest.apis) return <ListSkeleton />;
-  if (!servers.length && !apis.length) return (
+  if (!servers.length && !apis.length) return pluginCount ? null : (
     <div className="rounded-xl border border-dashed border-input bg-card px-6 py-11 text-center text-[15px] font-medium text-foreground">
       {t(needle ? "connectorNoResults" : "customEmpty")}
     </div>

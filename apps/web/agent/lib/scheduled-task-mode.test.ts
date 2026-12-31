@@ -24,7 +24,7 @@ import type { DynamicContext, ToolContext } from "eve/tools";
 
 import scheduledHook from "../hooks/scheduled";
 import taskMemory from "../memory/task";
-import { reminderTools } from "../tools/reminders";
+import { personalReminderDefault, reminderTools } from "../tools/reminders";
 import { memoryGrant } from "./memory-scope";
 import { dispatchDueReminders, isIsolatedScheduledAuth, recentRunsText, scheduledSessionAddress } from "./scheduled-run";
 import { memberAuth } from "./whatsapp-auth";
@@ -87,6 +87,11 @@ async function dueRun(input: { visibility: "personal" | "org"; contextMode?: "co
 
 const signal = () => new AbortController().signal;
 
+test("only channels with follow-up support default new personal reminders to separate runs", () => {
+  for (const channel of ["web", "slack", "whatsapp", "telegram"] as const) assert.equal(personalReminderDefault(channel), "task");
+  for (const channel of ["teams", "imessage"] as const) assert.equal(personalReminderDefault(channel), "conversation");
+});
+
 test("chat tools create, list and switch the context mode; a team task only runs separately", async () => {
   const { tools: pending, toolCtx, session } = chatTools();
   const tools = await pending;
@@ -94,8 +99,8 @@ test("chat tools create, list and switch the context mode; a team task only runs
   const approval = tools.schedule_task.approval;
   assert.ok(approval && "prompt" in approval && typeof approval.prompt === "function" && typeof approval.request === "function");
   const proposal = { kind: "weekly" as const, time: "09:00", weekdays: [1], title: "Weekly report", instruction: "Pull the numbers and report." };
-  const taskModePrompt = approval.prompt({ callId: "a", toolName: "schedule_task", input: { ...proposal, contextMode: "task" } });
-  const chatModePrompt = approval.prompt({ callId: "b", toolName: "schedule_task", input: proposal });
+  const taskModePrompt = approval.prompt({ callId: "a", toolName: "schedule_task", input: proposal });
+  const chatModePrompt = approval.prompt({ callId: "b", toolName: "schedule_task", input: { ...proposal, contextMode: "conversation" } });
   for (const prompt of [taskModePrompt, chatModePrompt]) {
     assert.match(prompt, /^Schedule Weekly report\?\n/);
     assert.match(prompt, /Pull the numbers and report\.$/);
@@ -105,8 +110,8 @@ test("chat tools create, list and switch the context mode; a team task only runs
   assert.equal(typeof denied === "object" && denied.type, "denied");
 
   const approvedCtx = { ...toolCtx, approval: { responder: { type: "user", id: userId } } } as unknown as ToolContext;
-  const separate = await tools.schedule_task.execute({ ...proposal, contextMode: "task" }, approvedCtx);
-  const inChat = await tools.schedule_task.execute({ ...proposal, title: "Ping me" }, approvedCtx);
+  const separate = await tools.schedule_task.execute(proposal, approvedCtx);
+  const inChat = await tools.schedule_task.execute({ ...proposal, title: "Ping me", contextMode: "conversation" }, approvedCtx);
   const team = await tools.schedule_task.execute({ ...proposal, title: "Team digest", visibility: "org" }, approvedCtx);
   assert.ok("task" in separate && "task" in inChat && "task" in team);
   assert.equal(separate.task.contextMode, "task");
@@ -134,6 +139,27 @@ test("chat tools create, list and switch the context mode; a team task only runs
   assert.equal(demoted.task.contextMode, "task");
 
   for (const task of [separate.task, inChat.task, team.task]) await tools.cancel_scheduled_task.execute({ id: task.id }, toolCtx);
+});
+
+test("a new personal one-off runs without chat history unless the person asks for it", async () => {
+  const { tools: pending, toolCtx } = chatTools();
+  const tools = await pending;
+  assert.ok(tools);
+  const at = new Date(Date.now() + 3_600_000).toISOString().slice(0, 16).replace("T", " ");
+  const input = { kind: "once" as const, at, title: "Follow up", instruction: "Check whether Pat has replied to thread T-7 in account Work. Remind me only if unanswered." };
+  const approved = { ...toolCtx, approval: { responder: { type: "user", id: userId } } } as unknown as ToolContext;
+  const check = async (mode?: "task" | "conversation") => {
+    const result = await tools.schedule_task.execute({ ...input, contextMode: mode }, approved);
+    assert.ok("task" in result);
+    assert.equal(result.task.contextMode, mode ?? "task");
+    const saved = await db.query.reminder.findFirst({ where: { id: result.task.id } });
+    assert.equal(saved?.contextMode, mode ?? "task");
+    assert.equal(saved?.instruction, input.instruction);
+    await tools.cancel_scheduled_task.execute({ id: result.task.id }, toolCtx);
+  };
+  await check();
+  await check("task");
+  await check("conversation");
 });
 
 test("permanent cancellation checks the id before asking and names the task in the prompt", async () => {

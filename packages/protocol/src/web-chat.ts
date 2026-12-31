@@ -204,7 +204,8 @@ export function scheduledReply(text: string): { heading: string; body: string } 
 }
 
 const SKILL_NAME_MAX = 64;
-const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Only installed plugin commands may carry the optional prefix. Still require an exact catalog match.
+const SKILL_NAME_PATTERN = /^(?:(?!.*(?:__|--.*--))[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?--)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export type SkillCommandParts = {
   /** Leading slash token, e.g. `"/ad-library-spy"`. */

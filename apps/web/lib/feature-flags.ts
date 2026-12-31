@@ -123,3 +123,6 @@ export function cloudBrowserInstalled(env: NodeJS.ProcessEnv = process.env): boo
 export async function isCloudBrowserOffered(organizationId: string): Promise<boolean> {
   return cloudBrowserInstalled() && evaluateBooleanFlag(CLOUD_BROWSER_FLAG, false, { team: { id: organizationId } });
 }
+
+export const pluginPreviewEnabled = (orgId: string) =>
+  evaluateBooleanFlag("plugin-preview", false, { team: { id: orgId } });

@@ -286,7 +286,7 @@ test("a member shares an account with their department, whose members read with 
     await dialog.getByText(/read data with every account that teammates share with this department/).waitFor();
     if (name === "Olivia Park") await shot(t, boss, "28-members-confirm", "Before confirming, the admin reads what it gives access to.");
     await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
-    await boss.getByText(`${name} is confirmed in Finance`, { exact: true }).first().waitFor();
+    await dialog.waitFor({ state: "detached" });
     await row(name).getByRole("button", { name: `Confirm ${name} in Finance?`, exact: true }).waitFor({ state: "detached" });
   };
   await row("Olivia Park").getByText("Finance", { exact: true }).waitFor();
@@ -329,7 +329,7 @@ test("a member shares an account with their department, whose members read with 
   // The admin can take it back, which counts at once.
   await row("Maya Silva").getByRole("button", { name: "More actions" }).click();
   await boss.getByRole("menuitem", { name: "Undo department confirmation" }).click();
-  await boss.getByText("Maya Silva is no longer confirmed in Finance", { exact: true }).waitFor();
+  await row("Maya Silva").getByRole("button", { name: "Confirm Maya Silva in Finance?", exact: true }).waitFor();
   t.assert.deepEqual(await seenBy(mate), []);
   await confirm("Maya Silva");
   t.assert.deepEqual([await seenBy(owner), await seenBy(peer), await seenBy(admin)], [[id], [], []]);

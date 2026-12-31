@@ -147,7 +147,8 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
     close();
   }
   return <Dialog open onOpenChange={open => { if (!open && !busy) close(); }}>
-    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 data-[nested-dialog-open]:invisible sm:max-w-xl" showCloseButton={!busy}>
+    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={!busy}
+      style={reading ? { visibility: "hidden" } : undefined}>
       <DialogHeader className="min-w-0 px-6 pt-6 pr-12 pb-4 text-left">
         <DialogTitle className="[overflow-wrap:anywhere]">{!result ? t(listed ? "pluginReview" : "pluginImport") : multiple ? t("pluginFound", { n: result.total }) : t("pluginReview")}</DialogTitle>
         <DialogDescription className="[overflow-wrap:anywhere]">{result?.github || result?.zip?.name || t("pluginReadOnly")}</DialogDescription>

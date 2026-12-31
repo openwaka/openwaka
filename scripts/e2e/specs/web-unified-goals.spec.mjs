@@ -3,8 +3,8 @@
 // redirects, pre-launch one-time cutover (WAKA_UNIFIED_GOALS_SINCE), and unchanged flag-off behavior.
 import { randomUUID } from "node:crypto";
 import { mkdir, copyFile } from "node:fs/promises";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { startFakeSlack } from "../fake-slack.mjs";
 import { seedDocHtml, test } from "../harness.mjs";
@@ -1331,6 +1331,51 @@ test(
   },
   { timeout: 360_000 },
 );
+
+test("unified tasks pause and resume a goal from main chat", async t => {
+  const owner = await t.user("Ada");
+  const team = await t.team(owner, "Paper Kite");
+  const [{ id: member }] = await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, owner.userId]);
+  const chat = randomUUID(), id = randomUUID();
+  await t.query('INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,$3,$4,$5,$6)',
+    [chat, team.id, "web", `web:${member}:goal-${id}`, "p2p", member]);
+  await t.query(`INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,status,"nextRunAt",
+    kind,"localStart","contextMode","timeZone","updatedAt",visibility) VALUES ($1,$2,$3,$4,$5,$5,100000,$6,'active',now()+interval '1 day','once',date_trunc('minute',now()),'conversation','UTC',now(),'personal')`,
+    [id, team.id, owner.userId, chat, "Book five interviews", { log: [], plan: [{ step: "Invite customers", done: false }] }]);
+  const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
+  const web = await t.stack.startWeb("chat-goals", {
+    ...env, NODE_OPTIONS: env.NODE_OPTIONS + " --import=" + fileURLToPath(new URL("../count-model-calls.mjs", import.meta.url)),
+    WAKA_E2E_FAKE_MODEL: "1", WAKA_E2E_MODEL_LOG: join(env.WAKA_LOCAL_BLOB_DIR, "..", "chat-goals.log"),
+    WAKA_MODEL: "local/goals", WAKA_MODEL_CONTEXT_TOKENS: "200000", AI_GATEWAY_API_KEY: "local-only",
+    WAKA_FLAG_WEB_GOALS: "1", WAKA_FLAG_UNIFIED_GOALS: "1",
+  }, { cleanEnv: true });
+  try {
+    const page = await t.page(owner, { viewport: DESKTOP });
+    const row = page.locator(`button[data-goal-row-key="goal:${id}"]`);
+    const active = page.locator("section[aria-labelledby='unified-goals-active-heading']").locator(row);
+    await page.goto(web.url + "/goals");
+    await active.waitFor({ timeout: 90000 });
+    await t.screenshot(page, "before-pause", { caption: "The interview goal is in progress." });
+    for (const action of ["pause", "resume"]) {
+      await page.goto(web.url + "/chat");
+      const input = page.getByRole("textbox", { name: "Message Waka" });
+      await input.fill(`#e2e task-${action} Please ${action} the interview goal.`, { timeout: 90000 });
+      await input.press("Enter");
+      await page.getByText(`Goal ${action}d.`, { exact: true }).waitFor({ timeout: 90000 });
+      await t.screenshot(page, action, { caption: `Main chat confirms the request to ${action} the goal.` });
+      await page.goto(web.url + "/goals");
+      if (action === "pause") {
+        await page.getByRole("button", { name: /Completed 1/ }).click();
+        await row.waitFor();
+        t.assert.equal(await active.count(), 0);
+      } else await active.waitFor();
+      await t.screenshot(page, "after-" + action, { caption: action === "pause" ? "The paused goal appears in Completed." : "The goal is back in progress." });
+    }
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await web.stop();
+  }
+}, { timeout: 420_000 });
 
 test(
   "unified-goals: the dialog estimates the checks left without history, on a low balance, and with work after approval",

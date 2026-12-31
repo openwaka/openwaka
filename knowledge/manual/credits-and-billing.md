@@ -50,8 +50,9 @@ The operator covers hosting and storage for [sites with sign-in](sites-with-sign
 
 ## Limits and boundaries
 
-- At zero, even balance checks pause. Work stops at the next step. Admins see a Billing link (except in Teams), members see whom to ask. **Stopped requests** lists yours and counts colleagues’. Chats [resume after funding](top-ups.md) if the notice says so. Missed scheduled runs are skipped and creators notified. Resume paused event automations manually.
-- At US$0.50 or less without automatic card top-up, only one request runs at a time. Pending jobs and scheduled posts reserve credits. [Video results](aisa-web-data.md) can still arrive at zero.
+- At zero, balance checks pause. Work stops at the next step. Admins see a Billing link (except in Teams), members see whom to ask. **Stopped requests** lists yours and counts colleagues’. Chats [resume after funding](top-ups.md) if the notice says so. Missed runs are skipped and creators notified. Resume paused event automations manually.
+- At US$0.50 or less without auto top-up by card, requests run one at a time. Pending jobs and scheduled posts reserve credits. [Video results](aisa-web-data.md) can arrive at zero.
+- Request holds expire in 10 minutes without a receipt and never trigger top-ups. If you stop, confirmed costs still apply.
 - An unpaid renewal grants 10% of monthly credits (up to US$25) for up to 7 days. Billing shows the deadline. Payment restores the remainder and full validity. Otherwise unused temporary credits expire. Partial refunds or disputes cap remaining credits at the unaffected share. Full refunds or disputes, voids and uncollectible invoices remove them.
 - A pending or active Stripe subscription or unpaid Pix upgrade invoice blocks team deletion, even through solo admin deletion. Cancel in Billing first. See [Data and privacy](data-and-privacy.md).
 - Waka normally pauses at 25 minutes. Choose **Approve** to continue or **Stop**. Model spending limits per request and conversation are off by default. Operators can change these settings. [Approval](approvals.md) adds no credits or permission for paid lookups.

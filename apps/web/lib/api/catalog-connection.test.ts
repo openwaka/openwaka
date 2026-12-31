@@ -563,6 +563,20 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(links.map((call) => call.body?.providerConfigId), [shared?.id, shared?.id]);
       assert.notEqual(links[0]?.body?.userId, links[1]?.body?.userId, "each team authorizes as itself");
 
+      // The app keeps its registered callback after a domain change, so both the address and the shared config stay.
+      const address = process.env.BETTER_AUTH_URL;
+      Object.assign(process.env, { BETTER_AUTH_URL: "https://new.example.com", WAKA_OAUTH_CALLBACK_ORIGIN: address });
+      try {
+        const moved = await listServiceAccounts(actor(), "bling");
+        assert.ok(!("ok" in moved));
+        assert.equal(moved.oauthSettings?.callbackUrl, callback);
+        assert.ok((await startCatalogOAuth(actor(), "bling", { scope: "team" })).ok);
+        assert.equal((await fixture.projectClient().listProviderConfigs()).length, 1);
+      } finally {
+        process.env.BETTER_AUTH_URL = address;
+        delete process.env.WAKA_OAUTH_CALLBACK_ORIGIN;
+      }
+
       fixture.markConnected(teamA.connectionRequestId, `bling-team-${randomUUID()}`);
       const connected = await listServiceAccounts(actor(), "bling");
       assert.ok(!("ok" in connected));

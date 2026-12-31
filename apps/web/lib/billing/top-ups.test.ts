@@ -6,6 +6,7 @@ import { after, before, beforeEach, describe, it, type TestContext } from "node:
 import { AUTO_TOP_UP_LIMITS, MICROS_PER_USD, type CreditUsageAlert } from "@waka/db/credits";
 import Stripe from "stripe";
 
+import { releaseAisaCredits, reserveAisaCredits } from "../../agent/lib/turn-credits";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { captureEvents } from "../event-log-fixture";
 import { POST as authPost } from "../../app/api/auth/[...all]/route";
@@ -1192,6 +1193,32 @@ it("shows both roles what is left to spend while an unfinished job holds part of
   }
   await db.delete(tables.aisaAsyncJob).where(eq(tables.aisaAsyncJob.jobId, jobId));
   for (const id of members) assert.equal("availableMicros" in await read(id), false);
+});
+
+it("shows the same spendable credits in the account menu and the report without changing the ledger", async t => {
+  const { organizationId } = await team();
+  const members = [await memberOf(organizationId, "admin"), await memberOf(organizationId, "member")];
+  const hold = { orgId: organizationId, holdId: randomUUID() };
+  t.after(async () => {
+    setSessionResolverForTests();
+    await releaseAisaCredits(hold);
+  });
+  setSessionResolverForTests(async () => members[0]);
+  const url = baseUrl + "/api/orgs/" + organizationId + "/billing";
+  // The first visit issues the starter grant.
+  assert.deepEqual(await (await getOrgBilling(new Request(url + "?view=balance"), organizationId)).json(), { balanceMicros: "25000000" });
+  assert.ok((await reserveAisaCredits({ ...hold, micros: BigInt(20_000_000) })).ok);
+  for (const member of members) {
+    setSessionResolverForTests(async () => member);
+    for (const suffix of ["", "?view=balance"]) {
+      const response = await getOrgBilling(new Request(url + suffix), organizationId);
+      const { balanceMicros, availableMicros } = await response.json();
+      assert.deepEqual({ balanceMicros, availableMicros }, { balanceMicros: "25000000", availableMicros: "5000000" });
+    }
+  }
+  await releaseAisaCredits(hold);
+  const response = await getOrgBilling(new Request(url + "?view=balance"), organizationId);
+  assert.deepEqual(await response.json(), { balanceMicros: "25000000" });
 });
 
 it("reads the account menu's balance from the database without calling Stripe", async (t) => {

@@ -498,6 +498,86 @@
                 ]
               }
             ]
+          },
+          {
+            "chat": "Sales pipeline",
+            "label": "Microsoft Teams channel sample. Mia asks Setall which enterprise deals are stuck in legal review. Setall summarizes from CRM with a spreadsheet, and Leo follows up in the same channel.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:15",
+                "mention": true,
+                "text": "Which enterprise deals have been waiting on security or legal review for over a week?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:16",
+                "text": "Four deals worth $148k total have been waiting over seven days. Contoso is waiting on our SOC 2 summary, and Fabrikam needs redlines returned.",
+                "file": {
+                  "name": "Stalled enterprise deals.xlsx",
+                  "size": "28 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:20",
+                "text": "Which one closes earliest this month?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:21",
+                "text": "Contoso ($54k), targeting the 25th. It’s in the first row with the account owner and last email date."
+              }
+            ]
+          },
+          {
+            "chat": "Product feedback",
+            "label": "Microsoft Teams channel sample. Leo asks Setall to group this week’s customer call notes. Setall shares a summary doc and creates Linear issues for the top requests.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "15:20",
+                "mention": true,
+                "text": "Group this week’s customer call notes by theme and highlight what came up most."
+              },
+              {
+                "kind": "waka",
+                "time": "15:23",
+                "text": "I reviewed 18 call transcripts. Single sign-on setup came up 7 times, CSV export speed 5 times, and role permissions 4 times. Full notes attached.",
+                "file": {
+                  "name": "Weekly customer themes.docx",
+                  "size": "32 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "15:28",
+                "text": "Create a Linear issue for each of those three."
+              },
+              {
+                "kind": "waka",
+                "time": "15:29",
+                "text": "Done. All three issues are in Linear with direct quotes from the calls."
+              }
+            ]
           }
         ]
       },

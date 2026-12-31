@@ -208,7 +208,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
         <section id="channels" aria-labelledby="landing-channels" className="scroll-mt-16 border-t border-[#EFEFEF]">
           <div className={`${FRAME} flex flex-col gap-10 py-16 sm:py-28`}>
             <h2 id="landing-channels" className={H2}>{keepWords(copy.channels.title)}</h2>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {SURFACES.map((id) => {
                 const card = copy.channels.cards[id];
                 const link = "flex-none text-[15px] underline underline-offset-4 transition-colors hover:text-[#1029D6]";

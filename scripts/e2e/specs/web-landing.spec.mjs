@@ -154,13 +154,18 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   await tabs.getByRole("tab", { name: "Slack" }).focus();
   await page.keyboard.press("ArrowRight");
   t.assert.equal(await tabs.getByRole("tab", { name: "Microsoft Teams" }).getAttribute("aria-selected"), "true");
-  await played("teams", "结账流程我该先测哪几个场景");
-  await t.screenshot(page, "landing-zh-demo-teams", { caption: "示意 · Microsoft Teams：Mia @Setall 整理周四调价上线交接清单，Leo 在同频道追问", locator: figure });
+  const teamsSidebar = demo.locator("#demo-panel-teams button[aria-pressed]:visible");
+  t.assert.deepEqual(await teamsSidebar.allTextContents(), ["上线筹备", "客户同步", "运营周报", "销售跟进", "用户反馈"]);
+  await played("teams", "年付升级");
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await figure.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await t.screenshot(page, "landing-zh-demo-teams", { caption: "示意 · Microsoft Teams：顶部四渠道切换栏、Teams 左侧应用栏与频道列表、白色帖子卡片内的交接清单与同事追问", locator: figure });
   await demo.locator("#demo-panel-teams").getByRole("button", { name: /客户同步/ }).click();
   await played("teams", "邮件已发出");
   t.assert.ok(await demo.locator("#demo-panel-teams ol:not([aria-hidden])").getByText("已批准（@Mia）").isVisible(), "the Teams card shows who answered");
-  await t.screenshot(page, "landing-zh-demo-teams-approval", { caption: "示意 · Microsoft Teams：外发客户复盘邮件前通过卡片批准后发出", locator: figure });
-  await page.keyboard.press("ArrowRight");
+  await figure.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await t.screenshot(page, "landing-zh-demo-teams-approval", { caption: "示意 · Microsoft Teams：外发客户复盘邮件前通过 Adaptive Card 批准后发出", locator: figure });
+  await page.setViewportSize(viewport);
   await tabs.getByRole("tab", { name: "WhatsApp" }).click();
   t.assert.equal(await tabs.getByRole("tab", { name: "WhatsApp" }).getAttribute("aria-selected"), "true");
   await played("whatsapp", "哪条投得最久");
@@ -516,7 +521,13 @@ test("web: the homepage, the Resources menu and the footer lead to the Slack and
     t.assert.equal(await card.getAttribute("href"), `${prefix}/slack`, `${locale}: Slack card`);
     const teamsCard = page.locator("#channels").getByRole("link", { name: teamsAdd });
     t.assert.equal(await teamsCard.getAttribute("href"), `${prefix}/teams`, `${locale}: Teams card`);
-    t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${locale}: no horizontal scroll at 1440px`);
+    for (const width of [1440, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${locale}: no horizontal scroll at ${width}px`);
+      const spills = await page.locator("#channels").getByRole("listitem").evaluateAll((items) => items.filter((item) => item.scrollWidth > item.clientWidth).length);
+      t.assert.equal(spills, 0, `${locale}: channel cards fit at ${width}px`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
     const footer = page.getByRole("contentinfo");
     t.assert.equal(await footer.getByRole("link", { name: "Slack", exact: true }).getAttribute("href"), `${prefix}/slack`, `${locale}: footer Slack`);
     t.assert.equal(await footer.getByRole("link", { name: "Microsoft Teams", exact: true }).getAttribute("href"), `${prefix}/teams`, `${locale}: footer Microsoft Teams`);

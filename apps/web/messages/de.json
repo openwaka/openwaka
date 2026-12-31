@@ -438,7 +438,7 @@
                 "time": "14:12",
                 "text": "Die Conversions stiegen um 14 %, die Kosten pro Abschluss sanken um 11 %. Ich habe den Rückblick mit den wichtigsten Kanaldaten zusammengestellt.",
                 "file": {
-                  "name": "Northwind Wochenrueckblick.docx",
+                  "name": "Northwind Wochenrückblick.docx",
                   "size": "21 KB",
                   "type": "doc"
                 }
@@ -496,6 +496,86 @@
                     "count": 3
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "chat": "Vertrieb",
+            "label": "Microsoft-Teams-Kanalbeispiel. Mia fragt Setall, welche Enterprise-Deals seit über einer Woche in der Prüfung hängen. Setall liefert eine Tabelle aus dem CRM, und Leo fragt nach.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:15",
+                "mention": true,
+                "text": "Welche Enterprise-Deals warten seit über einer Woche auf Sicherheits- oder Rechtsprüfung?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:16",
+                "text": "Vier Deals im Gesamtwert von 148.000 $ warten seit mehr als sieben Tagen. Contoso wartet auf die SOC-2-Zusammenfassung, Fabrikam auf Vertragsanmerkungen.",
+                "file": {
+                  "name": "Offene Enterprise-Deals.xlsx",
+                  "size": "28 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:20",
+                "text": "Welcher Deal soll diesen Monat zuerst abschließen?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:21",
+                "text": "Contoso (54.000 $), Zieltermin ist der 25. Steht in der ersten Zeile samt Zuständigkeit und letzter E-Mail."
+              }
+            ]
+          },
+          {
+            "chat": "Produktfeedback",
+            "label": "Microsoft-Teams-Kanalbeispiel. Leo bittet Setall, die Kundengespräche dieser Woche zu bündeln. Setall teilt ein Dokument und legt Linear-Issues für die Top-Wünsche an.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "15:20",
+                "mention": true,
+                "text": "Gruppiere die Notizen aus den Kundengesprächen dieser Woche nach Themen und zeig die häufigsten Punkte."
+              },
+              {
+                "kind": "waka",
+                "time": "15:23",
+                "text": "Ich habe 18 Gesprächsprotokolle ausgewertet: SSO-Einrichtung kam 7-mal, CSV-Exporttempo 5-mal und Rollenrechte 4-mal. Details im Anhang.",
+                "file": {
+                  "name": "Kundenthemen Woche.docx",
+                  "size": "32 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "15:28",
+                "text": "Lege für jedes der drei Themen ein Linear-Issue an."
+              },
+              {
+                "kind": "waka",
+                "time": "15:29",
+                "text": "Erledigt. Alle drei Issues stehen mit direkten Zitaten aus den Gesprächen in Linear."
               }
             ]
           }

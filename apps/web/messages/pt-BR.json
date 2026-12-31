@@ -398,7 +398,7 @@
                 "time": "09:41",
                 "text": "Lista de quinta pronta. Separei as tarefas por responsável e destaquei o teste de checkout antes da publicação.",
                 "file": {
-                  "name": "Checklist mudanca de precos.xlsx",
+                  "name": "Checklist mudança de preços.xlsx",
                   "size": "24 KB",
                   "type": "sheet"
                 },
@@ -486,7 +486,7 @@
                 "time": "Seg 09:00",
                 "text": "Na semana passada, 96% dos chamados ficaram no prazo e 12 seguem abertos. Três casos de cobrança precisam de retorno hoje. Planilha em anexo.",
                 "file": {
-                  "name": "Resumo semanal operacoes.xlsx",
+                  "name": "Resumo semanal operações.xlsx",
                   "size": "26 KB",
                   "type": "sheet"
                 },
@@ -496,6 +496,86 @@
                     "count": 3
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "chat": "Vendas",
+            "label": "Exemplo em canal do Microsoft Teams. Mia pergunta à Setall quais negociações estão paradas na revisão jurídica há mais de uma semana. A Setall envia uma planilha do CRM e Leo faz uma pergunta.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:15",
+                "mention": true,
+                "text": "Quais contas enterprise estão paradas na revisão de segurança ou jurídica há mais de uma semana?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:16",
+                "text": "Quatro negociações, somando US$ 148 mil, passam de sete dias paradas. A Contoso aguarda o resumo SOC 2 e a Fabrikam espera o retorno da minuta.",
+                "file": {
+                  "name": "Negociações paradas.xlsx",
+                  "size": "28 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:20",
+                "text": "Qual delas fecha primeiro neste mês?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:21",
+                "text": "Contoso (US$ 54 mil), prevista para o dia 25. Está na primeira linha com responsável e data do último e-mail."
+              }
+            ]
+          },
+          {
+            "chat": "Feedback",
+            "label": "Exemplo em canal do Microsoft Teams. Leo pede à Setall para agrupar as notas das ligações da semana. A Setall envia um resumo e cria tarefas no Linear.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "15:20",
+                "mention": true,
+                "text": "Agrupe as anotações das conversas com clientes desta semana por tema e destaque o que mais apareceu."
+              },
+              {
+                "kind": "waka",
+                "time": "15:23",
+                "text": "Revisei 18 transcrições: configuração de SSO apareceu 7 vezes, velocidade da exportação CSV 5 vezes e permissões por função 4 vezes. Resumo anexado.",
+                "file": {
+                  "name": "Temas dos clientes.docx",
+                  "size": "32 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "15:28",
+                "text": "Crie uma tarefa no Linear para cada um desses três."
+              },
+              {
+                "kind": "waka",
+                "time": "15:29",
+                "text": "Feito. As três tarefas já estão no Linear com trechos diretos das ligações."
               }
             ]
           }
@@ -838,7 +918,7 @@
     },
     "channels": {
       "title": "Nos apps de mensagem que você já usa",
-      "note": "Um administrador conecta os apps da equipe. No WhatsApp e no Telegram, vincule sua conta. No Slack e no Teams, os membros já podem começar a conversar.",
+      "note": "Um administrador conecta os apps da equipe. No WhatsApp e no Telegram, vincule sua conta. Membros plenos do Slack e usuários do Teams já podem começar a conversar.",
       "cards": {
         "slack": {
           "name": "Slack",

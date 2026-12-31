@@ -498,6 +498,86 @@
                 ]
               }
             ]
+          },
+          {
+            "chat": "销售跟进",
+            "label": "Mia 在 Microsoft Teams 频道里问 @Setall 哪些大客户商机在法务审核卡了一周以上。Setall 从 CRM 整理出表格，Leo 接着追问。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:15",
+                "mention": true,
+                "text": "哪些大客户商机在安全或法务评审卡了超过一周？"
+              },
+              {
+                "kind": "waka",
+                "time": "11:16",
+                "text": "共有 4 个商机超过 7 天未推进，总金额 14.8 万美元。Contoso 在等 SOC 2 摘要，Fabrikam 需要退回合同修订版。",
+                "file": {
+                  "name": "停滞大客户商机.xlsx",
+                  "size": "28 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:20",
+                "text": "本月哪一单预计最先签约？"
+              },
+              {
+                "kind": "waka",
+                "time": "11:21",
+                "text": "Contoso（5.4 万美元），预计 25 日签约。表格第一行列出了负责人和最近邮件时间。"
+              }
+            ]
+          },
+          {
+            "chat": "用户反馈",
+            "label": "Leo 在 Microsoft Teams 频道里请 Setall 汇总本周客户访谈纪要，Mia 接着让它为前三项需求建 Linear 任务。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "15:20",
+                "mention": true,
+                "text": "把这周的客户访谈记录按主题归类，标出提得最多的诉求。"
+              },
+              {
+                "kind": "waka",
+                "time": "15:23",
+                "text": "已整理 18 场访谈记录：单点登录配置被提到 7 次，CSV 导出速度 5 次，角色权限 4 次。完整整理见附件。",
+                "file": {
+                  "name": "本周客户诉求汇总.docx",
+                  "size": "32 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "15:28",
+                "text": "给这三项分别建一个 Linear 任务。"
+              },
+              {
+                "kind": "waka",
+                "time": "15:29",
+                "text": "建好了。三个任务都已在 Linear 里，各自附上了客户原话摘录。"
+              }
+            ]
           }
         ]
       },

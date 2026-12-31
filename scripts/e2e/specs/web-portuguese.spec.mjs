@@ -25,7 +25,12 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   t.assert.equal(await offer.count(), 0, "no bar once the page is in the preferred language");
   await t.screenshot(page, "01-landing-pt", { caption: "The Portuguese landing page at /pt-br on mobile." });
   t.assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  await page.locator('header button[aria-haspopup="dialog"]').click();
+  // A click does nothing until the page's scripts have started, which takes long on a busy machine.
+  const menu = page.locator('header button[aria-haspopup="dialog"]');
+  await t.waitFor(async () => {
+    if (await menu.getAttribute("aria-expanded") !== "true") await menu.click();
+    return await menu.getAttribute("aria-expanded") === "true";
+  }, { message: "the menu button to work" });
   await page.getByRole("dialog").getByRole("combobox", { name: "Idioma" }).click();
   await page.getByRole("option", { name: "简体中文" }).click();
   await page.getByRole("heading", { level: 1, name: headline(zh.Landing.hero.title) }).waitFor();

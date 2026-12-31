@@ -1165,6 +1165,20 @@ test("opens the account without a network, and shows the links the next time onc
   expect(app.layout("text:Delete account")!.y).toBe(place);
 });
 
+test("is still the app that people installed as Waka, and takes its links under both names", async () => {
+  // With another ID, whoever has the app would get a second one, signed out and empty. See docs/channels.md#native-client.
+  expect(config.id).toBe("com.openwaka.client");
+  expect(config.schemes).toEqual(["waka", "setall"]);
+  for (const scheme of config.schemes) {
+    const { exchanged, network } = signInServer();
+    const app = await open("./App.tsx", { platform: "macos", network });
+    await app.press("role:button[Continue in your browser]");
+    await app.openWithUrl(`${scheme}://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
+    await app.waitUntil(() => app.storage().token === TOKEN);
+    expect(exchanged.map(({ code }) => code)).toEqual(["issued"]);
+  }
+});
+
 test("allows no plain HTTP in an Android package", async () => {
   // nsh allows it for the local web app by itself, but only in `nsh run`. See docs/testing.md#native-client.
   const android: { permissions: string[]; usesCleartextTraffic?: boolean } = config.android;

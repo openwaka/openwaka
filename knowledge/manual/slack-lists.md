@@ -21,7 +21,7 @@ Ask in an internal [Slack](channel-slack.md) chat with verified full members. Li
 
 ## How to use it
 
-1. Share your meeting notes and ask “@Waka, make a Slack List of these tasks with owners, due dates and a Done checkbox.”
+1. Share your meeting notes and ask “@Setall, make a Slack List of these tasks with owners, due dates and a Done checkbox.”
 2. Paste the list link and ask “Add Dana’s request” or “Mark the first two tasks done.” Mention the owner if two people share a name.
 3. Ask “Which tasks are still open and overdue?” You can also ask Setall to remove a row.
 

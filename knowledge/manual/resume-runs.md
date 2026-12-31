@@ -22,7 +22,7 @@ You need to have created the automation. Other members cannot continue your run,
 ## How to use it
 
 1. Reply to the message that says it stopped. Write “Continue”, answer what was missing or send the file.
-   - **Slack**: reply in the thread of that message. You do not need to mention @Waka, also in a channel.
+   - **Slack**: reply in the thread of that message. You do not need to mention @Setall, also in a channel.
    - **Telegram, WhatsApp, iMessage or a one-to-one chat in Teams**: write in the same chat. You do not need to quote the message.
    - **Teams group chat or channel**: reply to that message and mention @Setall.
 2. For an automation in web chat, or to continue there, follow the link in the message to the run and choose **Continue**. Then write your message in web chat.
@@ -36,7 +36,7 @@ You need to have created the automation. Other members cannot continue your run,
 - If Setall is waiting for your approval or an answer in the chat, deal with that first. Then reply to continue.
 - On WhatsApp, a notice may arrive only after you write to Setall again. Reply once more after you have read it.
 - If several of your automations stopped in one conversation, your reply counts for the latest. Name the automation if you mean another one.
-- If someone muted a Slack thread with `!mute`, mention @Waka in your reply.
+- If someone muted a Slack thread with `!mute`, mention @Setall in your reply.
 - If the team is out of credits, add credits or ask an admin first. A run does not continue by itself after that, unlike a [request in chat](top-ups.md).
 - If Setall could not deliver a result, use the link in the message.
 - Your messages cost credits like any other request.

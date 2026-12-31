@@ -21,8 +21,8 @@ Ask in a [Slack](channel-slack.md) chat with only verified members of your team.
 
 ## How to use it
 
-1. Attach a report and ask “@Waka, turn this into a canvas.”
-2. Open the link, select a paragraph and comment “@Waka, shorten this.” Setall edits the paragraph and replies in the thread with the new wording.
+1. Attach a report and ask “@Setall, turn this into a canvas.”
+2. Open the link, select a paragraph and comment “@Setall, shorten this.” Setall edits the paragraph and replies in the thread with the new wording.
 3. To work on another canvas, paste its link and ask for a summary, a new title or a change. Quote enough text to identify one paragraph, heading, list item or table cell.
 
 ## Limits and boundaries

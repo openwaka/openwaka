@@ -26,7 +26,7 @@ Conversas externas no Teams só aceitam texto. Manter arquivos entre sessões ex
 
 Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, por [e-mail](channel-email.md), no Slack e em [chats privados no Teams](channel-teams.md). Em um canal ou grupo interno do Teams, mencione @Setall junto com o arquivo e use o cartão de envio se a Setall pedir uma cópia. No chat na web, anexe imagens ou arquivos com o botão de clipe, arrastando-os ou colando; a Setall guarda uma cópia nos seus arquivos privados. No WhatsApp, a Setall também pode salvar anexos nos seus arquivos privados e transcrever mensagens de voz. Anexos do iMessage e de e-mails não podem ser salvos ali.
 
-Mande uma gravação no privado do Slack ou Teams, em um grupo ou canal interno verificado com @Waka no Slack ou @Setall no Teams ou em uma conversa vinculada do Telegram ou iMessage. A Setall lê também a legenda e responde por escrito no seu idioma. Se não entender, pede que você repita ou digite.
+Mande uma gravação no privado do Slack ou Teams, em um grupo ou canal interno verificado com @Setall ou em uma conversa vinculada do Telegram ou iMessage. A Setall lê também a legenda e responde por escrito no seu idioma. Se não entender, pede que você repita ou digite.
 
 - Seus clipes gravados no Slack e suas mensagens de voz diretas no Telegram valem como pedidos digitados.
 - No Teams e no iMessage, pode ser difícil saber quem falou. A Setall responde a perguntas e pesquisa normalmente, mas pede sua confirmação antes de enviar, alterar ou excluir algo ou gastar dinheiro. As aprovações habituais continuam valendo.

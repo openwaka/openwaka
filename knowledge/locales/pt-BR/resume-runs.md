@@ -15,7 +15,7 @@ Só quem criou a automação pode continuá-la. Outros membros não podem contin
 ## Como usar
 
 1. Responda à mensagem que avisa que ela parou. Escreva “Pode continuar”, informe o que faltava ou envie o arquivo.
-   - **Slack**: responda na conversa dessa mensagem. Não é preciso mencionar @Waka, nem em um canal.
+   - **Slack**: responda na conversa dessa mensagem. Não é preciso mencionar @Setall, nem em um canal.
    - **Telegram, WhatsApp, iMessage ou chat individual no Teams**: escreva no mesmo chat. Não é preciso citar a mensagem.
    - **Chat em grupo ou canal do Teams**: responda a essa mensagem e mencione @Setall.
 2. Se a automação está no chat da web, ou se você prefere continuar lá, abra a execução pelo link da mensagem e escolha **Continuar**. Depois escreva sua mensagem no chat da web.
@@ -29,7 +29,7 @@ Só quem criou a automação pode continuá-la. Outros membros não podem contin
 - Se a Setall está esperando sua aprovação ou uma resposta no chat, resolva isso primeiro. Depois responda para continuar.
 - No WhatsApp, o aviso pode chegar só depois que você escrever de novo para a Setall. Responda mais uma vez depois de lê-lo.
 - Se várias automações suas pararam na mesma conversa, sua resposta vale para a mais recente. Escreva o nome da automação se quiser outra.
-- Se alguém silenciou uma conversa do Slack com `!mute`, mencione @Waka na resposta.
+- Se alguém silenciou uma conversa do Slack com `!mute`, mencione @Setall na resposta.
 - Se a equipe está sem créditos, adicione créditos ou fale antes com um administrador. Depois disso, a execução não continua automaticamente, ao contrário de um [pedido no chat](top-ups.md).
 - Se a Setall não conseguiu entregar um resultado, use o link da mensagem.
 - Suas mensagens usam créditos como qualquer outro pedido.

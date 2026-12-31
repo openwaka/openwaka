@@ -14,7 +14,7 @@ Peça em uma conversa interna do [Slack](channel-slack.md) só com membros pleno
 
 ## Como usar
 
-1. Envie a ata da reunião e peça “@Waka, crie uma lista do Slack com estas tarefas, responsáveis, prazos e uma caixa de seleção para marcar a conclusão.”
+1. Envie a ata da reunião e peça “@Setall, crie uma lista do Slack com estas tarefas, responsáveis, prazos e uma caixa de seleção para marcar a conclusão.”
 2. Cole o link e peça “Adicione o pedido da Dana” ou “Marque as duas primeiras tarefas como concluídas”. Se houver homônimos, mencione a pessoa responsável.
 3. Pergunte “Quais tarefas estão abertas e atrasadas?” Você também pode pedir para remover uma linha.
 

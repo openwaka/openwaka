@@ -31,7 +31,7 @@ When Setall creates a channel, it adds you and anyone you name. Channels are pub
 
 1. Create: “Create a channel called launch-plan and invite Alice and Bob.” For a private one, say “private”.
 2. Invite: “Add Carol to #launch-plan.” Setall joins a public channel first if it is not in it yet.
-3. Join: “Join #sales.” This replaces /invite @Waka for public channels. Outside Slack, say “Join our Slack channel #sales.”
+3. Join: “Join #sales.” This replaces /invite @Setall for public channels. Outside Slack, say “Join our Slack channel #sales.”
 4. “Set the topic of #sales to June renewals.” Topics can have up to 250 characters.
 5. “Remove Carol from #sales.” She stays in the workspace. To remove Setall itself, say “Leave #sales.” Setall stops answering there.
 6. “Archive #launch-plan.” Nobody can post there until a Slack admin restores it. For 4 to 6, Setall joins a public channel first if needed. If a card appears, check the channel and proposed changes, then approve or deny.
@@ -43,7 +43,7 @@ If several people share a name, Setall asks which one you mean. Use an @mention 
 
 - You can invite or remove up to 20 full workspace members at a time. Guests, bots and people from other companies are excluded.
 - To manage a private channel, both you and Setall must be in it. Ask there or in a one-to-one DM with Setall. New members can read earlier messages.
-- Setall cannot join a private channel by itself. Someone in it must use /invite @Waka.
+- Setall cannot join a private channel by itself. Someone in it must use /invite @Setall.
 - You cannot manage channels shared with other companies or treat a group DM as a channel. Admins can still add Setall to a public shared channel, from another chat or in Chat apps. The card then says that people outside your team can see what Setall posts.
 - To [manage Slack settings](change-settings-in-chat.md), admins can use any verified internal chat, including a group DM. Shared lists show public channels, the current channel and how many private channels were omitted. If you name another private channel, everyone here can see the name on the card.
 - Setall cannot archive the general channel, rename channels or delete them.

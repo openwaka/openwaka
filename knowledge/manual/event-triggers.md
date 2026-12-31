@@ -28,7 +28,7 @@ Gmail sends the subject and message ID without the body. Choose **Agent** to rea
 
 Set up personal or selectively shared accounts in private. Only you see and manage the automation. Everyone sees those on team accounts. Their creator and admins manage them.
 
-Set up Slack and Teams listeners privately. Invite @Waka to the Slack channel. In Teams, add Setall to your team and use the same email in both or connect your Microsoft account in **Profile**, if shown. Only you can manage your listeners. Your team sees shared webhook automations, scripts and recent errors. Creators and admins manage them. Only creators see the last script output.
+Set up Slack and Teams listeners privately. Invite @Setall to the Slack channel. In Teams, add Setall to your team and use the same email in both or connect your Microsoft account in **Profile**, if shown. Only you can manage your listeners. Your team sees shared webhook automations, scripts and recent errors. Creators and admins manage them. Only creators see the last script output.
 
 Results default to the same chat. Web forms default to **Web chat**. For Teams, pick an existing DM or internal standard channel (new posts). Ask in a thread to reply there. Pick your own Slack DM, WhatsApp, Telegram or iMessage, or a Slack channel you and Setall have joined. Link missing apps in **Chat apps**. Creators can use **Change destination** or ask Setall. Slack DMs cannot reach Teams-only members. Unless **Continue with Microsoft Teams** is on, they get results only in Teams, and an admin opens their webhook setup links.
 

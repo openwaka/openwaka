@@ -17,7 +17,7 @@ Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartõ
 - **Faça outra pergunta.** Ao terminar uma tarefa, a Setall pode mostrar até três botões. Em canais internos verificados, cada membro pode usar cada botão de pergunta uma vez. A conversa mostra quem perguntou e o texto do botão. A Setall responde com as permissões de quem clicou. Os botões ficam disponíveis por sete dias ou até que quem fez o pedido envie outra mensagem ou agende a tarefa nesse cartão. Só essa pessoa pode agendar ou usar os botões em mensagens diretas. As regras de aprovação continuam iguais. Admins podem desativar as sugestões em Membros → Configurações.
 - **Abrir um cartão que está na sua DM.** Use o link do aviso que a Setall deixa na conversa em que você fez o pedido. As outras pessoas não veem o aviso nem o cartão.
 - **Publicar em um canal com pessoas de fora.** Peça em um canal interno: “Publique este resumo em #partner-launch.” O cartão com o texto aparece na mesma conversa, e só você pode aprovar. **Ver tudo** mostra o restante de um texto longo. Depois, a Setall responde ali com o link da mensagem.
-- **Saber o que um botão fez.** Uma linha substitui o rascunho na sua DM: publicado, com o link, ou descartado. Se a Setall não conseguiu publicar, ela explica o motivo e o rascunho continua lá. Resolva a causa, por exemplo convidando @Waka para o canal, e clique de novo.
+- **Saber o que um botão fez.** Uma linha substitui o rascunho na sua DM: publicado, com o link, ou descartado. Se a Setall não conseguiu publicar, ela explica o motivo e o rascunho continua lá. Resolva a causa, por exemplo convidando @Setall para o canal, e clique de novo.
 - **Continuar enquanto a Setall espera um colega.** Se você mencionar a Setall em uma conversa em que outra pessoa ainda precisa concluir uma etapa, ela diz quem é. Se for urgente, mencione a Setall em uma nova conversa.
 - **Parar ou silenciar.** Se não houver resposta que a Setall possa interromper, ou se ela não estiver acompanhando a conversa, `!stop` e `!mute` avisam você. Automações e metas continuam. Você pode pausá-las nas páginas delas.
 - **Descobrir por que uma automação não publicou.** Se uma [automação](scheduled-tasks.md) não puder rodar ou publicar no canal do Slack, quem a criou recebe uma DM com o motivo e o link da execução. Para receber os resultados nessa DM a partir de agora, responda como a mensagem sugere. Se um rascunho não chegou à DM, **Enviar novamente** na execução envia um novo. Os anexos não são salvos; se precisar deles, execute a automação de novo.
@@ -33,5 +33,5 @@ Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartõ
 
 ## Equívocos comuns
 
-- “A Setall me ignorou.” Procure na conversa um aviso que só você vê e confira sua DM com a Setall. Em uma conversa que ela não acompanha, mencione @Waka.
+- “A Setall me ignorou.” Procure na conversa um aviso que só você vê e confira sua DM com a Setall. Em uma conversa que ela não acompanha, mencione @Setall.
 - “Se eu não fizer nada, a Setall publica o rascunho.” Não. Sem a sua aprovação, ele nunca é publicado.

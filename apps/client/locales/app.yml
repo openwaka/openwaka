@@ -2971,10 +2971,10 @@ apps.channels_empty:
   de: "Noch keine öffentlichen Kanäle"
 
 apps.channels_private:
-  en: "For a private channel, send /invite @Waka in it."
-  zh: "私密频道：在频道里发送 /invite @Waka。"
-  pt-BR: "Em um canal privado, envie /invite @Waka nele."
-  de: "In einem privaten Kanal senden Sie dort /invite @Waka."
+  en: "For a private channel, send /invite @Setall in it."
+  zh: "私密频道：在频道里发送 /invite @Setall。"
+  pt-BR: "Em um canal privado, envie /invite @Setall nele."
+  de: "In einem privaten Kanal senden Sie dort /invite @Setall."
 
 apps.channels_failed:
   en: "Slack didn't accept every channel. Try again."
@@ -3104,7 +3104,7 @@ apps.since:
 
 apps.channels_about:
   en: "Where people can mention Setall"
-  zh: "大家可以在这些频道里 @Waka"
+  zh: "大家可以在这些频道里 @Setall"
   pt-BR: "Onde as pessoas podem mencionar a Setall"
   de: "Wo alle Setall erwähnen können"
 

@@ -24,7 +24,7 @@ You do not need to set anything up. In a channel that only your team can read, a
 - **Ask a follow-up.** After a task, Setall may offer up to three buttons. In a verified internal channel, each member can ask each question once. The thread shows who asked and the button text. Setall answers with that person's access. The buttons stay until the original requester writes again, sets the schedule on that card or seven days pass. Only the requester can set a schedule or use buttons in direct messages. Approval cards keep their own rules. Admins can turn suggestions off in Members → Settings.
 - **Open a card that is in your DM.** Follow the link in the note that Setall leaves in the thread where you asked. Other people see neither the note nor the card.
 - **Post in a channel with people from outside.** Ask in an internal channel: “Post this summary in #partner-launch.” The card with the text appears in the same thread, and only you can approve it. **View all** shows the rest of a long text. Setall then replies there with a link to the post.
-- **See what a button did.** One line replaces the draft in your DM: posted, with a link, or discarded. If Setall could not post, it tells you why and the draft stays. Fix the cause, for example invite @Waka to the channel, and press the button again.
+- **See what a button did.** One line replaces the draft in your DM: posted, with a link, or discarded. If Setall could not post, it tells you why and the draft stays. Fix the cause, for example invite @Setall to the channel, and press the button again.
 - **Continue while Setall waits for a colleague.** If you mention Setall in a thread where someone else still has to finish a step, Setall says who. If it cannot wait, mention Setall in a new thread.
 - **Stop or mute.** If there is no reply to stop, or Setall does not follow the thread, `!stop` and `!mute` tell you so. Automations and goals keep running. Pause them on their own pages.
 - **Find out why an automation did not post.** If an [automation](scheduled-tasks.md) cannot run or post in its Slack channel, its creator gets a DM with the reason and a link to the run. To get the results in that DM from now on, reply as the message suggests. If a draft did not reach the DM, **Send again** on the run sends a new one. Its attachments are not saved, so run the automation again if you need them.
@@ -40,5 +40,5 @@ You do not need to set anything up. In a channel that only your team can read, a
 
 ## Common misconceptions
 
-- "Setall ignored me." Look for a note in the thread that only you can see, and check your DM with Setall. In a thread that Setall does not follow, mention @Waka.
+- "Setall ignored me." Look for a note in the thread that only you can see, and check your DM with Setall. In a thread that Setall does not follow, mention @Setall.
 - "Setall posts the draft if I do nothing." No. Without your approval, it is never posted.

@@ -14,8 +14,8 @@ Use uma conversa do [Slack](channel-slack.md) com apenas membros verificados da 
 
 ## Como usar
 
-1. Anexe um relatório e peça “@Waka, transforme este relatório em um canvas”.
-2. Abra o link, selecione um parágrafo e comente “@Waka, encurte este trecho”. A Setall edita o parágrafo e responde na conversa com o novo texto.
+1. Anexe um relatório e peça “@Setall, transforme este relatório em um canvas”.
+2. Abra o link, selecione um parágrafo e comente “@Setall, encurte este trecho”. A Setall edita o parágrafo e responde na conversa com o novo texto.
 3. Para trabalhar em outro canvas, cole o link e peça um resumo, um novo título ou uma alteração. Cite texto suficiente para identificar um único parágrafo, título, item de lista ou célula de tabela.
 
 ## Limites

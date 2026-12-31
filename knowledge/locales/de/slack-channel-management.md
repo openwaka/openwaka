@@ -24,7 +24,7 @@ Beim Erstellen fügt Setall Sie und alle genannten Personen hinzu. Der Kanal ist
 
 1. Erstellen: „Erstelle einen Kanal namens launch-plan und lade Anna und Ben ein.“ Für einen privaten Kanal sagen Sie „privat“.
 2. Einladen: „Füge Clara zu #launch-plan hinzu.“ Ist Setall noch nicht in dem öffentlichen Kanal, tritt Setall zuerst bei.
-3. Beitreten: „Tritt #vertrieb bei.“ Bei öffentlichen Kanälen ersetzt das /invite @Waka. Außerhalb von Slack sagen Sie „Tritt unserem Slack-Kanal #vertrieb bei.“
+3. Beitreten: „Tritt #vertrieb bei.“ Bei öffentlichen Kanälen ersetzt das /invite @Setall. Außerhalb von Slack sagen Sie „Tritt unserem Slack-Kanal #vertrieb bei.“
 4. „Ändere das Thema von #vertrieb in Vertragsverlängerungen im Juni.“ Das Thema darf bis zu 250 Zeichen lang sein.
 5. „Entferne Clara aus #vertrieb.“ Clara bleibt im Workspace. Um Setall selbst zu entfernen, sagen Sie „Verlasse #vertrieb“. Setall antwortet dort dann nicht mehr.
 6. „Archiviere #launch-plan.“ Niemand kann dort posten, bis ein Slack-Admin den Kanal wiederherstellt. Bei 4 bis 6 tritt Setall öffentlichen Kanälen bei Bedarf zuerst bei. Erscheint eine Karte, prüfen Sie Kanal und Änderungen und geben Sie die Aktion frei oder lehnen Sie sie ab.
@@ -36,7 +36,7 @@ Bei gleichen Namen fragt Setall nach, wen Sie meinen. Eine @Erwähnung ist einde
 
 - Sie können bis zu 20 Vollmitglieder des Workspaces auf einmal einladen oder entfernen. Gäste, Bots und Personen aus anderen Unternehmen sind ausgeschlossen.
 - Um einen privaten Kanal zu verwalten, müssen Sie und Setall darin sein. Fragen Sie dort oder in einer Einzel-Direktnachricht an Setall. Neue Mitglieder können frühere Nachrichten lesen.
-- Einem privaten Kanal kann Setall nicht selbst beitreten. Jemand aus dem Kanal muss /invite @Waka verwenden.
+- Einem privaten Kanal kann Setall nicht selbst beitreten. Jemand aus dem Kanal muss /invite @Setall verwenden.
 - Mit anderen Unternehmen geteilte Kanäle und Gruppenchats können Sie nicht als Kanäle verwalten. Admins können Setall trotzdem über einen anderen Chat oder unter „Chat-Apps“ zu einem öffentlichen geteilten Kanal hinzufügen. Die Karte weist dann darauf hin, dass Personen außerhalb des Teams Setalls Beiträge sehen.
 - Admins können [Slack-Einstellungen](change-settings-in-chat.md) in jedem verifizierten internen Chat verwalten, auch in Gruppen-DMs. Gruppen sehen öffentliche Kanäle, den aktuellen Kanal und die Anzahl ausgelassener privater Kanäle. Nennen Sie einen anderen privaten Kanal, sehen alle im Chat seinen Namen auf der Karte.
 - Setall kann den allgemeinen Kanal nicht archivieren und keine Kanäle umbenennen oder löschen.

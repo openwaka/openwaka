@@ -14,7 +14,7 @@ Diagramme funktionieren in [Slack](channel-slack.md)-DMs und internen Kanälen, 
 
 ## Verwendung
 
-1. Schreiben Sie im Thread: „@Waka, zeig die Bestellungen dieses Monats nach Region als Balkendiagramm.“
+1. Schreiben Sie im Thread: „@Setall, zeig die Bestellungen dieses Monats nach Region als Balkendiagramm.“
 2. Für einen regelmäßigen Bericht: „Poste hier jeden Montag um 9 Uhr die Anmeldungen der letzten Woche als Liniendiagramm.“
 3. Um ein Diagramm zu ändern, bitten Sie um einen anderen Typ, andere Beschriftungen oder weniger Gruppen. Setall postet ein neues.
 

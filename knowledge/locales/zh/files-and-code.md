@@ -26,7 +26,7 @@ Setall 可以读取公开网页，并把做好的文件发回你的聊天。
 
 你可以在网页聊天、WhatsApp、Telegram、iMessage、[邮件](channel-email.md)、Slack 和 [Teams 私聊](channel-teams.md)中发送附件。在 Teams 内部频道或群聊中，随文件提及 @Setall，如果 Setall 提示需要副本，请使用上传卡片。在网页聊天里，点回形针按钮、把文件拖进输入框或直接粘贴即可附上图片或文件；Setall 会在你的私有文件里保留一份。在 WhatsApp 上，Setall 还能把附件保存到你的私有文件里，也能转写语音。iMessage 和邮件暂不支持保存。
 
-可以在 Slack 或 Teams 私聊里发语音，在已验证的内部群聊或频道里提及机器人（Slack 用 @Waka，Teams 用 @Setall），或者在关联后的 Telegram 或 iMessage 私聊里发。Setall 会一起看附带的文字，用你的语言打字回复。听不清时会请你重说或打字。
+可以在 Slack 或 Teams 私聊里发语音，在已验证的内部群聊或频道里提及 @Setall，或者在关联后的 Telegram 或 iMessage 私聊里发。Setall 会一起看附带的文字，用你的语言打字回复。听不清时会请你重说或打字。
 
 - 你在 Slack 录的语音片段和在 Telegram 直接录发的语音，跟打字提出的要求一样处理。
 - 在 Teams 和 iMessage 里，Setall 可能无法判断是谁说的。提问和查资料会照常回答，发送、修改、删除或花钱前会先向你确认。原有审批仍然需要。

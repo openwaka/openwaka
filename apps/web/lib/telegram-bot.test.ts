@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { telegramBotUsername, telegramWebhookSecret, validTelegramWebhook } from "./telegram-bot";
+import { ensureTelegramWebhook, sendTelegramText, telegramBotUsername, telegramWebhookSecret, validTelegramWebhook } from "./telegram-bot";
 
 const env = { NODE_ENV: "test" as const, TELEGRAM_BOT_TOKEN: "123:fake", BETTER_AUTH_SECRET: "local-test-secret" };
 
@@ -42,7 +42,7 @@ test("telegramBotUsername caches per token, refreshes on rotation, and retries a
     calls += 1;
     const url = String(input);
     if (url === "https://api.telegram.org/bot999:fail-then-ok/getMe") {
-      return calls === 1 ? Response.json({ ok: false }, { status: 500 }) : Response.json({ ok: true, result: { username: "recovered_bot" } });
+      return calls === 1 ? Response.json({ ok: false }, { status: 403 }) : Response.json({ ok: true, result: { username: "recovered_bot" } });
     }
     if (url === "https://api.telegram.org/bot999:token-a/getMe") {
       return Response.json({ ok: true, result: { username: "bot_alpha" } });
@@ -68,3 +68,31 @@ test("telegramBotUsername caches per token, refreshes on rotation, and retries a
   assert.equal(await telegramBotUsername(), "bot_beta");
   assert.equal(calls, 4);
 });
+
+for (const failure of ["network", 429, 503, 403] as const) {
+  test(`Telegram setup handles ${failure} without retrying direct sends`, async t => {
+    const saved = { ...process.env };
+    t.after(() => { process.env = saved; });
+    Object.assign(process.env, env, { TELEGRAM_BOT_TOKEN: "123:" + failure, BETTER_AUTH_URL: "https://waka.example" });
+    const calls: string[] = [];
+    t.mock.method(globalThis, "fetch", async (input: string) => {
+      const method = input.split("/").at(-1)!;
+      const first = !calls.includes(method);
+      calls.push(method);
+      if (first) {
+        if (failure === "network") throw new Error(input);
+        return Response.json({ ok: false }, { status: failure, headers: { "retry-after": "0" } });
+      }
+      return Response.json({ ok: true, result: method === "getMe" ? { username: "TeamBot" } : true });
+    });
+    if (failure === 403) {
+      await assert.rejects(ensureTelegramWebhook(), { message: "Telegram getMe failed" });
+      assert.deepEqual(calls, ["getMe"]);
+    } else {
+      assert.equal(await ensureTelegramWebhook(), "TeamBot");
+      assert.deepEqual(calls, ["getMe", "getMe", "setWebhook", "setWebhook"]);
+    }
+    await assert.rejects(sendTelegramText("1", "hello"), { message: "Telegram sendMessage failed" });
+    assert.equal(calls.filter(method => method === "sendMessage").length, 1);
+  });
+}

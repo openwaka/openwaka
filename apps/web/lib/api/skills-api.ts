@@ -83,7 +83,7 @@ export async function listSkillsForOrg(actor: OrgActor, blobs: BlobStore): Promi
 }
 
 /** Recent successful team loads only. Missing counters do not make the list unavailable. */
-export async function recentlyReadSkills(actor: OrgActor, blobs: BlobStore, skills: SkillEntry[]) {
+export async function recentlyReadSkills(actor: OrgActor, blobs: BlobStore, skills: Pick<SkillEntry, "name">[]) {
   if (!isOrgAdminRole(actor.role)) return [];
   const objects = blobs.objects();
   const reads: { name: string; at: number; count: number }[] = [];

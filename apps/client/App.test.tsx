@@ -68,7 +68,7 @@ const member = (name: string, role = "member") => ({ id: name, role, user: { nam
 
 /** A team of three without any chat app or tool. Each test sets up what it is about. */
 const TEAM = {
-  [`GET ${SERVER}/api/me/context?user`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+  [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
   [`GET ${ORG}/jobs`]: { body: { mine: [], team: [] } },
   [`GET ${ORG}/members`]: { body: { members: [member("Ann Lee", "admin"), member("Ben"), member("Cem")] } },
   [`GET ${ORG}/channels/slack`]: { body: slack({ configured: false }) },
@@ -102,17 +102,52 @@ async function openChat(network: object) {
 
 const hello = () => waka([assistant("hello", "Hi, I'm Waka.")]);
 
-/** Opens what the account panel leads to. */
-async function openPlace(name: string, network: object) {
+/** A wide window, as a computer's, has the sidebar in place of a phone's home page. */
+const wide = (app: App) => app.count("id:sidebar") > 0;
+
+/** Waits until the list says this about a conversation. A row of the sidebar says it to a screen reader, and shows a dot at most. */
+const rowSays = (app: App, id: string, text: string, options?: { timeout: number }) =>
+  app.waitUntil(() => wide(app) ? Boolean(app.accessibility(`id:job-${id}`)?.name?.includes(text)) : app.count(`id:job-${id} >> text:${text}`) > 0, options);
+
+/** Gives Waka a job of its own: in a wide window with the first message of a new chat, and on a phone in the panel behind New job. */
+async function giveJob(app: App, words: string) {
+  if (wide(app)) {
+    await app.press("id:new-chat");
+    await app.waitFor("id:job");
+    await app.type("id:composer", words);
+    return send(app);
+  }
+  await app.press("role:button[New job]");
+  await app.type("id:new-job", words);
+  await app.press("role:button[Give Waka a job]");
+  // The panel covers the conversation until it has slid away.
+  await app.waitFor("text:Morning update", { state: "gone" });
+}
+
+/** Opens the invitations, which a wide window has with the members of the team. */
+async function openInvitations(app: App) {
+  if (!wide(app)) return app.press("text:Invite your team");
+  await app.press("id:team-pill");
+  await app.press("role:menuitem[Members and invitations]");
+  await app.waitFor("id:team");
+  await app.press("role:button[Invite]");
+}
+
+/** Opens a page of the sidebar, or what the account panel of a phone leads to. */
+async function openPlace(place: "apps" | "tools", name: string, network: object) {
   const app = await openHome({ ...hello().network, ...network });
+  if (wide(app)) {
+    await app.press(`id:nav-${place}`);
+    return app;
+  }
   await app.press("role:button[Your account]");
   await app.press(`text:${name}`);
   // The panel covers the page that it opened until it has slid away.
   await app.waitFor("text:Sign out", { state: "gone" });
   return app;
 }
-const openChatApps = (network: object) => openPlace("Chat apps", network);
-const openTools = (network: object) => openPlace("Your tools", network);
+const openChatApps = (network: object) => openPlace("apps", "Chat apps", network);
+const openTools = (network: object) => openPlace("tools", "Your tools", network);
 
 /**
  * Presses Send. nsh measures a button and then taps that place. A phone's keyboard can rise in between, above all the first time, and take
@@ -152,6 +187,16 @@ async function attach(app: App) {
 function answer(app: App, label: string) {
   // nsh waits for a promise here. Its types say so from 0.11 on.
   app.onDialog((() => new Promise((done) => setTimeout(() => done(label), 3000))) as unknown as () => string);
+}
+
+/** Presses what asks first, and answers the question: a computer has it in a dialog of the app. */
+async function pressAndAnswer(app: App, target: string, label: string) {
+  if (!wide(app)) {
+    answer(app, label);
+    return app.press(target);
+  }
+  await app.press(target);
+  await app.press(`role:alertdialog >> role:button[${label}]`);
 }
 
 test("streams a reply and keeps the stored one", async () => {
@@ -243,7 +288,7 @@ test("shows the files of both sides, and reads pictures with the app's own sessi
   };
   const app = await openChat({
     ...server.network,
-    [`GET ${SERVER}/api/me/context?user`]: { body: { ...TEAM[`GET ${SERVER}/api/me/context?user`].body, user: { name: "Ann Lee", image: face } } },
+    [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { ...TEAM[`GET ${SERVER}/api/me/context?user&goals&activity`].body, user: { name: "Ann Lee", image: face } } },
     [`GET ${SERVER}${upload("shelf.png").url}`]: read,
     [`GET ${SERVER}${face}`]: read,
   });
@@ -556,7 +601,7 @@ test("goes on with a job in a conversation of its own, which also holds what its
     [`GET ${ORG}/jobs`]: () => jobs([{ ...stock, state: opened ? "idle" : "ready" }]),
     [`GET ${ORG}/jobs/stock`]: { body: { ...stock, results: [{ id: "run", at: "2026-12-20T08:00:00Z", status: "success", text: "Nothing runs out today.", files: [] }] } satisfies JobDetail },
   });
-  await app.waitFor("text:Ready for you to check");
+  await rowSays(app, "stock", "Ready for you to check");
   await app.press("id:job-stock");
   await app.waitFor("text:I look every evening.");
   await app.waitFor("text:Nothing runs out today.");
@@ -567,7 +612,7 @@ test("goes on with a job in a conversation of its own, which also holds what its
   expect(server.history.length).toBe(1);
   // The home page knows at once that the member has read it.
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
-  await app.waitFor("id:job-stock >> text:Weekdays at 18:00", { timeout: 2000 });
+  await rowSays(app, "stock", "Weekdays at 18:00", { timeout: 2000 });
 });
 
 test("says why a job brought no result, and sends one that was kept once more", async () => {
@@ -591,8 +636,12 @@ test("says why a job brought no result, and sends one that was kept once more", 
   answer(app, "Close");
   await app.press("role:button[Send again]");
   await app.waitFor("id:run >> text:The result didn't get to Slack.");
-  await app.waitUntil(() => app.dialogs().length > 0);
-  expect(app.dialogs().map(({ title }) => title)).toEqual(["Not sent"]);
+  // A computer says it in passing.
+  if (wide(app)) await app.waitFor("text:Not sent");
+  else {
+    await app.waitUntil(() => app.dialogs().length > 0);
+    expect(app.dialogs().map(({ title }) => title)).toEqual(["Not sent"]);
+  }
   await app.wait(4000);
   await app.press("role:button[Send again]");
   await app.waitFor("id:run", { state: "gone" });
@@ -607,11 +656,14 @@ test("makes a job of what the member asks for", async () => {
     [`GET ${ORG}/jobs`]: () => jobs([...Object.keys(server.jobs).map((id) => job(id, "Compare Prices", { reply: "Fernhill is cheaper." })), job("stock", "Stock check")]),
     [`GET ${ORG}/automation-templates`]: { body: { items: [{ id: "digest", title: "Channel digest", summary: "", suggestedCadence: "Weekdays", setupPrompt: "", recommendedTools: [] }] } satisfies TemplateList, delay: 3000 },
   });
-  await app.press("role:button[New job]");
-  await app.type("id:new-job", "Compare Prices");
-  await app.waitFor("text:Channel digest");
-  // The suggestions that came meanwhile leave the words alone.
-  await app.press("role:button[Give Waka a job]");
+  if (wide(app)) await giveJob(app, "Compare Prices");
+  else {
+    await app.press("role:button[New job]");
+    await app.type("id:new-job", "Compare Prices");
+    await app.waitFor("text:Channel digest");
+    // The suggestions that came meanwhile leave the words alone.
+    await app.press("role:button[Give Waka a job]");
+  }
   await app.waitFor("id:bar >> text:Compare Prices");
   await app.waitFor("text:Fernhill is cheaper.");
   // The first message makes the job on the server, under an ID that nobody can guess.
@@ -620,8 +672,8 @@ test("makes a job of what the member asks for", async () => {
   expect(server.history.length).toBe(1);
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
   // The row says how Waka's last answer began, and that a job without one is done.
-  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Fernhill is cheaper.`, { timeout: 2000 });
-  await app.waitFor("id:job-stock >> text:Done");
+  await rowSays(app, Object.keys(server.jobs)[0]!, "Fernhill is cheaper.", { timeout: 2000 });
+  await rowSays(app, "stock", "Done");
 });
 
 /** Goes back to the home page, which a wide window shows all the time. */
@@ -630,20 +682,37 @@ const goHome = async (app: App) => {
   await app.waitFor("id:ask");
 };
 
-test("takes a job in the field at the bottom of the home page", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { "Compare Prices": ["Fernhill is cheaper."] });
-  const app = await openHome({ ...server.network, [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Compare Prices", { reply: "Fernhill is cheaper." }))) });
-  expect(app.enabled("id:home >> role:button[Give Waka a job]")).toBe(false);
-  await app.type("id:give-job", "Compare Prices");
-  await app.press("id:home >> role:button[Give Waka a job]");
-  await app.waitFor("id:bar >> text:Compare Prices");
+test("makes no job before its first message, and keeps two of them apart", async () => {
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { "Compare Prices": ["Fernhill is cheaper."], "Write to Mia": ["Mia has the email."] });
+  const titles = ["Compare Prices", "Write to Mia"];
+  const app = await openHome({ ...server.network, [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id, index) => job(id, titles[index]!)).reverse()) });
+  if (wide(app)) {
+    await app.press("id:new-chat");
+    await app.waitFor("id:job");
+  } else {
+    await app.press("role:button[New job]");
+    await app.waitFor("id:new-job");
+    expect(app.enabled("role:button[Give Waka a job]")).toBe(false);
+    await app.press("role:button[Close]");
+    await app.waitFor("id:new-job", { state: "gone" });
+  }
+  expect([server.sent, app.count("text:Compare Prices")]).toEqual([[], 0]);
+  await giveJob(app, "Compare Prices");
   await app.waitFor("text:Fernhill is cheaper.");
-  // It is a job of its own, and nothing of it is said in the member's own chat.
-  expect(server.metadata).toEqual([{ job: {} }]);
-  expect(server.history.length).toBe(1);
   await goHome(app);
-  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Fernhill is cheaper.`, { timeout: 2000 });
-  expect(app.value("id:give-job")).toBe("");
+  await giveJob(app, "Write to Mia");
+  await app.waitFor("text:Mia has the email.");
+  expect(app.count("text:Fernhill is cheaper.")).toBe(0);
+  // Nothing of them is said in the member's own chat.
+  expect([server.metadata, server.history.length]).toEqual([[{ job: {} }, { job: {} }], 1]);
+  const [first, second] = Object.keys(server.jobs);
+  await goHome(app);
+  await app.waitFor(`id:job-${second}`);
+  // The latest comes first.
+  expect(app.layout(`id:job-${second}`)!.y).toBeLessThan(app.layout(`id:job-${first}`)!.y);
+  await app.press(`id:job-${first}`);
+  await app.waitFor("text:Fernhill is cheaper.");
+  expect(app.count("text:Mia has the email.")).toBe(0);
 });
 
 test("shows which job waits for the member's yes when they come back, and does nothing before that", async () => {
@@ -657,18 +726,17 @@ test("shows which job waits for the member's yes when they come back, and does n
     ...server.network,
     [`GET ${ORG}/jobs`]: () => jobs([...Object.keys(server.jobs).map((id) => job(id, "Remind Mia", { state })), stock]),
   });
-  await app.type("id:give-job", "Remind Mia");
-  await app.press("id:home >> role:button[Give Waka a job]");
+  await giveJob(app, "Remind Mia");
   await app.waitFor("text:I'll write to Mia.");
   // The member leaves while Waka works.
   const [id] = Object.keys(server.jobs);
   await goHome(app);
   if (app.count("id:job")) await app.press("id:ask");
   await app.waitFor("id:job", { state: "gone" });
-  await app.waitFor(`id:job-${id} >> text:Working on it`, { timeout: 25_000 });
+  await rowSays(app, id!, "Working on it", { timeout: 25_000 });
   state = "asks";
-  await app.waitFor(`id:job-${id} >> text:Needs your answer`, { timeout: 25_000 });
-  expect(app.count("text:Needs your answer")).toBe(1);
+  await rowSays(app, id!, "Needs your answer", { timeout: 25_000 });
+  expect(app.count("text:Needs your answer")).toBe(wide(app) ? 0 : 1);
   expect(server.sent).toEqual(["Remind Mia"]);
 
   await app.press(`id:job-${id}`);
@@ -679,7 +747,7 @@ test("shows which job waits for the member's yes when they come back, and does n
   state = "idle";
   expect(server.sent).toEqual(["Remind Mia", approve]);
   await goHome(app);
-  await app.waitFor("text:Needs your answer", { state: "gone", timeout: 25_000 });
+  await rowSays(app, id!, "Done", { timeout: 25_000 });
 }, 90_000);
 
 test("changes the days of a job, pauses it, and says when the server refuses", async () => {
@@ -731,18 +799,16 @@ test("a member pauses a teammate's job after a question, because only others can
   await app.press("id:bar");
   await app.waitFor("text:Everyone in Green Foods");
   expect(app.count("text:Delete job")).toBe(0);
-  answer(app, "Cancel");
-  await app.press("text:Pause");
+  await pressAndAnswer(app, "text:Pause", "Cancel");
   await app.wait(4000);
   expect(asked).toEqual([]);
-  answer(app, "Pause");
-  await app.press("text:Pause");
+  await pressAndAnswer(app, "text:Pause", "Pause");
   await app.waitFor("text:Pause", { state: "gone", timeout: 10_000 });
   expect(asked).toEqual([{ status: "paused" }]);
   expect(app.count("text:Turn on again")).toBe(0);
 }, 60_000);
 
-test("deletes a job with its task after asking, and offers one that needs no tool when none is left", async () => {
+test("deletes a job with its task after asking, and offers one that needs no tool on a phone's home page when none is left", async () => {
   let mine = [job("stock", "Stock check", { task: task() })];
   const server = hello();
   const app = await openHome({
@@ -753,10 +819,12 @@ test("deletes a job with its task after asking, and offers one that needs no too
   });
   await app.press("id:job-stock");
   await app.press("id:bar");
-  answer(app, "Delete job");
-  await app.press("text:Delete job");
-  await app.waitFor("text:Compare 2 competitors", { timeout: 10_000 });
-  expect(app.count("id:job")).toBe(0);
+  await pressAndAnswer(app, "text:Delete job", "Delete job");
+  await app.waitFor("id:job", { state: "gone", timeout: 10_000 });
+  await app.waitFor("id:job-stock", { state: "gone" });
+  // What is left is the member's own chat, or on a phone the home page.
+  if (wide(app)) return void await app.waitFor("id:chat");
+  await app.waitFor("text:Compare 2 competitors");
   await app.press("text:Compare 2 competitors");
   await app.waitFor("id:bar >> text:Compare 2 competitors");
   await app.waitFor("text:ok");
@@ -781,10 +849,13 @@ test("deletes what an admin said about a teammate's job before the job itself", 
     await app.waitFor("id:schedule");
     expect(app.count("text:12 blankets are left.")).toBe(said);
     await app.press("id:bar");
-    answer(app, option);
-    await app.press(`text:${option}`);
+    if (wide(app)) {
+      await app.press(`text:${option}`);
+      await app.waitUntil(() => app.texts().some((text) => text.includes(about)));
+      await app.press(`role:alertdialog >> role:button[${option}]`);
+    } else await pressAndAnswer(app, `text:${option}`, option);
     await app.waitFor("id:job", { state: "gone", timeout: 10_000 });
-    expect(app.dialogs().at(-1)?.message).toContain(about);
+    if (!wide(app)) expect(app.dialogs().at(-1)?.message).toContain(about);
   }
   await app.waitFor("id:job-stock", { state: "gone" });
 }, 60_000);
@@ -874,7 +945,7 @@ test("keeps the reports in the app when Slack takes none", async () => {
   await app.waitFor("text:Waka didn't find you in this Slack. Use the same email address in both.");
   await app.press("role:button[Get it in this app]");
   await app.waitFor("id:ask");
-  await app.waitFor("text:Every Monday at 08:30");
+  await rowSays(app, Object.keys(server.jobs)[0]!, "Every Monday at 08:30");
   const [first, second] = server.asked;
   // The app draws a report itself, so it asks for the same one again.
   expect(second).toEqual({ ...first, platform: "web", instruction: server.sent[0], firstResult: undefined });
@@ -941,21 +1012,24 @@ test("offers a new member without tools or colleagues something to try, and what
   // On a small phone the card, which loads by itself, moves the list below it out of sight. The member scrolls to it: a press
   // that has to scroll first can land on the card on Android.
   await app.waitFor("id:setup >> text:Invite your team");
-  if (app.layout("text:Compare 2 competitors")!.clipped) await app.scroll("id:home", 300);
-  await app.press("text:Compare 2 competitors");
-  await app.waitFor("id:job");
-  await app.waitFor("text:What do you sell?");
-  expect(server.metadata.filter((one) => (one as { job?: object } | undefined)?.job)).toEqual([{ job: { title: "Compare 2 competitors", quiet: true } }]);
-  await goHome(app);
-  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]}`);
+  if (!wide(app)) {
+    if (app.layout("text:Compare 2 competitors")!.clipped) await app.scroll("id:home", 300);
+    await app.press("text:Compare 2 competitors");
+    await app.waitFor("id:job");
+    await app.waitFor("text:What do you sell?");
+    expect(server.metadata.filter((one) => (one as { job?: object } | undefined)?.job)).toEqual([{ job: { title: "Compare 2 competitors", quiet: true } }]);
+    await goHome(app);
+    await app.waitFor(`id:job-${Object.keys(server.jobs)[0]}`);
+  }
 
   // The invitations stay on the home page, also for those who close the card about them.
   await app.waitFor("id:setup >> text:Invite your team");
   await app.press("id:setup >> role:button[Close]");
   await app.waitFor("id:setup", { state: "gone" });
-  await app.press("text:Invite your team");
+  await openInvitations(app);
   await app.press("role:button[Invite all 2 people]");
-  await app.waitFor("text:Sent to 2 people");
+  // A wide window goes back to the members, and a phone to its home page.
+  await app.waitUntil(() => app.texts().some((text) => text.startsWith(wide(app) ? "Invited, not here yet" : "Sent to 2 people")));
 }, 60_000);
 
 test("keeps the way to the invitations on the home page for whoever skipped them after the first update", async () => {
@@ -971,7 +1045,7 @@ test("keeps the way to the invitations on the home page for whoever skipped them
   await app.press("role:button[Skip, invite later]");
   await app.waitFor("id:ask");
   await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Competitor prices`);
-  await app.press("text:Invite your team");
+  await openInvitations(app);
   await app.waitFor("role:button[Invite 1 person]");
 }, 60_000);
 
@@ -993,7 +1067,7 @@ test("invites whom the admin chooses, and reminds once those who have not come",
       return { body: { sent: ids.filter((id) => !failed.includes(id)), failed } };
     },
   });
-  await app.press("text:Invite your team");
+  await openInvitations(app);
   await app.press("role:button[See it]");
   await app.waitFor("text:Hi Person, I'm Waka.");
   await app.press("role:button[Close]");
@@ -1013,13 +1087,22 @@ test("invites whom the admin chooses, and reminds once those who have not come",
   await app.waitFor("text:Couldn't reach 1 person. Try again.");
   // Those who got it are not chosen any more.
   await app.press("role:button[Invite 1 person]");
-  await app.waitFor("text:Sent to 3 people");
-  await app.press("id:team-pill");
+  // A wide window goes back to the members, and a phone to its home page.
+  if (!wide(app)) {
+    await app.waitFor("text:Sent to 3 people");
+    await app.press("id:team-pill");
+  }
   await app.press("role:button[Remind]");
   await app.waitFor("text:Reminded");
   expect(app.count("role:button[Remind]")).toBe(0);
   expect(asked.map((ids) => [...ids].sort())).toEqual([["U0", "U4", "U5"], ["U4"], ["U0", "U4", "U5"]]);
 });
+
+/** Leaves the settings of a wide window for the member's own chat. */
+const backToChat = async (app: App) => {
+  await app.press("role:button[Back to Waka]");
+  await app.waitFor("id:ask");
+};
 
 test("says what the team still has to do and what a teammate brings it, until all of that is done", async () => {
   let tools = false, joined = false;
@@ -1039,35 +1122,41 @@ test("says what the team still has to do and what a teammate brings it, until al
       { stage: "team", credits: 2500, unlockedAt: joined ? "2026-12-20T08:00:00Z" : null },
     ] } satisfies SetupState }),
   });
-  await app.waitFor("id:setup >> text:Waka can't help your team yet");
-  await app.waitFor("id:setup >> text:When the first teammate joins, your team gets 2,500 free credits.");
+  // In a wide window Waka itself says it at the end of the chat, and the credits stand beside the step that brings them.
+  const [first, bonus, added] = wide(app)
+    ? ["I can't help your team yet. I need tools to work with and people to help.", "+2,500 credits", "2,500 credits added"]
+    : ["Waka can't help your team yet", "When the first teammate joins, your team gets 2,500 free credits.", "2,500 free credits added."];
+  await app.waitFor(`id:setup >> text:${first}`);
+  await app.waitFor(`id:setup >> text:${bonus}`);
   // The invitations are in one place.
   expect(app.count("text:Invite your team")).toBe(1);
 
   tools = true;
-  await app.press("text:Connect a tool");
+  await app.press(wide(app) ? "id:setup >> role:button[Connect a tool]" : "text:Connect a tool");
   await app.waitFor("id:tools");
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
+  else await app.press("id:ask");
   await app.waitFor("id:setup >> text:2 people don't have Waka yet");
-  await app.press("text:Invite your team");
+  await app.press(wide(app) ? "id:setup >> role:button[Invite your team]" : "text:Invite your team");
   await app.press("role:button[Invite all 2 people]");
   await app.waitFor("id:setup >> text:Waka is ready for your whole team");
-  await app.waitFor("id:setup >> text:When the first teammate joins, your team gets 2,500 free credits.");
+  if (!wide(app)) await app.waitFor(`id:setup >> text:${bonus}`);
 
   joined = true;
   await app.press("id:team-pill");
+  if (wide(app)) await app.press("role:menuitem[Members and invitations]");
   await app.waitFor("id:team");
   if (app.count("role:button[Home]")) await app.press("role:button[Home]");
-  else await app.press("id:ask");
-  await app.waitFor("id:setup >> text:2,500 free credits added.");
-  expect(app.count("text:When the first teammate joins, your team gets 2,500 free credits.")).toBe(0);
+  else await backToChat(app);
+  await app.waitFor(`id:setup >> text:${added}`);
+  expect(app.count(`text:${bonus}`)).toBe(0);
 });
 
 test("moves to another team and starts over with its jobs", async () => {
   let team = "org";
   const app = await openHome({
     ...hello().network,
-    [`GET ${SERVER}/api/me/context?user`]: () => ({ body: { orgId: team, organizations: [{ id: "org", name: "Green Foods", role: "admin" }, { id: "other", name: "Blue Drinks", role: "member" }] } satisfies MemberContext }),
+    [`GET ${SERVER}/api/me/context?user&goals&activity`]: () => ({ body: { orgId: team, organizations: [{ id: "org", name: "Green Foods", role: "admin" }, { id: "other", name: "Blue Drinks", role: "member" }] } satisfies MemberContext }),
     [`GET ${ORG}/jobs`]: jobs([job("stock", "Stock check")]),
     [`GET ${SERVER}/api/orgs/other/jobs`]: jobs([job("bottles", "Count the bottles")]),
     [`POST ${SERVER}/api/auth/organization/set-active`]: (request: Request) => { team = bodyOf(request).organizationId as string; return { body: {} }; },
@@ -1323,8 +1412,9 @@ test("deletes the account with the code from the email, and not with a wrong one
       return body.code === "123456" ? { body: {} } : { status: 400, body: { error: "invalid_or_expired_code" } };
     },
   });
-  await app.press("role:button[Your account]");
-  await app.press("text:Delete account");
+  await app.press(wide(app) ? "role:button[Settings]" : "role:button[Your account]");
+  if (wide(app)) await app.press("id:settings-account");
+  await app.press(wide(app) ? "role:button[Delete account]" : "text:Delete account");
   await app.waitFor("text:These teams go with it: Green Foods");
   await app.press("role:button[Email me a code]");
   await app.type("label:Code from your email", "000000");

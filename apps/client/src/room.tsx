@@ -198,10 +198,12 @@ const BAR = 47;
 const barSpace = () => topSpace() + BAR + 14;
 
 /** How wide the sidebar of a desktop window is. */
-export const SIDEBAR = 288;
+export const SIDEBAR = 248;
 
-/** How far a conversation keeps from the sides, and at least `least`. Its bar, messages and composer share one column, whose lines are still easy to read. */
-const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? SIDEBAR : 0) - 680) / 2);
+/** How wide a conversation gets: its bar, messages and composer share one column, whose lines are still easy to read. */
+const COLUMN = 680;
+/** How far that column keeps from the sides, and at least `least`. */
+const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? SIDEBAR : 0) - COLUMN) / 2);
 
 /** News of the conversation: a hop when it needs the person, a nod otherwise. */
 const HOP: MotionSpec = {

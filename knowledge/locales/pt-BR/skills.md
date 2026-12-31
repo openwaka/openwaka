@@ -47,7 +47,7 @@ A Setall escolhe a habilidade. Você também pode começar com “/xlsx limpe es
 
 Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
 
-Se a equipe tem acesso à prévia de plugins, o admin pode selecionar uma habilidade antes da instalação para ler as instruções. Use **Ver o arquivo SKILL.md completo** para ler o original. Ao fechar, a seleção é mantida. A leitura não instala nem executa a habilidade. Entre nos serviços logo após instalar ou mais tarde na página do plugin.
+Se a equipe tem acesso à prévia de plugins, o admin pode selecionar uma habilidade antes da instalação para ler as instruções. Use **Ver o arquivo SKILL.md completo** para ler o original. Ao fechar, a seleção é mantida. A leitura não instala nem executa a habilidade. Entre nos serviços logo após instalar ou mais tarde na página do plugin. Os plugins instalados mostram as contas indicadas pelas habilidades. Os exemplos abrem rascunhos em outra aba, sem enviar mensagens.
 
 Você também pode ensinar a Setall com uma gravação de tela. No chat na web, em uma DM do Slack ou em uma conversa de canal que mencione a Setall, anexe um vídeo seu fazendo o trabalho e escreva “Aprenda como eu faço isto e salve como habilidade”. A Setall escreve um rascunho da habilidade para você conferir. Ele fica nos seus arquivos privados. Para que apareça na página Habilidades para todos, peça à Setall para [enviá-lo](skill-submissions.md) aos admins. Se você só disser que faz isso toda semana, ela pode oferecer uma automação. Antes de gravar, esconda senhas e dados pessoais: a Setall vê tudo o que aparece na tela.
 

@@ -253,6 +253,28 @@ describe("installing from the plugin list", () => {
     assert.deepEqual(await stored(), []);
   });
 
+  it("matches declarations, not mentions, without opening archives or exposing admin details", async t => {
+    const tree = files("Use Gmail.");
+    tree["skills/plan/SKILL.md"] = tree["skills/plan/SKILL.md"]!.replace("---\n\nUse", "metadata:\n  waka-connectors: shopify shopify https://example.org\n---\n\nUse");
+    tree["skills/gmail/SKILL.md"] = "---\nname: gmail\ndescription: Use Gmail.\n---\n\nRead mail.";
+    const source = github(t, { [reviewed]: tree });
+    const plugin = await installed();
+    source.calls.length = 0;
+    as(member);
+    const forApp = (service: string, id?: string) => catalogRoute(new Request("http://localhost/api?skillsFor=" + service), ctx(id));
+    const [row] = await listing();
+    assert.deepEqual(row.skills.find((s: { name: string }) => s.name === "plan").connectors, ["shopify"]);
+    assert.equal(row.skills.find((s: { name: string }) => s.name === "gmail").connectors, undefined);
+    assert.deepEqual((await (await forApp("shopify")).json()).skills.filter((s: { plugin?: string }) => s.plugin), [{ name: "plan", plugin: plugin.id }]);
+    assert.deepEqual((await (await forApp("gmail")).json()).skills.filter((s: { plugin?: string }) => s.plugin), []);
+    assert.equal((await forApp("bad%2Fkey")).status, 400);
+    as(stranger);
+    assert.equal((await forApp("shopify")).status, 404);
+    as(offAdmin);
+    assert.equal((await forApp("shopify", offOrgId)).status, 404);
+    assert.deepEqual(source.calls, []);
+  });
+
   it("lets a member see the installed plugin but not preview, install or update it, and hides everything from other teams", async t => {
     const source = github(t, { [reviewed]: files("Read by us.") });
     const plugin = await installed();

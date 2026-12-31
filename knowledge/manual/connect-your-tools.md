@@ -27,14 +27,12 @@ Choose **Connect** on a [skill](skills.md). Admins can **Reconnect** expired soc
 
 Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 
-1. In Integrations, search or filter by category. Sort by popularity or name. Find your services under Connected. In preview teams these labels are **Plugins** and **Added**. Open a plugin to install it or ask an admin.
+1. Search Integrations by name or category. Sort by popularity or name. Connected lists your services. Preview teams see **Plugins** and **Added**. Admins install plugins. Members can email a request or **Copy link** without sending it.
+2. Choose **Add account**, pick private or team access and name the account.
+3. Approve access in the service window (use the link if blocked), paste an API key or enter the requested credentials.
+4. Ask Setall in web chat, for example “Check yesterday’s orders.” After connecting Gmail or Notion, pick an event to [watch for](event-triggers.md), edit the draft and send it. Chat may offer this once.
 
-2. Open the service and choose Add account. Pick who can use it (only you or the whole team) and name it.
-3. Choose a connection method:
-   - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.
-   - API key: paste a key from the service.
-   - Enter the credentials the service asks for.
-4. Ask Setall in web chat, for example “Check yesterday’s orders in our shop.” After you add an account for an app such as Gmail or Notion, the page suggests events Setall can [watch for](event-triggers.md). Choose one to edit and send in web chat. In chat, Setall may offer this once.
+In preview, app pages list skills that name the app. You can choose an account when you use a skill. Example questions open in a new tab. Edit and send them yourself.
 
 If the service rejects your credentials and explains why, only you see the reason.
 

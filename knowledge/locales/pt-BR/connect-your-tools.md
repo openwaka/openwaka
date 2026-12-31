@@ -25,6 +25,8 @@ O diretório público de Integrações também abre um rascunho no chat web apó
 
 Na prévia, a equipe vê **Plugins** em vez de **Integrações**. **Adicionados** mostra os plugins instalados, as contas disponíveis para você e as conexões que precisam de atenção. Em **Mais plugins**, abra um cartão para ver ferramentas e habilidades. Um administrador pode instalar. Os outros membros podem pedir a instalação. Busque pelo nome ou serviço e limpe a busca para ver tudo de novo.
 
+Você pode enviar um pedido de instalação por e-mail ou copiar o link do plugin sem enviar nada. A página do app mostra as habilidades que indicam esse app, sem definir uma conta específica. Cada exemplo abre um rascunho em outra aba para você editar e enviar.
+
 1. Em Integrações no console, busque por nome ou filtre por categoria. Populares mostra primeiro os serviços mais usados; também dá para ordenar por nome. Role a página para ver mais. Serviços em uso ficam em Conectados.
 2. Abra o serviço, escolha Adicionar conta, dê um nome e escolha acesso privado ou para a equipe.
 3. Autorize na janela do serviço, que fecha ao concluir. Se bloqueada, use o link exibido. Conforme o serviço, também pode colar a chave de API ou preencher as credenciais.

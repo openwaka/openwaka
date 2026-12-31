@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { localePrefix } from "@/i18n/routing";
 import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ConnectorAccessForm, SharedWithYou, teammateName } from "./connector-access";
+import { AppSkills, PluginExamples } from "./plugin-examples";
+import { useWorkbenchOrg } from "./workbench-state";
 import { ToolPolicyTable } from "./tool-policy-table";
 import { ConnectorOAuthSettings } from "@/components/connector-oauth-settings";
 import { EmptyState } from "@/components/empty-state";
@@ -131,6 +133,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
   const directory = useConnectorBreadcrumbs();
   const { organizationId } = useDemo();
   const { t } = useLocale();
+  const { pluginPreview } = useWorkbenchOrg();
   const { body, error, reload } = useServiceAccounts(service);
   const needsAdmin = body?.service.modes.includes("setup_required") && body.service.oauthSetup?.configurable && !body.canManage;
   const admin = useTeamAdmin(needsAdmin ? organizationId : null);
@@ -224,6 +227,18 @@ export function ConnectorServiceView({ service }: { service: string }) {
             modes={card.modes}
             onReconnect={(account) => setDialog({ mode: "reconnect", account })}
           />
+          {pluginPreview && organizationId && !error && <>
+            {connectable && !!body.accounts.length && !body.accounts.some(account => account.scope === "personal" && account.isOwner) &&
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed p-4 text-sm">
+                <p className="text-muted-foreground">{t("pluginPersonalNote")}</p>
+                <Button variant="outline" size="sm" onClick={() => setDialog({ mode: "add" })}>
+                  <Plus />{t("pluginAddPrivate")}
+                </Button>
+              </div>}
+            {body.accounts.some(account => account.status === "active") &&
+              <PluginExamples orgId={organizationId} service={service} watch={body.appEventsAvailable && !watchOffer} />}
+            <AppSkills orgId={organizationId} service={service} />
+          </>}
         </TabsContent>
         {body.canManage && body.oauthSettings ? <TabsContent value="settings">
           <ConnectorOAuthSettings organizationId={organizationId} key={service} service={service} settings={body.oauthSettings} onRefresh={reload} onSaved={(connect) => {

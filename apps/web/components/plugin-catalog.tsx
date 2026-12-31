@@ -21,12 +21,14 @@ import { PageLoadError } from "./page-header";
 import { PluginStatus, PluginUpdates, type PluginCheck } from "./plugin-updates";
 import { PluginServiceAction, type ServiceAdmin } from "./plugin-service-login";
 import { PageSkeleton } from "./connector-accounts";
+import { PluginExamples } from "./plugin-examples";
+import { SkillAccounts } from "./skill-accounts";
 import { SectionCount } from "./connector-shared";
 
 type PackageInfo = {
   name: string; displayName?: string; description?: string; author?: string; version?: string; icon?: string; license?: string;
   privacyPolicyUrl?: string; termsOfServiceUrl?: string;
-  skills: { name: string; description: string }[];
+  skills: { name: string; description: string; connectors?: string[] }[];
   connections: { name: string; domain: string; status?: PluginServiceStatus; teamName?: string; management?: ServiceAdmin }[];
 };
 type Limitations = ReturnType<typeof pluginLimitations>;
@@ -243,6 +245,18 @@ export function InstalledPlugins({ catalog }: { catalog: Catalog }) {
   </section>;
 }
 
+function InstalledContents({ item, orgId, manage }: { item: Item; orgId: string; manage?: Manage }) {
+  const available = item.enabled && !item.removing;
+  const providers = [...new Set(item.skills.flatMap(skill => skill.connectors ?? []))];
+  const active = item.connections.filter(connection => connection.status === "enabled");
+  return <div className="min-w-0 space-y-5">
+    <PluginContents item={item} manage={manage} />
+    {available && !!providers.length && <SkillAccounts plugin providers={providers} />}
+    {available && (item.skills.length > 0 || active.length > 0) &&
+      <PluginExamples orgId={orgId} service={active.find(c => c.domain === "mcp.shippo.com")?.domain} />}
+  </div>;
+}
+
 export function PluginDetail({ catalog, id, orgId, admin, back, onRemoved }: {
   catalog: Catalog; id: string; orgId: string; admin: boolean; back: () => void; onRemoved: (notice: RemovalNotice) => void;
 }) {
@@ -313,7 +327,7 @@ export function PluginDetail({ catalog, id, orgId, admin, back, onRemoved }: {
       </div>}
     </div>
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_15rem]">
-      <PluginContents item={item} manage={admin ? { orgId, installationId: item.id, reload: catalog.reload } : undefined} />
+      <InstalledContents item={item} orgId={orgId} manage={admin ? { orgId, installationId: item.id, reload: catalog.reload } : undefined} />
       <Source item={item}>
         {!admin && (item.update || item.newer) && <section className="space-y-2 border-t pt-3">
           <h3 className="font-semibold">{t("pluginUpdates")}</h3>

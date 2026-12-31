@@ -1,7 +1,8 @@
 "use client";
 
+import { goalEnded } from "@/components/goal-parts";
 import { useWorkbenchOrg } from "@/components/workbench-state";
-import type { GoalSummary, TeamGoals } from "@/lib/goals";
+import type { GoalDetail, GoalSummary, TeamGoals } from "@/lib/goals";
 import { orgResources, useOrgResource, type OrgResource } from "@/lib/org-data";
 
 export type GoalList = { goals: GoalSummary[]; slackUrl: string | null; webGoals: boolean };
@@ -11,6 +12,18 @@ export function useGoals(on = true) {
   const { orgId } = useWorkbenchOrg();
   return useOrgResource(on && orgId ? orgResources.goals(orgId) as OrgResource<unknown> as OrgResource<GoalList> : null, { revalidateOnFocus: true, refreshInterval: 60_000 });
 }
+
+/** The reply stream covers only the current send. Follow background checks while the goal is on screen. */
+export function goalRefreshInterval(goal: GoalDetail | undefined) {
+  if (goal && goalEnded(goal)) return 0;
+  // A Slack read can ask Slack to verify access.
+  return goal?.app === "slack" || goal?.state === "paused" ? 30_000 : 5_000;
+}
+
+export const WATCH_GOAL = {
+  revalidateOnFocus: true,
+  refreshInterval: (data?: Record<string, unknown>) => goalRefreshInterval(data?.goal as GoalDetail | undefined),
+};
 
 /** Each read asks Slack about every channel with a goal, so an open page reads these less often. */
 const FROM_SLACK = { revalidateOnFocus: true, refreshInterval: 5 * 60_000 };

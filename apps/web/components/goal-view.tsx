@@ -14,7 +14,7 @@ import { PageLoadError } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { GoalPaneSkeleton } from "@/components/workbench-loading";
-import { useGoals } from "@/hooks/use-goals";
+import { goalRefreshInterval, useGoals, WATCH_GOAL } from "@/hooks/use-goals";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -24,18 +24,6 @@ import { useLocale } from "@/lib/i18n";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 
 const GoalConversation = (chat: ChatParts) => <GoalPane chat={chat} />;
-
-/** The reply stream covers only the current send. Follow background checks while the page is visible. */
-function refreshInterval(goal: GoalDetail | undefined) {
-  if (goal && goalEnded(goal)) return 0;
-  // A Slack read can ask Slack to verify access.
-  return goal?.app === "slack" || goal?.state === "paused" ? 30_000 : 5_000;
-}
-
-const WATCH = {
-  revalidateOnFocus: true,
-  refreshInterval: (data?: Record<string, unknown>) => refreshInterval(data?.goal as GoalDetail | undefined),
-};
 
 /** The page of one goal, with its conversation. A goal from Slack has its conversation there, so others get the overview. */
 export function GoalView({ goalId }: { goalId: string }) {
@@ -151,7 +139,7 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
   onStartOver?: () => void; onHistory?: (history: { goalId?: string }, messages: number) => void;
 }) {
   const { t } = useLocale();
-  const { data, reload } = useOrgResource(goalId ? orgResources.goal(orgId, goalId) : null, WATCH);
+  const { data, reload } = useOrgResource(goalId ? orgResources.goal(orgId, goalId) : null, WATCH_GOAL);
   const goal = data?.goal as GoalDetail | undefined ?? null;
   const { reload: reloadList } = useGoals();
   const { busy, change } = useGoalChange(orgId, goalId, reload);
@@ -198,7 +186,7 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
     failed: (retry) => <GoalFrame title={goal?.title}><PageLoadError message={t("chatLoadError")} onRetry={retry} /></GoalFrame>,
     placeholder: (approval) => t(approval && !(goal && goalRests(goal)) ? "goalsChangePlaceholder" : "chatPlaceholder"),
     onHistory: heard,
-    historyInterval: goal ? refreshInterval(goal) : undefined,
+    historyInterval: goal ? goalRefreshInterval(goal) : undefined,
     onRefused: refused,
     guest,
     colleague,

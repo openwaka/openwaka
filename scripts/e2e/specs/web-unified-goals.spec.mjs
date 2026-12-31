@@ -1153,6 +1153,18 @@ test(
       t.assert.equal(goalPatches.length, 1, `Active double-click must send exactly 1 PATCH, saw ${goalPatches.length}`);
       t.assert.ok(goalPatches[0].url.endsWith(`/goals/${activeA}`));
       page.off("request", trackGoalPatch);
+
+      // A question answered elsewhere leaves the open dialog by itself, without a reload or a return to the page.
+      const waitingBoard = { log: [], doneWhen: "完成 B", plan: [{ step: "第一步", done: false }], waitingFor: "周几开会", waitingSince: new Date().toISOString() };
+      await t.query("UPDATE reminder SET board = $2 WHERE id = $1", [activeB, JSON.stringify(waitingBoard)]);
+      await page.goto(`${web.url}/goals`);
+      await page.locator(`button[data-goal-row-key="goal:${activeB}"]`).click();
+      const question = page.getByRole("dialog").getByText("等你回答：周几开会").first();
+      await question.waitFor({ timeout: 30_000 });
+      await t.query("UPDATE reminder SET board = $2 WHERE id = $1", [activeB, JSON.stringify({ ...waitingBoard, waitingFor: undefined, waitingSince: undefined })]);
+      await question.waitFor({ state: "detached", timeout: 15_000 });
+      await page.getByRole("dialog").getByText("双击验证目标 B").first().waitFor();
+
       t.assert.deepEqual(page.errors, [], "No console or 5xx errors in unified goals fixes verification");
     } finally {
       await web.stop();

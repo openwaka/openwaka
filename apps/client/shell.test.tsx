@@ -424,7 +424,7 @@ test("has the settings in place of the pages until the member goes back", async 
   await app.waitFor("id:account");
   await app.press("id:settings-billing");
   await app.waitUntil(() => app.openedUrls().at(-1) === `${SERVER}/billing?org=org`);
-  await app.press("role:button[Back to Setall]");
+  await app.press("role:button[Back to Waka]");
   await app.waitFor("id:nav-apps");
   // It leads to where they were, whichever settings they have looked at.
   await app.press("id:nav-apps");
@@ -432,7 +432,7 @@ test("has the settings in place of the pages until the member goes back", async 
   await app.keyboard.press("mod+,");
   await app.press("id:settings-account");
   await app.waitFor("id:account");
-  await app.press("role:button[Back to Setall]");
+  await app.press("role:button[Back to Waka]");
   await app.waitFor("id:chat-apps");
   expect(selected(app, "id:nav-apps")).toBe(true);
   await app.press("role:button[Your account]");
@@ -445,7 +445,7 @@ test("shows an admin how far the team has come, with the credits that the server
   const app = await start({ [`GET ${ORG}/setup`]: { body: setup } });
   await app.waitFor("id:setup-meter >> text:1/3");
   await app.waitFor("id:setup-meter >> text:2,500 credits to unlock");
-  await app.press("id:setup-meter >> text:Set up Setall");
+  await app.press("id:setup-meter >> text:Set up Waka");
   await app.waitFor("id:setup-page >> text:1,000 of 3,500 free credits unlocked");
   // Whoever leaves before the end keeps the way back.
   await app.press("id:setup-page >> role:button[Do this later]");
@@ -460,7 +460,7 @@ test("says beside each step which credits it brings, so that they make up those 
   const rewards = [{ stage: "signup", credits: 1000, unlockedAt: "2026-12-20T08:00:00Z" }, { stage: "slack", credits: 4000, unlockedAt: null }, { stage: "chat_app", credits: 500, unlockedAt: null }, { stage: "team", credits: 2500, unlockedAt: null }] satisfies SetupState["rewards"];
   let setup: SetupState = { tools: true, teammates: false, apps: ["slack", "telegram"], linked: [], rewards };
   const app = await start({ [`GET ${ORG}/setup`]: () => ({ body: setup }) });
-  await app.press("id:setup-meter >> text:Set up Setall");
+  await app.press("id:setup-meter >> text:Set up Waka");
   await app.waitFor("id:setup-page >> text:1,000 of 8,000 free credits unlocked");
   expect(app.texts().filter((text) => text.startsWith("+"))).toEqual(["+4,000 credits", "+2,500 credits", "+500 credits"]);
 

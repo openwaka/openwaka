@@ -35,7 +35,7 @@ export function AskPage(props: { room: Room; greets: boolean; tools: string[]; s
       <If
         when={dense()}
         else={
-          <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Setall" about={t("job.only_you")}>
+          <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
             <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${barItem()}`}>
               {/* What waits for the member needs the room for its words. */}
               <If when={room.mood() !== "needs"}><Logos of={props.tools.slice(0, 3)} size={20} /></If>

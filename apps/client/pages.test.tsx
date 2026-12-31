@@ -159,7 +159,7 @@ test("runs, pauses and ends a task, and says when the server refuses", async () 
   await app.wait(300);
   server.refuses = "channel_not_connected";
   await app.press("role:button[Run now Store sales]");
-  await app.waitFor("text:Slack isn't connected to Setall any more. Connect it again in Chat apps.");
+  await app.waitFor("text:Slack isn't connected to Waka any more. Connect it again in Chat apps.");
   server.refuses = null;
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Delete]");
@@ -278,7 +278,7 @@ test("keeps a dialog open with what was chosen when the server refuses, and says
   await app.press("role:menuitem[Change where it goes]");
   await app.waitFor("role:button[#sales 7 people]");
   // Where it goes now has the check.
-  expect([app.accessibility("role:button[Only me In your Slack chat with Setall]")!.selected, app.accessibility("role:button[#sales 7 people]")!.selected]).toEqual([true, false]);
+  expect([app.accessibility("role:button[Only me In your Slack chat with Waka]")!.selected, app.accessibility("role:button[#sales 7 people]")!.selected]).toEqual([true, false]);
   await app.press("role:button[#sales 7 people]");
   await app.waitFor("role:dialog >> text:Couldn't save the change");
   server.refuses = null;
@@ -287,7 +287,7 @@ test("keeps a dialog open with what was chosen when the server refuses, and says
   expect(server.calls.map(({ call }) => call)).toEqual(["PATCH sales", "PATCH sales", "PATCH sales"]);
 });
 
-test("keeps what was written of a new task until Setall has it", async () => {
+test("keeps what was written of a new task until Waka has it", async () => {
   const server = team(DAYS.slice(0, 1));
   const app = await show("tasks", server.network);
   server.refuses = "unknown";
@@ -556,7 +556,7 @@ test("says why a task did not finish, puts it away and takes it back, and has a 
     [`POST ${ORG}/connectors/googleads/oauth*`]: () => { status = "active"; return { body: { connectionId: "c", authorizationUrl: "https://ads.test/sign-in" } }; },
   });
   await app.waitFor("text:Google Ads sign-in expired, today at 8:30 AM");
-  await app.waitFor("text:Today at 8:30 AM. Setall was offline at that time.");
+  await app.waitFor("text:Today at 8:30 AM. Waka was offline at that time.");
   await app.press("role:button[Reconnect Stock check]");
   await app.waitFor("id:chat-apps");
   await visit(app, "activity");
@@ -655,7 +655,7 @@ test("says which way it failed when a chat app stays connected", async () => {
     [`DELETE ${ORG}/channels/telegram`]: { status: 500, body: {} },
   }));
   await app.press("role:button[Disconnect Telegram]");
-  await app.waitFor("text:Setall stops answering you there, and results of your scheduled tasks no longer arrive there.");
+  await app.waitFor("text:Waka stops answering you there, and results of your scheduled tasks no longer arrive there.");
   await app.press("role:alertdialog >> role:button[Disconnect]");
   await app.waitFor("id:telegram >> text:Couldn't disconnect Telegram. Try again.");
   expect(app.count("id:telegram >> text:Connected")).toBe(1);

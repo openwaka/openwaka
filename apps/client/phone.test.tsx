@@ -196,7 +196,7 @@ async function pickUpdate(options: Options = {}) {
   return { app, jobs, asked, arrive };
 }
 
-test("says what Setall does for the first update, and lets the member go before the server has it", async () => {
+test("says what Waka does for the first update, and lets the member go before the server has it", async () => {
   const { app, jobs, asked, arrive } = await pickUpdate();
   await app.press("role:button[Don't wait]");
   await app.waitFor("id:ask");
@@ -239,10 +239,10 @@ test("takes a photo for a message where the phone has a camera, and says what to
   const tops = ["Take photo", "Photos", "Files"].map((name) => top(app, `role:menuitem[${name}]`));
   expect(tops).toEqual([...tops].sort((one, other) => one - other));
   await app.press("role:menuitem[Take photo]");
-  await app.waitFor("text:Setall can't use the camera. Allow it in system settings.");
+  await app.waitFor("text:Waka can't use the camera. Allow it in system settings.");
   await take();
   await app.waitFor("text:Couldn't take the photo");
-  expect(app.count("text:Setall can't use the camera. Allow it in system settings.")).toBe(0);
+  expect(app.count("text:Waka can't use the camera. Allow it in system settings.")).toBe(0);
   await app.press("role:button[Try again]");
   await app.waitFor("id:upload >> text:photo.jpg");
   expect(app.count("text:Couldn't take the photo")).toBe(0);

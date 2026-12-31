@@ -330,7 +330,7 @@ test("finds what was said, asks the server once the member stops typing, and dro
     if (words === "pla") return [{ id: "gone", title: "Too late", excerpt: "pla", at: AT }];
     if (words === "zebra") return [];
     if (words === "week") return [{ id: "plan", title: "Weekly plan", excerpt: "A quiet week for the shop", at: AT }];
-    return [{ id: "chat", title: "Setall", excerpt: "Order plants for the office", at: AT }, { id: "old", title: "Old idea", excerpt: "We could plant herbs", at: AT }];
+    return [{ id: "chat", title: "Waka", excerpt: "Order plants for the office", at: AT }, { id: "old", title: "Old idea", excerpt: "We could plant herbs", at: AT }];
   });
   const app = await start(server.network);
   await app.waitFor("id:archived");

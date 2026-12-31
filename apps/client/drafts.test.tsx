@@ -15,7 +15,7 @@ const row = (id: string, title: string, at = "2026-12-20T08:00:00Z"): Job => ({ 
 async function start(options: { platform?: "macos" | "ios"; width?: number; height?: number } = COMPUTER) {
   const server = { down: false, lost: false, slow: 0, posts: [] as Post[], unknown: [] as string[], talks: new Map<string, ChatHistory["messages"]>([["chat", []], ["stock", []], ["plan", []]]), titles: new Map([["stock", "Stock check"], ["plan", "Weekly plan"]]) };
   const say = (id: string, role: "user" | "assistant", text: string) => ({ id, role, parts: [{ type: "text" as const, text }] });
-  server.talks.get("chat")!.push(say("hello", "assistant", "Hi, I'm Setall."));
+  server.talks.get("chat")!.push(say("hello", "assistant", "Hi, I'm Waka."));
   server.talks.get("stock")!.push(say("stock-1", "assistant", "12 blankets are left."));
   server.talks.get("plan")!.push(say("plan-1", "assistant", "The plan is ready."));
   /** Starts the app with what this device kept of the time before, which it can read after `slow`. */
@@ -289,7 +289,7 @@ test("offers on a phone what did not begin, where a job begins", async () => {
   server.lost = true;
   await app.press("role:button[New job]");
   await app.type("id:new-job", "Compare prices\nin euros");
-  await app.press("role:button[Give Setall a job]");
+  await app.press("role:button[Give Waka a job]");
   await app.waitUntil(() => kept(app).includes("Compare prices") && server.posts.length === 1);
 
   const later = await begin(app.storage());

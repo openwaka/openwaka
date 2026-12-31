@@ -1,5 +1,5 @@
 {
-  "name": "Setall",
+  "name": "Waka",
   "id": "com.openwaka.client",
   "version": "0.1.0",
   "build": 1,
@@ -13,30 +13,30 @@
   "android": { "permissions": ["MODIFY_AUDIO_SETTINGS"] },
   "ios": {
     "infoPlist": {
-      "NSMicrophoneUsageDescription": "Setall turns what you say into text in the message box.",
-      "NSCameraUsageDescription": "Setall adds the photo you take to your message."
+      "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box.",
+      "NSCameraUsageDescription": "Waka adds the photo you take to your message."
     },
     "infoPlistStrings": {
       "zh-Hans": {
-        "NSMicrophoneUsageDescription": "Setall 会把你说的话变成输入框里的文字。",
-        "NSCameraUsageDescription": "Setall 会把你拍的照片加到消息里。"
+        "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。",
+        "NSCameraUsageDescription": "Waka 会把你拍的照片加到消息里。"
       },
       "pt-BR": {
-        "NSMicrophoneUsageDescription": "A Setall transforma o que você diz em texto na caixa de mensagem.",
-        "NSCameraUsageDescription": "A Setall adiciona à mensagem a foto que você tira."
+        "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem.",
+        "NSCameraUsageDescription": "A Waka adiciona à mensagem a foto que você tira."
       },
       "de": {
-        "NSMicrophoneUsageDescription": "Setall wandelt Gesprochenes in Text im Nachrichtenfeld um.",
-        "NSCameraUsageDescription": "Setall fügt Ihrer Nachricht das Foto hinzu, das Sie aufnehmen."
+        "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um.",
+        "NSCameraUsageDescription": "Waka fügt Ihrer Nachricht das Foto hinzu, das Sie aufnehmen."
       }
     }
   },
   "macos": {
-    "infoPlist": { "NSMicrophoneUsageDescription": "Setall turns what you say into text in the message box." },
+    "infoPlist": { "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box." },
     "infoPlistStrings": {
-      "zh-Hans": { "NSMicrophoneUsageDescription": "Setall 会把你说的话变成输入框里的文字。" },
-      "pt-BR": { "NSMicrophoneUsageDescription": "A Setall transforma o que você diz em texto na caixa de mensagem." },
-      "de": { "NSMicrophoneUsageDescription": "Setall wandelt Gesprochenes in Text im Nachrichtenfeld um." }
+      "zh-Hans": { "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。" },
+      "pt-BR": { "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem." },
+      "de": { "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um." }
     }
   },
   "capabilities": {

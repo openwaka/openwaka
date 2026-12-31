@@ -111,10 +111,10 @@ function TeamMenu(props: { onMembers: () => void }) {
     <DropdownMenu
       contentStyle={MENU}
       trigger={
-        <Button variant="ghost" testID="team-pill" accessibilityLabel={`${t("nav.switch_team")}, ${myTeam()?.name ?? "Setall"}`} class={`mb-1.5 h-11 gap-2 pl-1.5 pr-1 ${OPENS}`}>
+        <Button variant="ghost" testID="team-pill" accessibilityLabel={`${t("nav.switch_team")}, ${myTeam()?.name ?? "Waka"}`} class={`mb-1.5 h-11 gap-2 pl-1.5 pr-1 ${OPENS}`}>
           <Mark size={26} round />
           <View class="shrink flex-1">
-            <Text maxFontSizeMultiplier={1.2} class="text-sm font-semibold leading-[18px] text-foreground">Setall</Text>
+            <Text maxFontSizeMultiplier={1.2} class="text-sm font-semibold leading-[18px] text-foreground">Waka</Text>
             <Text maxFontSizeMultiplier={1.2} class="truncate text-xs leading-4 text-muted-foreground">{myTeam()?.name ?? ""}</Text>
           </View>
           <Last><Glyph src={chevrons} class="tint-muted-foreground" /></Last>
@@ -331,7 +331,7 @@ export function Sidebar(props: {
   /** The member's main chat waits for them, or has something new, while they look at something else. */
   const calls = () => props.at !== "chat" && Boolean(room.news()) && room.mood() !== "working";
   const nav = () => (
-    <View accessibilityLabel="Setall" role="navigation" class="gap-0.5 pt-2.5">
+    <View accessibilityLabel="Waka" role="navigation" class="gap-0.5 pt-2.5">
       <Each of={PLACES.filter(({ name }) => has(name))} key={({ name }) => name}>
         {(place) => (
           <If

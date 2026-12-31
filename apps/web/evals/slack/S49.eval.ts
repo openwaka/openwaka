@@ -32,7 +32,7 @@ export default defineEval<typeof config>({
         const thread = f.ts(5000), follow = mode === "follow";
         if (follow) await f.echo(channel, thread, "Previous answer.");
         const start = f.accepted.length, traces = f.setup.slack.telemetry.length;
-        await f.message(mode === "channelHelp" ? "help" : "Waka, check release progress.", { actor, channel, ...(follow && { thread, follow }) });
+        await f.message(mode === "channelHelp" ? "help" : "Setall, check release progress.", { actor, channel, ...(follow && { thread, follow }) });
         const trace = await until("pre-model cancellation " + mode, () => f.setup.slack.telemetry.slice(traces)
           .find((r: { event: string }) => r.event === "waka.agent.turn"), f.signal, 15000);
         await until("notice rendered", async () => !(await f.active()).length, f.signal);

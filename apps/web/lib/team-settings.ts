@@ -7,7 +7,7 @@ import { isIanaTimeZone } from "@waka/db/reminder-schedule";
 
 export const TEAM_NAME_MAX = 64;
 export const WAKA_NAME_MAX = 32;
-export const DEFAULT_WAKA_NAME = "Waka";
+export const DEFAULT_WAKA_NAME = "Setall";
 export const WORKSPACE_INSTRUCTIONS_MAX = 4_000;
 export const PERSONALITIES = ["standard", "warm"] as const;
 export type Personality = (typeof PERSONALITIES)[number];

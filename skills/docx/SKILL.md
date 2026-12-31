@@ -7,7 +7,7 @@ license: Complete terms in LICENSE.txt
 
 # DOCX creation, editing, and analysis
 
-**OpenWaka workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. Reopen and check the finished file, then use `send_file` to return it in the originating chat.
+**Setall workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. Reopen and check the finished file, then use `send_file` to return it in the originating chat.
 
 
 A `.docx` is a ZIP archive of XML files. Choose your approach by task:

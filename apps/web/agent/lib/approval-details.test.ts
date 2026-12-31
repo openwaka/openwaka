@@ -113,7 +113,7 @@ async function declined(f: Awaited<ReturnType<typeof fixture>>, card: ReturnType
   assert.equal(f.calls.length, 0);
 }
 
-test("when Waka cannot look up whether a list went out, it declines the request and sends no part of it", async t => {
+test("when Setall cannot look up whether a list went out, it declines the request and sends no part of it", async t => {
   const f = await fixture(t), card = f.ask();
   await card.request();
   const down = async () => { throw new Error("The database is down"); };

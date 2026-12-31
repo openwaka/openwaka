@@ -106,7 +106,7 @@ test("auth: an unknown email signs up by code on one screen, names the team and 
   t.assert.equal(user.emailVerified, true);
   t.assert.equal((await t.query(`select id from member where "userId" = $1`, [user.id])).length, 0, "no team before it is named");
   await page.getByLabel("Team name").fill("Acme Ops");
-  await t.screenshot(page, "create-team", { caption: "A new account names its team before entering Waka." });
+  await t.screenshot(page, "create-team", { caption: "A new account names its team before entering Setall." });
   await page.getByRole("button", { name: "Create and continue" }).click();
   await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
   const teams = await t.query(
@@ -114,7 +114,7 @@ test("auth: an unknown email signs up by code on one screen, names the team and 
     [user.id],
   );
   t.assert.deepEqual(teams.map(({ name, role }) => ({ name, role })), [{ name: "Acme Ops", role: "admin" }]);
-  await page.getByRole("heading", { name: "Get Waka working for your team", exact: true }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { name: "Get Setall working for your team", exact: true }).waitFor({ timeout: 60_000 });
   await page.getByText("Acme Ops", { exact: true }).first().waitFor();
   // Signing in again does not create another team.
   await page.context().clearCookies({ name: /session/ });

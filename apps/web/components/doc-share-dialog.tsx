@@ -223,7 +223,7 @@ export function DocShareDialog({
           })}
         </fieldset>
         {signIn && <p className="text-2sm text-muted-foreground">
-          {tr("Teammates sign in with their Waka email. To add a client, ask Waka in chat.", "成员用自己的 Waka 邮箱登录。要添加客户，请在聊天中告诉 Waka。", "Os colegas entram com o e-mail que usam na Waka. Para adicionar um cliente, peça à Waka no chat.", "Teammitglieder melden sich mit ihrer Waka-E-Mail-Adresse an. Um Kunden hinzuzufügen, bitten Sie Waka im Chat.")}
+          {tr("Teammates sign in with their Setall email. To add a client, ask Setall in chat.", "成员用自己的 Setall 邮箱登录。要添加客户，请在聊天中告诉 Setall。", "Os colegas entram com o e-mail que usam na Setall. Para adicionar um cliente, peça à Setall no chat.", "Teammitglieder melden sich mit ihrer Setall-E-Mail-Adresse an. Um Kunden hinzuzufügen, bitten Sie Setall im Chat.")}
         </p>}
         {confirmRevoke && <p role="alert" className="rounded-lg bg-warning-bg p-3 text-2sm text-warning">
           {tr("Disable public access? Downloaded copies cannot be recalled.", "确认关闭公开访问？已下载的副本无法撤回。", "Desativar o acesso público? Não é possível recuperar cópias baixadas.", "Öffentlichen Zugriff deaktivieren? Heruntergeladene Kopien lassen sich nicht zurückrufen.")}

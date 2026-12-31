@@ -89,10 +89,10 @@ test("parseNextStepOutput enforces explicitSchedule, discards hallucinated unsta
 
   // 1. Explicit cadence + explicit clock time + model echoed default tz -> showTimeZone false (user set own tz).
   const explicit = parseNextStepOutput(JSON.stringify({
-    suggestion: "Waka，再查三家同行",
+    suggestion: "Setall，再查三家同行",
     actions: [
-      { kind: "schedule", cadence: "weekly", weekdays: [1, 2, 3, 4, 5], time: "11:00", timeZone: "Asia/Shanghai", explicitSchedule: true, explicitClockTime: true, message: "Waka，按每个工作日 11:00 设成定时" },
-      { kind: "prompt", label: "再查三家同行", message: "Waka，再加上三家同行的动态" },
+      { kind: "schedule", cadence: "weekly", weekdays: [1, 2, 3, 4, 5], time: "11:00", timeZone: "Asia/Shanghai", explicitSchedule: true, explicitClockTime: true, message: "Setall，按每个工作日 11:00 设成定时" },
+      { kind: "prompt", label: "再查三家同行", message: "Setall，再加上三家同行的动态" },
     ],
   }), base);
   assert.equal(explicit.suggestion, "再查三家同行");
@@ -109,7 +109,7 @@ test("parseNextStepOutput enforces explicitSchedule, discards hallucinated unsta
   const unstatedClock = parseNextStepOutput(JSON.stringify({
     suggestion: null,
     actions: [
-      { kind: "schedule", cadence: "weekly", weekdays: [1, 2, 3, 4, 5, 6, 7], time: "16:00", timeZone: null, explicitSchedule: true, explicitClockTime: false, message: "Waka，设为每天定时发我" },
+      { kind: "schedule", cadence: "weekly", weekdays: [1, 2, 3, 4, 5, 6, 7], time: "16:00", timeZone: null, explicitSchedule: true, explicitClockTime: false, message: "Setall，设为每天定时发我" },
     ],
   }), { ...base, userTimeZone: null, usedPaidData: true });
   assert.equal(unstatedClock.actions.length, 1);
@@ -127,8 +127,8 @@ test("parseNextStepOutput enforces explicitSchedule, discards hallucinated unsta
   const nonExplicit = parseNextStepOutput(JSON.stringify({
     suggestion: null,
     actions: [
-      { kind: "schedule", cadence: "weekly", weekdays: [1, 2, 3, 4, 5, 6, 7], time: "09:00", timeZone: null, explicitSchedule: false, explicitClockTime: false, message: "Waka，每天查一次" },
-      { kind: "prompt", label: "存成技能", message: "Waka，把这个做法存成技能" },
+      { kind: "schedule", cadence: "weekly", weekdays: [1, 2, 3, 4, 5, 6, 7], time: "09:00", timeZone: null, explicitSchedule: false, explicitClockTime: false, message: "Setall，每天查一次" },
+      { kind: "prompt", label: "存成技能", message: "Setall，把这个做法存成技能" },
     ],
   }), base);
   assert.equal(nonExplicit.actions.length, 1);
@@ -148,7 +148,7 @@ test("parseNextStepOutput enforces explicitSchedule, discards hallucinated unsta
   const dailyInterval = parseNextStepOutput(JSON.stringify({
     suggestion: null,
     actions: [
-      { kind: "schedule", cadence: "interval", everyMinutes: 1440, time: null, timeZone: null, explicitSchedule: true, explicitClockTime: false, message: "Waka，设为每天定时查" },
+      { kind: "schedule", cadence: "interval", everyMinutes: 1440, time: null, timeZone: null, explicitSchedule: true, explicitClockTime: false, message: "Setall，设为每天定时查" },
     ],
   }), base);
   assert.equal(dailyInterval.actions.length, 1);
@@ -160,7 +160,7 @@ test("parseNextStepOutput enforces explicitSchedule, discards hallucinated unsta
   const weeklyInterval = parseNextStepOutput(JSON.stringify({
     suggestion: null,
     actions: [
-      { kind: "schedule", cadence: "interval", everyMinutes: 10080, time: null, timeZone: null, explicitSchedule: true, explicitClockTime: false, message: "Waka，设为每周定时查" },
+      { kind: "schedule", cadence: "interval", everyMinutes: 10080, time: null, timeZone: null, explicitSchedule: true, explicitClockTime: false, message: "Setall，设为每周定时查" },
     ],
   }), base);
   assert.equal(weeklyInterval.actions.length, 1);
@@ -172,7 +172,7 @@ test("parseNextStepOutput enforces explicitSchedule, discards hallucinated unsta
   const twoDayInterval = parseNextStepOutput(JSON.stringify({
     suggestion: null,
     actions: [
-      { kind: "schedule", cadence: "interval", everyMinutes: 2880, time: null, timeZone: null, explicitSchedule: true, explicitClockTime: false, message: "Waka，每两天查一次" },
+      { kind: "schedule", cadence: "interval", everyMinutes: 2880, time: null, timeZone: null, explicitSchedule: true, explicitClockTime: false, message: "Setall，每两天查一次" },
     ],
   }), base);
   assert.equal(twoDayInterval.actions.length, 0);
@@ -181,20 +181,36 @@ test("parseNextStepOutput enforces explicitSchedule, discards hallucinated unsta
   const zhFilter = parseNextStepOutput(JSON.stringify({
     suggestion: null,
     actions: [
-      { kind: "prompt", label: "Ping reviewers", message: "Waka，催一下这些 PR 的审阅人" },
-      { kind: "prompt", label: "Show details", message: "Waka，展开这三个 PR 的详情" },
-      { kind: "prompt", label: "查看 PR 详情", message: "Waka，展开这三个 PR 的详情" },
+      { kind: "prompt", label: "Ping reviewers", message: "Setall，催一下这些 PR 的审阅人" },
+      { kind: "prompt", label: "Show details", message: "Setall，展开这三个 PR 的详情" },
+      { kind: "prompt", label: "查看 PR 详情", message: "Setall，展开这三个 PR 的详情" },
     ],
   }), { ...base, conversationHasChinese: true });
   assert.equal(zhFilter.actions.length, 1);
   assert.equal(zhFilter.actions[0]!.label, "查看 PR 详情");
 
+  // After an English request the same conversation gets English buttons and text, also when Chinese text holds English names.
+  const output = (names: string) => JSON.stringify({
+    suggestion: "Waka，请列出 November 2026 的 Miscellaneous 明细，并确认这份账套是否为要结账的公司",
+    actions: [
+      { kind: "prompt", label: "查看 Miscellaneous 明细", message: "Waka，列出 Miscellaneous 的每一笔" },
+      { kind: "prompt", label: "Open details", message: "Waka，列出 Miscellaneous 的每一笔" },
+      { kind: "prompt", label: names, message: `Waka, ${names}` },
+    ],
+  });
+  const english = { ...base, conversationHasChinese: true, latestRequest: "Give me the profit and loss for November 2026" };
+  assert.deepEqual(parseNextStepOutput(output("Email 王小明 the invoice"), english), {
+    suggestion: null, actions: [{ kind: "prompt", label: "Email 王小明 the invoice", message: "Email 王小明 the invoice" }],
+  });
+  assert.equal(parseNextStepOutput(JSON.stringify({ suggestion: "Waka，导出 QuickBooks Online Profit and Loss" }), { ...base, latestRequest: "列出未付发票" }).suggestion,
+    "导出 QuickBooks Online Profit and Loss", "a Chinese suggestion may hold English names");
+
   // 7. Action button messages allow up to 300 chars (e.g., long API/report names) while web suggestion stays capped at 120 chars and >300 is dropped.
-  const longScheduleMsg = "Waka，每周一上午 9 点使用 AIsa 的 post_dataforseo_labs_google_keyword_overview_live 查询 US、en、saas 关键词的搜索量、CPC 和竞争度并汇总发到这里，请先确认花费上限后再保存定时任务。";
-  const longPromptMsg = "Waka，再帮我用 post_dataforseo_labs_google_keyword_overview_live 查一下 UK、DE、CA 三个地区的 b2b saas 和 enterprise saas 两组关键词搜索量、CPC 与竞争度并整理成对比分析表格。";
-  assert.ok([...longScheduleMsg.replace(/^Waka，/, "")].length > 120 && [...longScheduleMsg.replace(/^Waka，/, "")].length <= 300);
-  assert.ok([...longPromptMsg.replace(/^Waka，/, "")].length > 120 && [...longPromptMsg.replace(/^Waka，/, "")].length <= 300);
-  const over300Msg = "Waka，" + "查询竞品关键词数据并汇总".repeat(30);
+  const longScheduleMsg = "Setall，每周一上午 9 点使用 AIsa 的 post_dataforseo_labs_google_keyword_overview_live 查询 US、en、saas 关键词的搜索量、CPC 和竞争度并汇总发到这里，请先确认花费上限后再保存定时任务。";
+  const longPromptMsg = "Setall，再帮我用 post_dataforseo_labs_google_keyword_overview_live 查一下 UK、DE、CA 三个地区的 b2b saas 和 enterprise saas 两组关键词搜索量、CPC 与竞争度并整理成对比分析表格。";
+  assert.ok([...longScheduleMsg.replace(/^Setall，/, "")].length > 120 && [...longScheduleMsg.replace(/^Setall，/, "")].length <= 300);
+  assert.ok([...longPromptMsg.replace(/^Setall，/, "")].length > 120 && [...longPromptMsg.replace(/^Setall，/, "")].length <= 300);
+  const over300Msg = "Setall，" + "查询竞品关键词数据并汇总".repeat(30);
   assert.ok([...over300Msg].length > 300);
 
   const lengthBounds = parseNextStepOutput(JSON.stringify({
@@ -461,7 +477,7 @@ test("ended session handling works across web, Slack, and Teams (plus non-reques
       serviceUrl: "https://smba.trafficmanager.net/emea/",
       scope: "channel",
       from: { id: "bob-teams", aadObjectId: "bob-aad", name: "Bob" },
-      recipient: { id: botId, name: "Waka" },
+      recipient: { id: botId, name: "Setall" },
       conversation: { id: "room-1", isGroup: true },
       replyToId: "card-1",
       value: { action: { type: "Action.Execute", verb: "waka.next_step", data: { wakaNextStep: teamsToken, index: 0 } } },
@@ -730,7 +746,7 @@ test("shown analytics fires only after Slack/Teams delivery succeeds and once pe
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     if (String(input).startsWith("https://ai-gateway.vercel.sh/")) {
       return Response.json({
-        content: [{ type: "text", text: JSON.stringify({ suggestion: null, actions: [{ kind: "prompt", label: "继续分析", message: "Waka，继续分析细节" }] }) }],
+        content: [{ type: "text", text: JSON.stringify({ suggestion: null, actions: [{ kind: "prompt", label: "继续分析", message: "Setall，继续分析细节" }] }) }],
         finishReason: { unified: "stop" },
         warnings: [],
         providerMetadata: { gateway: { cost: "0.0001" } },

@@ -58,7 +58,7 @@ test("the WhatsApp link dialog says when Meta refuses replies to a country, unti
   await t.screenshot(page, "whatsapp-country-refused-linked", { caption: "A linked member with a number from that country sees the same notice." });
   await report("wamid.ARRIVED", "sent", -30);
   await report("wamid.ARRIVED", "delivered", -20);
-  await dialog.getByText("Message Waka to start a conversation.", { exact: true }).waitFor();
+  await dialog.getByText("Message Setall to start a conversation.", { exact: true }).waitFor();
   t.assert.equal(await notice.count(), 0);
   await t.screenshot(page, "whatsapp-country-delivered", { caption: "Once a new message arrives there, the notice is gone." });
 }, { timeout: 120_000 });
@@ -325,7 +325,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.equal((await inbound("wamid.BIND", code)).status, 200);
     // The Portuguese welcome includes the team's enabled order server.
     const confirmation = [
-      `Sua conta Waka está vinculada à equipe ${team.name}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
+      `Sua conta Setall está vinculada à equipe ${team.name}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
       "1. O que os concorrentes anunciaram esta semana?",
       "2. Resuma este contrato (me envie o arquivo)",
       "3. Toda segunda às 9h, me lembre de enviar o relatório semanal",

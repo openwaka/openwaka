@@ -53,10 +53,10 @@ export async function welcomeSlackUser(
       "pt-BR": `Olá! A Setall está conectada a ${name}. Peça por mensagem direta um e-mail de acompanhamento ou mencione <@${app.botUserId}> em um canal para resumir uma conversa. Configure os canais em Apps de mensagens → Slack → Gerenciar.`,
       de: `Willkommen! Setall ist mit ${name} verbunden. Bitten Sie mich per Direktnachricht um einen E-Mail-Entwurf oder erwähnen Sie <@${app.botUserId}> im Channel für eine Zusammenfassung. Unter Chat-Apps → Slack → Verwalten stellen Sie die Kanäle ein.`,
     }[locale] : {
-      en: "Hi, I’m Waka! You can ask me to draft a reply or organize meeting notes. Send help for more ideas.",
-      zh: "你好，我是 Waka！可以让我起草回复、整理会议记录，或发送 help 查看更多用法。",
-      "pt-BR": "Olá, sou a Waka! Posso redigir respostas e organizar notas de reuniões. Envie help para ver mais ideias.",
-      de: "Hallo, ich bin Waka! Ich kann Antworten entwerfen und Besprechungsnotizen ordnen. Senden Sie help für weitere Ideen.",
+      en: "Hi, I’m Setall! You can ask me to draft a reply or organize meeting notes. Send help for more ideas.",
+      zh: "你好，我是 Setall！可以让我起草回复、整理会议记录，或发送 help 查看更多用法。",
+      "pt-BR": "Olá, sou a Setall! Posso redigir respostas e organizar notas de reuniões. Envie help para ver mais ideias.",
+      de: "Hallo, ich bin Setall! Ich kann Antworten entwerfen und Besprechungsnotizen ordnen. Senden Sie help für weitere Ideen.",
     }[locale];
     const result = await callSlackApi({ botToken: app.botToken, operation: "chat.postMessage",
       api: verificationApi(AbortSignal.timeout(2000)), body: { channel: slackUser, text, mrkdwn: trigger === "install", unfurl_links: false } });

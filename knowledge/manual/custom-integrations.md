@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-An admin can connect a service the team uses, such as an order system outside the catalog, so everyone can ask Waka to look up an order or update it with team access. When **Members can add personal MCP servers and REST APIs** is on in **Members → Settings** (on by default for new teams; admins can turn it on for existing teams), any member can also connect personal REST APIs for their own one-to-one direct chats and personal scheduled automations delivered to their direct chat.
+An admin can connect a service the team uses, such as an order system outside the catalog, so everyone can ask Setall to look up an order or update it with team access. When **Members can add personal MCP servers and REST APIs** is on in **Members → Settings** (on by default for new teams; admins can turn it on for existing teams), any member can also connect personal REST APIs for their own one-to-one direct chats and personal scheduled automations delivered to their direct chat.
 
 ## Availability and prerequisites
 
@@ -22,11 +22,11 @@ Open **Integrations → Custom**. Admins add, change or delete team APIs; any me
 ## How to use it
 
 1. Choose **Add custom → API**. Admins can choose **Team** or **Only me**; other members add **Only me** APIs. Enter a unique name (within your personal list or the team list) and base address without a query or fragment. Select at least one method. Enter a bearer token or an API key and its header name. You can add a documentation link.
-2. Alternatively, ask Waka in chat to add the API (admins can add team APIs in internal chats; any member can add a personal API in a one-to-one direct chat when allowed). This also supports a username and password, a key in a query parameter or a signing key (HMAC). Open the single-use link within 24 hours. Sign in, check the address and methods, then enter the credentials. Waka then goes on in the chat where you asked. For a team API, only the creator while still a member or a team admin can finish; for a personal API, only its owner can finish. You can also finish an expired setup in **Settings → Edit API**.
-3. Open **Tools**. DELETE starts on **Ask**, all others on **Auto**. A change you ask for runs directly. Unless you choose **Auto** yourself, Waka still [asks](approval-modes.md) before it moves money, reaches people outside the company, loses something for good or sends a request that does not show what it does. Choose **Ask** to be asked every time. **Off** blocks the method everywhere. **Reset to defaults** removes all overrides. Admins manage team API tool settings; owners manage their personal API tool settings.
+2. Alternatively, ask Setall in chat to add the API (admins can add team APIs in internal chats; any member can add a personal API in a one-to-one direct chat when allowed). This also supports a username and password, a key in a query parameter or a signing key (HMAC). Open the single-use link within 24 hours. Sign in, check the address and methods, then enter the credentials. Setall then goes on in the chat where you asked. For a team API, only the creator while still a member or a team admin can finish; for a personal API, only its owner can finish. You can also finish an expired setup in **Settings → Edit API**.
+3. Open **Tools**. DELETE starts on **Ask**, all others on **Auto**. A change you ask for runs directly. Unless you choose **Auto** yourself, Setall still [asks](approval-modes.md) before it moves money, reaches people outside the company, loses something for good or sends a request that does not show what it does. Choose **Ask** to be asked every time. **Off** blocks the method everywhere. **Reset to defaults** removes all overrides. Admins manage team API tool settings; owners manage their personal API tool settings.
 4. In **Settings**, leave credentials blank to keep them. A change to the destination or authentication requires new credentials. Disabling keeps the settings. Admins can also rename a team API, or turn it on or off [in chat](change-settings-in-chat.md). Deleting permanently removes the configuration, credentials and permissions.
 
-Admins can ask Waka to allow or block external channel use for a team API. Check the connection before approving. People outside the team may see results. Ask to change one method to Ask, Auto, Off or its default.
+Admins can ask Setall to allow or block external channel use for a team API. Check the connection before approving. People outside the team may see results. Ask to change one method to Ask, Auto, Off or its default.
 
 ## Limits and boundaries
 

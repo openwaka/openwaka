@@ -52,7 +52,7 @@ test("web: the creator continues a scheduled run that stopped at an approval", a
       asked.push(prompt);
       return void res.end(reply("continued", CONTINUED));
     }
-    if (!users.includes(INSTRUCTION)) return void res.end(reply("chat", "Hi, I'm Waka."));
+    if (!users.includes(INSTRUCTION)) return void res.end(reply("chat", "Hi, I'm Setall."));
     // The run saves a note, is refused the public update and replies. It never reports the gap.
     if (!answered("note")) return void res.end(call("note", "task__save_memory", { text: NOTE }));
     if (!answered("page")) return void res.end(call("page", "publish_doc", { docId, expectedVersion: 1, markdown: "# Sales\n\n128 orders" }));
@@ -109,7 +109,7 @@ test("web: the creator continues a scheduled run that stopped at an approval", a
 
     await button.click();
     await page.getByText("Continue “Weekly sales report”.").waitFor({ timeout: LOAD });
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     await input.fill(ASK);
     await t.screenshot(page, "composer", { caption: "The next message continues the run." });
     await input.press("Enter");

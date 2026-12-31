@@ -195,7 +195,7 @@ export function asaasTools(session?: OutputSession, options: { scheduled?: boole
     const charge = await getCharge(access, id, signal).catch(error => {
       throw gone(error) ? new Error(`There is no charge ${id} in this Asaas account.`) : error;
     });
-    if (charge.billingType !== "PIX") throw new Error("That charge is not a Pix charge. Waka handles only Pix charges in Asaas.");
+    if (charge.billingType !== "PIX") throw new Error("That charge is not a Pix charge. Setall handles only Pix charges in Asaas.");
     return charge;
   }
 
@@ -310,7 +310,7 @@ export function asaasTools(session?: OutputSession, options: { scheduled?: boole
       return { ok: true, status: "cancelled", charge: chargeView({ ...charge, deleted: true }) };
     };
     if (charge.deleted) return { answer: cancelled };
-    if (!canCancel(charge)) throw new Error(`This charge cannot be cancelled. ${statusMeaning(charge)} Waka cannot refund a payment. That is done in Asaas.`);
+    if (!canCancel(charge)) throw new Error(`This charge cannot be cancelled. ${statusMeaning(charge)} Setall cannot refund a payment. That is done in Asaas.`);
     const [account, payer] = await Promise.all([receivingAccount(access, signal), getPayer(access, charge.customer, signal)]);
     const person = { name: payerName(payer), document: payer.cpfCnpj ?? null };
     return {

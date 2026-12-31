@@ -12,7 +12,7 @@ import { record, type MemberAuth } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
 
 const FALLBACK = " Meanwhile, find the likely channel with list_slack_channels and read it with read_slack_channel_history.";
-const EXPIRED = "This search needs a new Slack message from the requester that mentions Waka, or a new DM." + FALLBACK +
+const EXPIRED = "This search needs a new Slack message from the requester that mentions Setall, or a new DM." + FALLBACK +
   " Ask for that message only if the channels do not answer the question.";
 const WAIT = "Slack is limiting searches. Wait a minute before trying again." + FALLBACK;
 const UNAVAILABLE = "Slack search is unavailable. No answer was confirmed." + FALLBACK;

@@ -47,7 +47,7 @@ test("members: invite several emails, resend one, and join with the reset invite
   const invited = await t.query(`select email from invitation where "organizationId" = $1 and status = 'pending' order by email`, [team.id]);
   t.assert.deepEqual(invited.map((row) => row.email), [first, second].sort());
   const message = await t.mail.waitFor((mail) => mail.to === first, { message: "invitation email" });
-  t.assert.equal(message.from, "Waka <noreply@e2e.example.test>");
+  t.assert.equal(message.from, "Setall <noreply@e2e.example.test>");
   await page.getByRole("button", { name: "Done" }).click();
 
   await page.getByRole("tab", { name: /Invites/ }).click();

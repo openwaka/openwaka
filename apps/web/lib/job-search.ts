@@ -41,7 +41,7 @@ export function excerptOf(text: string, query: string) {
  */
 export async function searchMessages(memberId: string, conversations: { id: string; title: string; record: JobRecord }[], query: string): Promise<JobMatch[]> {
   const places = [
-    { id: "chat", title: "Waka", at: "", titled: false },
+    { id: "chat", title: "Setall", at: "", titled: false },
     ...conversations.map(({ id, title, record }) => ({ id, title, at: record.at, titled: title.toLowerCase().includes(query.toLowerCase()) }))
       .sort((a, b) => b.at.localeCompare(a.at)),
   ];

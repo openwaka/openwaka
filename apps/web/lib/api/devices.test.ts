@@ -89,7 +89,7 @@ const phones = async (userId: string) => (await db.select({ token: tables.pushDe
 
 /** A phone with the Waka app that gets notifications. */
 async function phone(person: Awaited<ReturnType<typeof newPerson>>) {
-  const app = await person.app(person.browser, "Waka (iPhone)");
+  const app = await person.app(person.browser, "Setall (iPhone)");
   const token = randomBytes(32).toString("hex");
   const response = await pushDevice(request("/api/me/push-device", app, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ platform: "ios", token }),
@@ -100,7 +100,7 @@ async function phone(person: Awaited<ReturnType<typeof newPerson>>) {
 
 test("lists the person's own sign-ins that have not run out, this one first, without anything that signs in", async () => {
   const [ana, ben] = [await newPerson("ana"), await newPerson("ben")];
-  const windows = await ana.signIn(EDGE), nameless = await ana.signIn(), app = await ana.app(ana.browser, "Waka (iPhone)");
+  const windows = await ana.signIn(EDGE), nameless = await ana.signIn(), app = await ana.app(ana.browser, "Setall (iPhone)");
   const ranOut = await ana.signIn(CHROME);
   await age(await idOf(ranOut), { expiresAt: new Date(Date.now() - 1000) });
   const signedInAt = new Date(Date.now() - 3 * DAY), activeAt = new Date(Date.now() - 2 * DAY);
@@ -110,7 +110,7 @@ test("lists the person's own sign-ins that have not run out, this one first, wit
   assert.equal(seen.status, 200);
   assert.equal(seen.headers.get("cache-control"), "private, no-store");
   assert.deepEqual([seen.devices[0]!.current, seen.devices[0]!.app, seen.devices[0]!.system], [true, "Edge", "Windows"]);
-  assert.deepEqual(seen.devices.slice(1).map(({ app: name, system, current }) => [name, system, current]).sort(), [["Chrome", "Mac", false], ["Waka", "iPhone", false], [null, null, false]].sort());
+  assert.deepEqual(seen.devices.slice(1).map(({ app: name, system, current }) => [name, system, current]).sort(), [["Chrome", "Mac", false], ["Setall", "iPhone", false], [null, null, false]].sort());
   assert.deepEqual(seen.devices.at(-1), { id: await idOf(nameless), app: null, system: null, signedInAt: signedInAt.toISOString(), activeAt: activeAt.toISOString(), current: false });
 
   const rows = await db.query.session.findMany({ where: { userId: { in: [ana.userId, ben.userId] } } });
@@ -120,7 +120,7 @@ test("lists the person's own sign-ins that have not run out, this one first, wit
   }
   assert.doesNotMatch(seen.text, /token|ipAddress|userId/i);
   assert.deepEqual((await devices(ben.browser)).devices.map(({ current }) => current), [true]);
-  assert.equal((await devices(app)).devices[0]!.app, "Waka", "the app asks with its own session");
+  assert.equal((await devices(app)).devices[0]!.app, "Setall", "the app asks with its own session");
   assert.deepEqual([(await list(request("/api/me/devices", {}))).status, (await endOthers({}))[0], (await end({}, await idOf(windows)))[0]], [401, 401, 401]);
 });
 

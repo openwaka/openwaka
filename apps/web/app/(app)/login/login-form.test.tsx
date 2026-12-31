@@ -34,7 +34,7 @@ function login(href: string, passwordSignIn = false) {
 const everyProvider = ["AIsa", "Google", "Slack", "Apple", "Microsoft Teams"];
 const fromApp = (method: string) => nativeLoginHref({ challenge: "c", state: "s", method });
 
-test("choosing email in the Waka app shows only the email form, focused", () => {
+test("choosing email in the Setall app shows only the email form, focused", () => {
   for (const passwordSignIn of [false, true]) {
     const page = login(fromApp("email"), passwordSignIn);
     assert.deepEqual(page.providers, []);

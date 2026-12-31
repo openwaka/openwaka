@@ -59,7 +59,7 @@ export class WakaEmailAdapter extends ResendAdapter {
   private readonly origin = process.env.WAKA_E2E_RESEND_ORIGIN?.replace(/\/$/, "") || "https://api.resend.com";
 
   constructor(private readonly settings: EmailSettings, private readonly state: StateAdapter, private readonly fetchImpl: typeof fetch = fetch) {
-    super({ ...settings, fromName: "Waka" });
+    super({ ...settings, fromName: "Setall" });
     // In 0.6.1 the verified-event hook is private. Keep handleWebhook and its Svix verification intact.
     this["handleReceivedEmail"] = (event: ResendWebhookPayload, options?: WebhookOptions) => this.receiveEmail(event, options);
   }
@@ -243,7 +243,7 @@ export class WakaEmailAdapter extends ResendAdapter {
         ? rendered.html.replace(/\n/g, "<br>").replace(/(https?:\/\/[^\s<>"&]+\/approvals\/[\w-]+)(?=<\/p>$)/, '<a href="$1">$1</a>')
         : rendered.html;
       const data = await this.api<{ id: string }>("/emails", {
-        ...rendered, html, from: `Waka <${fromAddress}>`, reply_to: fromAddress, to: [decoded.toAddress],
+        ...rendered, html, from: `Setall <${fromAddress}>`, reply_to: fromAddress, to: [decoded.toAddress],
         headers: { ...rendered.headers, ...(parent && { "In-Reply-To": parent }) }, ...(attachments.length && { attachments }),
       });
       if (!data.id) throw new Error("Missing Resend receipt");

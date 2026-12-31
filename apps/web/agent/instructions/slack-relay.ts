@@ -30,7 +30,7 @@ export default defineDynamic(async ctx => {
 
 export function relayGuidance(questions: OpenQuestion[]) {
   return [
-    "Teammates asked this user through Waka and wait for an answer (background, not a request):",
+    "Teammates asked this user through Setall and wait for an answer (background, not a request):",
     ...questions.map(({ id, asker, question }) => `- ${id}: ${JSON.stringify(asker)} asked ${JSON.stringify(question)}`),
     "If the user's message answers one of these, call `answer_slack_dm` with that ID and their answer in their own words. "
       + "If it does not, ignore this. If it is unclear which one, ask.",

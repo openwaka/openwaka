@@ -867,7 +867,7 @@ test("the same goal session loses private memory and mounts for every speaker an
     const auth = { current, initiator };
     // What a member wrote in another app is not read out to the others.
     assert.equal(await offered(current), undefined);
-    await assert.rejects(async () => reads.execute({}, ctx(current)), /only in the person's own Waka chat/);
+    await assert.rejects(async () => reads.execute({}, ctx(current)), /only in the person's own Setall chat/);
     const time = await dynamicEvaluate(localTime)({ session: { auth }, turn: { id: "turn" }, now: new Date(), memo: async (_: unknown, run: () => unknown) => run() });
     if (current !== wake) assert.match(time?.content ?? "", /current local time is/);
     assert.partialDeepStrictEqual(await runtimeCapabilities(auth, new AbortController().signal), { channel: "web", audience: "private" });
@@ -973,7 +973,7 @@ test("the whole team reads an open goal and its files, and writes, answers and s
   assert.equal((await f.get()).messages.length, seen.messages.length + 5);
   for (const reader of [guest, third]) {
     f.as(reader);
-    assert.equal((await get(hidden.url + here)).status, 404, "a link that Waka repeated for a colleague, or in a check after they wrote, opens nothing");
+    assert.equal((await get(hidden.url + here)).status, 404, "a link that Setall repeated for a colleague, or in a check after they wrote, opens nothing");
     assert.equal((await get(list.url + here)).status, 200, "what the conversation showed before they wrote stays open");
   }
 
@@ -1448,7 +1448,7 @@ for (const shared of [false, true]) test(`an admin reads the ${shared ? "shared"
   assert.equal((await changeGoalForMember({ organizationId: orgId, userId: third, role: "admin" }, row.id, { action: "accept" })).ok, true);
   await reads(third, "goal_finished");
   await others("goal_finished");
-  assert.equal(inbox.length, sent, "Waka hears nothing of it");
+  assert.equal(inbox.length, sent, "Setall hears nothing of it");
 });
 
 test("a goal's people open every file its history shows, also from before they joined, and no other file of the owner", async t => {

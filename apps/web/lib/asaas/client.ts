@@ -60,6 +60,6 @@ export async function asaasRequest<T>({ environment, key }: AsaasAccess, schema:
     throw new AsaasError(`Asaas refused the request: ${detail}`, change && (status >= 500 || status === 408) ? "unknown" : "failed", status, first?.code ?? undefined);
   }
   const parsed = schema.safeParse(data);
-  if (!parsed.success) throw new AsaasError("Asaas sent an answer that Waka does not understand.", change ? "unknown" : "failed", status);
+  if (!parsed.success) throw new AsaasError("Asaas sent an answer that Setall does not understand.", change ? "unknown" : "failed", status);
   return parsed.data;
 }

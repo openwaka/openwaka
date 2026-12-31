@@ -36,7 +36,7 @@ In [the Setall app](waka-app.md) you can give a chat another name, keep it at th
 - A chat that waits for your answer cannot be archived. Answer first.
 - An automation that you have never chatted about can only be deleted here. To pause or change it, see [Automations](waka-app-tasks.md).
 - Deleting your own job stops it and deletes your conversation about it. Of a colleague’s job, you can delete only your own conversation. An admin who has none can delete the job itself. Setall also clears what automations remember in that conversation.
-- A search shows up to 30 chats, the latest first, and finds only messages that Setall still keeps. A chat keeps its last 100 messages, and all of them for seven days after the last one.
+- A search shows up to 30 chats, the latest first, and finds only messages that Setall still keeps. A chat keeps its last 500 messages, which expire after 90 days without a new one.
 
 ## Common misconceptions
 

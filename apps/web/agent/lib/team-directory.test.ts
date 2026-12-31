@@ -201,7 +201,7 @@ test("slackChannelMentionLookup resolves only internal full members in the targe
       { ...full, id: "UALEX2", profile: { display_name: "Alex" } },
       { id: "UGUEST", team_id: team, is_restricted: true, profile: { display_name: "Guest User" } },
       { id: "UEXTERNAL", team_id: "TOTHER", is_restricted: false, is_external: true, profile: { display_name: "Partner User" } },
-      { id: "UBOT", team_id: team, is_bot: true, profile: { display_name: "Waka Bot" } },
+      { id: "UBOT", team_id: team, is_bot: true, profile: { display_name: "Setall Bot" } },
     ],
   });
   const previous = globalThis.fetch;
@@ -215,8 +215,8 @@ test("slackChannelMentionLookup resolves only internal full members in the targe
   const mentions = await slackChannelMentionLookup(workspace.orgId, team, "CEXTERNAL");
   assert.ok(mentions);
   assert.equal(
-    linkifySlackMarkdown("Hi @Sam InRoom, @Alex, @Maya OutRoom, @Guest User, @Partner User, @Waka Bot", { mentions }),
-    "Hi <@UINROOM>, <@UALEX1>, @Maya OutRoom, @Guest User, @Partner User, @Waka Bot",
+    linkifySlackMarkdown("Hi @Sam InRoom, @Alex, @Maya OutRoom, @Guest User, @Partner User, @Setall Bot", { mentions }),
+    "Hi <@UINROOM>, <@UALEX1>, @Maya OutRoom, @Guest User, @Partner User, @Setall Bot",
   );
 
   // Two internal members in the same channel sharing a name stay ambiguous.

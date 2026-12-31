@@ -182,10 +182,10 @@ const creditsHeld = {
 
 /** Ends the Teams notice of a team without credits. */
 const creditsHelp = {
-  en: { admin: "You can manage credits in the Waka web console.", member: "Please contact a team admin." },
-  zh: { admin: "你可以在 Waka 网页控制台管理积分。", member: "请联系团队管理员。" },
-  "pt-BR": { admin: "Você pode gerenciar os créditos no console web da Waka.", member: "Fale com um administrador da equipe." },
-  de: { admin: "Sie können das Guthaben in der Waka-Webkonsole verwalten.", member: "Wenden Sie sich an einen Team-Admin." },
+  en: { admin: "You can manage credits in the Setall web console.", member: "Please contact a team admin." },
+  zh: { admin: "你可以在 Setall 网页控制台管理积分。", member: "请联系团队管理员。" },
+  "pt-BR": { admin: "Você pode gerenciar os créditos no console web da Setall.", member: "Fale com um administrador da equipe." },
+  de: { admin: "Sie können das Guthaben in der Setall-Webkonsole verwalten.", member: "Wenden Sie sich an einen Team-Admin." },
 };
 
 /** Whom to ask in Teams, without asking for payment. */
@@ -193,20 +193,20 @@ export const teamsCreditsContact = (locale: Locale) => creditsHelp[locale].membe
 
 const lowCredits = {
   en: {
-    low: (credits: string, url: string) => `Your team has ${credits} credits left. Add credits in [Billing](${url}) before Waka pauses.`,
-    capped: (credits: string, url: string) => `Auto top-up reached its limit for this billing period. Your team has ${credits} credits left. Raise the limit or add credits in [Billing](${url}) before Waka pauses.`,
+    low: (credits: string, url: string) => `Your team has ${credits} credits left. Add credits in [Billing](${url}) before Setall pauses.`,
+    capped: (credits: string, url: string) => `Auto top-up reached its limit for this billing period. Your team has ${credits} credits left. Raise the limit or add credits in [Billing](${url}) before Setall pauses.`,
   },
   zh: {
-    low: (credits: string, url: string) => `你的团队还剩 ${credits} 积分。请在 Waka 暂停前到[账单](${url})充值。`,
-    capped: (credits: string, url: string) => `自动充值已达到本账单周期的上限，你的团队还剩 ${credits} 积分。请在 Waka 暂停前到[账单](${url})调高上限或充值。`,
+    low: (credits: string, url: string) => `你的团队还剩 ${credits} 积分。请在 Setall 暂停前到[账单](${url})充值。`,
+    capped: (credits: string, url: string) => `自动充值已达到本账单周期的上限，你的团队还剩 ${credits} 积分。请在 Setall 暂停前到[账单](${url})调高上限或充值。`,
   },
   "pt-BR": {
-    low: (credits: string, url: string) => `Sua equipe tem ${credits} créditos restantes. Adicione créditos em [Faturamento](${url}) antes que o Waka pause.`,
-    capped: (credits: string, url: string) => `A recarga automática atingiu o limite deste período de cobrança. Sua equipe tem ${credits} créditos restantes. Aumente o limite ou adicione créditos em [Faturamento](${url}) antes que o Waka pause.`,
+    low: (credits: string, url: string) => `Sua equipe tem ${credits} créditos restantes. Adicione créditos em [Faturamento](${url}) antes que o Setall pause.`,
+    capped: (credits: string, url: string) => `A recarga automática atingiu o limite deste período de cobrança. Sua equipe tem ${credits} créditos restantes. Aumente o limite ou adicione créditos em [Faturamento](${url}) antes que o Setall pause.`,
   },
   de: {
-    low: (credits: string, url: string) => `Das Team hat noch ${credits} Credits. Laden Sie in der [Abrechnung](${url}) Guthaben auf, bevor Waka pausiert.`,
-    capped: (credits: string, url: string) => `Das automatische Aufladen hat das Limit dieses Abrechnungszeitraums erreicht. Das Team hat noch ${credits} Credits. Erhöhen Sie das Limit oder laden Sie in der [Abrechnung](${url}) Guthaben auf, bevor Waka pausiert.`,
+    low: (credits: string, url: string) => `Das Team hat noch ${credits} Credits. Laden Sie in der [Abrechnung](${url}) Guthaben auf, bevor Setall pausiert.`,
+    capped: (credits: string, url: string) => `Das automatische Aufladen hat das Limit dieses Abrechnungszeitraums erreicht. Das Team hat noch ${credits} Credits. Erhöhen Sie das Limit oder laden Sie in der [Abrechnung](${url}) Guthaben auf, bevor Setall pausiert.`,
   },
 };
 

@@ -621,9 +621,9 @@ function privateApprovalTurn(ctx: { channel: { state: ReviewState } }) {
 }
 
 const DIRECT_CARD: Record<Locale, (card: string) => string> = {
-  en: card => `This needs a step from you. I sent it to your DM with Waka.${card && ` <${card}|Open it>`}`,
-  zh: card => `需要你处理一步，已发到你和 Waka 的私信。${card && `<${card}|去处理>`}`,
-  "pt-BR": card => `Falta um passo seu. Enviei para sua conversa direta com a Waka.${card && ` <${card}|Abrir>`}`,
+  en: card => `This needs a step from you. I sent it to your DM with Setall.${card && ` <${card}|Open it>`}`,
+  zh: card => `需要你处理一步，已发到你和 Setall 的私信。${card && `<${card}|去处理>`}`,
+  "pt-BR": card => `Falta um passo seu. Enviei para sua conversa direta com a Setall.${card && ` <${card}|Abrir>`}`,
   de: card => `Hier fehlt noch ein Schritt von Ihnen. Ich habe ihn per Direktnachricht geschickt.${card && ` <${card}|Öffnen>`}`,
 };
 
@@ -877,10 +877,10 @@ const FORM_UNCONFIRMED: Record<Locale, string> = {
 };
 
 const FORM_STALLED: Record<Locale, string> = {
-  en: "Your answers are in the thread, but Waka couldn't continue. Mention @Setall there to pick it up.",
-  zh: "你的答案已经发到话题里，但 Waka 没能接着处理。请在话题里 @Setall 让它继续。",
-  "pt-BR": "Suas respostas estão na conversa, mas a Waka não conseguiu continuar. Mencione a @Setall lá para retomar.",
-  de: "Ihre Antworten stehen im Thread, aber Waka konnte nicht weitermachen. Erwähnen Sie @Setall dort, um fortzufahren.",
+  en: "Your answers are in the thread, but Setall couldn't continue. Mention @Setall there to pick it up.",
+  zh: "你的答案已经发到话题里，但 Setall 没能接着处理。请在话题里 @Setall 让它继续。",
+  "pt-BR": "Suas respostas estão na conversa, mas a Setall não conseguiu continuar. Mencione a @Setall lá para retomar.",
+  de: "Ihre Antworten stehen im Thread, aber Setall konnte nicht weitermachen. Erwähnen Sie @Setall dort, um fortzufahren.",
 };
 
 /** Returns what to tell the person privately, or nothing when the answers arrived and Waka went on. */
@@ -933,7 +933,7 @@ async function postFormAnswers(connection: SlackWebhookConnection, form: SlackFo
 }
 
 const slack = slackChannel({
-  botName: "Waka",
+  botName: "Setall",
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
   turnPolicy: "steer",
   // Eve's default plus the run a reply continues, so that a second message during the turn keeps it.
@@ -1840,25 +1840,25 @@ installApprovalSteering(slackAdapter);
 
 const CONTROL_NOTICE: Record<Locale, { idle: string; chat: string; unfollowed: string; channel(command: string): string }> = {
   en: {
-    idle: "There's no reply I can stop right now. Scheduled tasks and goals keep running. You can pause them in Waka, under Automations and Goals.",
+    idle: "There's no reply I can stop right now. Scheduled tasks and goals keep running. You can pause them in Setall, under Automations and Goals.",
     chat: "`!mute` works in channel threads. To stop a reply here, send `!stop`.",
     unfollowed: "I'm not following this thread. I only answer here when someone mentions me.",
     channel: command => `Send \`${command}\` as a reply in the thread it's for.`,
   },
   zh: {
-    idle: "现在没有我能停下的回复。定时任务和目标不受影响，可以在 Waka 的「自动任务」和「目标」页面暂停。",
+    idle: "现在没有我能停下的回复。定时任务和目标不受影响，可以在 Setall 的「自动任务」和「目标」页面暂停。",
     chat: "`!mute` 只在频道的话题里有用。想停止这里的回复，请发 `!stop`。",
     unfollowed: "我没有在跟进这个话题，只有被 @ 时才会回复。",
     channel: command => `请在对应的话题里发 \`${command}\`。`,
   },
   "pt-BR": {
-    idle: "Não há nenhuma resposta que eu possa interromper agora. Tarefas agendadas e metas continuam. Para pausar, abra Automações ou Metas na Waka.",
+    idle: "Não há nenhuma resposta que eu possa interromper agora. Tarefas agendadas e metas continuam. Para pausar, abra Automações ou Metas na Setall.",
     chat: "`!mute` funciona nas conversas dos canais. Para interromper uma resposta aqui, envie `!stop`.",
     unfollowed: "Não estou acompanhando esta conversa. Só respondo aqui quando alguém me menciona.",
     channel: command => `Envie \`${command}\` como resposta na conversa a que se refere.`,
   },
   de: {
-    idle: "Gerade gibt es keine Antwort, die ich stoppen kann. Geplante Aufgaben und Ziele laufen weiter. Pausieren können Sie sie in Waka unter „Automatisierungen“ und „Ziele“.",
+    idle: "Gerade gibt es keine Antwort, die ich stoppen kann. Geplante Aufgaben und Ziele laufen weiter. Pausieren können Sie sie in Setall unter „Automatisierungen“ und „Ziele“.",
     chat: "`!mute` funktioniert in Kanal-Threads. Um eine Antwort hier abzubrechen, senden Sie `!stop`.",
     unfollowed: "Ich verfolge diesen Thread nicht. Ich antworte hier nur, wenn mich jemand erwähnt.",
     channel: command => `Senden Sie \`${command}\` als Antwort in dem Thread, um den es geht.`,
@@ -2352,7 +2352,7 @@ const routes = slack.routes.map((route) => {
             if (typeof channel === "string") await restartSlackSaving(connection.id, channel).catch(() => {});
           });
           await recordWakaSlackEcho(connection, payload)
-            .catch((err) => console.warn("Could not record Waka's Slack post", err));
+            .catch((err) => console.warn("Could not record Setall's Slack post", err));
           timing.step("cache_ms");
         }
         if (!form && isWakaChannelJoin(connection, payload)) {

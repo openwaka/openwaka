@@ -37,7 +37,7 @@ function hasToolResult(prompt, toolCallId) {
   return prompt.some((m) => m.role === "tool" && m.content.some((p) => p.toolCallId === toolCallId));
 }
 
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 
 test("web: disconnect_connector requires confirmation, restricts team disconnects to admins, and revokes remote auth", async (t) => {
   const admin = await t.user("Tom Admin");
@@ -152,7 +152,7 @@ test("web: disconnect_connector requires confirmation, restricts team disconnect
     await memberPage.goto(web.url + "/chat");
     const memberReplies = memberPage.locator(".is-assistant");
     await memberReplies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const memberInput = memberPage.getByRole("textbox", { name: "Message Waka" });
+    const memberInput = memberPage.getByRole("textbox", { name: "Message Setall" });
 
     await memberInput.fill("Disconnect team Linear (as member)");
     await memberInput.press("Enter");
@@ -176,7 +176,7 @@ test("web: disconnect_connector requires confirmation, restricts team disconnect
     await adminPage.goto(web.url + "/chat");
     const adminReplies = adminPage.locator(".is-assistant");
     await adminReplies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const adminInput = adminPage.getByRole("textbox", { name: "Message Waka" });
+    const adminInput = adminPage.getByRole("textbox", { name: "Message Setall" });
 
     await adminInput.fill("Disconnect team Linear (as admin)");
     await adminInput.press("Enter");

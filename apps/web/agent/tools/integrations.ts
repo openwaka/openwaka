@@ -20,7 +20,7 @@ const definitions = {
     description: "Find actions and connected accounts for apps (oomol), social accounts (social), ad accounts (ads), MCP servers (mcp) and custom REST APIs (custom_api), including the speaker's personal ones in direct chats. " +
       "Omit query to list accounts. For an MCP server or REST API pass its name as service; source mcp without query lists tools up to limit (default 50, max 50) and reports remaining when more exist. An API returns one action per permitted method, not its endpoints. Use short English keywords for actions. Filter by source, platform or service slug. " +
       "Prefer the person's own connected accounts (scope personal for my mail or files, team for shared work). A sharedBy account belongs to that teammate. " +
-      "For public data use aisa_search. For Slack or Teams chat, Waka Docs, local files or a direct URL (web_fetch) use their dedicated tools. " +
+      "For public data use aisa_search. For Slack or Teams chat, Setall Docs, local files or a direct URL (web_fetch) use their dedicated tools. " +
       "Use social for posting and engagement, ads for ad campaigns and spend. Reddit posts and TikTok Shop use oomol. " +
       "Use integration_describe on the returned actionIds before execution. Existing app accounts remain usable even if new sign-ins use a different provider. A disconnected or expired account cannot supply live information. Do not invent IDs or treat a catalog result as evidence of a connection.",
     inputSchema: searchInput,

@@ -32,12 +32,12 @@ function webAccountRequired<Channel extends "whatsapp" | "telegram" | "imessage"
   const name = chatAppDisplayName(channel);
   return {
     ok: false as const, status: "requires_web_account" as const, channel, openUrl: linkUrl(channel, orgId, env),
-    message: `Give the requester this link. They sign in to Waka on the web ${slackLoginEnabled(env) ? "with Slack" : "with the email address of their Slack profile"}, then link ${name} in the window that opens. It can take more than one step, so do not promise a single click.`,
+    message: `Give the requester this link. They sign in to Setall on the web ${slackLoginEnabled(env) ? "with Slack" : "with the email address of their Slack profile"}, then link ${name} in the window that opens. It can take more than one step, so do not promise a single click.`,
   };
 }
 
 const verifyEmail = (name: string) =>
-  `The requester must verify their Waka email before linking ${name}. They sign in with an email code if available, or ask the operator to enable email codes.`;
+  `The requester must verify their Setall email before linking ${name}. They sign in with an email code if available, or ask the operator to enable email codes.`;
 
 export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = process.env) {
   const channelSchema = canConnectSlack

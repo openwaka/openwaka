@@ -32,7 +32,7 @@ describe("email sender", () => {
     assert.equal(calls[0]?.url, "https://api.resend.com/emails");
     assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer re_x");
     assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), {
-      from: "Waka <noreply@openwaka.com>",
+      from: "Setall <noreply@openwaka.com>",
       to: ["bob@example.org"],
       subject: "s",
       text: "t",
@@ -46,7 +46,7 @@ describe("email sender", () => {
     let lookups = 0;
     const fakeFetch: typeof fetch = async (url, init) => {
       if (String(url) === "https://api.resend.com/emails") {
-        assert.equal(JSON.parse(String(init?.body)).from, "Waka <noreply@bravo.example>");
+        assert.equal(JSON.parse(String(init?.body)).from, "Setall <noreply@bravo.example>");
         return Response.json({});
       }
       assert.equal(String(url), "https://api.resend.com/domains");
@@ -109,7 +109,7 @@ describe("invitation email", () => {
     assert.match(message.text, /Tea <Co>/);
     assert.match(message.html, /Tea &lt;Co&gt;/);
     assert.doesNotMatch(message.html, /Tea <Co>/);
-    assert.equal(message.subject, "Alice (alice@example.org) invited you to join Tea <Co> on Waka");
+    assert.equal(message.subject, "Alice (alice@example.org) invited you to join Tea <Co> on Setall");
     assert.match(message.text, /as a member/);
     assert.match(invitationEmail({ ...input, role: "admin" }, "https://w.example").text, /as an admin/);
     assert.doesNotMatch(`${message.subject}${message.text}${message.html}`, /[\u4e00-\u9fff]/);
@@ -117,9 +117,9 @@ describe("invitation email", () => {
 
   it("is in Chinese only for zh, still escaping the organization name", () => {
     const message = invitationEmail({ ...input, locale: "zh" }, "https://waka.example");
-    assert.equal(message.subject, "Alice (alice@example.org) 邀请你加入 Waka 上的团队「Tea <Co>」");
+    assert.equal(message.subject, "Alice (alice@example.org) 邀请你加入 Setall 上的团队「Tea <Co>」");
     assert.match(message.text, /以成员身份加入/);
-    assert.match(message.text, /用 bob@example\.org 登录 Waka/);
+    assert.match(message.text, /用 bob@example\.org 登录 Setall/);
     assert.match(message.text, /https:\/\/waka\.example\/invite\/inv_123/);
     assert.match(message.html, /「Tea &lt;Co&gt;」/);
     assert.doesNotMatch(message.html, /Tea <Co>/);
@@ -165,7 +165,7 @@ describe("Portuguese invitation email", () => {
   it("translates roles while escaping names and preserving the invitation link", () => {
     const message = invitationEmail({ ...input, locale: "pt-BR", role: "admin" }, "https://waka.example");
     assert.match(message.text, /como administrador/);
-    assert.match(message.text, /Entre na Waka com bob@example.org/);
+    assert.match(message.text, /Entre na Setall com bob@example.org/);
     assert.match(message.html, /Tea &lt;Co&gt;/);
     assert.doesNotMatch(message.html, /Tea <Co>|invited you/);
     assert.match(message.text, /https:\/\/waka.example\/invite\/inv_123/);

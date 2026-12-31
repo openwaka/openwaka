@@ -32,7 +32,7 @@ const inputSchema = z.object({
 
 export const manualTool = defineTool({
   // No catalog here, so adding articles does not grow the fixed per-turn text; list returns the summaries.
-  description: "First call for questions about what Waka can do, including whether this user can use a connection or skill. " +
+  description: "First call for questions about what Setall can do, including whether this user can use a connection or skill. " +
     "Both actions refresh the live inventory. Use list to discover topic IDs and summaries. For rules, limitations, billing or instructions, use get with one to three relevant IDs for current article text, including on follow-ups and questions that also ask about inventory. Apply the returned settings to that guidance.",
   inputSchema,
   async execute(value, call) {

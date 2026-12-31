@@ -125,7 +125,7 @@ test("web: connect Asaas, approve a Pix charge in chat, repeat it safely and dis
     await chat.goto(web.url + "/chat");
     await chat.getByText("Ready to help.").waitFor({ timeout: 60000 });
     const say = async text => {
-      const input = chat.getByRole("textbox", { name: "Message Waka" });
+      const input = chat.getByRole("textbox", { name: "Message Setall" });
       await input.fill(text);
       await input.press("Enter");
     };

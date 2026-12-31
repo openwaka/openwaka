@@ -17,8 +17,8 @@ ownerDoc: docs/channels.md
 
 **Waiting for you** has:
 
-- Cards Waka sent you for approval in web chat, Slack, Teams, WhatsApp, Telegram, iMessage or [email](channel-email.md).
-- Questions Waka asks while it works on a goal you started.
+- Cards Setall sent you for approval in web chat, Slack, Teams, WhatsApp, Telegram, iMessage or [email](channel-email.md).
+- Questions Setall asks while it works on a goal you started.
 - Your own scheduled automations, if the latest run failed, was missed, was blocked or asks whether to continue.
 - Document access requests from teammates asking to view a restricted document you created (or one whose creator left the team, if you are an admin). You can choose **Allow viewing** or **Don't allow** directly there. Only someone who is allowed is told.
 

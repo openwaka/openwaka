@@ -27,7 +27,7 @@ test("Console readability: composer hints and hovered sign-in meet 4.5:1", async
   const measured = [];
 
   for (const [path, hint, label] of [
-    ["/chat", "Message Waka", "chat hint"],
+    ["/chat", "Message Setall", "chat hint"],
     ["/goals/new", "Say what counts as done, and by when.", "goal hint"],
   ]) {
     await page.goto(path);

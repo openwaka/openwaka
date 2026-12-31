@@ -26,7 +26,7 @@ describe("email layout", () => {
     assert.ok(html.includes(">042917<"));
     assert.match(html, /href="https:\/\/waka\.example\/invite\/a\?b=1&amp;c=&lt;2&gt;"/);
     assert.match(html, /src="https:\/\/waka\.example\/email\/waka-mark\.png"/);
-    assert.match(html, /<a href="https:\/\/waka\.example\/"[^>]*>Waka, your AI coworker<\/a>/);
+    assert.match(html, /<a href="https:\/\/waka\.example\/"[^>]*>Setall, your AI coworker<\/a>/);
     assert.match(html, /url\('https:\/\/waka\.example\/editorial\/fonts\/dm-sans\.woff2'\)/);
     assert.match(html, /If the button does not work/);
   });
@@ -40,7 +40,7 @@ describe("email layout", () => {
     const html = renderEmailHtml({ locale: "zh", subject: "s", title: ["t"], paragraphs: [], baseURL: null });
     assert.doesNotMatch(html, /<img|@font-face|href=/);
     assert.match(html, /<html lang="zh-Hans">/);
-    assert.match(html, /Waka，你的 AI 同事/);
+    assert.match(html, /Setall，你的 AI 同事/);
   });
 
   it("localizes the footer and the link fallback", () => {

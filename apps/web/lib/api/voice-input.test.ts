@@ -145,7 +145,7 @@ test("a team without credits is told so before a model is asked, unless billing 
   assert.equal(await readCreditBalance(organizationId), BigInt(1_000));
 });
 
-test("credit alerts do not count recordings as requests that Waka handled", async (t) => {
+test("credit alerts do not count recordings as requests that Setall handled", async (t) => {
   gateway(t, ...Array.from({ length: 10 }, () => ({ text: "Call Ann", cost: "0.0001" })));
   const { organizationId } = await memberOfTeamWith(10_000);
   for (let i = 0; i < 10; i++) assert.equal((await speak(recording(1))).status, 200);

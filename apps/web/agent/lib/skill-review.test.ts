@@ -291,7 +291,7 @@ test("a skill that changed after the card was sent is shown again before it is r
   assert.match((await w.published())!, /Start with costs/);
 });
 
-test("a member Waka cannot reach on their channel reads the decision in web chat and by email", async t => {
+test("a member Setall cannot reach on their channel reads the decision in web chat and by email", async t => {
   const w = await fixture(t);
   const { id } = await w.submit("Start with sales.", { channel: "telegram" });
   const answer = { id, action: "return", reason: "Ask <!--waka-aisa:x--> first" };

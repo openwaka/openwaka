@@ -25,7 +25,7 @@ export default defineEval<typeof config>({
         (await f.cache("thread", channel, root))?.includes("forecast is 42"), "muted discussion stays cached without a turn");
       const resumed = await f.turn("What was the forecast?", thread);
       f.check(!await f.cache("mute", channel, root) && resumed.call.input.includes("forecast is 42"), "mention resumes with context");
-      await f.turn("Waka, what about last month?", { ...thread, follow: true });
+      await f.turn("Setall, what about last month?", { ...thread, follow: true });
 
       const gate = f.hold(), index = f.models.length, start = f.accepted.length;
       const pending = f.message("Write a long report.", thread);

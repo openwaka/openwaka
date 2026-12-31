@@ -30,14 +30,14 @@ Founders, product teams and shop owners skim app store reviews, Amazon pages and
 
 ### How it works
 #### From a product name to a fix list in one message
-1. **Name what to read**: Tell Waka the product, app, place or post, which sites to check, and any competitors to compare.
-2. **Keep the cost in check**: Waka prices the data lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
-3. **Read, group and count**: Waka pulls the newest reviews and the busiest comment threads, sorts each one into a theme and counts them.
+1. **Name what to read**: Tell Setall the product, app, place or post, which sites to check, and any competitors to compare.
+2. **Keep the cost in check**: Setall prices the data lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
+3. **Read, group and count**: Setall pulls the newest reviews and the busiest comment threads, sorts each one into a theme and counts them.
 4. **Get the read, then make it weekly**: The top complaints, requests and praise arrive in chat with a spreadsheet of every review, and you can get new reviews every week.
 
 ### What you get
 #### What Duolingo users said in early December 2026
-Here is a real run from December 7, 2026: what people said about Duolingo in the App Store, on Google Play and in its Reddit community. Waka read 392 reviews and comments for $0.010 in data lookups (model usage not included).
+Here is a real run from December 7, 2026: what people said about Duolingo in the App Store, on Google Play and in its Reddit community. Setall read 392 reviews and comments for $0.010 in data lookups (model usage not included).
 
 | Theme | What the reviews showed | Where |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 
 ### FAQ
 - **Do I need to connect my app store, Amazon or social accounts?**
-  No. Waka reads public reviews and comments through its built-in AIsa data tools, so there is nothing to sign in to. Lookups are priced before they run, and larger batches wait for your approval.
+  No. Setall reads public reviews and comments through its built-in AIsa data tools, so there is nothing to sign in to. Lookups are priced before they run, and larger batches wait for your approval.
 - **Which sites can it read?**
   App Store and Google Play reviews, Amazon product reviews, Google Maps reviews of a place, and comments on Reddit, TikTok and YouTube. Store, Amazon and Maps reviews come with star ratings; comments don't.
 - **Can it compare competitors?**
@@ -63,17 +63,17 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 - **Does it read every review ever written?**
   No. It reads a set number of the newest or most helpful reviews and says what dates they cover. A busy app can fill 200 reviews in a single day, so the answer is about what people are saying now.
 - **Can it send me new reviews every week?**
-  Yes. Waka saves it as a scheduled task after you approve, and each run covers only reviews since the last one. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
+  Yes. Setall saves it as a scheduled task after you approve, and each run covers only reviews since the last one. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
 
 ### CTA
-- label: Try it in OpenWaka
+- label: Try it in Setall
 - heading: Find out what your customers keep asking for
-- body: Open Waka chat with /voice-of-customer-miner and the Duolingo example prefilled, or swap in your own product, app or place.
+- body: Open Setall chat with /voice-of-customer-miner and the Duolingo example prefilled, or swap in your own product, app or place.
 
 ## zh
 
 - title: 评论与口碑挖掘
-- tagline: 从商品评价、应用商店评论、门店点评或帖子留言中找出常见投诉、需求和好评。Waka 会按主题汇总，帮你排出改进的优先顺序。
+- tagline: 从商品评价、应用商店评论、门店点评或帖子留言中找出常见投诉、需求和好评。Setall 会按主题汇总，帮你排出改进的优先顺序。
 - blurb: 汇总用户反馈，判断先改什么
 - deliverable: 用户反馈摘要和改进建议
 - cover: /solutions/voice-of-customer-miner/cover.png
@@ -94,14 +94,14 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 
 ### How it works
 #### 一句话，从产品名到一份待改清单
-1. **说清要看什么**：告诉 Waka 产品、App、店铺或帖子，看哪些平台，以及要不要和竞品对比。
-2. **费用心里有数**：Waka 先给数据查询报价再运行，这一轮累计超过 $0.30 时，会在聊天里等你点头。
+1. **说清要看什么**：告诉 Setall 产品、App、店铺或帖子，看哪些平台，以及要不要和竞品对比。
+2. **费用心里有数**：Setall 先给数据查询报价再运行，这一轮累计超过 $0.30 时，会在聊天里等你点头。
 3. **读、归类、计数**：拉取最新的评价和最热的评论串，把每一条归进主题并计数。
 4. **拿到结论，再设成每周**：主要的抱怨、需求和夸奖直接发到聊天里，附一张列出每条评价的表格；也可以每周自动收到新评价。
 
 ### What you get
 #### 2026 年 12 月初，多邻国用户在说什么
-下面是 2026 年 12 月 7 日的一次真实运行：看大家在 App Store、Google Play 和 Reddit 社区里怎么说多邻国。Waka 读了 392 条评价和评论，数据查询花费 $0.010（不含模型用量）。
+下面是 2026 年 12 月 7 日的一次真实运行：看大家在 App Store、Google Play 和 Reddit 社区里怎么说多邻国。Setall 读了 392 条评价和评论，数据查询花费 $0.010（不含模型用量）。
 
 | 主题 | 评价里看到了什么 | 在哪看 |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 
 ### FAQ
 - **需要绑定我的应用商店、亚马逊或社媒账号吗？**
-  不需要。Waka 通过内置的 AIsa 数据工具读取公开的评价和评论，不用登录任何账号。查询运行前都会先报价，金额较大的批次要你确认后才跑。
+  不需要。Setall 通过内置的 AIsa 数据工具读取公开的评价和评论，不用登录任何账号。查询运行前都会先报价，金额较大的批次要你确认后才跑。
 - **能看哪些平台？**
   App Store 和 Google Play 的评价、亚马逊商品评价、Google 地图上店铺的评价，以及 Reddit、TikTok 和 YouTube 的评论。商店、亚马逊和地图评价带星级，评论没有。
 - **能和竞品对比吗？**
@@ -127,12 +127,12 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 - **会把所有历史评价都读一遍吗？**
   不会。它读一定数量的最新或最有用的评价，并写明覆盖哪几天。热门 App 一天就能有 200 条新评价，所以结论反映的是大家眼下在说什么。
 - **能每周把新评价发给我吗？**
-  可以。你确认后，Waka 会存成一个定时任务，每次只看上次之后的新评价。在 WhatsApp 上，如果距离你上一条消息超过 24 小时，结果可能要等你再发消息才会送达。
+  可以。你确认后，Setall 会存成一个定时任务，每次只看上次之后的新评价。在 WhatsApp 上，如果距离你上一条消息超过 24 小时，结果可能要等你再发消息才会送达。
 
 ### CTA
-- label: 在 OpenWaka 中试用
+- label: 在 Setall 中试用
 - heading: 弄清楚你的用户一直在要什么
-- body: 打开 Waka 对话，自动带上 /voice-of-customer-miner 和多邻国的示例，换成你自己的产品、App 或店铺就能开跑。
+- body: 打开 Setall 对话，自动带上 /voice-of-customer-miner 和多邻国的示例，换成你自己的产品、App 或店铺就能开跑。
 
 ## pt-BR
 
@@ -158,14 +158,14 @@ Fundadores, times de produto e donos de loja leem avaliações de loja de apps, 
 
 ### How it works
 #### Do nome do produto a uma lista de correções em uma mensagem
-1. **Diga o que ler**: Conte à Waka o produto, app, lugar ou post, em quais sites olhar e se quer comparar com concorrentes.
-2. **Custo sob controle**: A Waka cota as consultas de dados antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
-3. **Leia, agrupe e conte**: A Waka traz as avaliações mais recentes e as discussões mais movimentadas, coloca cada uma em um tema e conta.
+1. **Diga o que ler**: Conte à Setall o produto, app, lugar ou post, em quais sites olhar e se quer comparar com concorrentes.
+2. **Custo sob controle**: A Setall cota as consultas de dados antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
+3. **Leia, agrupe e conte**: A Setall traz as avaliações mais recentes e as discussões mais movimentadas, coloca cada uma em um tema e conta.
 4. **Receba o resumo e deixe semanal**: As principais reclamações, pedidos e elogios chegam no chat com uma planilha de todas as avaliações, e dá para receber as novas toda semana.
 
 ### What you get
 #### O que os usuários do Duolingo disseram no começo de dezembro de 2026
-Veja uma execução real de 7 de dezembro de 2026: o que o pessoal disse sobre o Duolingo na App Store, no Google Play e na comunidade do Reddit. A Waka leu 392 avaliações e comentários por $0.010 em consultas de dados (sem contar o uso do modelo).
+Veja uma execução real de 7 de dezembro de 2026: o que o pessoal disse sobre o Duolingo na App Store, no Google Play e na comunidade do Reddit. A Setall leu 392 avaliações e comentários por $0.010 em consultas de dados (sem contar o uso do modelo).
 
 | Tema | O que as avaliações mostraram | Onde |
 | --- | --- | --- |
@@ -183,7 +183,7 @@ Veja uma execução real de 7 de dezembro de 2026: o que o pessoal disse sobre o
 
 ### FAQ
 - **Preciso conectar minhas contas da loja de apps, da Amazon ou das redes?**
-  Não. A Waka lê avaliações e comentários públicos pelas ferramentas de dados AIsa integradas, sem login em nenhuma conta. As consultas são cotadas antes de rodar, e lotes maiores esperam a sua aprovação.
+  Não. A Setall lê avaliações e comentários públicos pelas ferramentas de dados AIsa integradas, sem login em nenhuma conta. As consultas são cotadas antes de rodar, e lotes maiores esperam a sua aprovação.
 - **Quais sites ela lê?**
   Avaliações da App Store e do Google Play, avaliações de produtos na Amazon, avaliações de um lugar no Google Maps e comentários no Reddit, TikTok e YouTube. Avaliações de loja, Amazon e Maps têm estrelas; comentários não.
 - **Dá para comparar concorrentes?**
@@ -191,17 +191,17 @@ Veja uma execução real de 7 de dezembro de 2026: o que o pessoal disse sobre o
 - **Ela lê todas as avaliações já escritas?**
   Não. Ela lê um número definido das avaliações mais recentes ou mais úteis e diz quais datas elas cobrem. Um app movimentado chega a 200 avaliações em um único dia, então a resposta mostra o que o pessoal está dizendo agora.
 - **Ela me manda as avaliações novas toda semana?**
-  Sim. Depois da sua aprovação, a Waka salva como tarefa agendada, e cada execução cobre só as avaliações desde a anterior. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode esperar até você escrever de novo.
+  Sim. Depois da sua aprovação, a Setall salva como tarefa agendada, e cada execução cobre só as avaliações desde a anterior. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode esperar até você escrever de novo.
 
 ### CTA
-- label: Testar no OpenWaka
+- label: Testar no Setall
 - heading: Descubra o que os seus clientes vivem pedindo
-- body: Abra o chat da Waka com /voice-of-customer-miner e o exemplo do Duolingo preenchido, ou troque pelo seu produto, app ou lugar.
+- body: Abra o chat da Setall com /voice-of-customer-miner e o exemplo do Duolingo preenchido, ou troque pelo seu produto, app ou lugar.
 
 ## de
 
 - title: Auswertung von Bewertungen und Kommentaren
-- tagline: Nennen Sie ein Produkt, eine App, einen Ort oder einen Post. Waka liest Bewertungen und Kommentare, ordnet Kritik, Wünsche und Lob und sagt, was zuerst dran ist.
+- tagline: Nennen Sie ein Produkt, eine App, einen Ort oder einen Post. Setall liest Bewertungen und Kommentare, ordnet Kritik, Wünsche und Lob und sagt, was zuerst dran ist.
 - blurb: Sehen Sie, worüber sich Kunden beschweren und was sie sich wünschen.
 - deliverable: Eine kurze Liste, was zu beheben ist und was Sie sagen sollten
 - cover: /solutions/voice-of-customer-miner/cover.png
@@ -222,14 +222,14 @@ Gründer, Produktteams und Shop-Inhaber überfliegen App-Store-Bewertungen, Amaz
 
 ### How it works
 #### Von einem Produktnamen zu einer Maßnahmenliste in einer Nachricht
-1. **Nennen, was gelesen werden soll**: Sagen Sie Waka das Produkt, die App, den Ort oder den Beitrag, welche Seiten er prüfen soll und welche Wettbewerber zum Vergleich dazukommen.
-2. **Kosten im Griff behalten**: Waka nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
-3. **Lesen, gruppieren und zählen**: Waka holt die neuesten Bewertungen und die aktivsten Kommentar-Threads, ordnet jede einem Thema zu und zählt sie.
+1. **Nennen, was gelesen werden soll**: Sagen Sie Setall das Produkt, die App, den Ort oder den Beitrag, welche Seiten er prüfen soll und welche Wettbewerber zum Vergleich dazukommen.
+2. **Kosten im Griff behalten**: Setall nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
+3. **Lesen, gruppieren und zählen**: Setall holt die neuesten Bewertungen und die aktivsten Kommentar-Threads, ordnet jede einem Thema zu und zählt sie.
 4. **Überblick erhalten, dann wöchentlich machen**: Die wichtigsten Beschwerden, Wünsche und das Lob kommen im Chat an, dazu eine Tabelle mit jeder Bewertung. Neue Bewertungen können Sie jede Woche erhalten.
 
 ### What you get
 #### Was Duolingo-Nutzer Anfang Dezember 2026 sagten
-Hier ein echter Lauf vom 7. Dezember 2026: was Menschen im App Store, bei Google Play und in der Reddit-Community über Duolingo sagten. Waka las 392 Bewertungen und Kommentare für 0,010 $ an Datenabfragen (ohne Modellnutzung).
+Hier ein echter Lauf vom 7. Dezember 2026: was Menschen im App Store, bei Google Play und in der Reddit-Community über Duolingo sagten. Setall las 392 Bewertungen und Kommentare für 0,010 $ an Datenabfragen (ohne Modellnutzung).
 
 | Thema | Was die Bewertungen zeigten | Wo |
 | --- | --- | --- |
@@ -247,7 +247,7 @@ Hier ein echter Lauf vom 7. Dezember 2026: was Menschen im App Store, bei Google
 
 ### FAQ
 - **Muss ich meine App-Store-, Amazon- oder Social-Media-Konten verbinden?**
-  Nein. Waka liest öffentliche Bewertungen und Kommentare über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor der Ausführung bepreist, und größere Stapel warten auf Ihre Freigabe.
+  Nein. Setall liest öffentliche Bewertungen und Kommentare über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor der Ausführung bepreist, und größere Stapel warten auf Ihre Freigabe.
 - **Welche Seiten kann er lesen?**
   Bewertungen im App Store und bei Google Play, Produktbewertungen auf Amazon, Google-Maps-Bewertungen eines Ortes sowie Kommentare auf Reddit, TikTok und YouTube. Bewertungen aus Stores, von Amazon und Maps kommen mit Sternebewertungen, Kommentare nicht.
 - **Kann er Wettbewerber vergleichen?**
@@ -255,9 +255,9 @@ Hier ein echter Lauf vom 7. Dezember 2026: was Menschen im App Store, bei Google
 - **Liest er jede jemals geschriebene Bewertung?**
   Nein. Er liest eine festgelegte Zahl der neuesten oder hilfreichsten Bewertungen und nennt, welchen Zeitraum sie abdecken. Eine stark genutzte App kann an einem einzigen Tag 200 Bewertungen erreichen, die Antwort betrifft also, was Menschen jetzt sagen.
 - **Kann er mir jede Woche neue Bewertungen schicken?**
-  Ja. Waka speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf deckt nur Bewertungen seit dem letzten ab. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+  Ja. Setall speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf deckt nur Bewertungen seit dem letzten ab. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
 
 ### CTA
-- label: In OpenWaka ausprobieren
+- label: In Setall ausprobieren
 - heading: Finden Sie heraus, wonach Ihre Kunden immer wieder fragen
-- body: Öffnen Sie den Waka-Chat mit /voice-of-customer-miner und dem vorausgefüllten Duolingo-Beispiel, oder setzen Sie stattdessen Ihr eigenes Produkt, Ihre App oder Ihren Ort ein.
+- body: Öffnen Sie den Setall-Chat mit /voice-of-customer-miner und dem vorausgefüllten Duolingo-Beispiel, oder setzen Sie stattdessen Ihr eigenes Produkt, Ihre App oder Ihren Ort ein.

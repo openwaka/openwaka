@@ -78,7 +78,9 @@ function useMessages(words: string) {
     if (!words) return;
     const stop = new AbortController();
     const read = async () => {
-      const response = await fetch(`/api/orgs/${orgId}/jobs?${new URLSearchParams({ q: words })}`, { cache: "no-store", signal: stop.signal });
+      const response = await fetch(`/api/orgs/${orgId}/jobs/search`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: words }), cache: "no-store", signal: stop.signal,
+      });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return (await response.json() as JobSearch).items;
     };

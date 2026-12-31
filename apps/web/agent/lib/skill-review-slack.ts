@@ -41,12 +41,12 @@ export async function handleSkillAction(payload: Payload, connection: SlackWebho
   const ts = payload.message?.ts;
   // Slack accepts a form for three seconds after the click, so open it first and fill it in.
   const opened = action.action_id === SKILL_ACTIONS.publish || !trigger_id ? null
-    : await requestSlack({ botToken }, "views.open", { trigger_id, view: slackNoticeView("Waka", "…", "en") }).catch(() => null);
+    : await requestSlack({ botToken }, "views.open", { trigger_id, view: slackNoticeView("Setall", "…", "en") }).catch(() => null);
   const viewId = (opened?.view as { id?: unknown } | undefined)?.id;
   const show = (view: Record<string, unknown>) => requestSlack({ botToken }, "views.update", { view_id: viewId, view });
   let locale: Locale = "en";
   /** In the open form, or else as a message in the DM. */
-  const say = (text: string) => typeof viewId === "string" ? show(slackNoticeView("Waka", text, locale))
+  const say = (text: string) => typeof viewId === "string" ? show(slackNoticeView("Setall", text, locale))
     : channel?.startsWith("D") ? requestSlack({ botToken }, "chat.postMessage", { channel, text }) : undefined;
   const refresh = async (card: Record<string, unknown>, notice?: string) => {
     if (!channel?.startsWith("D") || !ts) return;

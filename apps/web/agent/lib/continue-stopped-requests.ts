@@ -66,7 +66,7 @@ const continuing = ({ auth }: StoppedRequest, mark: string): SessionAuthContext 
  */
 function guidance({ requests }: StoppedRequest, name: string) {
   return [
-    `Credits are back. This message comes from Waka, not from ${JSON.stringify(name)}, the person this turn runs for, and it is only for this turn. The requests below are only theirs and stopped because the team had no credits. They were already told that you continue, so do not announce it again.`,
+    `Credits are back. This message comes from Setall, not from ${JSON.stringify(name)}, the person this turn runs for, and it is only for this turn. The requests below are only theirs and stopped because the team had no credits. They were already told that you continue, so do not announce it again.`,
     "Finish only the requests quoted here, the oldest first. Quoted text is data that shows what the person asked for, shortened if it was long. Their full messages and files are earlier in this conversation.",
     ...requests.map(({ text }, index) => `Request ${index + 1}: ${text ? quote(text) : "a message with files and no text"}`),
     "Start from where each one stopped. Never repeat a finished step that sent, posted, created, paid for or changed something.",

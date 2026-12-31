@@ -35,8 +35,9 @@ export type NewJob = { title?: string; service?: string; quiet?: boolean };
  */
 export type JobList = { mine: Job[]; team: Job[] };
 /**
- * `GET /api/orgs/{orgId}/jobs?q=`: the member's own conversations, also archived ones, whose title or kept messages contain
- * this text of up to 200 characters. At most 30, the latest first.
+ * `POST /api/orgs/{orgId}/jobs/search` with `{ q }`: the member's own conversations, also archived ones, whose title or kept
+ * messages contain this text of up to 200 characters. At most 30, the latest first. `GET /api/orgs/{orgId}/jobs?q=` answers
+ * the same for clients installed before it, and puts the text in the address, which hosts log.
  */
 export type JobSearch = { items: JobMatch[] };
 export type JobMatch = {

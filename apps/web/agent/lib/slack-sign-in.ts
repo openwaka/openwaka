@@ -290,7 +290,7 @@ export type SlackSignInLink = {
 };
 
 function modalView(locale: Locale, blocks: Record<string, unknown>[]) {
-  return { type: "modal", title: { type: "plain_text", text: "Waka" }, close: { type: "plain_text", text: reviewModalCopy[locale].close }, blocks };
+  return { type: "modal", title: { type: "plain_text", text: "Setall" }, close: { type: "plain_text", text: reviewModalCopy[locale].close }, blocks };
 }
 
 /** What the requester alone sees after pressing a room card. */

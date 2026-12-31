@@ -50,7 +50,7 @@ export const slackChannelFileInput = z.object({
 }).strict();
 
 const channel = z.string().trim().min(1).max(120).optional()
-  .describe("Joined channel by #name, name, C/G ID or <#C...|name>. Omit for the current channel, or in a DM for the sender's own earlier conversations with Waka in this DM.");
+  .describe("Joined channel by #name, name, C/G ID or <#C...|name>. Omit for the current channel, or in a DM for the sender's own earlier conversations with Setall in this DM.");
 export const joinedHistoryInput = slackHistoryInput.extend({
   channel,
   afterTs: z.string().regex(SLACK_TS).optional()
@@ -199,9 +199,9 @@ type HistoryOptions = {
   savedFirst?: boolean;
 };
 
-const PARTIAL_CACHE_NOTE = "Slack rate limited full channel history, so only recent messages observed directly by Waka are shown. Earlier messages may be missing.";
-const SAVED_NOTE = `These are messages Waka saved: only the last 24 hours, and at most ${MAX_CHANNEL_MESSAGES}, plus the newest replies in older threads. Earlier ones are not shown. Read them with beforeTs, set to the oldest ts here. Read the thread of a reply with threadTs.`;
-const QUIET_NOTE = "Nobody wrote in this channel or its threads in the last 24 hours: Waka saved every message in that time, and there are none. Read earlier ones with beforeTs, set to the current time.";
+const PARTIAL_CACHE_NOTE = "Slack rate limited full channel history, so only recent messages observed directly by Setall are shown. Earlier messages may be missing.";
+const SAVED_NOTE = `These are messages Setall saved: only the last 24 hours, and at most ${MAX_CHANNEL_MESSAGES}, plus the newest replies in older threads. Earlier ones are not shown. Read them with beforeTs, set to the oldest ts here. Read the thread of a reply with threadTs.`;
+const QUIET_NOTE = "Nobody wrote in this channel or its threads in the last 24 hours: Setall saved every message in that time, and there are none. Read earlier ones with beforeTs, set to the current time.";
 const WINDOW_CACHE_NOTE = "Slack rate limited full channel history, so only cached messages from the last 24 hours are shown. Older channel history could not be loaded.";
 
 async function formatHistoryResult(

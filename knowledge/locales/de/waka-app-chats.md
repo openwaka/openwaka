@@ -29,7 +29,7 @@ In der [Setall-App](waka-app.md) können Sie einem Chat einen anderen Namen gebe
 - Ein Chat, der auf Ihre Antwort wartet, lässt sich nicht archivieren. Antworten Sie zuerst.
 - Eine Automatisierung, über die Sie nie geschrieben haben, lässt sich hier nur löschen. Zum Anhalten oder Ändern siehe [Automatisierungen](waka-app-tasks.md).
 - Löschen Sie Ihren eigenen Auftrag, läuft er nicht mehr, und Ihr Chat dazu wird gelöscht. Beim Auftrag anderer können Sie nur Ihren eigenen Chat dazu löschen. Ein Admin ohne solchen Chat kann den Auftrag selbst löschen. Setall löscht auch die Erinnerungen, die Automatisierungen für diesen Chat gespeichert haben.
-- Die Suche zeigt bis zu 30 Chats, die neuesten zuerst, und findet nur Nachrichten, die Setall noch hat. Ein Chat behält seine letzten 100 Nachrichten, und zwar bis sieben Tage nach der letzten.
+- Die Suche zeigt bis zu 30 Chats, die neuesten zuerst, und findet nur Nachrichten, die Setall noch hat. Ein Chat behält seine letzten 500 Nachrichten. Nach 90 Tagen ohne neue Nachricht verfallen sie.
 
 ## Häufige Irrtümer
 

@@ -2,7 +2,7 @@
 
 ## Platform
 
-Web (modern desktop and mobile browsers) for the console and the public pages. The agent itself is also reachable in WhatsApp, Telegram, iMessage and Slack. In the UI the product and the agent are called "Waka".
+Web (modern desktop and mobile browsers) for the console and the public pages. The agent itself is also reachable in WhatsApp, Telegram, iMessage and Slack. In the UI the product and the agent are called "Setall".
 
 ## Users
 
@@ -21,7 +21,7 @@ Setall is a coworker, not a tool.
 
 ## Navigation Modules
 
-The console opens on Chat (`/chat`). The sidebar has the main modules as icons with their names below, and a line sets the daily ones apart. It stays the same on every page: Settings and Skills open their own list beside it. Below the modules, **Recent** opens the member's other conversations over any page, with the pinned ones on top, and **Archived** the same list at the ones they put away. Cmd+K or Ctrl+K searches them and the pages from anywhere. A member who wants the conversations always in view picks the wide sidebar under Profile → Appearance. It has them under the modules, and Settings and Skills put their list in its place, with "Back to Waka" on top of the settings. On a phone the sidebar is a drawer with the same content as the wide one.
+The console opens on Chat (`/chat`). The sidebar has the main modules as icons with their names below, and a line sets the daily ones apart. It stays the same on every page: Settings and Skills open their own list beside it. Below the modules, **Recent** opens the member's other conversations over any page, with the pinned ones on top, and **Archived** the same list at the ones they put away. Cmd+K or Ctrl+K searches them and the pages from anywhere. A member who wants the conversations always in view picks the wide sidebar under Profile → Appearance. It has them under the modules, and Settings and Skills put their list in its place, with "Back to Setall" on top of the settings. On a phone the sidebar is a drawer with the same content as the wide one.
 
 Main modules:
 

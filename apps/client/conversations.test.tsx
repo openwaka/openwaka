@@ -31,8 +31,8 @@ function keeper(jobs: Job[], find: (words: string) => JobMatch[] | null | Promis
     [`GET ${SERVER}/api/me/context*`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "member" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
     [`GET ${ORG}/jobs`]: () => { server.reads.push("list"); return { body: listed(false) }; },
     [`GET ${ORG}/jobs?archived=1`]: () => { server.reads.push("archived"); return { body: listed(true) }; },
-    [`GET ${ORG}/jobs?q=*`]: async ({ url }: Request) => {
-      const words = new URL(url).searchParams.get("q")!;
+    [`POST ${ORG}/jobs/search`]: async ({ body }: Request) => {
+      const { q: words } = JSON.parse(body!) as { q: string };
       server.searches.push(words);
       const items = await find(words);
       return items ? { body: { items } satisfies JobSearch } : { status: 503 };
@@ -300,9 +300,9 @@ test("offers for each conversation only what can be done with it", async () => {
 test("stays as it was with a server that cannot do any of this", async () => {
   const older = ({ conversation: _, pinnedAt: __, archivedAt: ___, ...job }: Job) => job as Job;
   const server = keeper([talk("plan", "Weekly plan"), talk("ads", "Ad spend", { from: BEN })].map(older));
-  // It knows neither parameter, and answers with the list.
+  // It does not know the parameter, and answers with the list. It takes no POST there.
   const list = { body: { mine: server.jobs.slice(0, 1), team: server.jobs.slice(1) } };
-  const app = await start({ ...server.network, [`GET ${ORG}/jobs?q=*`]: list, [`GET ${ORG}/jobs?archived=1`]: () => { server.reads.push("archived"); return list; } } as Network);
+  const app = await start({ ...server.network, [`POST ${ORG}/jobs/search`]: { status: 405 }, [`GET ${ORG}/jobs?archived=1`]: () => { server.reads.push("archived"); return list; } } as Network);
   await app.waitFor("id:job-plan");
   await app.rightClick("id:job-plan");
   await app.waitFor("role:menuitem[Delete]");

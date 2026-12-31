@@ -274,6 +274,7 @@ export function ConnectorView() {
             <InstalledPluginCard item={item} catalog={plugins} index={index} directory />
           </li>;
           return <ListedPluginCard key={"listed:" + item.id} plugin={item} index={index} catalog={plugins} orgId={pluginTeam}
+            linked={searchParams.get("listed") === item.id && trimmedQuery === item.name}
             install={pluginAdmin ? plugin => setImporting({ team: pluginTeam, listed: plugin.id }) : undefined} />;
         })}
         {added && suggestion}

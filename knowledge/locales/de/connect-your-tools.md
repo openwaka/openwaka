@@ -25,6 +25,8 @@ Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldun
 
 Teams mit Vorschau sehen **Plugins** statt **Integrationen**. Unter **Hinzugefügt** finden Sie installierte Plugins, sichtbare Konten und Hinweise zu Verbindungen. Unter **Weitere Plugins** zeigt ein Klick auf die Karte Tools und Skills. Admins können das Plugin installieren. Mitglieder können darum bitten. Suchen Sie nach Name oder Dienst. Leeren Sie das Suchfeld, um wieder alle zu sehen.
 
+Sie können die Installation per E-Mail anfragen oder nur den Link zum Plugin kopieren. Beim Kopieren wird keine Nachricht gesendet. Die App-Seite zeigt Skills, die diese App nennen, ohne ein Konto festzulegen. Social-Media- und Werbekonten sind getrennt. Beispiele öffnen einen Entwurf in einem neuen Tab. Sie entscheiden, wann Sie ihn senden.
+
 1. Unter Integrationen in der Konsole suchen oder nach Kategorie filtern. Bei Beliebt stehen die meistgenutzten Dienste zuerst; Sortieren nach Namen geht auch. Weiterscrollen zeigt mehr. Genutzte Dienste stehen unter Verbunden.
 2. Dienst öffnen, Konto hinzufügen, Namen vergeben und Zugriff wählen (privat oder fürs Team).
 3. Im Fenster des Dienstes den Zugriff genehmigen. Schließt sich das Fenster, ist der Vorgang beendet. Bei blockiertem Fenster den angezeigten Link öffnen. Alternativ je nach Dienst API-Schlüssel einfügen oder Zugangsdaten eingeben.

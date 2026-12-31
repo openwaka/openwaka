@@ -162,6 +162,20 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     t.assert.equal(await button(phone, "Install").count(), 0);
     await expand(phone, "Finance");
     await button(card(phone, "Amazon seller"), "Ask an admin to install").waitFor();
+    const beforeCopy = t.mail.cursor();
+    // Capture the actual browser clipboard write without replacing the developer's clipboard.
+    await phone.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async value => { window.copiedPlugin = value; },
+    } }));
+    await button(card(phone, "Finance"), "Copy link").click();
+    const copied = await phone.evaluate(() => window.copiedPlugin);
+    t.assert.equal(copied, web.url + "/connector?q=Finance&listed=finance&org=" + team.id);
+    await page.goto(copied);
+    await button(card(page, "Finance"), "Install").waitFor({ timeout: 60_000 });
+    t.assert.equal(t.mail.cursor(), beforeCopy);
+    t.assert.equal(await dialog.count(), 0, "following a link never starts installation");
+    t.assert.ok(await fits(phone));
+    await t.screenshot(phone, "member-copy", { fullPage: false, caption: "Copying an individual recommendation sends no email. An admin opens the same team and sees the expanded card." });
     t.mail.rejected.add(admin.email);
     await button(card(phone, "Finance"), "Ask an admin to install").click();
     await card(phone, "Finance").getByText("The request was not sent. Ask a team admin (Shop Admin) directly.").waitFor();

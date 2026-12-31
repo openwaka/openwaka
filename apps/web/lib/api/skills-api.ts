@@ -31,7 +31,7 @@ import { readSkillUpload, zipFailure, zipUploadFiles, SKILL_UPLOAD_LIMITS, type 
  * The space is the actor's organization's, so a name or a path never reaches another team's files.
  */
 
-const teamSpace = (actor: OrgActor, blobs: BlobStore) =>
+export const teamSpace = (actor: OrgActor, blobs: BlobStore) =>
   new ObjectFileSystem({ scope: { kind: "org", organizationId: actor.organizationId }, blobs });
 
 type ValidFolder = Extract<SkillFolder, { valid: true }>;

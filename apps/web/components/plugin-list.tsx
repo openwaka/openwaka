@@ -9,7 +9,7 @@ import { CATEGORY_LABEL_KEYS } from "@/lib/connector-categories";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { listedPlugins, type ListedPlugin } from "@/lib/plugin-list";
-import { useTeamAdmin } from "./ask-admin";
+import { CopyAdminLink, useTeamAdmin } from "./ask-admin";
 import { PluginContents, PluginSummary, type usePluginCatalog } from "./plugin-catalog";
 import { Button } from "./ui/button";
 
@@ -44,17 +44,22 @@ function AskAdmins({ orgId, plugin, reload }: { orgId: string; plugin: ListedPlu
   </>;
 }
 
-export function ListedPluginCard({ plugin, index, catalog, orgId, install }: {
+export function ListedPluginCard({ plugin, index, catalog, orgId, install, linked }: {
   plugin: ListedPlugin; index: number; catalog: ReturnType<typeof usePluginCatalog>; orgId: string;
+  linked?: boolean;
   /** Opens the preview. Only for admins. */
   install?: (plugin: ListedPlugin) => void;
 }) {
   const { t, locale } = useLocale();
+  const openedByLink = React.useRef(linked);
   function action() {
     if (!catalog.items) return null;
     const found = catalog.items.find(item => item.name === plugin.packageName);
     if (!found) return install ? <Button size="sm" onClick={() => install(plugin)}>{t("pluginInstall")}</Button>
-      : <AskAdmins orgId={orgId} plugin={plugin} reload={catalog.reload} />;
+      : <>
+        <AskAdmins orgId={orgId} plugin={plugin} reload={catalog.reload} />
+        <CopyAdminLink orgId={orgId} path={"/connector?" + new URLSearchParams({ q: plugin.name, listed: plugin.id })} />
+      </>;
     return <>
       <p className="text-2sm text-muted-foreground">{t("pluginSameName", { name: plugin.packageName })}</p>
       <Link href={"/connector?plugin=" + found.id} className="flex items-center gap-1 text-2sm font-medium text-success"
@@ -66,7 +71,8 @@ export function ListedPluginCard({ plugin, index, catalog, orgId, install }: {
   const item = { name: plugin.packageName, displayName: plugin.name, icon: plugin.icon, author: plugin.author, license: plugin.license,
     skills: plugin.skills.map(name => ({ name, description: "" })), connections: plugin.services };
   return <li aria-label={plugin.name} className="min-w-0 rounded-xl border border-border bg-card text-sm">
-    <details className="group/listing" onToggle={event => {
+    <details className="group/listing" open={linked} onToggle={event => {
+      if (openedByLink.current) { openedByLink.current = false; return; }
       if (event.currentTarget.open) openCatalogItem("plugins", index, catalog.searching ? "search" : "browse", orgId);
     }}>
       <summary className="flex min-h-[76px] cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-4 py-3 hover:bg-row-hover [&::-webkit-details-marker]:hidden">

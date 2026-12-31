@@ -102,7 +102,8 @@ async function snapshot(t, g, step) {
   } else await g.page.reload();
   if (step === "initial") await g.buttons.first().waitFor({ timeout: 20_000 });
   else await g.page.getByText("Update " + step, { exact: true }).first().waitFor({ timeout: 20_000 });
-  const body = await g.page.locator("body").innerText();
+  // The goal list and details beside the conversation also name what the goal waits for.
+  const body = await g.page.locator(g.kind.startsWith("main") ? "body" : '[data-slot="goals-side-chat"]').innerText();
   const n = await g.buttons.count();
   log(g.kind, step, { buttons: n, question: body.includes(question), details: body.includes("Stock report"), expired: body.includes("No longer needed") });
   if ((g.kind === "owner-approval" && [1, 501].includes(step)) || (g.kind === "owner-question" && step === 1)) {

@@ -17,7 +17,7 @@ import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, getGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
 import { listWaitingApprovals, saveWaitingApproval } from "../../lib/waiting-approvals";
-import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "@waka/protocol/web-chat";
+import { chatSignInMarkdown, clickMessage, promptAnswers, webReplyPrefix } from "@waka/protocol/web-chat";
 import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
 import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
@@ -481,6 +481,38 @@ async function sharing(t: TestContext) {
   };
   return { ...f, asks, row, people, joined, guest, third, thirdId: `m-${orgId}-${third}`, outside, as, inbox, post, call, get, sessionId, save, cancelled, lost };
 }
+
+test("history projects only the owner's current, unclaimed card, including a pre-existing check", async t => {
+  const f = await sharing(t);
+  const { threadId, sessionId, guest, joined, web } = f;
+  const interactionId = "ask", id = webReplyPrefix("") + sessionId + ":" + interactionId;
+  const request = { kind: "approval", prompt: "Send to orders@example.test?", options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const read = Reflect.get(web.channel.routes.find(route => route.method === "GET")!, "handler");
+  const history = async () => (await read(new Request("http://localhost/eve/v1/web?conversation=" + threadId), {
+    resolveSession: async () => ({ id: sessionId, async *stream() {
+      const events = [
+        { type: "interaction.opened", data: { interactionId, subject: { turnId: "ask" }, request } },
+        { type: "turn.paused", data: { turnId: "ask", awaiting: [{ interactionId }] } },
+      ];
+      for (const [line, event] of events.entries()) yield { ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString() } };
+    } }),
+  } as never)).json();
+
+  await f.asks(interactionId, false, false);
+  await web.appendReply(threadId, id, request.prompt + "\n\n1. Approve\n2. Deny\n\n" + promptAnswers(interactionId, ["approve", "deny"]));
+  assert.equal((await history()).openCard, undefined, "already at the end");
+  await web.appendReply(threadId, "later", "An update");
+  assert.deepEqual((await history()).openCard, { id });
+  await f.people(joined);
+  f.as(guest);
+  assert.equal((await history()).openCard, undefined, "no owner projection in a colleague's response");
+  f.as(f.userId);
+  await f.asks("replacement", false);
+  assert.equal((await history()).openCard, undefined, "the page now waits on a different request");
+  await f.asks(interactionId, false);
+  await f.save("answered:ask:", true);
+  assert.equal((await history()).openCard, undefined, "the other tab won before Eve settled");
+});
 
 test("web goal approval stays with the owner while a colleague writes, then removal cuts off the next request", async t => {
   const f = await sharing(t);

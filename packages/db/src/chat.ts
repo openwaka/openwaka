@@ -14,6 +14,9 @@ export function webThreadId(memberId: string, jobId = "chat") {
   return `web:${memberId}:${jobId}`;
 }
 
+/** How many messages a web conversation keeps. Saving one drops the oldest above this, and so does joining two main chats. */
+export const WEB_HISTORY_LIMIT = 500;
+
 /** What a job's ID looks like, in PostgreSQL too. */
 export const JOB_ID = "^[a-z0-9]{20,40}$";
 
@@ -94,4 +97,12 @@ export async function ensureChat(input: {
   // A concurrent first message may have created the chat. A unique violation would abort a caller's transaction.
   const [created] = await database.insert(tables.chat).values({ ...input, threadRootId }).onConflictDoNothing().returning();
   return created ?? database.query.chat.findFirst({ where: key }).then(requireRow);
+}
+
+/**
+ * The row of the member's main web chat, which its first charge or task otherwise creates. Whatever ends a membership calls
+ * this: history and memory that stay carry only its ID, and deleting the team finds that ID through this row.
+ */
+export function ensureMainChat(organizationId: string, memberId: string, database: Database) {
+  return ensureChat({ organizationId, platform: "web", channelId: webThreadId(memberId), threadRootId: memberId, chatType: "p2p" }, database);
 }

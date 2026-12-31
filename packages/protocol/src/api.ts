@@ -61,6 +61,8 @@ export type Job = {
   from: { name: string; image: string | null } | null;
   /** The scheduled task that runs it. */
   task: JobTask | null;
+  /** How many scheduled tasks are cancelled when the member deletes it. */
+  cancels: number;
   /** How Waka's latest reply in this conversation begins, or null for a task, a card or expired history. */
   reply: string | null;
   /** What Waka last wrote while the conversation waits for the member. */

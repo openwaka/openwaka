@@ -201,7 +201,7 @@ export function VoiceBar(props: { voice: Voice }) {
           onError={() => fail("microphone")}
         />
         <Text accessibilityLabel={t("voice.listening")} class="w-12 text-right text-[15px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>{clock(seconds())}</Text>
-        <IconButton icon="check" label={t("voice.done")} disabled={phase() !== "recording"} onPress={finish} tint="tint-white" class="ml-2 h-[46px] w-[46px] bg-primary" />
+        <IconButton icon="check" label={t("voice.done")} disabled={phase() !== "recording"} onPress={finish} tint="tint-white" fill="primary" class="ml-2 h-[46px] w-[46px]" />
       </If>
     </View>
   );

@@ -14,7 +14,7 @@ Cada membro tem conversas separadas e pode usar contas pessoais em chats individ
 
 Quem pode falar com a Waka, em cada app:
 
-- Chat na web: qualquer pessoa com login no console que seja membro da equipe. Cada pessoa tem a própria conversa em cada equipe.
+- Chat na web: qualquer pessoa com login no console que seja membro da equipe. Cada pessoa tem os próprios chats privados em cada equipe.
 - WhatsApp: membros da equipe que vincularam a conta do WhatsApp na página "Apps de mensagens". Um número não vinculado recebe uma resposta com um link para configurar, e nenhum pedido é executado.
 - Telegram: membros da equipe que vincularam a conta do Telegram em "Apps de mensagens". Uma conta não vinculada recebe o aviso para vincular primeiro em "Apps de mensagens".
 - iMessage: membros da equipe que vincularam o número de telefone em "Apps de mensagens" e confirmaram a equipe com SIM. Um número não vinculado recebe no máximo uma resposta por hora com um link para configurar, e nenhum pedido é executado. Quando o administrador passa o número do iMessage, um número que ele não adicionou não recebe resposta nenhuma.

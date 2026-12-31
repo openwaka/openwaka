@@ -16,6 +16,7 @@ import { agentDimensions } from "../lib/product-events";
 import { disabledManagedSkills, managedSkillNames, toggleManagedSkill } from "../../lib/api/managed-skills";
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
 import { isOrgAdminRole } from "../../lib/api/org-role";
+import { pluginCheckSummaries } from "../../lib/api/plugin-checks";
 import { setPluginEnabled } from "../../lib/api/plugin-settings";
 import { installedPlugins, pluginRevision } from "../../lib/api/plugin-store";
 import { pluginPreviewEnabled } from "../../lib/feature-flags";
@@ -152,6 +153,7 @@ async function readSettings(actor: Actor) {
     disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
     routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()), cloudBrowserSwitch(actor.organizationId), teamPlugins(actor),
   ]);
+  const checks = await pluginCheckSummaries(actor.organizationId, plugins ?? []);
   const external = (item: { allowExternalChannels: boolean }) => item.allowExternalChannels && { openToExternalChannels: true };
   return {
     name, wakaName: wakaName ?? DEFAULT_WAKA_NAME, hasPicture: logo !== null, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role), coverOutOfOffice,
@@ -162,7 +164,9 @@ async function readSettings(actor: Actor) {
       ...(model.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
       availableModels: model.catalog.map(({ id, name }) => ({ id, name })),
     } : { modelChoiceAvailable: false }),
-    ...(plugins && { plugins: plugins.map(({ name, enabled, skills }) => ({ name, enabled, skillCount: skills.length })) }),
+    ...(plugins && { plugins: plugins.map(({ id, name, enabled, skills }) => ({
+      name, enabled, skillCount: skills.length, ...(checks.has(id) && { lastUpdateCheck: checks.get(id) }),
+    })) }),
     teamSkills: teamSkills.map(({ name, enabled }) => ({ name, enabled })),
     managedSkills: managedSkillNames.map(skill => ({ name: skill, enabled: !disabled.includes(skill) })),
     // Pick fields by name. A server's URL, header names and icon addresses can reveal credentials.
@@ -301,11 +305,15 @@ async function pluginSource(actor: Actor, { plugin }: Input) {
   return item;
 }
 
+const stalePluginMessage = "The plugin state changed after the preview. Nothing was updated. Ask the user to request the update again in this chat for fresh approval.";
+
 async function compareSource(actor: Actor, input: Input, previous?: string) {
   const item = await pluginSource(actor, input);
   const { checkPluginUpdate, pluginUpdatePin } = await import("../../lib/api/plugin-update");
   const pinned = previous ? z.tuple([z.literal("update_plugin"), pluginUpdatePin]).parse(JSON.parse(previous))[1] : undefined;
   const result = await checkPluginUpdate(actor, item.id, null, null, { pinned });
+  if ("stateChanged" in result) throw new Error(stalePluginMessage);
+  if (!result.ok && result.error === "rate_limit") throw new Error("GitHub is limiting checks. Try again later. See get_settings for the last successful check.");
   if (!result.ok) throw new Error(result.error === "source"
     ? "The saved repository, branch or plugin directory could not be read. Check this source in Integrations."
     : "This plugin changed or is no longer available. Review it in Integrations.");
@@ -329,17 +337,19 @@ async function reviewPluginUpdate(actor: Actor, input: Input, key: string, local
   const { pin, diff: { files, services, skills, scripts } } = result;
   if (!pin) throw new Error("This plugin has no file changes to install.");
   const labels = SETTINGS_LABELS[locale];
-  const domains = [...new Set([...services.added, ...services.modified].map(s => s.slice(s.lastIndexOf(" · ") + 3)))];
+  const domains = (items: string[]) => [...new Set(items.map(s => s.slice(s.lastIndexOf(" · ") + 3)))];
+  const changed = domains([...services.added, ...services.modified]);
   const lines: Parameters<typeof settingsPrompt>[1] = [
     { to: pin.name + " · " + pin.commit!.slice(0, 12) }, { label: labels.status, to: pin.enabled ? labels.on : labels.off },
     { label: labels.pluginFiles, to: "+" + files.added + "  ~" + files.modified + "  −" + files.removed },
   ];
   for (const [label, names] of [[labels.pluginAddedSkills, skills.added], [labels.pluginChangedSkills, skills.modified],
-    [labels.pluginRemovedSkills, skills.removed], [labels.pluginServices, domains]] as const) {
+    [labels.pluginRemovedSkills, skills.removed], [labels.pluginRemovedServices, domains(services.removed)],
+    [labels.pluginServices, changed]] as const) {
     if (names.length) lines.push({ label, to: names.join(", ") });
   }
   if (scripts) lines.push({ label: labels.pluginScripts, to: String(scripts) });
-  if (domains.length) lines.push(labels.pluginSignIn);
+  if (changed.length) lines.push(labels.pluginSignIn);
   lines.push({ label: labels.pluginDetails, to: consoleUrl("/connector?plugin=" + pin.id, actor.organizationId) });
   return { pin: JSON.stringify([input.action, pin]), prompt: settingsPrompt("pluginUpdate", lines, locale, channel) };
 }
@@ -352,6 +362,8 @@ async function updatePlugin(actor: Actor, input: Input, ctx: Pick<ToolContext, "
   const pin = parsed.data?.[1];
   if (!pin || !pin.commit || pin.name !== input.plugin) throw new Error("Request fresh approval for this plugin.");
   const result = await applyPluginUpdate(actor, pin);
+  if ("stateChanged" in result) throw new Error(stalePluginMessage);
+  if (!result.ok && result.error === "rate_limit") throw new Error("GitHub is limiting checks. Try again later. See get_settings for the last successful check.");
   if (!result.ok) throw new Error(result.error === "team_limit" ? "The updated plugin exceeds team storage limits."
     : "The reviewed package or installation is no longer available. Check the plugin in Integrations and request fresh approval.");
   return result;

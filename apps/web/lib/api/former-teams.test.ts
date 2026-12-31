@@ -2,15 +2,18 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, afterEach, describe, it } from "node:test";
 import {
-  CHARGE_ROW_ID_PREFIX, conversationFilePrefix, db, ensureChat, eveMemoryObjectKey, formerTeamIds, GOAL_PLAN_PREFIX, privateChatPrefix, requireRow,
-  retryPrivateStorageCleanup, sealChannelSecret, tables, UNATTRIBUTED_CHARGE_CHANNEL, webConversationThreadId, webThreadId,
+  CHARGE_ROW_ID_PREFIX, conversationFilePrefix, db, DOC_REQUEST_PREFIX, ensureChat, eveMemoryObjectKey, formerTeamIds, GOAL_PLAN_PREFIX, privateChatPrefix, requireRow,
+  retryPrivateStorageCleanup, sealChannelSecret, tables, transaction, UNATTRIBUTED_CHARGE_CHANNEL, webConversationThreadId, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, MemoryBlobStore, seedWebConversation, webConversation } from "@waka/db/testing";
 import { and, eq, inArray, like, or, sql } from "drizzle-orm";
 
 import { DELETE as deleteMe } from "../../app/api/me/route";
+import { DELETE as deleteOrg } from "../../app/api/orgs/[orgId]/route";
 import { getAuth, resetAuthForTests } from "../auth/auth";
+import { mergeChannelMember } from "../auth/channel-member-merge";
 import { mintSignInCode } from "../auth/sign-in-code";
+import { saveStoppedRequest } from "../stopped-requests";
 import { saveWaitingApproval } from "../waiting-approvals";
 import { setDeletionDepsForTests } from "./deletion";
 
@@ -71,6 +74,18 @@ async function deleteAccount(person: Person, blobStore: MemoryBlobStore | null =
   assert.equal(response.status, 200, await response.clone().text());
   assert.equal(await db.$count(tables.user, eq(tables.user.id, person.userId)), 0);
   return disconnected;
+}
+
+async function deleteTeam(organizationId: string, admin: Person) {
+  setDeletionDepsForTests({
+    blobStore: store, emailConfigured: false, projectClient: { projectId: "proj_test", disconnect: async () => {} },
+  });
+  const headers = new Headers(admin.headers);
+  headers.set("content-type", "application/json");
+  const response = await deleteOrg(new Request(`http://localhost/api/orgs/${organizationId}`, {
+    method: "DELETE", headers, body: JSON.stringify({ confirmName: "Team" }),
+  }), { params: Promise.resolve({ orgId: organizationId }) });
+  assert.equal(response.status, 200, await response.clone().text());
 }
 
 async function storageKeys(): Promise<string[]> {
@@ -351,4 +366,81 @@ describe("deleting an account that has left teams", () => {
     assert.deepEqual(found.sort(), [invited, wrote, edited, planned].sort());
     assert.ok(!found.includes(never));
   });
+});
+
+describe("deleting a team that people have left", () => {
+  /** What else can name a membership: a job, a card that waits, one that was answered, a stopped request, a private chat elsewhere and a Doc request. */
+  async function seedMore(organizationId: string, memberId: string, { userId }: Pick<Person, "userId">) {
+    const session = `session_${randomUUID()}`, jobId = randomUUID().replaceAll("-", "");
+    await seedWebConversation(organizationId, memberId, jobId, "about a job");
+    const card = { orgId: organizationId, userId, sessionId: session, channel: "web" as const, title: "Send it?", at: new Date().toISOString(), direct: true, room: null };
+    await saveWaitingApproval({ ...card, interactionId: randomUUID(), url: "/chat" });
+    await db.insert(tables.activityItem).values({ id: randomUUID(), organizationId, userId, kind: "approval", title: "Sent?", channel: "web", outcome: "approved", at: new Date() });
+    await saveStoppedRequest({
+      orgId: organizationId, userId, sessionId: session, turnId: "turn", channel: "web", audience: "private", url: "/chat",
+      auth: { authenticator: "waka-web", principalId: userId, principalType: "user", attributes: { memberId, orgId: organizationId } },
+      requests: [{ turnId: "turn", title: "Report", text: "Write the report" }],
+    }, new AbortController().signal, 5_000);
+    await db.insert(tables.chatStateCache).values([
+      { keyPrefix: privateChatPrefix(memberId), cacheKey: "telegram:" + session, value: sealChannelSecret(JSON.stringify({ sessionId: session })) },
+      { keyPrefix: DOC_REQUEST_PREFIX + memberId, cacheKey: randomUUID(), value: "open" },
+    ]);
+  }
+
+  /** What Waka remembers about one person in the team is stored outside the team's folder. */
+  const memoryOf = (organizationId: string, memberId: string) => eveMemoryObjectKey("personal", [organizationId, memberId]);
+
+  for (const how of ["leaves", "is removed"] as const) {
+    it(`erases what a member who ${how} left there, and nothing in another team`, async () => {
+      const admin = await signUp("admin"), person = await signUp("person");
+      const team = await createTeam(admin), other = await createTeam(await signUp("other"));
+      const [memberId, elsewhere] = [await join(team, person), await join(other, person)];
+      await seedMembership(team, memberId, person);
+      await seedMore(team, memberId, person);
+      await seedMembership(other, elsewhere, person);
+      await seedMore(other, elsewhere, person);
+      if (how === "leaves") await leave(team, person);
+      else await remove(team, memberId, admin);
+      assert.ok((await webConversation(memberId)).includes("history hello"), "leaving a team keeps the main chat");
+      const kept = await rowsNaming(elsewhere, other);
+      assert.ok(kept.length > 20);
+
+      await deleteTeam(team, admin);
+      assert.deepEqual(await rowsNaming(memberId, team), []);
+      assert.deepEqual((await storageKeys()).filter((key) => key.startsWith(team) || key === memoryOf(team, memberId)), []);
+      assert.deepEqual(await rowsNaming(elsewhere, other), kept);
+      assert.ok((await storageKeys()).includes(memoryOf(other, elsewhere)));
+    });
+  }
+
+  it("erases a main chat that no charge or task ever gave a chat row", async () => {
+    const admin = await signUp("admin"), person = await signUp("person");
+    const team = await createTeam(admin), memberId = await join(team, person);
+    // Without billing, and for Waka's own notices, only the history exists.
+    await db.delete(tables.chat).where(eq(tables.chat.id, (await seedWebConversation(team, memberId)).id));
+    await leave(team, person);
+    assert.ok((await webConversation(memberId)).includes("history hello"));
+    await deleteTeam(team, admin);
+    assert.deepEqual(await rowsNaming(memberId, team), []);
+  });
+
+  for (const both of [true, false]) {
+    it(`erases the main chat of a merged membership when the kept one had ${both ? "its own" : "none"}`, async () => {
+      const admin = await signUp("admin"), person = await signUp("person");
+      const team = await createTeam(admin), memberId = await join(team, person);
+      const email = `${randomUUID()}@teams.invalid`, teamsOnly = { id: randomUUID(), userId: randomUUID() };
+      emails.push(email);
+      await db.insert(tables.user).values({ id: teamsOnly.userId, name: "Person", email });
+      await db.insert(tables.member).values({ id: teamsOnly.id, organizationId: team, userId: teamsOnly.userId, role: "member" });
+      await seedWebConversation(team, teamsOnly.id, undefined, "from Teams");
+      await seedMore(team, teamsOnly.id, teamsOnly);
+      if (both) await seedWebConversation(team, memberId, undefined, "from the web");
+      await store.objects().put(memoryOf(team, teamsOnly.id), Buffer.from("Prefers short answers"));
+      await transaction((tx) => mergeChannelMember(tx, team, teamsOnly, { userId: person.userId, memberId }));
+
+      await deleteTeam(team, admin);
+      assert.deepEqual(await rowsNaming(teamsOnly.id, memberId, team), []);
+      assert.deepEqual(await storageKeys(), []);
+    });
+  }
 });

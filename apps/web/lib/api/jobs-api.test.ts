@@ -167,7 +167,7 @@ test("each thing is listed once: the member's own, and what teammates share", as
   assert.deepEqual(byId(anas.team), [shared.id]);
   const find = (id: string) => [...anas.mine, ...anas.team].find((job) => job.id === id)!;
   assert.deepEqual({ ...find(talk), at: "" }, {
-    id: talk, title: "Compare offers", service: "gmail", state: "idle", at: "", from: null, task: null,
+    id: talk, title: "Compare offers", service: "gmail", state: "idle", at: "", from: null, task: null, cancels: 0,
     reply: "Paused in Google Ads. The campaign “Spring sale” stays off until you turn it on…", news: null, problem: null,
     conversation: true, pinnedAt: null, archivedAt: null,
   });
@@ -175,6 +175,10 @@ test("each thing is listed once: the member's own, and what teammates share", as
   assert.deepEqual([find(watch).conversation, find(own.id).conversation, find(shared.id).conversation], [true, undefined, undefined], "a task alone has nothing to rename");
   assert.deepEqual([find(own.id).title, find(own.id).task?.canManage, find(own.id).task?.schedule], ["Own", true, { kind: "weekly", time: "09:00", weekdays: [1] }]);
   assert.equal(find(paused.id).state, "paused");
+  // What the console lists as conversations, and how many tasks end with each: here its own and the one that only sends there.
+  assert.deepEqual(byId([...anas.mine, ...anas.team].filter(({ conversation }) => conversation)), [talk, watch].sort());
+  assert.deepEqual([watch, own.id, paused.id, shared.id].map((id) => find(id).cancels), [2, 1, 1, 0]);
+  assert.equal((await w.detail(ana, watch)).body.cancels, 2);
   assert.deepEqual([find(shared.id).from, find(shared.id).task?.canManage, find(shared.id).task?.visibility], [{ name: "Ben", image: null }, false, "org"]);
   const times = anas.mine.map(({ at }) => at);
   assert.deepEqual(times, times.toSorted().reverse(), "the latest come first");
@@ -206,6 +210,8 @@ test("each thing is listed once: the member's own, and what teammates share", as
   // A question about a colleague's task stays with that task, and with the member once the team no longer has it.
   await startJob(ana.memberId, shared.id, { title: "Shared", service: null, taskId: shared.id });
   assert.deepEqual([byId((await w.list(ana)).team), (await w.list(ana)).mine.length], [[shared.id], anas.mine.length]);
+  const about = (await w.list(ana)).team[0]!;
+  assert.deepEqual([about.conversation, about.cancels], [true, 0], "deleting that conversation leaves the colleague's task alone");
   await db.update(tables.reminder).set({ visibility: "personal" }).where(eq(tables.reminder.id, shared.id));
   assert.deepEqual([(await w.list(ana)).team, (await w.list(ana)).mine.length], [[], anas.mine.length + 1]);
 });

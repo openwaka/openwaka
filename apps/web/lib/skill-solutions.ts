@@ -131,7 +131,7 @@ export function skillSolutionLocalePath(slug: string, locale: Locale): string {
 
 /** SEO title for a skill solution article page. */
 export function skillSolutionMetaTitle(solution: SkillSolution, locale: Locale): string {
-  return `${solution.locales[locale].title} · Waka`;
+  return `${solution.locales[locale].title} · Setall`;
 }
 
 /**

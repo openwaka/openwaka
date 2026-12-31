@@ -2,7 +2,7 @@ import { cleanup, colorScheme, computed, effect, keymap, mount, Notifications, p
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Menu, titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { setTranslator, Toaster } from "nsh-ui";
+import { setTranslator } from "nsh-ui";
 
 import "./assets/fonts/Inter-Bold.woff2";
 import "./assets/fonts/Inter-Medium.woff2";
@@ -15,32 +15,37 @@ import { AccountPage, AccountPanel } from "./src/account";
 import { ActivityPage, createActivity } from "./src/activity";
 import { ChatAppsPage, createChatApps } from "./src/chat-apps";
 import { createChat, type Kept } from "./src/chat";
+import { sidebarWidth } from "./src/chat-parts";
 import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, stays, UpdateBar } from "./src/computer";
 import { ConfirmDialog, report } from "./src/confirm";
 import { createConnectors, ServicePanel } from "./src/connectors";
-import { DocPage, DocsPage, type Doc } from "./src/docs";
-import { createNewChat, type Drafts } from "./src/drafts";
+import { DocPage, DocsPage, forgetDocs, type Doc } from "./src/docs";
+import { createNewChat, keepDraft, type Drafts } from "./src/drafts";
 import { createGoals, GoalsPage } from "./src/goals";
 import { Home, NewJobPanel } from "./src/home";
 import { AskPage, JobPage } from "./src/job";
+import { RenamePanel, type JobActions } from "./src/job-menu";
 import { createJobs, newsText, type OpenJob } from "./src/jobs";
 import { MembersPage } from "./src/members";
+import { Notes } from "./src/notes";
 import { tell } from "./src/notify";
+import { OfferSheet } from "./src/page-parts";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { hearFromServer } from "./src/push";
 import { createRequests } from "./src/requests";
-import { createRoom, SIDEBAR } from "./src/room";
+import { createRoom } from "./src/room";
 import { SearchPanel } from "./src/search";
 import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token, webPage, whileOpen } from "./src/session";
 import { createSetup, FirstUpdateRow, SetupPage } from "./src/setup";
 import { Sidebar, type SettingsPlace } from "./src/sidebar";
-import { Front, FrontButton, NoTeam, SignIn } from "./src/sign-in";
+import { NoTeam, Offline, SignIn } from "./src/sign-in";
 import { SkillsPage } from "./src/skills";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { createTasks, TasksPage } from "./src/tasks";
 import { ToolsPage } from "./src/tools";
-import { Cta, Mark, NoInternet, buttonsOverPage, topSpace, updateReady, wide, type Back } from "./src/ui";
+import { Cta, Mark, NoInternet, barred, buttonsOverPage, TOP, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
+import { keepWritten, wrote } from "./src/written";
 
 type Route =
   | { name: "home" | "chat" | "activity" | "goals" | "tasks" | "team" | "tools" | "apps" | "docs" | "skills" | "account" | "computer" | "setup" | "admin" }
@@ -62,20 +67,23 @@ const welcomed = (orgId: string) => `welcomed:${orgId}`;
 function Shell() {
   const kept: Kept = new Map();
   const drafts: Drafts = new Map();
-  const emptyChat = createNewChat(kept);
   const jobs = createJobs();
+  const begins = createNewChat(kept, drafts, (id) => jobs.find(id) !== null);
   const connectors = createConnectors();
   const apps = createChatApps();
   const people = createPeople(() => Boolean(apps.slack()?.connected));
   const setup = createSetup(apps, connectors, people);
-  const tasks = createTasks(() => void jobs.load());
+  const tasks = createTasks(jobs.taskChanged);
   const activity = createActivity();
   const goals = createGoals();
   /** How much waits for the member on a page. */
   const counts = () => ({ activity: activity.count(), goals: goals.list()?.filter(({ mine, state }) => mine && state === "waiting").length ?? 0 });
   const requests = createRequests(() => void jobs.load());
   const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
+  keepDraft(room, kept, drafts);
+  keepWritten(kept, drafts);
   const nav = createNavStack<Route>([HOME]);
+  cleanup(forgetDocs);
   const sheet = signal<"new" | "account" | "search" | null>(null);
   void apps.load();
   void connectors.load();
@@ -85,7 +93,7 @@ function Shell() {
   /** Opens a page from the home page. */
   const open = (route: Route) => wide() ? nav.setRoutes([HOME, route]) : nav.push(route);
   function newChat() {
-    const job = emptyChat();
+    const job = begins.open();
     sheet.set(null);
     if (wide()) nav.setRoutes([HOME, { name: "job", job }]);
     else if (sideOf(beside()) !== job.id) nav.routes().length === 1 ? nav.push({ name: "job", job }) : nav.setRoutes([HOME, { name: "job", job }]);
@@ -99,13 +107,16 @@ function Shell() {
   const settings = (name: SettingsPlace = platform.desktop ? "computer" : "account") => go({ name });
   const search = () => sheet.set("search");
   const closeWindow = () => stays() ? hideWindow() : Window.get("main")?.close();
+  /** The member's main chat, and the conversations under it in the order of the sidebar, by the digit that opens each. */
+  const goTo = (digit: number) => { const job = jobs.all()[digit - 2]; if (digit === 1) go(ASK); else if (job) go({ name: "job", job }); };
+  /** One string, so that the menu is not made again each time the list is read. */
+  const numbered = computed(() => JSON.stringify([t("nav.chat"), ...jobs.all().slice(0, 8).map(({ title }) => title.length > 48 ? `${title.slice(0, 47)}…` : title)]));
   if (platform.desktop) {
     keymap.bind("mod+n", newChat);
     keymap.bind("mod+k", search);
     keymap.bind("mod+,", () => settings());
-    keymap.bind("mod+1", () => go(ASK));
-    // The conversations under it, in the order of the sidebar.
-    for (let at = 2; at <= 9; at++) keymap.bind(`mod+${at}`, () => { const job = jobs.all()[at - 2]; if (job) go({ name: "job", job }); });
+    // On a Mac the Window menu has them.
+    if (platform.os !== "macos") for (let at = 1; at <= 9; at++) keymap.bind(`mod+${at}`, () => goTo(at));
   }
   if (platform.os === "macos") {
     effect(() => Menu.setApplicationMenu([
@@ -118,7 +129,10 @@ function Shell() {
         { type: "separator" }, { label: t("common.close"), shortcut: "mod+w", onSelect: closeWindow },
       ] },
       { label: t("menu.edit"), submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
-      { label: t("menu.window"), submenu: [{ role: "minimize" }, { role: "zoom" }, { role: "toggleFullScreen" }] },
+      { label: t("menu.window"), submenu: [
+        { role: "minimize" }, { role: "zoom" }, { role: "toggleFullScreen" }, { type: "separator" },
+        ...(JSON.parse(numbered()) as string[]).map((label, at) => ({ label, shortcut: `mod+${at + 1}`, onSelect: () => { showWindow(); goTo(at + 1); } })),
+      ] },
     ]));
     cleanup(() => Menu.setApplicationMenu(null));
   }
@@ -126,8 +140,13 @@ function Shell() {
   const home = () => nav.popToRoot();
   /** The page beside the home page. */
   const beside = () => nav.routes().length === 1 ? ASK : nav.routes().at(-1)!;
+  /** Where the member was before they opened the settings, for the way back. */
+  let outside = nav.routes();
+  effect(() => { const routes = nav.routes(); if (!inSettings(routes.at(-1)!)) outside = routes; });
   const deep = () => nav.routes().length > (wide() ? 2 : 1);
   const back = (label = t("home.title")): Back | null => deep() ? { label, onPress: () => nav.pop() } : null;
+  /** What the sidebar marks. A new chat is in no list until its first message has made it. */
+  const marked = () => { const route = beside(); return route.name === "job" && route.job.start && !jobs.find(route.job.id) ? "new" : sideOf(route); };
   const pop = () => deep() ? () => nav.pop() : undefined;
   const ask = (text: string) => { nav.setRoutes([HOME, ASK]); room.write(text); };
   room.bindReader((doc) => nav.push({ name: "doc", doc }));
@@ -177,7 +196,7 @@ function Shell() {
   /** The conversation whose notification the member pressed, and the jobs that the app knew then. */
   const called = signal<{ id: string; seen: JobList | null } | null>(null);
   function call(id: string) {
-    called.set({ id, seen: jobs.list() });
+    called.set({ id, seen: jobs.heard() });
     if (id === "chat") void room.chat.refresh();
     else if (!jobs.find(id)) void jobs.load();
   }
@@ -185,7 +204,7 @@ function Shell() {
     const press = called();
     const job = press && jobs.find(press.id);
     // A phone may not have heard of a new job yet. The next list says.
-    if (!press || press.id !== "chat" && !job && jobs.list() === press.seen) return;
+    if (!press || press.id !== "chat" && !job && jobs.heard() === press.seen) return;
     untracked(() => {
       called.set(null);
       sheet.set(null);
@@ -198,11 +217,11 @@ function Shell() {
 
   /** Opens a scheduled task natively inside the app when listed in jobs, falling back to its web console page. */
   async function openTask(taskId: string) {
-    const match = () => jobs.all().find((job) => job.id === taskId || job.task?.id === taskId) ?? null;
-    let found = match();
+    let found = jobs.ofTask(taskId);
     if (!found) {
-      await jobs.load();
-      found = match() ?? await jobs.read(taskId);
+      await Promise.all([jobs.load(), jobs.loadArchived()]);
+      // Only a task that nobody has talked about yet opens by itself. Otherwise the member would write past their conversation.
+      found = jobs.ofTask(taskId) ?? await jobs.read(taskId);
     }
     if (found) return open({ name: "job", job: found });
     openLink(webPage(`/reminders/${taskId}`));
@@ -213,15 +232,22 @@ function Shell() {
 
   /** Deletes a conversation from a list, once the member has said yes. */
   async function remove(job: Job) {
-    if (!await jobs.remove(job, false)) {
+    if (!await jobs.remove(job, Boolean(job.from))) {
       const failed = jobs.unsaved();
       if (failed?.id === job.id) report(failed.text);
       return;
     }
     kept.delete(job.id);
     drafts.delete(job.id);
+    wrote();
     if (sideOf(beside()) === job.id) home();
   }
+  const renaming = signal<Job | null>(null);
+  const acts: JobActions = {
+    pin: jobs.pin, unarchive: jobs.unarchive, rename: (job) => renaming.set(job), remove: (job) => void remove(job),
+    // Its page goes with it.
+    archive: (job) => { if (sideOf(beside()) === job.id) home(); void jobs.archive(job); },
+  };
 
   const page = (route: Route): JSX.Element => {
     switch (route.name) {
@@ -230,12 +256,12 @@ function Shell() {
           room={room} jobs={jobs} apps={apps} people={people} setup={setup}
           onOpen={(name) => open(name === "chat" ? ASK : { name })}
           onJob={(job) => open({ name: "job", job })}
-          onDelete={(job) => void remove(job)}
+          acts={acts}
           onNew={() => sheet.set("new")}
           onAccount={() => sheet.set("account")}
         />
       );
-      case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} setup={setup} onBack={pop()} onTools={() => wide() ? go({ name: "tools" }) : nav.push({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} />;
+      case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} setup={setup} onBack={pop()} onTools={() => wide() ? go({ name: "tools" }) : nav.push({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} onNew={newChat} />;
       case "activity": return (
         <ActivityPage
           back={back()} activity={activity} jobs={jobs} tasks={tasks} connectors={connectors}
@@ -247,8 +273,8 @@ function Shell() {
       case "skills": return <SkillsPage back={back()} onAsk={ask} />;
       case "account": return <AccountPage back={back()} />;
       case "setup": return <SetupPage back={back()} setup={setup} onApps={() => go({ name: "apps" })} onTools={() => go({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onDone={home} />;
-      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} drafts={drafts} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} onGone={home} />;
-      case "doc": return <DocPage doc={route.doc} back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
+      case "job": return <JobPage job={route.job} jobs={jobs} acts={acts} requests={requests} kept={kept} drafts={drafts} inSlack={inSlack()} canPost={canPost()} chatIn={apps.chatIn} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} onNew={newChat} onGone={home} />;
+      case "doc": return <DocPage doc={route.doc} back={back(wide() && nav.routes().at(-2)?.name === "docs" ? t("docs.title") : t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
       case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
       case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} jobs={jobs} onJob={(job) => open({ name: "job", job })} banner={choosing() ? <FirstUpdateRow tools={connectors.mine().filter(({ accounts }) => accounts.active).length} onPress={() => nav.setRoutes([HOME, { name: "updates", first: true }])} /> : undefined} />;
       case "apps": return <ChatAppsPage back={back()} apps={apps} />;
@@ -279,7 +305,7 @@ function Shell() {
 
   /** Nothing has been read yet, and nothing can be. */
   const stranded = () => !online() && jobs.failed() && !jobs.list();
-  const again = () => { void jobs.load(); void room.chat.refresh(); };
+  const again = () => Promise.all([jobs.load(), room.chat.refresh()]);
   /** The first report and the invitations after it come first. */
   const settled = () => greets() && !stranded() && !["updates", "update", "invite"].includes(beside().name);
   hearFromServer({
@@ -305,16 +331,16 @@ function Shell() {
             }
           >
             <View class="flex-1 flex-row bg-background">
-              <View class="border-r border-border" style={{ width: SIDEBAR }}>
+              <View class="border-r border-border" style={{ width: sidebarWidth() }}>
                 <Sidebar
-                  room={room} jobs={jobs} setup={setup} counts={counts()} at={sideOf(beside())} settings={inSettings(beside())}
+                  room={room} jobs={jobs} setup={setup} counts={counts()} at={marked()} settings={inSettings(beside())}
                   onOpen={(name) => name === "chat" && beside() === ASK ? room.follow() : go(name === "chat" ? ASK : { name })}
-                  onSettings={settings} onBack={home} onJob={(job) => go({ name: "job", job })} onNew={newChat} onDelete={(job) => void remove(job)} onSetup={() => go({ name: "setup" })}
+                  onSettings={settings} onBack={() => nav.setRoutes([...outside])} onJob={(job) => go({ name: "job", job })} onNew={newChat} onSearch={search} acts={acts} onSetup={() => go({ name: "setup" })}
                 />
               </View>
               <View class="flex-1">
-                {/* The buttons of Windows stand at the right, over the page. It begins under them, so that nothing scrolls behind them. */}
-                <If when={buttonsOverPage()}><View testID="under-buttons" desktop={{ windowDrag: true }} style={{ height: titleBar().height }} /></If>
+                {/* The buttons of Windows stand at the right, over the page. It begins under them, so that nothing scrolls behind them. A conversation's bar has them at its end. */}
+                <If when={buttonsOverPage() && !barred()}><View testID="under-buttons" desktop={{ windowDrag: true }} style={{ height: titleBar().height }} /></If>
                 <Each of={[beside()]}>{(route) => page(route())}</Each>
               </View>
             </View>
@@ -326,18 +352,19 @@ function Shell() {
           else={
             <View class="flex-1 items-center justify-center gap-5 bg-background px-6">
               <Mark size={72} mood="paused" round />
-              <NoInternet><Cta class="px-8" label={t("common.retry")} onPress={again} /></NoInternet>
+              <NoInternet><Cta class="px-8" label={t("common.retry")} onPress={() => void again()} /></NoInternet>
             </View>
           }
         >
-          <Front testID="no-internet" title={t("offline.title")} about={t("offline.about")}><FrontButton label={t("common.retry")} onPress={again} /></Front>
+          <Offline onRetry={again} />
         </If>
       </If>
-      <NewJobPanel open={sheet() === "new"} onClose={() => sheet.set(null)} onUpdate={() => open({ name: "updates" })} onJob={(job) => { open({ name: "job", job }); }} />
+      <NewJobPanel open={sheet() === "new"} left={begins.left} onClose={() => sheet.set(null)} onUpdate={() => open({ name: "updates" })} onJob={(job) => { open({ name: "job", job }); }} />
       <SearchPanel open={sheet() === "search"} jobs={jobs} onJob={(job) => go({ name: "job", job })} onOpen={(name) => go(name === "chat" ? ASK : { name })} onNew={newChat} onUpdates={() => go({ name: "updates" })} onSettings={() => settings()} onClose={() => sheet.set(null)} />
       <AccountPanel open={sheet() === "account"} connectors={connectors} apps={apps} counts={counts()} onOpen={(name) => open({ name })} onClose={() => sheet.set(null)} />
       <ServicePanel state={connectors} onAsk={beside().name === "updates" && canInvite() ? () => nav.push({ name: "invite" }) : undefined} />
       <SlackTrouble visit={apps.visit} onAsk={() => nav.push({ name: "admin" })} onLater={() => null} />
+      <RenamePanel job={renaming()} onSave={(job, title) => void jobs.rename(job, title)} onClose={() => renaming.set(null)} />
       <NotifyPanel ready={settled()} />
     </View>
   );
@@ -378,15 +405,16 @@ function App() {
       </If>
       <If when={inside()}><Each of={[moves()]}>{() => <Shell />}</Each></If>
       <ConfirmDialog />
-      <Toaster />
+      <OfferSheet />
+      <Notes />
       {/* The window has no title bar. What is above the first line of every page moves it. */}
-      <If when={titleBar().height && !updateReady()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
+      <If when={titleBar().height && !updateReady() && !barred()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
     </View>
   );
 }
 
 mount(() => (
-  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 390, height: 600 }} restoreBounds titleBar={{ style: "hidden", height: 40, ...(platform.os === "macos" && { controlsOffset: { x: 18, y: 13 } }) }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
+  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 680, height: 520 }} restoreBounds titleBar={{ style: "hidden", height: TOP, ...(platform.os === "macos" && { controlsOffset: { x: 18, y: 17 } }) }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
     {App}
   </Window>
 ));

@@ -183,7 +183,7 @@ describe("skill-solutions accessors and CTA hrefs", () => {
     assert.equal(skillSolutionLocalePath("amazon-category-report", "en"), "/solutions/amazon-category-report");
     assert.equal(skillSolutionLocalePath("amazon-category-report", "zh"), "/zh/solutions/amazon-category-report");
     assert.equal(skillSolutionLocalePath("amazon-category-report", "pt-BR"), "/pt-br/solutions/amazon-category-report");
-    assert.equal(skillSolutionMetaTitle(amazon, "en"), "Amazon Category First-Batch Report · Waka");
+    assert.equal(skillSolutionMetaTitle(amazon, "en"), "Amazon Category First-Batch Report · Setall");
 
     assert.deepEqual(
       skillSolutionsForAudience("agencies").map((item) => item.slug),

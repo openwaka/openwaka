@@ -10,7 +10,6 @@ import {
   slotsBetween,
   wallClock,
   wallToInstant,
-  weeklySlots,
   type ScheduleInput,
 } from "@waka/db/reminder-schedule";
 import { runNotSent, type RunStatus } from "@waka/db/turn-outcome";
@@ -229,16 +228,14 @@ function place(instant: Date, weekStart: Date, timeZone: string): { day: number;
 
 /** When an active task runs from `from` until just before `to`, leaving out what is already past. */
 export function plannedSlots(
-  { status, schedule, timeZone, nextRunAt, weeklyFrom }: Pick<ReminderItem, "timeZone" | "nextRunAt" | "weeklyFrom"> & { status: string; schedule: unknown },
+  { status, schedule, timeZone }: Pick<ReminderItem, "timeZone"> & { status: string; schedule: unknown },
   from: Date, to: Date, now: Date,
 ): Date[] {
   const start = new Date(Math.max(now.getTime(), from.getTime())), end = new Date(to.getTime() - 1);
   if (status !== "active" || !schedule || start >= to) return [];
   const shaped = scheduleFromInput(schedule as ScheduleInput, timeZone, now);
   if (!shaped.ok) return [];
-  const slots = weeklyFrom && nextRunAt
-    ? weeklySlots(shaped.schedule, timeZone, new Date(nextRunAt), end, new Date(weeklyFrom))
-    : slotsBetween(shaped.schedule, timeZone, start, end, Math.ceil((to.getTime() - from.getTime()) / (MIN_INTERVAL_MINUTES * 60_000)));
+  const slots = slotsBetween(shaped.schedule, timeZone, start, end, Math.ceil((to.getTime() - from.getTime()) / (MIN_INTERVAL_MINUTES * 60_000)));
   return slots.filter((at) => at >= from && at > now);
 }
 

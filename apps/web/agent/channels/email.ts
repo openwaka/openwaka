@@ -106,6 +106,13 @@ installPlainSignIns(adapter, "email", async (auth, threadId, text) =>
   threadId === auth?.attributes.emailThreadId && await currentEmailLink(auth) ? resend?.postMessage(threadId, text) : undefined);
 installTypedApprovals({ adapter, state, label: "Email", renderPrompt: localized => localized.fallbackText });
 
+export async function deliverEmailNotice(auth: Parameters<typeof currentEmailLink>[0], threadId: string, text: string) {
+  if (!resend || threadId !== auth?.attributes.emailThreadId || !threadId.startsWith(`resend:${auth.attributes.emailSender}:`) ||
+    !await currentEmailLink(auth)) throw new Error("There is no active email thread.");
+  await bridge.bot.initialize();
+  await resend.postMessage(threadId, text);
+}
+
 export async function deliverEmailFile(threadId: unknown, file: FileUpload, auth: Parameters<typeof currentEmailLink>[0], signal: AbortSignal) {
   if (!resend || typeof threadId !== "string" || threadId !== auth?.attributes.emailThreadId ||
       !threadId.startsWith(`resend:${auth.attributes.emailSender}:`) || auth.attributes.scheduledOccurrenceId ||

@@ -1,16 +1,21 @@
-import { Clipboard, cleanup, createAnimatedValue, effect, Image, platform, signal, Text, View, type ImageAsset, type JSX } from "nsh";
+import { Clipboard, cleanup, createAnimatedValue, effect, Image, keymap, platform, signal, Text, View, windowSize, type ContextMenuEvent, type ImageAsset, type JSX } from "nsh";
+import { ContextMenu, MenuItem, TextView, type TextViewProps } from "nsh/base";
+import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, ContextMenu, DropdownMenuItem, DropdownMenuLabel, Shimmer, Skeleton, toast, Tooltip } from "nsh-ui";
+import { Button, Icon as LibraryIcon, Kbd, Shimmer, Skeleton, Tooltip } from "nsh-ui";
 
 import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { webReplyPrefix } from "../../../packages/protocol/src/web-chat";
 import arrowDown from "../assets/arrow-down.svg";
 import arrowUpRight from "../assets/arrow-up-right.svg";
 import type { ChatMessage } from "./chat";
+import type { Copied } from "./copying";
 import { timeText } from "./jobs";
+import { note } from "./notes";
+import { HoldMenu } from "./page-parts";
 import { language } from "./session";
-import { dense, divided, Icon, Mark, type IconName } from "./ui";
+import { android, dense, divided, Icon, Mark, menuBox, menuRow, type IconName } from "./ui";
 
 const GLYPHS: Record<"arrowDown" | "arrowUpRight", ImageAsset> = { arrowDown, arrowUpRight };
 
@@ -18,6 +23,8 @@ const GLYPHS: Record<"arrowDown" | "arrowUpRight", ImageAsset> = { arrowDown, ar
 export const Glyph = (props: { name: keyof typeof GLYPHS; size: number; class: string }) =>
   <Image src={GLYPHS[props.name]} class={props.class} style={{ width: props.size, height: props.size }} />;
 
+/** How wide the sidebar is. A narrow window keeps more of its width for the page. */
+export const sidebarWidth = () => windowSize().width < 960 ? 216 : 248;
 /** How wide the column of Waka's mark is, so that everything it says shares one line at the left. */
 export const GUTTER = 42;
 /** Waka's mark beside a message. */
@@ -102,16 +109,18 @@ export const Act = (props: { label: string; name?: string; solid?: boolean; disa
   </Button>
 );
 
-/** A round button of the composer. */
-export const Round = (props: { icon: IconName; label: string; look?: "solid" | "quiet" | "dark"; disabled?: boolean; onPress: () => void }) => (
+/** A round button of the composer. `keys` press it from the keyboard, and `busy` says that it was pressed and takes a moment. */
+export const Round = (props: { icon: IconName; label: string; keys?: string; look?: "solid" | "quiet" | "dark"; disabled?: boolean; busy?: boolean; onPress: () => void }) => (
   <Button
     variant={props.look === "solid" ? "default" : props.look ? "secondary" : "ghost"}
     shape="round"
     iconOnly
     accessibilityLabel={props.label}
-    tooltip={platform.desktop ? <Tooltip>{props.label}</Tooltip> : undefined}
+    tooltip={platform.desktop ? <Tooltip>{props.label}<If when={props.busy ? null : props.keys}>{(keys) => <Kbd>{keys() === "escape" ? "Esc" : keymap.label(keys())}</Kbd>}</If></Tooltip> : undefined}
     disabled={props.disabled}
+    loading={props.busy}
     onPress={() => props.onPress()}
+    iconClass={props.look === "dark" ? "text-background" : undefined}
     class={`${round()} ${props.look === "quiet" ? `disabled:opacity-100 ${dense() ? "" : "bg-foreground/40 disabled:bg-foreground/40"}` : props.look === "dark" ? "bg-foreground hover:bg-foreground/85 active:bg-foreground/85" : ""}`}
   >
     <Icon
@@ -142,9 +151,11 @@ export const lines = () => dense() ? "gap-2.5 px-4 py-3.5" : "";
  * What something is, and a line about it. `index` is its place in the card: a phone draws a line over all but the first. Without
  * one it stands in something that a press answers, where an iPhone would give the press to words that can be selected.
  */
-export const Pair = (props: { title: string; index?: number; children?: JSX.Element }) => (
+export const Pair = (props: { title: string; index?: number; whole?: () => string | Copied; children?: JSX.Element }) => (
   <View class={dense() || props.index === undefined ? "" : `gap-0.5 px-4 py-3 ${divided(props.index)}`}>
-    <Text class={`text-foreground ${props.index === undefined ? "" : "select-text"} ${named()}`}>{props.title}</Text>
+    <If when={dense() && props.index !== undefined} else={<Text class={`text-foreground ${props.index === undefined ? "" : "select-text"} ${named()}`}>{props.title}</Text>}>
+      <Words document={wordsOf(props.title)} whole={props.whole} class={`text-foreground ${named()}`} />
+    </If>
     {props.children}
   </View>
 );
@@ -165,27 +176,108 @@ export const Working = (props: { text: string }) => (
 );
 
 /** Puts words on the clipboard and says so. */
-async function copy(text: string) {
+async function copy(what: string | Copied) {
   Haptics.impact("light");
-  const failed = await Clipboard.writeText(text).catch(() => "failed") === "failed";
-  void toast(t(failed ? "chat.copy_failed" : "common.copied"), { id: "copied", kind: failed ? "error" : "success", duration: failed ? 4000 : 1600 });
+  const failed = await (typeof what === "string" ? Clipboard.writeText(what) : Clipboard.write(what)).catch(() => "failed") === "failed";
+  if (failed) void note(t("chat.copy_failed"), { id: "copy", kind: "error" });
+  else Haptics.notification("success");
+  return !failed;
 }
 
-export const CopyButton = (props: { text: () => string }) => (
-  <Button
-    testID="copy" variant="ghost" size="xs" iconOnly icon="copy" iconClass="text-muted-foreground"
-    accessibilityLabel={t("chat.copy")} tooltip={platform.desktop ? <Tooltip>{t("chat.copy")}</Tooltip> : undefined}
-    onPress={() => void copy(props.text())}
-  />
+const COPIED_MS = 1600;
+
+/** How tall and wide a button is that has only an icon among what a phone reads. */
+export const tap = () => android() ? 48 : 44;
+
+/** Copies, and says so itself for a moment. Nothing comes over what the person reads. On a phone it is as large as a finger. */
+export function CopyButton(props: { text: () => string | Copied; name?: string }) {
+  const done = signal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const press = async () => {
+    if (!await copy(props.text())) return;
+    clearTimeout(timer);
+    done.set(true);
+    timer = setTimeout(() => done.set(false), COPIED_MS);
+  };
+  cleanup(() => clearTimeout(timer));
+  const label = () => done() ? t("common.copied") : props.name ?? t("chat.copy");
+  return (
+    <Button
+      testID="copy" variant="ghost" size={dense() ? "xs" : "sm"} iconOnly icon={done() ? "check" : "copy"} iconClass={`${dense() ? "" : "h-[18px] w-[18px]"} ${done() ? "text-foreground" : "text-muted-foreground"}`}
+      accessibilityLabel={label()} tooltip={platform.desktop ? <Tooltip>{label()}</Tooltip> : undefined} onPress={() => void press()}
+      class={dense() ? "" : "rounded-full"} style={dense() ? undefined : { width: tap(), height: tap() }}
+    />
+  );
+}
+
+/** What the right mouse button does with a message, `none` of which there may be to copy. It says when the message was written. */
+export const MessageMenu = (props: { text: () => string | Copied; none?: boolean; at: string | undefined; children: JSX.Element }) => (
+  <HoldMenu
+    title={t("chat.yours")} note={clockText(props.at) ?? undefined} label={clockText(props.at) ?? undefined} small={dense()}
+    choices={props.none ? [] : [{ id: "copy", label: t("chat.copy_all"), icon: "copy", onPress: () => void copy(props.text()) }]}
+  >
+    {props.children}
+  </HoldMenu>
 );
 
-/** What a held finger or the right mouse button does with a message. Its menu says when the message was written. */
-export const MessageMenu = (props: { text: () => string; at: string | undefined; children: JSX.Element }) => (
-  <ContextMenu trigger={props.children} disabled={!props.text()} size={dense() ? "sm" : "md"}>
-    <If when={clockText(props.at)}>{(time) => <DropdownMenuLabel>{time()}</DropdownMenuLabel>}</If>
-    <DropdownMenuItem icon="copy" onSelect={() => void copy(props.text())}>{t("chat.copy")}</DropdownMenuItem>
-  </ContextMenu>
-);
+/** How long the menu of a message says that it was copied before it goes. */
+const SAID_MS = 600;
+
+/**
+ * What a held finger does with the member's own message: a small menu beside it says when it was written, copies it, and says so
+ * there. `onEdit` writes the same words once more. Without it there is no room for them.
+ */
+export function OwnMenu(props: { text: string; at: string | undefined; onEdit?: () => void; children: JSX.Element }) {
+  const [open, done] = [signal(false), signal(false)];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const press = async () => {
+    if (done()) return;
+    if (!await copy(props.text)) return open.set(false);
+    done.set(true);
+    timer = setTimeout(() => open.set(false), SAID_MS);
+  };
+  effect(() => { if (open()) done.set(false); else clearTimeout(timer); });
+  cleanup(() => clearTimeout(timer));
+  const word = "text-[17px] text-foreground";
+  return (
+    <ContextMenu presentation="popover" margin={12} popupClass={menuBox()} open={open()} onOpenChange={({ open: next }) => open.set(next)} trigger={props.children}>
+      <If when={clockText(props.at)}>{(time) => <Text testID="written" class="px-3 pb-1 pt-1.5 text-[13px] leading-[18px] text-muted-foreground">{time()}</Text>}</If>
+      <MenuItem closeOnSelect={false} onSelect={() => void press()} accessibilityLabel={t(done() ? "common.copied" : "chat.copy")} class={menuRow()}>
+        <If when={done()} else={<LibraryIcon name="copy" class="h-5 w-5 text-foreground" />}><Icon name="check" size={20} class="tint-foreground" /></If>
+        <Text accessibilityLiveRegion="polite" class={word}>{t(done() ? "common.copied" : "chat.copy")}</Text>
+      </MenuItem>
+      <If when={props.onEdit}>
+        {(edit) => <MenuItem onSelect={() => edit()()} class={menuRow()}><Icon name="squarePen" size={20} class="tint-foreground" /><Text class={word}>{t("chat.reuse")}</Text></MenuItem>}
+      </If>
+    </ContextMenu>
+  );
+}
+
+/**
+ * Words of a message that can be selected. They take the right mouse button for themselves, so on a computer they have a menu too:
+ * for what is selected, and with `whole` for the message that they are a part of. A link has its own.
+ */
+export function Words(props: TextViewProps & { whole?: () => string | Copied }) {
+  const selected = signal("");
+  // The view reads its own menu only once, and what there is to copy changes.
+  const offer = ({ pagePosition }: ContextMenuEvent) => {
+    const [words, { whole }] = [selected(), props];
+    const items = [
+      ...(words ? [{ label: t("chat.copy_selected"), onSelect: () => void copy(words) }] : []),
+      ...(whole ? [{ label: t("chat.copy_all"), onSelect: () => void copy(whole()) }] : []),
+    ];
+    if (items.length) Menu.popup(items, pagePosition);
+  };
+  return (
+    <TextView
+      {...props} selectable onSelectionChange={({ text }) => selected.set(text)} onContextMenu={platform.desktop ? offer : undefined}
+      contextMenu={platform.desktop ? [{ id: "openLink", label: t("chat.open_link") }, { id: "copyLink", label: t("common.copy_link") }] : undefined}
+    />
+  );
+}
+
+/** Words without any marks, line by line as they were written. */
+export const wordsOf = (text: string) => ({ blocks: [{ type: "paragraph" as const, content: text.split("\n").flatMap((line, index) => [...(index ? [{ type: "break" as const }] : []), { type: "text" as const, text: line }]) }] });
 
 /** The way back to what was said last. The dot says that something came meanwhile. */
 export function ToLatest(props: { shown: boolean; fresh: boolean; onPress: () => void }) {
@@ -197,7 +289,7 @@ export function ToLatest(props: { shown: boolean; fresh: boolean; onPress: () =>
         <View style={{ opacity: rise }}>
           <Button
             testID="latest" variant="outline" shape="round" iconOnly accessibilityLabel={t(props.fresh ? "chat.latest_new" : "chat.latest")} onPress={() => props.onPress()}
-            class={`border-border hover:bg-row-hover active:bg-muted shadow-md shadow-black/10 ${dense() ? "h-9 w-9" : "h-11 w-11"}`}
+            class={`border-border hover:bg-row-hover active:bg-muted shadow-md shadow-black/10 ${dense() ? "h-9 w-9" : android() ? "h-12 w-12" : "h-11 w-11"}`}
           >
             <Glyph name="arrowDown" size={dense() ? 18 : 20} class="tint-foreground" />
           </Button>

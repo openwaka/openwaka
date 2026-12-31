@@ -1,4 +1,4 @@
-import { platform, Text, View } from "nsh";
+import { cleanup, effect, keymap, platform, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Kbd } from "nsh-ui";
@@ -26,6 +26,13 @@ export function Composer(props: { room: Room; next?: NextStepController }) {
     return open?.prompt.kind === "approval" && !open.apart;
   };
   const step = props.next ?? createNextStep(props.room);
+  const empty = () => !draft().trim() && !uploads.items().length;
+  /** What the round button does now: with nothing to send, it stops the reply. */
+  const stops = () => chat.sending() !== null && !chat.greeting() && empty();
+  // Only from the empty field: anywhere else the key closes a menu or a panel, and with words in the field it must not cost the person the reply.
+  effect(() => {
+    if (platform.desktop && stops() && !chat.stopping() && !draft() && step.typing() && !step.composing()) cleanup(keymap.bind("escape", props.room.stop, { when: "always" }));
+  });
   return (
     <View testID="box" class={`border bg-card ${dense() ? "rounded-2xl border-input" : "rounded-[29px] border-border shadow-lg shadow-black/5"}`}>
       <Tray uploads={uploads} />
@@ -53,11 +60,11 @@ export function Composer(props: { room: Room; next?: NextStepController }) {
               onPaste={props.room.paste}
               class={`${words()} text-foreground caret-link placeholder:text-muted-foreground ${step.text() ? "absolute inset-0" : dense() ? "max-h-52" : "max-h-36"}`}
             />
-            {/* It gives the field its height, so all of it can be read, and lets a press through to the field. */}
+            {/* It gives the field its height, so a computer shows all of it, and lets a press through to the field. */}
             <If when={step.text()}>
               {(text) => (
                 <View testID="next-step" class="pointer-events-none flex-row items-end">
-                  <Text accessibilityElementsHidden class={`shrink ${words()} text-muted-foreground`}>{text()}</Text>
+                  <Text accessibilityElementsHidden class={`shrink ${words()} text-muted-foreground ${dense() ? "" : "flex-1 truncate"}`}>{text()}</Text>
                   <If when={platform.desktop} else={<IconButton icon="arrowUpLeft" label={t("chat.use_suggestion")} onPress={() => step.accept("touch")} tint="tint-muted-foreground" size={18} class="pointer-events-auto -ml-2 h-[46px]" />}>
                     <View accessibilityElementsHidden class={`mb-2 ml-2 ${step.typing() ? "" : "opacity-0"}`}><Kbd>Tab</Kbd></View>
                   </If>
@@ -67,10 +74,10 @@ export function Composer(props: { room: Room; next?: NextStepController }) {
           </View>
           <View class={dense() ? "mr-1" : ""}><Round icon="mic" label={t("voice.start")} onPress={voice.start} /></View>
           <If
-            when={chat.sending() && !chat.greeting() && !draft().trim() && !uploads.items().length}
+            when={stops()}
             else={<Round icon="arrowUp" label={t("chat.send")} disabled={!ready()} look={ready() ? "solid" : "quiet"} onPress={() => send()} />}
           >
-            <Round icon="stop" label={t("chat.stop")} look="dark" onPress={props.room.stop} />
+            <Round icon="stop" label={t(chat.stopping() ? "chat.stopping" : "chat.stop")} keys="escape" busy={chat.stopping()} look="dark" onPress={props.room.stop} />
           </If>
         </If>
       </View>

@@ -85,14 +85,57 @@ test("holds the place of a reply from the moment a message is sent, says there w
 test("copies a message with its button and from the menu of a right click, and says so", async () => {
   const alone = await openChat(waka([say("a", "assistant", "They are **up 12%**.")], () => ({ status: 503 })).network);
   await alone.press("id:copy");
-  await alone.waitUntil(() => alone.clipboard() === "They are **up 12%**.");
-  await alone.waitFor("text:Copied");
-  const app = await openChat(waka([HELLO, say("q", "user", "How are sales?")], () => ({ status: 503 })).network);
-  for (const text of ["Hi, I'm Waka.", "How are sales?"]) {
-    await app.rightClick(`text:${text}`);
-    await app.press("text:Copy");
+  await alone.waitUntil(() => alone.clipboard() === "They are up 12%.");
+  await alone.waitFor("role:button[Copied]");
+  const app = await openChat(waka([HELLO, say("q", "user", "How are **sales**?\nAnd stock?")], () => ({ status: 503 })).network);
+  // On the words themselves, which can be selected and so take the right button first. What the member wrote stays as it is.
+  for (const [words, text] of [["Hi, I'm Waka.", "Hi, I'm Waka."], ["How are **sales**?\nAnd stock?", "How are **sales**?\nAnd stock?"]]) {
+    await app.rightClick(`text:${words}`);
+    await app.waitUntil(() => app.menu() !== null);
+    expect(app.menu()!.map((item) => "label" in item && item.label)).toEqual(["Copy message"]);
+    await app.chooseMenuItem("Copy message");
     await app.waitUntil(() => app.clipboard() === text);
   }
+});
+
+test("copies a reply as people read it, with its looks for mail and documents, and code as it is", async () => {
+  const reply = [
+    "## What I found", "Fernhill is **cheaper**, see [its page](https://fernhill.test/a?b=1&c=2) and [our plan](/p/plan).", "| Shop | Price |\n| --- | ---: |\n| Ours | $129 |\n| R&D | *$125* |",
+    "- Wool only\n  - No <mixes>\n- No bundles", "3. Keep it\n4. Match it", "> Until Monday", "```js\nif (a < b) {\n  run();\n}\n```",
+  ].join("\n\n");
+  const app = await openChat(waka([say("a", "assistant", reply)], () => ({ status: 503 })).network);
+  await app.press("id:copy >> nth=1");
+  await app.waitUntil(() => app.clipboard() !== null);
+  const { text, html } = app.clipboardItem()!;
+  expect(text).toBe([
+    "What I found", `Fernhill is cheaper, see its page (https://fernhill.test/a?b=1&c=2) and our plan (${SERVER}/p/plan).`, "Shop\tPrice\nOurs\t$129\nR&D\t$125",
+    "- Wool only\n  - No <mixes>\n- No bundles", "3. Keep it\n4. Match it", "Until Monday", "if (a < b) {\n  run();\n}",
+  ].join("\n\n"));
+  for (const part of [
+    "<h2>What I found</h2>", "<strong>cheaper</strong>", '<a href="https://fernhill.test/a?b=1&amp;c=2">its page</a>', `<a href="${SERVER}/p/plan">our plan</a>`, "R&amp;D</td>", 'text-align:right"><em>$125</em></td>',
+    "<ul><li>Wool only<ul><li>No &lt;mixes&gt;</li></ul></li><li>No bundles</li></ul>", '<ol start="3"><li>Keep it</li><li>Match it</li></ol>', "<blockquote><p>Until Monday</p></blockquote>", "<pre><code>if (a &lt; b) {\n  run();\n}</code></pre>",
+  ]) expect(html).toContain(part);
+  // The button over the code gives the code alone.
+  await app.press("id:code >> id:copy");
+  await app.waitUntil(() => app.clipboard() === "if (a < b) {\n  run();\n}");
+  expect(app.clipboardItem()?.html ?? null).toBe(null);
+});
+
+test("copies the member's own message on a phone from the menu of a held finger, which says so, and writes it once more", async () => {
+  const app = await openChat(waka([HELLO, say("q", "user", "How are sales?")], () => ({ status: 503 })).network, { platform: "ios", width: 390, height: 844 });
+  await app.longPress("text:How are sales?");
+  await app.press("role:menuitem[Copy]");
+  await app.waitFor("role:menuitem[Copied]");
+  expect(app.clipboard()).toBe("How are sales?");
+  await app.waitFor("role:menuitem[Copied]", { state: "gone" });
+  await app.longPress("text:How are sales?");
+  await app.waitFor("role:menuitem[Copy]");
+  await app.press("role:menuitem[Edit as new message]");
+  await app.waitUntil(() => app.value("id:composer") === "How are sales?");
+  // What stands in the composer is not lost to another message.
+  await app.longPress("id:own");
+  await app.waitFor("role:menuitem[Copy]");
+  expect(app.count("role:menuitem[Edit as new message]")).toBe(0);
 });
 
 test("offers the way back to the end only to a person who reads further up, and marks it when something new comes", async () => {
@@ -114,7 +157,7 @@ test("offers the way back to the end only to a person who reads further up, and 
 });
 
 test("keeps the fill of Stop and of the way back to the end under the pointer, in the dark too", async () => {
-  for (const [colorScheme, stop, latest] of [["light", ["#111111ff", "#111111d9"], ["#ffffffff", "#f7f7f7ff"]], ["dark", ["#f4f4f4ff", "#f4f4f4d9"], ["#1a1a1aff", "#2a2a2aff"]]] as const) {
+  for (const [colorScheme, stop, latest] of [["light", ["#111111ff", "#111111d9"], ["#ffffffff", "#f7f7f7ff"]], ["dark", ["#f4f4f4ff", "#f4f4f4d9"], ["#1a1a1aff", "#212121ff"]]] as const) {
     const long = Array.from({ length: 30 }, (_, index) => say(`m${index}`, "assistant", `Line ${index}`));
     const app = await openChat(waka(long, () => ({ headers: STREAM, body: "", parts: [{ body: words("Yes"), delay: 20_000 }] })).network, { colorScheme });
     const fills = async (button: string) => {
@@ -166,11 +209,13 @@ test("keeps a message that did not go out where it was written, and sends it aga
   const app = await openChat(server.network);
   await send(app, "Order 20 throws");
   await app.waitFor("id:unsent >> text:Not sent", { timeout: 15_000 });
-  // The empty composer has the words too, and a new draft there is never mixed with them.
-  expect(app.value("id:composer")).toBe("Order 20 throws");
-  await app.clear("id:composer");
+  // The words stand there alone. What the person writes next is never mixed with them.
+  expect(app.value("id:composer")).toBe("");
+  expect(app.enabled("role:button[Edit Order 20 throws]")).toBe(true);
   await app.type("id:composer", "Something else");
   expect(app.enabled("role:button[Edit Order 20 throws]")).toBe(false);
+  await app.hover("id:edit");
+  await app.waitFor("text:Send or clear what you're writing first");
   await app.wait(2_000);
   expect(server.sent).toEqual(["Order 20 throws"]);
   up = true;
@@ -192,13 +237,82 @@ test("takes the same words written once more for the ones that did not go out", 
   const app = await openChat(server.network);
   await send(app, "Order 20 throws");
   await app.waitFor("id:unsent", { timeout: 15_000 });
-  await app.clear("id:composer");
   up = true;
   await send(app, "Order 20 throws");
   await app.waitFor("text:On its way.");
   await app.waitFor("id:unsent", { state: "gone" });
   expect(server.sent).toEqual(["Order 20 throws", "Order 20 throws"]);
   expect(app.texts().filter((text) => text === "Order 20 throws")).toEqual(["Order 20 throws"]);
+});
+
+/** A server that works on a message until it is told to stop, and takes `slow` ms to do so. */
+function stoppable(slow: number) {
+  const stops: string[] = [];
+  let stopped = false;
+  const server = waka([HELLO], (id, text) => {
+    stopped = false;
+    server.state.messages = [HELLO, say(id, "user", text)];
+    server.state.pending = [id];
+    return { headers: STREAM, body: "", parts: [{ body: doing("Reading Shopify…"), delay: 200 }] };
+  });
+  const network = {
+    ...server.network,
+    [`GET ${CHAT}*`]: () => ({ body: { messages: server.state.messages, pending: stopped ? [] : server.state.pending, handled: stopped ? server.state.pending : [] } satisfies ChatHistory }),
+    [`DELETE ${CHAT}*`]: ({ url }: Request) => { stops.push(new URL(url).searchParams.get("messageId")!); stopped = true; return { delay: slow, body: {} }; },
+  };
+  return { network, stops };
+}
+
+test("says that it stops from the press on, however long the server takes", async () => {
+  const { network, stops } = stoppable(1_500);
+  const app = await openChat(network);
+  await send(app, "How are sales?");
+  await app.waitFor("id:working >> text:Reading Shopify…");
+  await app.press("role:button[Stop]");
+  await app.waitFor("role:button[Stopping…]");
+  await app.waitFor("id:working >> text:Stopping…");
+  // A second press has nothing to do.
+  await app.press("role:button[Stopping…]").catch(() => null);
+  await app.keyboard.press("escape");
+  await app.waitFor("role:button[Send]", { timeout: 10_000 });
+  expect(stops.length).toBe(1);
+});
+
+test("stops the reply with Escape from the empty composer, and leaves the key to whatever is open", async () => {
+  const { network, stops } = stoppable(0);
+  const app = await openChat(network);
+  await app.type("id:composer", "How are sales?");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:working >> text:Reading Shopify…");
+  await app.type("id:composer", "And");
+  await app.keyboard.press("escape");
+  await app.clear("id:composer");
+  for (const [open, shown] of [["id:team-pill", "role:menuitem"], ["role:button[Your account]", "role:menuitem"], ["mod+k", "role:dialog"]] as const) {
+    if (open === "mod+k") await app.keyboard.press(open);
+    else await app.press(open);
+    await app.waitFor(shown);
+    await app.keyboard.press("escape");
+    await app.waitFor(shown, { state: "gone" });
+  }
+  await app.wait(300);
+  expect(stops).toEqual([]);
+  await app.hover("role:button[Stop]");
+  await app.waitFor("text:Esc");
+  // Puts the cursor there, too.
+  await app.clear("id:composer");
+  await app.keyboard.press("escape");
+  await app.waitFor("role:button[Send]", { timeout: 10_000 });
+  expect(stops.length).toBe(1);
+
+  // Also after a message that went out with a press on Send.
+  for (const os of ["macos", "windows"] as const) {
+    const pressed = stoppable(0);
+    const other = await openChat(pressed.network, { platform: os });
+    await send(other, "How are sales?");
+    await other.waitFor("id:working >> text:Reading Shopify…");
+    await other.keyboard.press("escape");
+    await other.waitUntil(() => pressed.stops.length === 1);
+  }
 });
 
 test("shows where the messages will be while a conversation loads, and a way to try again when it does not", async () => {
@@ -229,4 +343,16 @@ test("offers what to begin with on a computer, from the team's own templates, an
   await app.waitFor("text:Which channel?");
   expect(server.sent).toEqual(["Set up a daily Slack digest"]);
   expect(app.count("id:ideas")).toBe(0);
+});
+
+test("discards a recording on a computer with Escape, as its button says", async () => {
+  const app = await openChat(waka([HELLO], () => ({ status: 503 })).network);
+  await app.waitFor("text:Hi, I'm Waka.");
+  await app.type("id:composer", "Report");
+  await app.press("role:button[Speak]");
+  await app.hover("role:button[Discard recording]");
+  await app.waitFor("text:Esc");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:composer");
+  expect(app.value("id:composer")).toBe("Report");
 });

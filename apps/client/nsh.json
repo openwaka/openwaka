@@ -9,14 +9,26 @@
   },
   "schemes": ["waka"],
   "singleInstance": true,
-  "dependencies": { "nsh-extra": { "version": "^0.11.1", "features": ["push"], "targets": ["ios"] }, "nsh-ui": "^0.2.1" },
+  "dependencies": { "nsh-extra": { "version": "^0.11.1", "features": ["push", "camera"], "targets": ["ios", "android"] }, "nsh-ui": "^0.2.1" },
   "android": { "permissions": ["MODIFY_AUDIO_SETTINGS"] },
   "ios": {
-    "infoPlist": { "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box." },
+    "infoPlist": {
+      "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box.",
+      "NSCameraUsageDescription": "Waka adds the photo you take to your message."
+    },
     "infoPlistStrings": {
-      "zh-Hans": { "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。" },
-      "pt-BR": { "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem." },
-      "de": { "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um." }
+      "zh-Hans": {
+        "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。",
+        "NSCameraUsageDescription": "Waka 会把你拍的照片加到消息里。"
+      },
+      "pt-BR": {
+        "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem.",
+        "NSCameraUsageDescription": "A Waka adiciona à mensagem a foto que você tira."
+      },
+      "de": {
+        "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um.",
+        "NSCameraUsageDescription": "Waka fügt Ihrer Nachricht das Foto hinzu, das Sie aufnehmen."
+      }
     }
   },
   "macos": {

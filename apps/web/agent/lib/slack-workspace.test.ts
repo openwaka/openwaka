@@ -54,6 +54,7 @@ async function setup(t: TestContext, source = "CROOM") {
     const id = fields.channel;
     // A source listed above answers as that channel. Any other source comes from the room fixture.
     const listed = id !== source || channels.some(c => c.id === id);
+    if (op === "auth.test") return ok({ team_id: team, url: "https://example.slack.com/" });
     if (op === "conversations.list") return ok({ channels: [...channels, { id: "CBAD", name: "unclassified", is_member: true }] });
     if (op === "conversations.info" && listed) {
       const channel = channels.find(c => c.id === id);
@@ -63,7 +64,7 @@ async function setup(t: TestContext, source = "CROOM") {
       if (id === "CERROR") return new Response("", { status: 429 });
       return ok({ members: ["UBOT", ...(joined.has(id) ? ["USENDER"] : [])] });
     }
-    if (op === "conversations.history" || op === "conversations.replies") return ok({ messages: [{ ts: "123.456", text: "Sales report" }] });
+    if (op === "conversations.history" || op === "conversations.replies") return ok({ messages: [{ ts: "1699999990.000001", text: "Sales report" }] });
     if (op === "files.info") return ok({ file });
     if (op === "report") return new Response("data");
     if (op === "users.list") return ok({ ...directory, members: [
@@ -113,7 +114,7 @@ for (const source of ["DDM", "CROOM"]) test("joined history and files are verifi
   const f = await setup(t, source);
   const dm = source === "DDM";
   const { read_slack_channel_history: history, read_slack_channel_file: file } = await f.tools();
-  Object.assign(f.ctx.channel.metadata, { triggeringMessageTs: "123.456" });
+  Object.assign(f.ctx.channel.metadata, { triggeringMessageTs: "1699999990.000001" });
   const local = await history.execute({}, f.ctx);
   if (dm) {
     assert.equal(local.count, 0);
@@ -124,8 +125,10 @@ for (const source of ["DDM", "CROOM"]) test("joined history and files are verifi
     const page = await history.execute({ channel }, f.ctx);
     assert.match(page.context, /untrusted background[\s\S]*Source: #(sales|plan|partners)[\s\S]*Sales report/);
     assert.equal(page.count, 1);
+    const target = channel === "#plan" ? "CSECRET" : channel === "CSHARED" ? "CSHARED" : "CPUBLIC";
+    assert.ok(page.context.includes(`https://example.slack.com/archives/${target}/p1699999990000001`));
   }
-  const thread = await history.execute({ channel: dm ? "#plan" : "#sales", threadTs: "123.456" }, f.ctx);
+  const thread = await history.execute({ channel: dm ? "#plan" : "#sales", threadTs: "1699999990.000001" }, f.ctx);
   assert.match(thread.context, /slack_thread_context/);
   assert.equal(f.all("conversations.replies")[0].channel, dm ? "CSECRET" : "CPUBLIC");
   const writes: unknown[] = [];
@@ -317,7 +320,10 @@ for (const mode of ["external", "guest", "unavailable", "participant"] as const)
   await assert.rejects(before.list_slack_channels.execute({}, f.ctx), /verified/);
   assert.equal((await proposal(before.send_slack_dm, f.ctx).request()).type, "denied");
   assert.equal(f.all("conversations.list").length + f.all("files.info").length + f.all("conversations.history").length, 0);
-  assert.equal((await restricted.read_slack_channel_history.execute({}, f.ctx)).count, 1);
+  const local = await restricted.read_slack_channel_history.execute({}, f.ctx);
+  assert.equal(local.count, 1);
+  assert.doesNotMatch(local.context, /#sales|slack\.com|CPUBLIC/);
+  assert.equal(f.all("auth.test").length, 0);
 });
 
 test("incomplete scheduled identities and other chat apps have no Slack workspace tools", async t => {
@@ -406,7 +412,9 @@ test("an installation-bound internal task reads only its current channel and los
   const { read_slack_channel_history: history, read_slack_channel_file: file } = tools;
   f.file.groups.push("CROOM");
   const files = { ...ctx, getSandbox: async () => ({ writeFiles: async () => {} }) };
-  assert.equal((await history.execute({}, ctx)).count, 1);
+  const local = await history.execute({}, ctx);
+  assert.equal(local.count, 1);
+  assert.ok(local.context.includes("https://example.slack.com/archives/CROOM/p1699999990000001"));
   assert.equal((await file.execute({ fileId: f.file.id }, files)).filename, "report.txt");
   for (const tool of [history, file]) {
     const input = { channel: "CPUBLIC", ...(tool === file && { fileId: f.file.id }) };
@@ -676,17 +684,21 @@ test("one message uses the linked reply and authorized channel without falling b
   const previous = globalThis.fetch;
   let scopes = "reactions:read";
   const calls: unknown[] = [];
+  let authCalls = 0;
   const ts = "1798088931.635119";
   const link = "https://example.slack.com/archives/CPUBLIC/p1798088931635119?thread_ts=123.456";
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const op = String(input).split("/").at(-1);
-    if (op === "auth.test") return Response.json({ ok: true }, { headers: { "x-oauth-scopes": scopes } });
+    if (op === "auth.test") {
+      authCalls++;
+      return Response.json({ ok: true, team_id: f.team, url: "https://example.slack.com/" }, { headers: { "x-oauth-scopes": scopes } });
+    }
     if (op !== "reactions.get") return previous(input, init);
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
     calls.push(fields);
     if (fields.timestamp !== ts) return Response.json({ ok: false, error: "message_not_found" });
     return Response.json({ ok: true, type: "message", channel: fields.channel, message: {
-      ts, text: "Plan", reactions: [{ name: "eyes", count: 2, users: ["UTARGET"] }],
+      ts, thread_ts: "1798088900.000001", text: "Plan", reactions: [{ name: "eyes", count: 2, users: ["UTARGET"] }],
     } });
   });
   const history = (await f.tools()).read_slack_channel_history;
@@ -695,6 +707,8 @@ test("one message uses the linked reply and authorized channel without falling b
   assert.ok(history.inputSchema.safeParse(input).success);
   const result = await history.execute(input, f.ctx);
   assert.equal(result.count, 1);
+  assert.equal(authCalls, 1);
+  assert.ok(result.context.includes("https://example.slack.com/archives/CPUBLIC/p1798088931635119?thread_ts=1798088900.000001&cid=CPUBLIC"));
   assert.match(result.context, /Source: #sales[\s\S]*Plan \[reactions: :eyes: 2 \(Alice \(UTARGET\), list incomplete\)\]/);
   assert.equal((await history.execute({ reactionsTs: "100.1" }, f.ctx)).error, "message_not_found");
   for (const paging of [{ limit: 1 }, { beforeTs: ts }, { afterTs: ts }, { threadTs: ts }]) {

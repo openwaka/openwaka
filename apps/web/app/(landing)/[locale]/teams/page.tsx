@@ -46,10 +46,10 @@ export default async function TeamsPage({ params }: Props) {
           </figcaption>
           <div className="ms-auto mt-5 max-w-[92%] rounded-xl rounded-tr-sm bg-[#ded9ef] p-4">
             <p className="mb-1 text-sm font-semibold">Mia</p>
-            <p className="leading-relaxed"><strong className="text-[#493477]">@Waka</strong> {copy.sample.prompt}</p>
+            <p className="leading-relaxed"><strong className="text-[#493477]">@Setall</strong> {copy.sample.prompt}</p>
           </div>
           <div className="mt-3 max-w-[95%] rounded-xl rounded-tl-sm border border-[#d6d1e7] bg-white p-4 sm:p-5">
-            <p className="mb-2 text-sm font-semibold text-[#493477]">Waka</p>
+            <p className="mb-2 text-sm font-semibold text-[#493477]">Setall</p>
             <p className="font-semibold">{copy.sample.reply}</p>
             <ul className="mt-2 list-disc space-y-1 ps-5 leading-relaxed marker:text-[#706098]">
               {copy.sample.items.map((item) => <li key={item}>{item}</li>)}

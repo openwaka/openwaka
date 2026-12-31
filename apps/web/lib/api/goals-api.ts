@@ -257,9 +257,11 @@ async function creditsOf({ organizationId, id, status, capMicros }: GoalRow, own
     open ? goalCheckCost(organizationId, id) : null, owner ? goalTalkSpend(organizationId, id) : null,
   ]);
   const left = capMicros! - spent;
+  const reference = BigInt(creditsToMicros(GOAL_CHECK_CREDITS, usd));
+  const estimate = check !== null && check > reference ? check : reference;
   return {
     used: wholeCredits(spent, usd), cap: wholeCredits(capMicros!, usd),
-    ...(open && left > 0 && { checksLeft: Number(left / (check || BigInt(creditsToMicros(GOAL_CHECK_CREDITS, usd)))) }),
+    ...(open && left > 0 && { checksLeft: Number(left / estimate) }),
     ...(talk && { talk: wholeCredits(talk, usd) }),
   };
 }

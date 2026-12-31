@@ -983,20 +983,6 @@ function ScheduledTaskModal({
             )
           ) : null}
 
-          {/* Unread automation banner if active */}
-          {item.weeklyFrom ? (
-            <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted px-4 py-3 text-2sm">
-              <span className="min-w-0 flex-1 text-foreground">
-                {t("remindersUnreadBanner", { date: shortDay(new Date(item.weeklyFrom), item.timeZone, locale) })}
-              </span>
-              {item.canManage ? (
-                <Button size="sm" variant="outline" onClick={() => void actions.keep(item).then(() => void load())}>
-                  {t("remindersActionKeep")}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-
           {/* Summary info panel (08.png) */}
           <div className="divide-y divide-divider-subtle overflow-hidden rounded-xl bg-muted/50">
             {isActive && item.nextRunAt ? (

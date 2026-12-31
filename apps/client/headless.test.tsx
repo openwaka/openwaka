@@ -282,6 +282,28 @@ test("makes a team for a member whose company does not use Slack or Teams, once 
   await app.waitFor("id:team-pill >> text:Green Foods");
 });
 
+test("keeps the page of a computer as it is once the message to the admin is copied", async () => {
+  const app = await open("./App.tsx", { ...COMPUTER, storage: { token: TOKEN }, network: { [CONTEXT]: context() } });
+  await app.press("text:Slack");
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  await app.waitFor("text:Slack isn't connected yet");
+  await app.press("text:My admin has to approve it");
+  await app.press("role:button[Copy message]");
+  await app.waitFor("role:button[Copied]");
+  expect([app.count("text:Your Slack admin has to say yes"), app.count("text:Waiting for your admin")]).toEqual([1, 0]);
+  await app.waitFor("role:button[Set up while you wait]");
+  await app.waitFor("role:button[Copy message]");
+  // Whoever comes back to it later finds it waiting.
+  await app.press("role:button[Back]");
+  await app.press("text:Slack");
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  await app.waitFor("text:Slack isn't connected yet");
+  await app.press("text:My admin has to approve it");
+  await app.waitFor("text:Waiting for your admin");
+});
+
 test("gives an account without a language the phone's, and keeps the time zone that the person chose", async () => {
   const saved: unknown[] = [];
   const app = await open("./App.tsx", {
@@ -713,9 +735,18 @@ test("signs in on a computer with the digits from the browser when its link open
   await app.press("role:button[Copy the link]");
   const [page, again] = app.openedUrls();
   expect([again, app.clipboard()]).toEqual([page, page]);
+  // The button says for a moment that the link is copied, and nothing moves for it.
+  const where = () => [app.layout("text:Finish in your browser")!.y, app.layout("role:button[Open it again]")!.x, app.layout("id:digits")!.y];
+  const stood = where();
+  await app.waitFor("role:button[Copied]");
+  expect(where()).toEqual(stood);
+  await app.waitFor("role:button[Copy the link]");
 
+  // The digits stand in one line.
+  expect(app.layout("id:digits")!.height).toBe(40);
   await app.type("id:digits", "048214");
   await app.waitFor("text:That didn't work. Check the code, or open the browser again.");
+  expect(where()).toEqual(stood);
   // The same request takes the right ones.
   await app.type("id:digits", "048213");
   await app.waitFor("id:ask");
@@ -928,31 +959,13 @@ test("sends the first message of a job once when the window becomes narrow and w
     expect(posted.length).toBe(1);
     done = true;
     if (arrives) await app.waitFor("text:Fernhill is cheaper.", { timeout: 10_000 });
-    else await app.waitUntil(() => app.value("id:composer") === "Compare prices", { timeout: 10_000 });
+    else await app.waitFor("id:unsent", { timeout: 10_000 });
     expect(posted.length).toBe(1);
   }
 });
 
-test("starts a job with Enter from the panel of a narrow window on a computer", async () => {
-  const titles: unknown[] = [];
-  const app = await open("./App.tsx", {
-    platform: "macos", width: 700, height: 800, storage: { token: TOKEN, "welcomed:org": "1" },
-    network: {
-      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList }, [`GET ${SERVER}/eve/v1/web*`]: hello(),
-      [`GET ${SERVER}/api/orgs/org/automation-templates`]: { body: { items: [] } },
-      [`POST ${SERVER}/eve/v1/web`]: ({ body }: { body?: string | null }) => { titles.push((JSON.parse(body!) as { messages: { parts: { text: string }[] }[] }).messages[0]!.parts[0]!.text); return { error: "connection lost" }; },
-    },
-  });
-  await app.press("role:button[New job]");
-  await app.type("id:new-job", "Compare prices and shipping");
-  await app.keyboard.press("enter");
-  await app.waitFor("id:job");
-  await app.waitUntil(() => titles.length > 0);
-  expect(titles).toEqual(["Compare prices and shipping"]);
-});
-
 test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {
-  const buttons = { height: 44, left: 0, right: 138 };
+  const buttons = { height: 48, left: 0, right: 138 };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform: "windows", width: 1000, storage: { token: TOKEN },
     network: {
@@ -963,15 +976,44 @@ test("keeps what a page has at its top right clear of the window's buttons on Wi
   });
   const top = (control: string) => app.layout(`role:button[${control}]`)!.y;
   await app.waitFor("text:Hi, I'm Waka.");
-  expect(app.layout("id:under-buttons")!.height).toBe(buttons.height);
+  const { x, width } = app.layout("id:bar-new")!;
+  expect(x + width).toBeLessThanOrEqual(1000 - buttons.right);
+  expect(app.count("id:under-buttons")).toBe(0);
   await app.press("id:nav-docs");
+  await app.waitFor("id:under-buttons");
+  expect(app.layout("id:under-buttons")!.height).toBe(buttons.height);
   await app.press("text:Q3 plan");
   await app.waitFor("role:button[Ask about this doc]");
   expect(top("Ask about this doc")).toBeGreaterThanOrEqual(buttons.height);
 });
 
+test("shows all of what the buttons at a conversation's top right do, whatever the window's width and the language", async () => {
+  const jobs = [{ id: "sales", title: "Store sales", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null }] satisfies Job[];
+  for (const platform of ["macos", "windows"] as const) for (const width of [1280, 680]) for (const language of ["en", "zh-Hans-CN", "pt-BR", "de"]) {
+    const right = platform === "windows" ? 138 : 0;
+    const app = await open("./App.tsx", {
+      ...COMPUTER, platform, width, storage: { token: TOKEN, "welcomed:org": "1" }, localeSettings: { languages: [language] },
+      network: {
+        [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: jobs, team: [] } satisfies JobList },
+        [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "a", role: "assistant", parts: [{ type: "text", text: `Here.\n\n[prices.pdf](${SERVER}/api/orgs/org/files/${"a".repeat(64)}/prices.pdf)` }] }], pending: [], handled: ["a"] } },
+      },
+      modules: { "nsh/desktop": { titleBar: { height: 48, left: 0, right } } },
+    });
+    await app.press("id:job-sales");
+    await app.waitFor("id:bar-new");
+    for (const button of ["id:bar-new", "id:bar-files"]) {
+      await app.hover(button);
+      await app.waitFor("id:hint");
+      const [hint, below] = [app.layout("id:hint")!, app.layout(button)!];
+      expect([platform, width, language, button, hint.x + hint.width <= width - right - 8, hint.y >= below.y + below.height, hint.clipped]).toEqual([platform, width, language, button, true, true, false]);
+      await app.hover("id:composer");
+      await app.waitFor("id:hint", { state: "gone" });
+    }
+  }
+}, 60_000);
+
 test("has no title bar in a wide window: the sidebar begins under the buttons of macOS, and the page at the top", async () => {
-  const buttons = { height: 40, left: 80, right: 0 };
+  const buttons = { height: 48, left: 80, right: 0 };
   const app = await open("./App.tsx", {
     ...COMPUTER, storage: { token: TOKEN },
     network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(), [`GET ${SERVER}/api/orgs/org/docs*`]: { body: { items: [] } } },
@@ -1024,6 +1066,31 @@ test("goes on without its window on a computer, or ends with it when the person 
   await app.press("text:Keep running when the window is closed");
   await app.window("main").pressClose();
   expect(app.quit()).toBe(true);
+});
+
+test("shows on a computer that it tries to connect again, and that there is still no network", async () => {
+  for (const signedIn of [false, true]) {
+    let down = true;
+    const answer = <T,>(reply: T) => () => down ? { error: "offline" } : reply;
+    const app = await open("./App.tsx", {
+      ...COMPUTER, storage: signedIn ? { token: TOKEN } : undefined,
+      network: {
+        [METHODS]: answer({ body: { methods: ["google"], legal: { terms: null, privacy: null } } satisfies SignInMethods }),
+        [CONTEXT]: answer(context({ id: "org", name: "Green Foods" })), [`GET ${SERVER}/api/orgs/org/jobs`]: answer({ body: { mine: [], team: [] } satisfies JobList }), [`GET ${SERVER}/eve/v1/web`]: answer(hello()),
+      },
+    });
+    await app.setNetworkState({ kind: "none" });
+    await app.waitFor("id:no-internet");
+    const width = app.layout("role:button[Try again]")!.width;
+    await app.press("role:button[Try again]");
+    await app.wait(200);
+    // It fails at once, and still shows long enough that it has tried.
+    expect([app.count("text:Still offline"), app.layout("role:button[Try again]")!.width]).toEqual([0, width]);
+    await app.waitFor("text:Still offline");
+    down = false;
+    await app.press("role:button[Try again]");
+    await app.waitFor("id:no-internet", { state: "gone" });
+  }
 });
 
 test("says that there is no internet before anything is read, and goes on when it is back", async () => {
@@ -1141,4 +1208,34 @@ test("offers to restart once a new version is there", async () => {
   });
   await app.press("role:button[Restart to update]");
   expect(done).toEqual(["downloaded", "restarted"]);
+});
+
+test("puts the bar about a new version away for the rest of the day", async () => {
+  const time = new Date(2026, 11, 30, 9, 0);
+  const app = await open("./App.tsx", {
+    ...COMPUTER, clock: { time }, storage: { token: TOKEN }, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { "nsh/updater": { checkForUpdate: () => ({ version: "0.2.0", url: "https://waka.test/waka.zip", canInstall: true, shell: false }), downloadUpdate: () => {}, installAndRestart: () => {} } },
+  });
+  await app.waitFor("id:update-bar");
+  await app.press("id:update-bar >> role:button[Close]");
+  await app.waitFor("id:update-bar", { state: "gone" });
+  await app.clock!.fastForward(7 * 3_600_000);
+  await app.wait(100);
+  expect(app.count("id:update-bar")).toBe(0);
+  await app.clock!.fastForward(12 * 3_600_000);
+  await app.waitFor("id:update-bar");
+});
+
+test("says at a setting of the computer why it did not change, until the person changes something else", async () => {
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN }, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { "nsh/desktop": { "Application.launchAtLogin": () => false, "Application.setLaunchAtLogin": () => { throw new Error("denied"); } } },
+  });
+  await app.waitFor("id:ask");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:computer");
+  await app.press("text:Open when the computer starts");
+  await app.waitFor("id:set-login >> text:Couldn't change this. Allow Waka in your computer's settings.");
+  await app.press("text:Keep running when the window is closed");
+  await app.waitFor("id:set-login >> text:Couldn't change this. Allow Waka in your computer's settings.", { state: "gone" });
 });

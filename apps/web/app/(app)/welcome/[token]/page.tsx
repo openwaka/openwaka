@@ -14,7 +14,7 @@ import { TEAM_NAME_MAX } from "@/lib/team-settings";
 import { LocaleProvider } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Welcome · Waka", referrer: "no-referrer" as const, robots: { index: false, follow: false } };
+export const metadata = { title: "Welcome · Setall", referrer: "no-referrer" as const, robots: { index: false, follow: false } };
 
 export default async function WelcomePage({ params }: { params: Promise<{ token: string }> }) {
   if (!earlyAccessSince()) notFound();

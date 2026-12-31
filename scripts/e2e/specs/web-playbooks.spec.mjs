@@ -79,7 +79,7 @@ test("web: the playbook library lists every playbook, filters by category and is
   const page = await t.page(null, { locale: "zh", viewport: { width: 1440, height: 900 } });
   await page.goto("/zh/playbooks");
   await page.getByRole("heading", { level: 1, name: "实战方案库" }).waitFor({ timeout: 60_000 });
-  t.assert.equal(await page.title(), "Waka 实战方案库 · 找客户、做调研、看销售");
+  t.assert.equal(await page.title(), "Setall 实战方案库 · 找客户、做调研、看销售");
   t.assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-Hans");
   t.assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), `${new URL(page.url()).origin}/zh/playbooks`);
 

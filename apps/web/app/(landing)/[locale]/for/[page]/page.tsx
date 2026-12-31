@@ -56,7 +56,7 @@ export default async function AdPage({ params }: Props) {
       <main className="mx-auto flex w-full max-w-[438px] flex-1 flex-col px-6 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] sm:justify-center">
         <p className="flex items-center gap-2.5 text-xl font-bold">
           <Eyes className="w-9" />
-          Waka
+          Setall
         </p>
         <h1 className="mt-6 text-[clamp(28px,9vw,36px)] leading-[1.12] font-bold tracking-[-0.03em] text-balance [&:lang(zh-Hans)]:tracking-normal">{keepWords(headline)}</h1>
         <p className="mt-3 text-[17px] leading-6 text-pretty text-white/80">{copy.body}</p>

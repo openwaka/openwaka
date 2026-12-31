@@ -1110,7 +1110,7 @@ export function aisaTools(
         let unknownCount = 0;
         const missingUnknownRefs: UnknownCallRef[] = [];
         let missingUnbounded = false;
-        const jobs: { settlement: AisaSettlement; heldMicros: number }[] = [];
+        const jobs: { settlement: AisaSettlement; heldMicros: number; data: unknown }[] = [];
         const settled = withIds(input).map((call, index): RunCall => {
           const response = results.get(call.call_id);
           if (!response || duplicates.has(call.call_id) || typeof response.successful !== "boolean") {
@@ -1135,7 +1135,7 @@ export function aisaTools(
             // Only the submission holds funds, so only it counts against the budget; reading a job again never does.
             const heldMicros = settlement.action === "submit" ? settlement.authorizedMicros ?? quoted[index].micros : 0;
             if (reported !== null) budgetMicros += heldMicros;
-            jobs.push({ settlement, heldMicros });
+            jobs.push({ settlement, heldMicros, data: response.data });
           }
           return { tool: call.tool, ok: true, costUsd: usd(reported ?? quoted[index].micros), data: resultData(call.tool, response.data), next_calls: response.next_calls };
         });
@@ -1151,14 +1151,14 @@ export function aisaTools(
         }
         // Jobs are recorded and settled here, not in call.settled, so an aborted call cannot lose them.
         if (billing && turnId && sessionId) {
-          for (const { settlement, heldMicros } of jobs) {
+          for (const { settlement, heldMicros, data } of jobs) {
             // Reported, not dropped in silence: only a member's own read can settle this job now.
             if (settlement.readCallRejected) logUnreconciledAisaJob("read_call_rejected", { orgId: scope.orgId, jobId: settlement.jobId, heldMicros });
             if (settlement.action === "submit" && await registerAisaAsyncJob({
               auth: ctx.session.auth, sessionId, turnId, jobId: settlement.jobId, heldMicros, readCall: settlement.readCall,
             })) stepJobHeld += heldMicros;
             if (settlement.status === "settled" && settlement.chargedMicros !== null) {
-              await settleAisaAsyncJob({ orgId: scope.orgId, jobId: settlement.jobId, chargedMicros: settlement.chargedMicros, source: "chat" });
+              await settleAisaAsyncJob({ orgId: scope.orgId, jobId: settlement.jobId, chargedMicros: settlement.chargedMicros, source: "chat", data });
             }
           }
         }

@@ -34,11 +34,14 @@ export type Notice =
   | { kind: "goal_shared"; owner: string; title: string; path: string; /** The goal is offered to this person, who is already in it. */ offer?: true }
   | { kind: "goal"; title: string; state: "waiting" | "paused" | "finished"; path: string }
   | InTeam & { kind: "task_failed"; task: string; detail: string; path: string }
-  | InTeam & { kind: "task_unread"; task: string; detail: string; path: string }
+  | InTeam & { kind: "task_summary"; subject: string; paragraphs: string[]; path: string }
+  | InTeam & { kind: "task_auto_paused"; task: string; detail: string; path: string }
+  | InTeam & { kind: "task_creator_left"; count: number; team: string; task: string; detail: string; path: string }
   | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
   | InTeam & { kind: "doc_requested"; team: string; member: string; title: string; /** The reader created the Doc. An admin is asked when nobody in the team did. */ created: boolean }
   | { kind: "doc_shared"; title: string; path: string }
   | InTeam & { kind: "mcp_sign_in_lost"; server: string; team: string; path: string; personal?: boolean }
+  | InTeam & { kind: "plugin_requested"; team: string; member: string; plugin: string; path: string }
   | InTeam & { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
   | InTeam & { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
 
@@ -157,10 +160,22 @@ function en(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "View this run", path: notice.path }, reason: "You received this because you created this automation.",
     };
-    case "task_unread": return {
-      subject: `Do you still need “${notice.task}”?`, title: ["Do you still need ", { accent: notice.task }, "?"],
+    case "task_summary": return {
+      subject: notice.subject, title: [notice.subject],
+      paragraphs: notice.paragraphs,
+      action: { label: "View automations", path: notice.path }, reason: "You received this weekly summary because your recurring automations need attention. You can turn it off in Account settings.",
+    };
+    case "task_auto_paused": return {
+      subject: `“${notice.task}” was paused automatically`, title: [{ accent: notice.task }, " was paused"],
       paragraphs: [notice.detail],
-      action: { label: "Keep or pause it", path: notice.path }, reason: "You received this because you created this automation.",
+      action: { label: "View automation", path: notice.path }, reason: "You received this because you created this automation.",
+    };
+    case "task_creator_left": return {
+      ...(notice.count > 1 ? { subject: `${notice.count} team automations were paused`, title: [`${notice.count} team automations were paused`] } : {
+        subject: `Team automation “${notice.task}” was paused`, title: [{ accent: notice.task }, " was paused"],
+      }),
+      paragraphs: [notice.detail],
+      action: { label: "View automations", path: notice.path }, reason: admin(notice.team),
     };
     case "doc_requested": return {
       subject: `${notice.member} wants to see “${notice.title}”`, title: [{ accent: notice.member }, " wants to see a document"],
@@ -171,6 +186,11 @@ function en(notice: Notice): Content {
       subject: `“${notice.title}” is now shared with you`, title: [{ accent: notice.title }, " is now shared with you"],
       paragraphs: [`You asked to see “${notice.title}” in Waka. You can open it now.`],
       action: { label: DOC_ACCESS_COPY.en.open, path: notice.path }, reason: "You received this because you asked to see this document.",
+    };
+    case "plugin_requested": return {
+      subject: `${notice.member} asks for the plugin ${notice.plugin}`, title: [{ accent: notice.plugin }, " was requested"],
+      paragraphs: [`${notice.member} asked an admin of ${notice.team} to install the plugin ${notice.plugin} in Waka. You see what it contains before you install it.`],
+      action: { label: "View the plugin", path: notice.path }, reason: admin(notice.team),
     };
     case "skill_submitted": return {
       subject: `${notice.member} submitted the skill ${notice.skill}`, title: [{ accent: notice.skill }, " is waiting for you"],
@@ -295,10 +315,22 @@ function zh(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "查看这次运行", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
     };
-    case "task_unread": return {
-      subject: `还需要「${notice.task}」吗？`, title: ["还需要", { accent: `「${notice.task}」` }, "吗？"],
+    case "task_summary": return {
+      subject: notice.subject, title: [notice.subject],
+      paragraphs: notice.paragraphs,
+      action: { label: "查看自动任务", path: notice.path }, reason: "你收到这份每周小结，是因为你有需要处理的重复任务。你可以在账号设置中随时关闭。",
+    };
+    case "task_auto_paused": return {
+      subject: `「${notice.task}」已自动暂停`, title: [{ accent: `「${notice.task}」` }, "已自动暂停"],
       paragraphs: [notice.detail],
-      action: { label: "保持不变或暂停", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
+      action: { label: "查看自动任务", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
+    };
+    case "task_creator_left": return {
+      ...(notice.count > 1 ? { subject: `${notice.count} 个团队定时任务已自动暂停`, title: [`${notice.count} 个团队定时任务已自动暂停`] } : {
+        subject: `团队定时任务「${notice.task}」已自动暂停`, title: [{ accent: `「${notice.task}」` }, "已自动暂停"],
+      }),
+      paragraphs: [notice.detail],
+      action: { label: "查看自动任务", path: notice.path }, reason: admin(notice.team),
     };
     case "doc_requested": return {
       subject: `${notice.member}想查看「${notice.title}」`, title: [{ accent: notice.member }, "想查看一份文档"],
@@ -309,6 +341,11 @@ function zh(notice: Notice): Content {
       subject: `「${notice.title}」现在可以查看了`, title: [{ accent: `「${notice.title}」` }, "现在可以查看了"],
       paragraphs: [`你在 Waka 申请查看「${notice.title}」，现在可以打开了。`],
       action: { label: DOC_ACCESS_COPY.zh.open, path: notice.path }, reason: "你收到这封邮件，是因为你申请查看这份文档。",
+    };
+    case "plugin_requested": return {
+      subject: `${notice.member} 申请安装插件 ${notice.plugin}`, title: ["有人申请安装 ", { accent: notice.plugin }],
+      paragraphs: [`${notice.member} 请「${notice.team}」的管理员在 Waka 中安装插件 ${notice.plugin}。安装前可以先查看它包含的内容。`],
+      action: { label: "查看插件", path: notice.path }, reason: admin(notice.team),
     };
     case "skill_submitted": return {
       subject: `${notice.member}提交了技能 ${notice.skill}`, title: [{ accent: notice.skill }, " 等你发布"],
@@ -433,10 +470,22 @@ function pt(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Ver esta execução", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
     };
-    case "task_unread": return {
-      subject: `Você ainda precisa de “${notice.task}”?`, title: ["Você ainda precisa de ", { accent: notice.task }, "?"],
+    case "task_summary": return {
+      subject: notice.subject, title: [notice.subject],
+      paragraphs: notice.paragraphs,
+      action: { label: "Ver automações", path: notice.path }, reason: "Você recebeu este resumo semanal porque há automações recorrentes que precisam de atenção. Você pode desativá-lo nas configurações da conta.",
+    };
+    case "task_auto_paused": return {
+      subject: `“${notice.task}” foi pausada automaticamente`, title: [{ accent: notice.task }, " foi pausada"],
       paragraphs: [notice.detail],
-      action: { label: "Manter ou pausar", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
+      action: { label: "Ver automação", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
+    };
+    case "task_creator_left": return {
+      ...(notice.count > 1 ? { subject: `${notice.count} automações da equipe foram pausadas`, title: [`${notice.count} automações da equipe foram pausadas`] } : {
+        subject: `A automação da equipe “${notice.task}” foi pausada`, title: [{ accent: notice.task }, " foi pausada"],
+      }),
+      paragraphs: [notice.detail],
+      action: { label: "Ver automações", path: notice.path }, reason: admin(notice.team),
     };
     case "doc_requested": return {
       subject: `${notice.member} quer ver “${notice.title}”`, title: [{ accent: notice.member }, " quer ver um documento"],
@@ -447,6 +496,11 @@ function pt(notice: Notice): Content {
       subject: `“${notice.title}” agora está compartilhado com você`, title: [{ accent: notice.title }, " agora está compartilhado com você"],
       paragraphs: [`Você pediu para ver “${notice.title}” na Waka. Agora já pode abrir.`],
       action: { label: DOC_ACCESS_COPY["pt-BR"].open, path: notice.path }, reason: "Você recebeu este e-mail porque pediu para ver este documento.",
+    };
+    case "plugin_requested": return {
+      subject: `${notice.member} pediu o plugin ${notice.plugin}`, title: ["Pedido do plugin ", { accent: notice.plugin }],
+      paragraphs: [`${notice.member} pediu a um administrador de ${notice.team} para instalar o plugin ${notice.plugin} na Waka. Você vê o que ele contém antes de instalar.`],
+      action: { label: "Ver o plugin", path: notice.path }, reason: admin(notice.team),
     };
     case "skill_submitted": return {
       subject: `${notice.member} enviou a habilidade ${notice.skill}`, title: [{ accent: notice.skill }, " aguarda você"],
@@ -571,10 +625,22 @@ function de(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Diesen Durchlauf ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
     };
-    case "task_unread": return {
-      subject: `Brauchen Sie „${notice.task}“ noch?`, title: ["Brauchen Sie ", { accent: notice.task }, " noch?"],
+    case "task_summary": return {
+      subject: notice.subject, title: [notice.subject],
+      paragraphs: notice.paragraphs,
+      action: { label: "Automatisierungen ansehen", path: notice.path }, reason: "Sie erhalten diese wöchentliche Zusammenfassung, weil wiederkehrende Automatisierungen geprüft werden sollten. Sie können sie in den Kontoeinstellungen ausschalten.",
+    };
+    case "task_auto_paused": return {
+      subject: `„${notice.task}“ wurde automatisch pausiert`, title: [{ accent: notice.task }, " wurde pausiert"],
       paragraphs: [notice.detail],
-      action: { label: "Beibehalten oder pausieren", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
+      action: { label: "Automatisierung ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
+    };
+    case "task_creator_left": return {
+      ...(notice.count > 1 ? { subject: `${notice.count} Team-Automatisierungen wurden pausiert`, title: [`${notice.count} Team-Automatisierungen wurden pausiert`] } : {
+        subject: `Team-Automatisierung „${notice.task}“ wurde pausiert`, title: [{ accent: notice.task }, " wurde pausiert"],
+      }),
+      paragraphs: [notice.detail],
+      action: { label: "Automatisierungen ansehen", path: notice.path }, reason: admin(notice.team),
     };
     case "doc_requested": return {
       subject: `${notice.member} möchte „${notice.title}“ sehen`, title: [{ accent: notice.member }, " möchte ein Dokument sehen"],
@@ -585,6 +651,11 @@ function de(notice: Notice): Content {
       subject: `„${notice.title}“ ist jetzt für Sie freigegeben`, title: [{ accent: notice.title }, " ist jetzt für Sie freigegeben"],
       paragraphs: [`Sie wollten „${notice.title}“ in Waka sehen. Jetzt können Sie das Dokument öffnen.`],
       action: { label: DOC_ACCESS_COPY.de.open, path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie dieses Dokument sehen wollten.",
+    };
+    case "plugin_requested": return {
+      subject: `${notice.member} bittet um das Plugin ${notice.plugin}`, title: ["Anfrage für das Plugin ", { accent: notice.plugin }],
+      paragraphs: [`${notice.member} hat einen Admin von ${notice.team} gebeten, das Plugin ${notice.plugin} in Waka zu installieren. Sie sehen vor der Installation, was es enthält.`],
+      action: { label: "Plugin ansehen", path: notice.path }, reason: admin(notice.team),
     };
     case "skill_submitted": return {
       subject: `${notice.member} hat den Skill ${notice.skill} eingereicht`, title: [{ accent: notice.skill }, " wartet auf Sie"],
@@ -703,6 +774,27 @@ export async function teamAdminRecipients(organizationId: string) {
     .slice(0, MAX_ADMIN_RECIPIENTS)
     .map(({ user }) => user);
   return { name: org.name, recipients };
+}
+
+/**
+ * Email a member's request to the team's admins and wait for it. Returns how many admins it was meant for and the name
+ * (or email) of each admin that received it, or null without email.
+ */
+export async function emailTeamAdmins(organizationId: string, message: (to: string, locale: Locale, team: string) => EmailMessage) {
+  const send = await emailSenderFromEnv();
+  if (!send) return null;
+  const org = await teamAdminRecipients(organizationId);
+  if (!org) return { recipients: 0, admins: [] };
+  const sent = await Promise.all(org.recipients.map(async (user) => {
+    try {
+      await send(message(user.email, emailLocale(user.locale), org.name));
+      return user.name.trim() || user.email;
+    } catch {
+      console.error("[email] Failed to send a member's request", organizationId);
+      return null;
+    }
+  }));
+  return { recipients: org.recipients.length, admins: sent.filter((name) => name !== null) };
 }
 
 /** Run a notice's lookup and send. The action already happened, so a failed lookup is logged and never reaches the caller. */

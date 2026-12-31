@@ -92,6 +92,7 @@ import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued
 import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
+import { answerSummaryAction, SUMMARY_ACTIONS } from "../lib/task-summaries";
 import { scheduledSlackReply } from "../lib/slack-scheduled-reply";
 import { repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
 import {
@@ -104,7 +105,7 @@ import { NEXT_STEP_ACTION_AUTH_ATTRS } from "../lib/next-step-dispatch";
 import { answerScheduledBudget, hasOpenCard, hasScheduledCard, messageScheduledBudget, scheduledOutcome, showScheduledBudget, stepReview } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalReplyAuth, goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
-import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
+import { sharedSlackThread, slackMemberAuth, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
 import { slackEventMessage } from "../lib/slack-event-access";
 import {
@@ -144,7 +145,7 @@ import {
   slackTeamLocale,
 } from "../lib/slack-follow";
 import { parseModelCommand, turnModel } from "../lib/model-selection";
-import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
+import { buildSlackReplyPayload, linkifySlackMarkdown, localSlackSources } from "../lib/slack-markdown";
 import { slackRelayCard } from "../lib/slack-relay-card";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS, slackPausedNotice } from "../lib/slack-external-access";
@@ -184,17 +185,6 @@ import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
 import { audioFile } from "../lib/audio-file";
 import { SLACK_FILE_LIMIT } from "../lib/whatsapp-files";
-
-function slackMemberAuth(connection: SlackWebhookConnection, member: NonNullable<Awaited<ReturnType<typeof resolveSlackMember>>>,
-  slackUserId: string, slackThreadId: string, extra?: Record<string, string>) {
-  const auth = memberAuth("waka-slack", member, {
-    slackTeamId: connection.slackTeamId, slackUserId, slackThreadId, ...extra,
-  });
-  // Eve persists the principal (including issuer), but not its attributes, on delivery.admitted.
-  // Bind a shared caller to the exact Slack account and membership even after relinking.
-  if (sharedSlackThread(slackThreadId, connection)) auth.issuer = `slack:${connection.id}:${member.memberId}:${slackUserId}`;
-  return auth;
-}
 
 function externalAuth(orgId: string, slackTeamId: string, slackUserId: string, slackThreadId: string) {
   const store = slackWebhookContext.getStore();
@@ -545,6 +535,9 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     }
     return null;
   }
+  if (!ctx.edit && !topLevel) {
+    void retireSlackNextStepActions(member.orgId, member.memberId, connection.slackTeamId, channelId, threadTs);
+  }
   // Evaluate the original mrkdwn before Eve wraps the text in thread context and guidance.
   store.keepInteractionOpen = shouldKeepSlackInteractionOpen(message.text, connection.botUserId);
   if (state?.interactions.size && store.keepInteractionOpen) return null;
@@ -797,7 +790,7 @@ async function slackReplyMarkdown(ctx: SlackDelivery, value: string, internal: b
         ? await slackChannelMentionLookup(orgId, slackTeamId, ctx.channel.slack.channelId)
         : undefined
     : undefined;
-  const text = linkifySlackMarkdown(value, { mentions }) + footer;
+  const text = linkifySlackMarkdown(internal ? value : localSlackSources(value, ctx.channel.slack.channelId), { mentions }) + footer;
   return { text, table: text.includes("|") ? buildSlackReplyPayload(text) : null };
 }
 
@@ -2239,6 +2232,20 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
+          if (action?.action_id === SUMMARY_ACTIONS.pause || action?.action_id === SUMMARY_ACTIONS.keep) {
+            const { action_id: id, value } = action;
+            const responseUrl = payload.response_url;
+            if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
+              args.waitUntil((async () => {
+                const member = await resolveSlackMember(userId, teamId, false, true);
+                const answer = member && await answerSummaryAction(member, id, value, payload.message?.blocks);
+                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
+              })().catch(() => console.warn("Slack task summary action failed")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id === SUMMARY_ACTIONS.open) return new Response("ok");
           if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause || action?.action_id === WEEKDAYS_ACTION) {
             const { action_id: id, value } = action;
             const responseUrl = payload.response_url;
@@ -2246,8 +2253,8 @@ const routes = slack.routes.map((route) => {
               args.waitUntil((async () => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
                 const answer = member && await (id === WEEKDAYS_ACTION
-                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause));
-                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value));
+                if (answer && "card" in answer && answer.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
                 else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
               })().catch(() => console.warn("Slack automation answer failed")));
             }

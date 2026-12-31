@@ -84,7 +84,7 @@ test("a valid app session grants no access to a private Doc or member data on th
   assert.ok(!policy.includes(share + "/doc-reader/frame.js"));
   await frame.arrayBuffer();
   const opened = () => db.query.chatStateCache.findFirst({ where: { keyPrefix: DOC_OPENED_PREFIX, cacheKey: doc.id }, columns: { value: true } });
-  assert.deepEqual(await opened(), { value: "" }, "opened, without saying by whom");
+  assert.equal(await opened(), undefined, "reading a Doc no longer records automation engagement");
   await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, doc.id));
   assert.equal(await shouldRedirectPublicDoc(visitor, doc.id), false);
   await updateDoc(actor, doc.id, { visibility: "specific" });

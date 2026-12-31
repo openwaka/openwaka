@@ -1,7 +1,7 @@
 import { db, requireRow, whereSql, type Database } from "./client";
 import * as tables from "./schema";
 
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import { ensureGoalCheck, pauseGoal } from "./goals";
@@ -19,6 +19,7 @@ import {
   ensureOccurrence,
   failPendingOccurrence,
   skipPendingOccurrence,
+  taskPauseBoard,
 } from "./reminder";
 import { scheduleFromColumns, slotsBetween } from "./reminder-schedule";
 import { telegramThreadId } from "./telegram-binding";
@@ -225,6 +226,7 @@ type Execution = { outcome: "queued" | "failed" | "skipped" | null; reason: stri
 
 /** Resolve the recipient and queue the occurrence for dispatch, or record why it cannot run. */
 async function prepareReminderOccurrence(input: {
+  pauseDeparted?: boolean;
   occurrenceId: string;
   memoryOrganizationIds?: string[];
   dispatch?: ScheduledRunDispatch;
@@ -246,6 +248,20 @@ async function prepareReminderOccurrence(input: {
     await skipPendingOccurrence(occurrence.id);
     return { outcome: "skipped", reason: !paused ? null : !resolved.ok && resolved.reason === "web_member_unavailable"
       ? "web_member_unavailable" : "slack_member_unavailable" };
+  }
+  if (input.pauseDeparted && !resolved.ok && reminder.capMicros === null && reminder.executionMode === "turn" && reminder.createdByUserId !== null) {
+    const stillMember = await db.query.member.findFirst({
+      where: { organizationId: reminder.organizationId, userId: reminder.createdByUserId },
+      columns: { id: true },
+    });
+    if (!stillMember) {
+      const paused = await db.update(tables.reminder)
+        .set({ status: "paused", board: taskPauseBoard("creator_left"), nextRunAt: null, scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1` })
+        .where(and(eq(tables.reminder.id, reminder.id), eq(tables.reminder.status, "active")))
+        .returning({ id: tables.reminder.id });
+      await skipPendingOccurrence(occurrence.id);
+      return { outcome: "skipped", reason: paused.length > 0 ? "creator_left" : null };
+    }
   }
   if (!resolved.ok || !input.dispatch) {
     const reason = !resolved.ok ? resolved.reason : "scheduled_runner_unavailable";
@@ -466,12 +482,51 @@ async function noteOccurrenceStartFailed(occurrenceId: string, reason: string): 
   return updated.owned && updated.value;
 }
 
+export type DepartedCreatorPausedTask = {
+  id: string;
+  organizationId: string;
+  visibility: "personal" | "org";
+  title: string;
+  scheduleVersion: number;
+};
+
+/**
+ * Pause active ordinary turn reminders whose creator is no longer a member of the organization.
+ * Goals handle departure via their own board/access flow; installation-owned tasks (createdByUserId IS NULL) are left alone.
+ */
+export async function pauseDepartedCreatorReminders(organizationIds: string[], limit = 50): Promise<DepartedCreatorPausedTask[]> {
+  if (!organizationIds.length) return [];
+  const rows = await db.execute<DepartedCreatorPausedTask>(sql`
+    UPDATE reminder r
+    SET status = 'paused', board = ${JSON.stringify(taskPauseBoard("creator_left"))}::jsonb,
+        "nextRunAt" = NULL, "scheduleVersion" = r."scheduleVersion" + 1, "updatedAt" = now()
+    WHERE r.status = 'active' AND r.id IN (
+      SELECT r2.id FROM reminder r2
+      WHERE r2.status = 'active'
+        AND ${inArray(sql`r2."organizationId"`, organizationIds)}
+        AND r2."executionMode" = 'turn'
+        AND r2."capMicros" IS NULL
+        AND r2."createdByUserId" IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM member m
+          WHERE m."organizationId" = r2."organizationId" AND m."userId" = r2."createdByUserId"
+        )
+      -- Finish a team even when it straddles the batch boundary so its admins get one notice.
+      ORDER BY r2."organizationId"
+      FETCH FIRST ${limit} ROWS WITH TIES
+    )
+    RETURNING r.id, r."organizationId", r.visibility, r.title, r."scheduleVersion"
+  `, "objects");
+  return rows;
+}
+
 /**
  * Each due slot has at most one occurrence across scheduler instances.
  * Catch up the latest due slot within the grace window, record up to 50 missed slots, and advance the schedule.
  * Then prepare pending occurrences, including manual runs and retries.
  */
 export async function pollDueReminders(input: {
+  pauseDepartedFor?: ReadonlySet<string>;
   now?: Date;
   /** Automatic memory is opt-in. Filter before the budget so disabled tasks cannot starve ordinary tasks. */
   memoryOrganizationIds?: string[];
@@ -562,7 +617,7 @@ export async function pollDueReminders(input: {
   for (const target of pending) {
     if (!accepting()) break;
     try {
-      const result = await prepareReminderOccurrence({ occurrenceId: target.id, dispatch: input.dispatch, memoryOrganizationIds: input.memoryOrganizationIds });
+      const result = await prepareReminderOccurrence({ occurrenceId: target.id, pauseDeparted: input.pauseDepartedFor?.has(target.reminder.organizationId), dispatch: input.dispatch, memoryOrganizationIds: input.memoryOrganizationIds });
       outcomes.push({ reminderId: target.reminderId, occurrenceId: target.id, outcome: result.outcome, reason: result.reason });
     } catch (error) {
       const reason = errorReason(error, "execute_failed");

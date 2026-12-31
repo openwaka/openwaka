@@ -96,6 +96,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
   const unexpected = [];
   const threadHistory = [];
   const followTurns = [];
+  const workspaceUrl = "https://e2e-team.slack.com/";
   let historyError;
   // Waka's posts sort right after the newest inbound message, as in Slack, so a reply never precedes what it answers.
   let latestTs = 0;
@@ -175,6 +176,8 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
         { id: shared, name: "partners", is_member: true, is_private: false, is_shared: true, is_ext_shared: true },
       ] });
     }
+    // The address of the workspace, for the links to the messages in a thread's history.
+    if (operation === "auth.test") return json({ ok: true, team_id: teamId, url: workspaceUrl });
     if (operation === "reactions.add" || operation === "reactions.remove") {
       reactions.push([operation, fields.channel, fields.timestamp, fields.name]);
       return json({ ok: true });
@@ -257,7 +260,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
       ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin,
       WAKA_FLAG_SLACK_EXTERNAL_UX: team.id,
       WAKA_MODEL_FAST_CONTEXT_TOKENS: "200000",
-      WAKA_MODEL: modelId, WAKA_MODEL_CONTEXT_TOKENS: "200000", WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25",
+      WAKA_MODEL: modelId, WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25",
       AI_GATEWAY_API_KEY: "test-gateway-key",
       WAKA_E2E_BASE_SANDBOX: "1",
       WHATSAPP_ACCESS_TOKEN: "",
@@ -576,7 +579,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
       t.assert.ok(restricted.includes(sender(memberId)) && restricted.includes(sender(outsiderId)));
       t.assert.ok(restricted.includes("<sender>\ntype: user\nid: UUNAVAILABLE\n</sender>") && restricted.includes("Another note"));
       t.assert.doesNotMatch(restricted, /email:|@example\.test/);
+      t.assert.ok(!restricted.includes(workspaceUrl), "no links to messages where people outside the team may read them");
     }
+    t.assert.ok(modelRequests.some(prompt => prompt.includes(`${workspaceUrl}archives/${channel}/p`)), "the history of the team's own channel has links to its messages");
 
     // The channel must see the exact decision made by the dynamic model for this signed message.
     const fastTs = `${slackBase + 40}.000100`;
@@ -766,7 +771,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
   let web;
   try {
     const env = {
-      ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: modelId, WAKA_MODEL_CONTEXT_TOKENS: "200000",
+      ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: modelId,
       WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25", AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WHATSAPP_ACCESS_TOKEN: "",
     };
     // Reuse the runtime test's process names, so no new Next.js type paths are generated.

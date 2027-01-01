@@ -609,7 +609,7 @@ test("WhatsApp only saves the linked receipt ID and wakes once with the last pri
     } else {
       assert.deepEqual(turnsOf(member), []);
       const body = posted.at(-1)?.text?.body ?? "";
-      assert.match(body, /^Linked to Waka for Shop/);
+      assert.match(body, /^Linked to Setall for Shop/);
       if (pending) assert.match(body, pending === "simulate start failure" ? /couldn't start working/ : /file or was too long/);
     }
   }

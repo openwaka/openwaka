@@ -153,7 +153,7 @@ test("hosted teams: billing unlocks the starter offer in stages on the first tea
   // Waka still introduces itself there, without the model, and says where to get credits. A reload shows it once.
   await page.goto("/chat");
   const replies = page.locator(".is-assistant");
-  await replies.filter({ hasText: "Hi Team creator, I'm Waka" }).filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 90_000 });
+  await replies.filter({ hasText: "Hi Team creator, I'm Setall" }).filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 90_000 });
   t.assert.equal(await replies.getByRole("link", { name: "Get credits in Billing" }).getAttribute("href"), "/billing");
   await page.reload();
   await replies.filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 60_000 });
@@ -161,7 +161,7 @@ test("hosted teams: billing unlocks the starter offer in stages on the first tea
   t.assert.doesNotMatch(await replies.innerText(), /out of credits/);
   await t.screenshot(page, "second-team-welcome", { caption: "A team without credits gets a normal welcome with a link to Billing." });
   // A real request still gets the short notice.
-  await page.getByRole("textbox", { name: "Message Waka" }).fill("Research our competitors");
+  await page.getByRole("textbox", { name: "Message Setall" }).fill("Research our competitors");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await replies.filter({ hasText: "Your team is out of credits. Go to Billing." }).waitFor({ timeout: 60_000 });
   t.assert.deepEqual(await t.query('SELECT 1 FROM credit_grant WHERE "organizationId" = $1', [second.id]), []);

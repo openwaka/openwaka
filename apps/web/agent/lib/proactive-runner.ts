@@ -94,7 +94,7 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, chat: RoutineChat, 
   }
 
   const postToChannel = tool({
-    description: "Post one message in a public channel Waka has joined, or in one of its threads. Everyone in the channel can read it.",
+    description: "Post one message in a public channel Setall has joined, or in one of its threads. Everyone in the channel can read it.",
     inputSchema: z.object({
       channel: z.string().max(100).describe("Channel ID or name."), text: message,
       threadTs: messageId.optional()
@@ -107,14 +107,14 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, chat: RoutineChat, 
         return { ok: false, error: "Read that thread first, with read_channel and the ts of its first message. A thread you cannot read to the end is not one to reply in." };
       }
       if (threadTs && await chat.paused(known.id, threadTs)) {
-        return { ok: false, error: "Someone paused Waka in that thread. Do not write about it, there or anywhere else." };
+        return { ok: false, error: "Someone paused Setall in that thread. Do not write about it, there or anywhere else." };
       }
       if (channelPosts + adminMessages >= 1) return { ok: false, error: "The channel message for this run is already used." };
       channelPosts++;
       const room = await wroteToday(known.id) ? "used" : await lookup.recheckChannel(known.id);
       if (!room || room === "used") {
         channelPosts--;
-        return { ok: false, error: room ? "Waka already wrote in this channel today without being asked. Do not write there again today." : "That channel is no longer available." };
+        return { ok: false, error: room ? "Setall already wrote in this channel today without being asked. Do not write there again today." : "That channel is no longer available." };
       }
       return send({ room }, text, threadTs);
     },
@@ -128,7 +128,7 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, chat: RoutineChat, 
       const recipient = await adminRecipient(team, chat);
       if (!recipient) {
         adminMessages--;
-        return { ok: false, error: "No admin of this team has an account here that Waka can message." };
+        return { ok: false, error: "No admin of this team has an account here that Setall can message." };
       }
       return send({ person: recipient }, text);
     },
@@ -148,7 +148,7 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, chat: RoutineChat, 
       }
       if (person === "stopped") {
         recipients.delete(userId);
-        return { ok: false, error: "This person asked Waka not to write to them." };
+        return { ok: false, error: "This person asked Setall not to write to them." };
       }
       return send({ person }, text);
     },

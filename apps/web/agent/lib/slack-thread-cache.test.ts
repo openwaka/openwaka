@@ -277,7 +277,7 @@ test("hydrates complete threads once, keeps truncated has_more threads unhydrate
       return new Response(JSON.stringify({
         ok: true,
         messages: [
-          { ts: oldRoot, user: "U_ALICE", text: "Started before Waka joined" },
+          { ts: oldRoot, user: "U_ALICE", text: "Started before Setall joined" },
           { ts: "1796000002.000200", thread_ts: oldRoot, user: "U_BOB", text: "Context message" },
         ],
         has_more: false,
@@ -468,8 +468,8 @@ test("encrypted Slack channel cache stores recent top-level messages, tracks rep
     event: { type: "message", channel, channel_type: "channel", ts: replyTs, thread_ts: canvasTs, user: "UJORDAN", text: "Looking" },
   });
   await recordSlackOutboundMessage(connection.id, { botUserId, appId }, "chat.postMessage",
-    { channel, thread_ts: canvasTs, text: "Waka replied" },
-    { ok: true, channel, ts: wakaReplyTs, message: { ts: wakaReplyTs, thread_ts: canvasTs, text: "Waka replied" } });
+    { channel, thread_ts: canvasTs, text: "Setall replied" },
+    { ok: true, channel, ts: wakaReplyTs, message: { ts: wakaReplyTs, thread_ts: canvasTs, text: "Setall replied" } });
   let cached = await readSlackChannelCache(connection.id, channel);
   assert.deepEqual(cached?.messages.find((m) => m.ts === canvasTs)?.replyTs, [replyTs, wakaReplyTs]);
   await recordSlackInboundEvent(connection, {

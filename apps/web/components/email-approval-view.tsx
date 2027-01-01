@@ -81,8 +81,8 @@ export function EmailApprovalCard({ approval, answered, busy, onAnswer }: {
   const { t, locale } = useLocale();
   const { status, outcome, batchSize, options, prompt } = approval;
   const copy = APPROVAL_COPY[locale];
-  // At a usage limit the second choice stops a request that already did some work.
-  const usageLimit = prompt === APPROVAL_COPY[approval.locale].usageLimitPrompt;
+  // At a usage limit the second choice stops a request that already did some work. An email from before can have the former name.
+  const usageLimit = prompt.replace("Waka", "Setall") === APPROVAL_COPY[approval.locale].usageLimitPrompt;
   const labels = { approve: batchSize ? t("emailApprovalApproveAll", { count: batchSize }) : copy.approve, deny: usageLimit ? copy.stop : copy.deny };
   const choices = (["approve", "deny"] as const).filter((id) => options.some((option) => option.id === id));
   const open = status === "pending";

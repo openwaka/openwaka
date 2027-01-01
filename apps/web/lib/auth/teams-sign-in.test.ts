@@ -491,7 +491,7 @@ test("connecting a Microsoft account with another email makes both the same pers
   const accounts = await db.query.account.findMany({ where: { userId: web.userId }, columns: { accountId: true } });
   assert.deepEqual(accounts.map(row => row.accountId).sort(), [own, work].map(({ tid, oid }) => `${tid}:${oid}`).sort());
   const user = await db.query.user.findFirst({ where: { id: web.userId }, columns: { email: true } });
-  assert.equal(user?.email, own.email, "the Waka email stays");
+  assert.equal(user?.email, own.email, "the Setall email stays");
   assert.equal(await messageInTeams(team, work), web.userId);
 
   // Connecting moves nothing. The next sign-in with that account merges the earlier Teams-only one.

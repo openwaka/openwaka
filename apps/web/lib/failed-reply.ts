@@ -6,8 +6,8 @@ const NOTICES = [
   ["error", /I hit an error while handling your request\. Please try again\./],
   ["error", /This session could not recover from an error\. Send a new message to continue\./],
   ["refused", /The AI model declined this request, so I could not finish it\. Sending the same message again will probably not help\. Please rephrase it or ask in a new conversation\./],
-  ["payment", /Waka[’']s AI needs a payment method before it can reply\. Ask your deployment admin to add one in Vercel AI Gateway\./],
-  ["model", /Waka[’']s current AI model is unavailable(?: on this plan| at the configured model endpoint)?\. Ask your deployment admin to choose an available model\./],
+  ["payment", /(?:Setall|Waka)[’']s AI needs a payment method before it can reply\. Ask your deployment admin to add one in Vercel AI Gateway\./],
+  ["model", /(?:Setall|Waka)[’']s current AI model is unavailable(?: on this plan| at the configured model endpoint)?\. Ask your deployment admin to choose an available model\./],
 ] as const;
 const ID = /\n\nError id: (\S+)$/;
 

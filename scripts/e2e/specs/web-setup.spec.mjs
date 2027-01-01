@@ -7,7 +7,7 @@ import { visitorPage } from "../analytics-page.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
 import { test, waitFor } from "../harness.mjs";
 
-const title = "Get Waka working for your team";
+const title = "Get Setall working for your team";
 
 function steps(page) {
   return page.getByRole("list", { name: title });
@@ -28,17 +28,17 @@ async function refocus(page) {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
-test("setup: a new team picks WhatsApp, has Waka do one thing in web chat and sees each step done", async (t) => {
+test("setup: a new team picks WhatsApp, has Setall do one thing in web chat and sees each step done", async (t) => {
   const admin = await t.user("Ana");
   const page = await t.page(admin);
   await page.goto("/onboarding/org");
   // This stack sets up WhatsApp only, so the choices are WhatsApp and web chat; the first offered app is preselected.
-  const where = page.getByRole("group", { name: "Where will your team talk to Waka?" });
+  const where = page.getByRole("group", { name: "Where will your team talk to Setall?" });
   await where.waitFor({ timeout: 60_000 });
   t.assert.deepEqual(await where.getByRole("radio").evaluateAll((radios) => radios.map((radio) => [radio.value, radio.checked])),
     [["whatsapp", true], ["web", false]]);
   await page.getByLabel("Team name").fill("Ana Studio");
-  await t.screenshot(page, "where", { caption: "Naming the team also picks where it talks to Waka: the chat apps this deployment offers, or web chat for now." });
+  await t.screenshot(page, "where", { caption: "Naming the team also picks where it talks to Setall: the chat apps this deployment offers, or web chat for now." });
   await t.createTeamInBrowser(page, "Ana Studio");
   t.assert.equal(new URL(page.url()).searchParams.get("app"), "whatsapp");
   const [team] = await t.query(`select o.id from organization o join member m on m."organizationId" = o.id where m."userId" = $1`, [admin.userId]);
@@ -47,15 +47,15 @@ test("setup: a new team picks WhatsApp, has Waka do one thing in web chat and se
   const app = step(page, "Link your WhatsApp");
   t.assert.equal(await app.getByRole("link", { name: "Link WhatsApp" }).getAttribute("href"), "/channels?connect=whatsapp");
   t.assert.equal(await steps(page).getByText("Done", { exact: true }).count(), 0);
-  await t.screenshot(page, "setup", { caption: "Without a Slack app: link the chosen app, connect a tool, invite teammates, and have Waka do one thing at any time." });
+  await t.screenshot(page, "setup", { caption: "Without a Slack app: link the chosen app, connect a tool, invite teammates, and have Setall do one thing at any time." });
 
   // With no chat app linked yet, the first task's result comes to web chat, so there is nothing to choose.
-  const trial = page.getByRole("region", { name: "Have Waka do one thing" });
+  const trial = page.getByRole("region", { name: "Have Setall do one thing" });
   t.assert.equal(await trial.getByRole("combobox", { name: "Send results to" }).count(), 0);
-  await trial.getByRole("textbox", { name: "Have Waka do one thing" }).fill("Summarize this week's competitor news.");
-  await trial.getByRole("button", { name: "Let Waka do it" }).click();
+  await trial.getByRole("textbox", { name: "Have Setall do one thing" }).fill("Summarize this week's competitor news.");
+  await trial.getByRole("button", { name: "Let Setall do it" }).click();
   await trial.getByText("On it. The result arrives in Web chat in a minute or two.", { exact: true }).waitFor({ timeout: 30_000 });
-  await t.screenshot(page, "first-task", { caption: "Let Waka do it starts a one-off task right away; its result comes to web chat like any scheduled result." });
+  await t.screenshot(page, "first-task", { caption: "Let Setall do it starts a one-off task right away; its result comes to web chat like any scheduled result." });
   const { items } = await t.api(admin, `/api/orgs/${team.id}/reminders`);
   t.assert.deepEqual(items.map(({ title: name, instruction, channel, visibility, schedule }) => ({ name, instruction, channel, visibility, kind: schedule.kind })),
     [{ name: "Summarize this week's competitor news.", instruction: "Summarize this week's competitor news.", channel: "web", visibility: "personal", kind: "once" }]);
@@ -88,11 +88,11 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   // The sidebar has a ring with the steps, and a click shows the rest.
   const page = await t.page(admin);
   await page.goto("/reminders");
-  const card = page.getByRole("button", { name: /^Set up Waka/ });
+  const card = page.getByRole("button", { name: /^Set up Setall/ });
   await card.waitFor({ timeout: 60_000 });
-  t.assert.equal(await card.innerText(), "0/3\nSet up Waka");
+  t.assert.equal(await card.innerText(), "0/3\nSet up Setall");
   await card.click();
-  const details = page.getByRole("dialog", { name: "Set up Waka" });
+  const details = page.getByRole("dialog", { name: "Set up Setall" });
   await details.getByText("0/3 done", { exact: true }).waitFor();
   // Opened from the keyboard, a second Enter goes on with setup. It must not hide the guide for good.
   await page.keyboard.press("Escape");
@@ -100,7 +100,7 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   await card.press("Enter");
   await details.waitFor();
   await waitFor(() => details.getByRole("link", { name: "Continue setup" }).evaluate((el) => el === document.activeElement), { timeout: 5_000, message: "the way on has the focus" });
-  await t.screenshot(page, "sidebar-card", { caption: "A member of a team with steps left sees Set up Waka at the bottom of the sidebar, with the steps done so far. A click shows the way back to setup." });
+  await t.screenshot(page, "sidebar-card", { caption: "A member of a team with steps left sees Set up Setall at the bottom of the sidebar, with the steps done so far. A click shows the way back to setup." });
 
   await details.getByRole("link", { name: "Continue setup" }).click();
   await page.getByRole("heading", { name: title, exact: true }).waitFor({ timeout: 60_000 });
@@ -120,14 +120,14 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   const ben = await t.member(admin, team, "Ben");
   const benPage = await t.page(ben, { appearance: "sidebar=wide" });
   await benPage.goto("/reminders");
-  const benCard = benPage.getByRole("link", { name: /^Set up Waka/ });
+  const benCard = benPage.getByRole("link", { name: /^Set up Setall/ });
   await benCard.waitFor({ timeout: 60_000 });
-  t.assert.match(await benCard.innerText(), /^Set up Waka\s+1\/3/);
+  t.assert.match(await benCard.innerText(), /^Set up Setall\s+1\/3/);
   await t.screenshot(benPage, "sidebar-card-wide", { caption: "The wide sidebar has the same as one card that leads to setup." });
   const [member] = await t.query(`select id from member where "organizationId" = $1 and "userId" = $2`, [team.id, ben.userId]);
   await t.query(`insert into whatsapp_binding ("memberId", "waUserId", "boundAt", "teamNumber") values ($1, $2, now(), $3)`, [member.id, t.uid("wa-"), t.stack.env.WHATSAPP_DISPLAY_NUMBER]);
   await benPage.getByRole("link", { name: "Chat apps", exact: true }).click();
-  await waitFor(async () => /^Set up Waka\s+2\/3/.test(await benCard.innerText()), { timeout: 30_000, message: "the card counts the linked chat app" });
+  await waitFor(async () => /^Set up Setall\s+2\/3/.test(await benCard.innerText()), { timeout: 30_000, message: "the card counts the linked chat app" });
   await t.query(
     `insert into mcp_server (id, "organizationId", name, url, "createdByUserId", "updatedAt") values ($1, $2, 'Shop', $3, $4, now())`,
     [t.uid("e2e-"), team.id, "https://mcp.example.test/mcp", admin.userId],
@@ -138,7 +138,7 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   t.assert.deepEqual(benPage.errors, []);
 }, { timeout: 180_000 });
 
-test("setup: a new team picks Telegram, links it on the setup page and has Waka reply there", async (t) => {
+test("setup: a new team picks Telegram, links it on the setup page and has Setall reply there", async (t) => {
   const token = "123456:e2e-setup-token";
   const sender = 778899101;
   const botCalls = [];
@@ -153,7 +153,7 @@ test("setup: a new team picks Telegram, links it on the setup page and has Waka 
     const method = req.url.split("/").at(-1);
     const id = botCalls.length + 1000;
     botCalls.push({ method, input });
-    const result = method === "getMe" ? { id: 123456, is_bot: true, first_name: "Waka", username: "WakaSetupBot" }
+    const result = method === "getMe" ? { id: 123456, is_bot: true, first_name: "Setall", username: "WakaSetupBot" }
       : method === "sendMessage" ? { message_id: id, date: 1780000000, chat: { type: "private", id: Number(input.chat_id) }, text: input.text }
         : true;
     res.setHeader("content-type", "application/json");
@@ -170,7 +170,7 @@ test("setup: a new team picks Telegram, links it on the setup page and has Waka 
     const admin = await t.user("Tomás");
     const page = await t.page(admin);
     await page.goto(web.url + "/onboarding/org");
-    const where = page.getByRole("group", { name: "Where will your team talk to Waka?" });
+    const where = page.getByRole("group", { name: "Where will your team talk to Setall?" });
     await where.waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await where.getByRole("radio").evaluateAll((radios) => radios.map((radio) => radio.value)), ["whatsapp", "telegram", "web"]);
     await where.getByText("Telegram", { exact: true }).click();
@@ -185,7 +185,7 @@ test("setup: a new team picks Telegram, links it on the setup page and has Waka 
     const dialog = page.getByRole("dialog", { name: "Telegram" });
     const open = dialog.getByRole("link", { name: "Open Telegram" });
     await open.waitFor();
-    await dialog.getByRole("img", { name: "Scan to open Waka in Telegram" }).waitFor();
+    await dialog.getByRole("img", { name: "Scan to open Setall in Telegram" }).waitFor();
     await t.screenshot(page, "link-telegram", { caption: "Step 1 opens the Telegram link: a button, a QR code for a phone, or a link to copy." });
     const start = `/start ${new URL(await open.getAttribute("href")).searchParams.get("start")}`;
     const update = await fetch(web.url + "/eve/v1/telegram", {
@@ -199,18 +199,18 @@ test("setup: a new team picks Telegram, links it on the setup page and has Waka 
     t.assert.equal(update.status, 200);
     const welcome = await waitFor(() => botCalls.find(({ method, input }) => method === "sendMessage" && Number(input.chat_id) === sender),
       { timeout: 30_000, message: "the Telegram link welcome" });
-    t.assert.match(welcome.input.text, /^Linked to Waka for Tomás Bakery\./);
-    await dialog.getByText("Message Waka in Telegram to start chatting.").waitFor({ timeout: 30_000 });
+    t.assert.match(welcome.input.text, /^Linked to Setall for Tomás Bakery\./);
+    await dialog.getByText("Message Setall in Telegram to start chatting.").waitFor({ timeout: 30_000 });
     await page.keyboard.press("Escape");
     await app.getByText("Done", { exact: true }).waitFor({ timeout: 30_000 });
 
     // Now linked, Telegram is where the first task's result goes by default.
-    const trial = page.getByRole("region", { name: "Have Waka do one thing" });
+    const trial = page.getByRole("region", { name: "Have Setall do one thing" });
     const target = trial.getByRole("combobox", { name: "Send results to" });
     await waitFor(async () => (await target.count()) === 1 && /Telegram/.test(await target.innerText()), { timeout: 30_000, message: "Telegram as the first task's target" });
-    await trial.getByRole("button", { name: "Let Waka do it" }).click();
+    await trial.getByRole("button", { name: "Let Setall do it" }).click();
     await trial.getByText("On it. The result arrives in Telegram in a minute or two.", { exact: true }).waitFor({ timeout: 30_000 });
-    await t.screenshot(page, "telegram-linked", { caption: "Telegram is linked and Waka's first task will reply in Telegram." });
+    await t.screenshot(page, "telegram-linked", { caption: "Telegram is linked and Setall's first task will reply in Telegram." });
     const [team] = await t.query(`select o.id from organization o join member m on m."organizationId" = o.id where m."userId" = $1`, [admin.userId]);
     const { items } = await t.api(admin, `/api/orgs/${team.id}/reminders`);
     t.assert.deepEqual(items.map(({ channel, schedule }) => ({ channel, kind: schedule.kind })), [{ channel: "telegram", kind: "once" }]);
@@ -235,7 +235,7 @@ test("setup: invite before connecting either app without opening the console or 
     await page.goto(web.url + "/setup");
     const invite = step(page, "Invite your teammates").getByRole("button", { name: "Invite", exact: true });
     const dialog = page.getByRole("dialog");
-    await step(page, "Add Waka to Slack").waitFor({ timeout: 60_000 });
+    await step(page, "Add Setall to Slack").waitFor({ timeout: 60_000 });
     t.assert.equal(await invite.count(), 1);
     await invite.click();
     const email = t.uid("e2e-invite-") + "@example.test";
@@ -322,7 +322,7 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     t.assert.equal(await page.getByRole("radio").count(), 0);
     await page.getByText("1,000 free credits now, 8,000 more to unlock.", { exact: true }).waitFor();
     t.assert.deepEqual(await ahead.getByRole("listitem").allInnerTexts(), [
-      "Add Waka to Slack\n+4,000 credits", "Connect a tool\nAnswers from your own data", "Invite your teammates\n+4,000 credits",
+      "Add Setall to Slack\n+4,000 credits", "Connect a tool\nAnswers from your own data", "Invite your teammates\n+4,000 credits",
     ]);
     await page.getByLabel("Team name").fill("Maya Market");
     await t.screenshot(page, "create-team", { caption: "Creating the team: the three steps ahead, and the free credits each one brings." });
@@ -334,15 +334,18 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     const credits = page.getByRole("region", { name: "Free credits" });
     const has = (text) => waitFor(async () => (await credits.innerText()).replace(/\s+/g, " ") === text, { timeout: 30_000, message: text });
     await has("1,000 of 10,000 free credits unlocked");
-    const slack = step(page, "Add Waka to Slack");
+    const slack = step(page, "Add Setall to Slack");
     const invite = step(page, "Invite your teammates");
     await slack.getByText("+4,000 credits", { exact: true }).waitFor();
     await invite.getByRole("button", { name: "Invite", exact: true }).waitFor();
     t.assert.equal(await invite.getByRole("link").count(), 0);
     await page.getByText("Chat, automations, Docs and skills open after steps 1 and 2", { exact: true }).waitFor();
     t.assert.equal(await page.getByRole("button", { name: "Finish setup" }).isDisabled(), true);
-    t.assert.equal(await page.getByRole("region", { name: "Have Waka do one thing" }).count(), 0);
+    t.assert.equal(await page.getByRole("region", { name: "Have Setall do one thing" }).count(), 0);
     await slack.getByRole("link", { name: "Add to Slack" }).waitFor({ timeout: 60_000 });
+    // The conversations wait too, and take their line with them. The other line stays between Chat and what sets things up.
+    const talks = page.locator('[data-slot="sidebar-container"]').getByRole("button", { name: /^(Recent|Archived)/ }), lines = page.locator('[data-slot="sidebar-container"] [data-sidebar="separator"]');
+    t.assert.deepEqual([await talks.count(), await lines.count()], [0, 1]);
     await t.screenshot(page, "locked", { caption: "A new team's setup: 1,000 credits are in, invites are open, and the console still needs Slack and a tool." });
     await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", admin.userId]);
     const phone = await t.page(admin, { locale: "zh", viewport: { width: 390, height: 844 } });
@@ -371,11 +374,11 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
     await page.getByRole("link", { name: "Integrations", exact: true }).click();
     await page.waitForURL((url) => url.pathname === "/connector", { timeout: 60_000 });
-    const card = page.getByRole("button", { name: /^Set up Waka/ });
+    const card = page.getByRole("button", { name: /^Set up Setall/ });
     await card.waitFor({ timeout: 30_000 });
-    t.assert.equal(await card.innerText(), "0/3\nSet up Waka");
+    t.assert.equal(await card.innerText(), "0/3\nSet up Setall");
     await card.click();
-    await page.getByRole("dialog", { name: "Set up Waka" }).getByText("9,000 credits to unlock", { exact: true }).waitFor();
+    await page.getByRole("dialog", { name: "Set up Setall" }).getByText("9,000 credits to unlock", { exact: true }).waitFor();
     t.assert.equal(await page.getByRole("button", { name: "Hide setup guide" }).count(), 0);
     await page.getByRole("link", { name: "Back to setup" }).click();
     await page.waitForURL((url) => url.pathname === "/setup");
@@ -385,11 +388,11 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.waitForURL((url) => url.origin === fake.env.WAKA_E2E_SLACK_ORIGIN);
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await page.waitForURL((url) => url.href === web.url + "/setup", { timeout: 60_000 });
-    const picker = page.getByRole("dialog", { name: "Add Waka to channels" });
+    const picker = page.getByRole("dialog", { name: "Add Setall to channels" });
     await picker.getByRole("checkbox", { name: "#sales" }).check({ timeout: 60_000 });
     t.assert.equal(await credits.count(), 0, "credits wait until the picker closes");
-    await t.screenshot(page, "slack-channels", { caption: "Back from Slack, setup first offers the public channels Waka can join. Skipping is fine." });
-    await picker.getByRole("button", { name: "Add Waka to 1 channel" }).click();
+    await t.screenshot(page, "slack-channels", { caption: "Back from Slack, setup first offers the public channels Setall can join. Skipping is fine." });
+    await picker.getByRole("button", { name: "Add Setall to 1 channel" }).click();
     await picker.waitFor({ state: "hidden" });
     await slack.getByText("4,000 credits added", { exact: true }).waitFor({ timeout: 30_000 });
     await has("5,000 of 10,000 free credits unlocked");
@@ -412,8 +415,10 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.getByRole("link", { name: "Back to setup" }).click();
     await page.getByText("Chat, automations, Docs and skills are open", { exact: true }).waitFor({ timeout: 30_000 });
     await invite.getByRole("link", { name: "Invite" }).waitFor();
-    await step(page, "Message Waka from WhatsApp").getByText("+1,000 credits", { exact: true }).waitFor();
+    await step(page, "Message Setall from WhatsApp").getByText("+1,000 credits", { exact: true }).waitFor();
     await page.getByRole("link", { name: "Chat", exact: true }).waitFor();
+    await talks.waitFor();
+    t.assert.equal(await lines.count(), 2);
     await t.screenshot(page, "opened", { caption: "With Slack and a tool connected, everything opens: chat, automations, Docs and skills, Members, and a first task." });
 
     // Finishing goes on to the page the admin was opening. A teammate who joins later is announced where the admin is.
@@ -447,7 +452,7 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 800]]) {
       const chat = await t.page(admin, { viewport: { width, height } });
       await chat.goto(web.url + "/chat");
-      const box = chat.getByRole("textbox", { name: "Message Waka" });
+      const box = chat.getByRole("textbox", { name: "Message Setall" });
       await box.waitFor({ timeout: 60_000 });
       const announced = chat.locator("[data-sonner-toast]").first();
       await announced.waitFor({ timeout: 30_000 });
@@ -490,12 +495,12 @@ test("setup: a link that opens chat with a request keeps it through the required
     await page.waitForURL((url) => url.origin === web.url && url.pathname === "/setup", { timeout: 90_000 });
     const [team] = await t.query(
       `select o.id, u.id as "userId" from organization o join member m on m."organizationId" = o.id join "user" u on u.id = m."userId" where u.email = $1`, [email]);
-    await step(page, "Add Waka to Slack").getByRole("link", { name: "Add to Slack" }).click({ timeout: 60_000 });
+    await step(page, "Add Setall to Slack").getByRole("link", { name: "Add to Slack" }).click({ timeout: 60_000 });
     await page.waitForURL((url) => url.origin === fake.env.WAKA_E2E_SLACK_ORIGIN);
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await page.waitForURL((url) => url.origin === web.url && url.pathname === "/setup", { timeout: 60_000 });
     await page.getByRole("button", { name: "Skip for now" }).click({ timeout: 60_000 });
-    await step(page, "Add Waka to Slack").getByText("Done", { exact: true }).waitFor({ timeout: 30_000 });
+    await step(page, "Add Setall to Slack").getByText("Done", { exact: true }).waitFor({ timeout: 30_000 });
     await t.query(
       `insert into mcp_server (id, "organizationId", name, url, "createdByUserId", "updatedAt") values ($1, $2, 'Shop', $3, $4, now())`,
       [t.uid("e2e-"), team.id, "https://mcp.example.test/mcp", team.userId],
@@ -503,7 +508,7 @@ test("setup: a link that opens chat with a request keeps it through the required
     await refocus(page);
     await page.getByRole("button", { name: "Finish setup" }).click({ timeout: 30_000 });
     await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
-    const box = page.getByRole("textbox", { name: "Message Waka" });
+    const box = page.getByRole("textbox", { name: "Message Setall" });
     await box.waitFor({ timeout: 60_000 });
     t.assert.equal(await box.inputValue(), request);
     await t.screenshot(page, "request-kept", { caption: "The person came from a link with a request. After the two required steps, the request is in the message box, ready to send." });
@@ -540,12 +545,12 @@ test("setup: Microsoft Teams does the first required step where the team is offe
     };
     const page = await open();
     await page.goto(web.url + "/setup");
-    const app = step(page, "Add Waka to Slack or Microsoft Teams");
+    const app = step(page, "Add Setall to Slack or Microsoft Teams");
     await app.getByRole("link", { name: "Add to Slack" }).waitFor({ timeout: 60_000 });
     await t.screenshot(page, "slack-or-teams", { caption: "A team that is offered Microsoft Teams picks either app for the first step." });
     const phone = await open({ viewport: { width: 390, height: 844 } });
     await phone.goto(web.url + "/setup");
-    await step(phone, "Add Waka to Slack or Microsoft Teams").getByRole("button", { name: "Microsoft Teams" }).waitFor({ timeout: 60_000 });
+    await step(phone, "Add Setall to Slack or Microsoft Teams").getByRole("button", { name: "Microsoft Teams" }).waitFor({ timeout: 60_000 });
     t.assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await t.screenshot(phone, "slack-or-teams-phone", { caption: "The same choice at phone width." });
     await phone.close();

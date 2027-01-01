@@ -14,6 +14,6 @@ export async function noteTeamsReply(attrs: Record<string, unknown>, target: Tea
   await recordTeamsPost(room, root)
     .catch(() => console.warn("Could not record Teams follow-up window"));
   // Everyone here saw this reply, so the next person can refer to it.
-  if (reply.id) await rememberTeamsMessage({ ...room, thread: root }, { id: reply.id, text: reply.text, timestamp: Date.now(), author: "Waka" })
+  if (reply.id) await rememberTeamsMessage({ ...room, thread: root }, { id: reply.id, text: reply.text, timestamp: Date.now(), author: "Setall" })
     .catch(() => console.warn("Could not cache Teams reply context"));
 }

@@ -7,7 +7,7 @@ import { test } from "../harness.mjs";
 const address = "waka@e2e.example.test";
 const EMAIL = { WAKA_EMAIL_ADDRESS: address, WAKA_EMAIL_WEBHOOK_SECRET: `whsec_${Buffer.from("e2e-email-webhook-secret").toString("base64")}`, WAKA_EMAIL_ORGS: "*" };
 
-test("Chat apps shows Waka's email address and an approval from an email opens for its requester only", async (t) => {
+test("Chat apps shows Setall's email address and an approval from an email opens for its requester only", async (t) => {
   const ana = await t.user("Email member");
   const first = await t.team(ana, "Email shop");
   const second = await t.team(ana, "Email studio");
@@ -65,7 +65,7 @@ test("Chat apps shows Waka's email address and an approval from an email opens f
       t.assert.equal(attempts, 1);
       await t.screenshot(retry, "approval-retry-" + width, { caption: "An unconfirmed answer leaves the request open for another attempt." });
       await retry.getByRole("button", { name: "重试" }).click();
-      await retry.getByText("已批准。Waka 会继续处理，并在你的邮件会话里回复。").waitFor();
+      await retry.getByText("已批准。Setall 会继续处理，并在你的邮件会话里回复。").waitFor();
       t.assert.equal(attempts, 2);
       t.assert.deepEqual(retry.errors, ["HTTP 503 /eve/v1/email/approvals"]);
       await retry.close();
@@ -75,7 +75,7 @@ test("Chat apps shows Waka's email address and an approval from an email opens f
       await email.getByRole("button", { name: "管理" }).click();
       const review = zh.getByRole("dialog");
       await review.getByText(held.preview).waitFor();
-      await t.screenshot(zh, "email-confirm-" + width, { caption: "Only the sender can review the held message before Waka acts." });
+      await t.screenshot(zh, "email-confirm-" + width, { caption: "Only the sender can review the held message before Setall acts." });
       // The original lives in the fake Resend inbox in email-channel.test.ts.
       const action = width === 1280 ? "confirm" : "dismiss";
       await zh.route("**/eve/v1/email/confirm", route => {
@@ -99,7 +99,7 @@ test("Chat apps shows Waka's email address and an approval from an email opens f
     await dialog.getByText(`Sending from: ${ana.email}`).waitFor();
     await dialog.getByText(address).first().waitFor();
     t.assert.equal(await dialog.getByRole("link", { name: "Write an email" }).getAttribute("href"), `mailto:${address}`);
-    await t.screenshot(page, "email-dialog", { caption: "The dialog shows Waka's address, the member's own address and which team handles the emails." });
+    await t.screenshot(page, "email-dialog", { caption: "The dialog shows Setall's address, the member's own address and which team handles the emails." });
     const saved = page.waitForResponse(response => response.request().method() === "PUT" && response.url().endsWith("/channels/email"));
     await dialog.getByRole("combobox", { name: "Team for your emails" }).click();
     await page.getByRole("option", { name: "Email shop" }).click();
@@ -113,7 +113,7 @@ test("Chat apps shows Waka's email address and an approval from an email opens f
     // The seeded request has no agent session, so the answer is mocked here.
     await request.route("**/eve/v1/email/approvals", route => route.fulfill({ json: { ok: true, outcome: "approved" } }));
     await request.getByRole("button", { name: "Approve", exact: true }).click();
-    await request.getByText("Approved — Waka is continuing and will reply on your email thread.").waitFor();
+    await request.getByText("Approved — Setall is continuing and will reply on your email thread.").waitFor();
     await t.screenshot(request, "approval-approved", { caption: "After approving, the page says where the answer will arrive." });
     t.assert.deepEqual(request.errors, []);
 

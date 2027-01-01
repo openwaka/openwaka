@@ -6,32 +6,34 @@ summary: Quem não é admin pode transformar seu trabalho em habilidade e enviá
 
 ## O que faz
 
-Só admins podem adicionar [habilidades da equipe](skills.md). Se você não é admin, a Waka pode transformar o trabalho que você acabou de fazer em uma habilidade e enviá-la aos admins da equipe. Um admin lê e publica para todos ou devolve para você com um motivo.
+Só admins podem adicionar [habilidades da equipe](skills.md). Se você não é admin, a Setall pode transformar o trabalho que você acabou de fazer em uma habilidade e enviá-la aos admins da equipe. Um admin lê e publica para todos ou devolve para você com um motivo.
 
 ## Disponibilidade e pré-requisitos
 
-Qualquer membro pode enviar uma habilidade em um chat com a Waka que só a equipe consegue ler. Admins não precisam enviar. A Waka adiciona a habilidade para eles depois que concordam. Se a Waka disser para você procurar um admin em vez de enviar, sua instalação ainda não oferece o recurso.
+Qualquer membro pode enviar uma habilidade em um chat com a Setall que só a equipe consegue ler. Admins não precisam enviar. A Setall adiciona a habilidade para eles depois que concordam. Se a Setall disser para você procurar um admin em vez de enviar, sua instalação ainda não oferece o recurso.
 
-Os admins decidem no cartão que a Waka envia, em um chat direto com a Waka ou na página Habilidades, em **Aguardando publicação**. Em canais internos, a Waka pode listar nomes, status e links das habilidades enviadas sem mostrar o conteúdo do rascunho nem motivos de devolução.
+Os admins decidem no cartão que a Setall envia, em um chat direto com a Setall ou na página Habilidades, em **Aguardando publicação**. Em canais internos, a Setall pode listar nomes, status e links das habilidades enviadas sem mostrar o conteúdo do rascunho nem motivos de devolução.
 
 ## Como usar
 
-1. Peça à Waka, por exemplo: “Transforme este relatório de reembolsos em uma habilidade e envie para a equipe.” Ou diga como todos devem fazer a partir de agora, por exemplo: “Deixe sempre os impostos fora do relatório de vendas. Salve isso para a equipe.” Se a equipe já tem uma habilidade para esse trabalho, a Waka envia uma nova versão dela.
-2. Se você pediu claramente para enviar, a Waka envia. Caso contrário, ela [pergunta antes](approval-modes.md). O cartão mostra o nome, a finalidade, os arquivos, os admins que vão receber e os e-mails ou telefones que a Waka encontrou no texto. Nada é enviado antes da sua aprovação. Ao publicar, o admin sempre vê um cartão.
-3. Cada admin recebe um cartão no chat na web e também no Slack ou no Teams, onde a Waka conseguir falar com ele. Quem a Waka não consegue contatar por lá recebe um e-mail.
-4. Um admin lê a habilidade exatamente como a Waka vai lê-la, incluindo as configurações no início do arquivo, e escolhe **Publicar** ou **Devolver**. Para devolver, é preciso dar um motivo. Se a equipe já tem uma habilidade com esse nome, o admin vê o que mudaria e pode substituí-la.
-5. A Waka informa o resultado em particular, no app em que você fez o pedido. Se você pediu em um canal do Slack, a conversa original também recebe um aviso curto de que a habilidade foi publicada ou devolvida, sem o motivo. Se for devolvida, diga o que mudar e envie de novo.
+1. Peça à Setall, por exemplo: “Transforme este relatório de reembolsos em uma habilidade e envie para a equipe.” Ou diga como todos devem fazer a partir de agora, por exemplo: “Deixe sempre os impostos fora do relatório de vendas. Salve isso para a equipe.” Se a equipe já tem uma habilidade para esse trabalho, a Setall envia uma nova versão dela.
+2. Se você pediu claramente para enviar, a Setall envia. Caso contrário, ela [pergunta antes](approval-modes.md). O cartão mostra o nome, a finalidade, os arquivos, os admins que vão receber e os e-mails ou telefones que a Setall encontrou no texto. Nada é enviado antes da sua aprovação. Ao publicar, o admin sempre vê um cartão.
+3. Cada admin recebe um cartão no chat na web e também no Slack ou no Teams, onde a Setall conseguir falar com ele. Quem a Setall não consegue contatar por lá recebe um e-mail.
+4. Um admin lê a habilidade exatamente como a Setall vai lê-la, incluindo as configurações no início do arquivo, e escolhe **Publicar** ou **Devolver**. Para devolver, é preciso dar um motivo. Se a equipe já tem uma habilidade com esse nome, o admin vê o que mudaria e pode substituí-la.
+5. A Setall informa o resultado em particular, no app em que você fez o pedido. Se você pediu em um canal do Slack, a conversa original também recebe um aviso curto de que a habilidade foi publicada ou devolvida, sem o motivo. Se for devolvida, diga o que mudar e envie de novo.
+
+Se a equipe usa a prévia de plugins, abra **Habilidades → Seus envios** e selecione **Ver rascunho**. Você pode ler os arquivos de texto que enviou enquanto aguarda a decisão. Se já houver uma habilidade com o mesmo nome, abra a versão publicada em **Habilidades da equipe**. Um novo envio substitui o rascunho anterior. Após a publicação ou devolução, ele sai da lista.
 
 ## Limites
 
 - A equipe só pode usar uma habilidade enviada depois que um admin a publica.
 - Vale a primeira decisão. Os outros admins veem quem decidiu.
 - Todos os admins da equipe podem ler tudo o que há na habilidade que você envia.
-- A Waka procura e-mails e telefones, mas não nomes. Remova os dados de clientes.
+- A Setall procura e-mails e telefones, mas não nomes. Remova os dados de clientes.
 - Se você enviar uma versão mais nova da mesma habilidade, ela substitui a que está aguardando.
 - Se a equipe desativou a habilidade com esse nome, a nova versão continua desativada até um admin ativá-la.
-- Se a sua habilidade tem o nome de uma que a Waka oferece, a equipe passa a usar a sua depois da publicação. O admin vê isso antes de decidir.
-- Antes de enviar, a Waka remove caracteres invisíveis ou que invertem a direção da leitura, e o cartão mostra quantos foram. Árabe, hebraico e emojis não mudam.
+- Se a sua habilidade tem o nome de uma que a Setall oferece, a equipe passa a usar a sua depois da publicação. O admin vê isso antes de decidir.
+- Antes de enviar, a Setall remove caracteres invisíveis ou que invertem a direção da leitura, e o cartão mostra quantos foram. Árabe, hebraico e emojis não mudam.
 - Uma habilidade longa ou uma lista longa de arquivos aparece resumida no cartão. Os admins podem ler tudo na página Habilidades.
 - Uma habilidade pode ter até 100 arquivos, 1 MB por arquivo e 5 MB no total.
 

@@ -1,12 +1,12 @@
 import type { Locale } from "./locale";
 
 /**
- * The updates that a member can have every morning: what each needs, how Waka is asked for it, and how its report is read.
+ * The updates that a member can have every morning: what each needs, how Setall is asked for it, and how its report is read.
  * The native client and the web pages share this. Each names and draws them in its own way.
  */
 export type MorningUpdate = {
   id: "sales" | "visitors" | "ads" | "shipped" | "signups" | "prices" | "emails" | "meetings";
-  /** The services that know the number. Any one of them does, and without any Waka needs no tool. */
+  /** The services that know the number. Any one of them does, and without any Setall needs no tool. */
   services: string[];
   /** Offered only once one of the services is connected. */
   connected?: boolean;
@@ -118,11 +118,11 @@ const AS_MESSAGE: Record<Locale, string> = {
   de: "Schreib es als eine kurze Chat-Nachricht: zuerst das Ergebnis, dann die Einordnung, danach zwei oder drei wissenswerte Punkte als Aufzählung. Keine Überschrift und keine Tabelle. Wenn du die Daten nicht bekommst, sag in einem Satz, was fehlt.",
 };
 
-/** What Waka is asked to do for an update: a `report` for a page of ours to draw, or a `message` for a chat app. */
+/** What Setall is asked to do for an update: a `report` for a page of ours to draw, or a `message` for a chat app. */
 export const updateRequest = (id: MorningUpdate["id"], service: string, form: "report" | "message", locale: Locale) =>
   `${REQUESTS[locale][id].replace("{service}", service)}\n\n${(form === "report" ? AS_REPORT : AS_MESSAGE)[locale]}`;
 
-/** Which update a task brings and from which service, read from what Waka is asked to do. Null for a task that asks for something else. */
+/** Which update a task brings and from which service, read from what Setall is asked to do. Null for a task that asks for something else. */
 export function updateOf(instruction: string): { id: MorningUpdate["id"]; service: string | null } | null {
   for (const requests of Object.values(REQUESTS)) {
     for (const { id } of MORNING_UPDATES) {
@@ -161,7 +161,7 @@ function readDays(rows: string[]): Report["days"] {
   return days.length >= MIN_DAYS && days.every(({ day, value }) => /^\d{4}-\d{2}-\d{2}$/.test(day) && value >= 0) ? days : [];
 }
 
-/** Null when a reply is not a report: Waka asks something first, or says why there is no number. */
+/** Null when a reply is not a report: Setall asks something first, or says why there is no number. */
 export function readReport(markdown: string): Report | null {
   const lines = markdown.split(/\r?\n/);
   const skipBlank = () => { while (lines.length && !lines[0]!.trim()) lines.shift(); };
@@ -199,7 +199,7 @@ const escaped = (text: string) => text.replace(/[\\`*_~[\]<>]/g, "\\$&");
 export const FIRST_UPDATE_MAX = 4000;
 
 /**
- * What Waka writes to the member in a chat app about a report they have just seen here. `when` says when the next ones come,
+ * What Setall writes to the member in a chat app about a report they have just seen here. `when` says when the next ones come,
  * and `name` may be empty. A report too long for one message loses its last lines.
  */
 export function firstUpdateMessage({ lead, headline, note, rest }: Report, { name, when, locale }: { name: string; when: string; locale: Locale }) {

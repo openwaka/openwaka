@@ -496,8 +496,8 @@ test("members and Teams-only members keep their own limits when they use setting
   for (const scope of scopes) {
     assert.match(await card(scope), /Only a team admin/);
     const ctx = f.context(scope), { user_settings } = await dynamicEvaluate(userSettings)(ctx);
-    await assert.rejects(user_settings.execute({ action: "get" }, ctx), /no Waka console account/);
-    await assert.rejects(user_settings.execute({ action: "remember_context", preference: "Brief." }, ctx), /Waka account/);
+    await assert.rejects(user_settings.execute({ action: "get" }, ctx), /no Setall console account/);
+    await assert.rejects(user_settings.execute({ action: "remember_context", preference: "Brief." }, ctx), /Setall account/);
   }
 });
 

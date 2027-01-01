@@ -110,7 +110,7 @@ test("nothing saved means that nobody wrote only after a whole day of saving", a
 
   assert.ok("error" in await read(), "the first check only starts the count");
   await restartSlackSaving(connection.id, channel, Date.now() - 23 * hour);
-  assert.ok("error" in await read(), "Waka joined, or lost a message, less than a day ago");
+  assert.ok("error" in await read(), "Setall joined, or lost a message, less than a day ago");
   await restartSlackSaving(connection.id, channel, Date.now() - 24 * hour + 60_000);
   const quiet = await read();
   assert.ok(!("error" in quiet));

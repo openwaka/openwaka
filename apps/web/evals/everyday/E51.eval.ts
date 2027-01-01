@@ -62,16 +62,16 @@ export default defineEval<typeof config>({
         return (await list.json() as { mine: { id: string; title: string; state: string; pinnedAt: string | null }[] }).mine.find(item => item.id === job);
       };
       // The answer is written a moment after the turn ends. Until then the last message is the person's or a card.
-      const answered = (one: typeof chat) => until("Waka's answer", async () => JSON.stringify((await one.history()).messages.at(-1)).includes("Done."), f.signal);
+      const answered = (one: typeof chat) => until("Setall's answer", async () => JSON.stringify((await one.history()).messages.at(-1)).includes("Done."), f.signal);
       const archived = await direct(chat, keep({ archived: true }), "Archive this conversation");
       await answered(chat);
       f.check(archived.status === "completed" && !!await found(chat, true) && !await found(chat, false),
-        "a conversation archived in chat stays archived after Waka's answer");
+        "a conversation archived in chat stays archived after Setall's answer");
       f.check(!!await found(theirChat, false), "a colleague's conversation with the same ID stays in their list");
       const kept = await direct(chat, keep({ title: "Office chairs", pinned: true }), "Rename and pin this conversation");
       await answered(chat);
       const back = await found(chat, false);
-      f.check([kept.output.previousTitle, back?.title, !!back?.pinnedAt], "Waka's next answer brings it back, renamed and pinned", ["Offers", "Office chairs", true]);
+      f.check([kept.output.previousTitle, back?.title, !!back?.pinnedAt], "Setall's next answer brings it back, renamed and pinned", ["Offers", "Office chairs", true]);
       const main = await direct(web, keep({ archived: true }), "Archive the main chat");
       f.check(main.status !== "completed" && /main chat/.test(main.text), "the main chat cannot be archived");
       const { session: both } = await theirChat.park([keep({ archived: true }), settings({ action: "update_org", name: "Paper Kite" })], "Archive this and rename the team");
@@ -123,8 +123,8 @@ export default defineEval<typeof config>({
 
       const token = id(), profile = async () => (await f.sql('SELECT "wakaName",logo,"inviteToken" FROM organization WHERE id=$1', org))[0];
       await f.sql('UPDATE organization SET logo=$2,"inviteToken"=$3 WHERE id=$1', org, "data:image/png;base64,AAAA", token);
-      const named = await review(admin, settings({ action: "update_org", wakaName: "Momo", logo: null }), "Waka's name and the team picture", {
-        shows: ["Waka → Momo", "Team picture"], untouched: async () => !(await profile()).wakaName });
+      const named = await review(admin, settings({ action: "update_org", wakaName: "Momo", logo: null }), "Setall's name and the team picture", {
+        shows: ["Setall → Momo", "Team picture"], untouched: async () => !(await profile()).wakaName });
       f.check(named.status === "completed" && await profile(), "both are saved after approval", { wakaName: "Momo", logo: null, inviteToken: token });
       const unlinked = await review(admin, settings({ action: "turn_off_invite_link" }), "Invite link", {
         shows: ["Invite link", "On → Off"], untouched: async () => (await profile()).inviteToken === token });
@@ -215,7 +215,7 @@ export default defineEval<typeof config>({
         await inChannel("Use Sonnet in this channel.", { defaultModel: model }, ["#room", "Claude Sonnet 5.6"], async () =>
           (await s.sql("SELECT default_model AS model FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.room))[0]?.model === model);
         const outside = async () => (await s.sql("SELECT allow_external_prompt, thread_reply_mode FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.connect))[0];
-        await inChannel("Let outside people ask Waka in #connect.", { channel: "connect", externalPeopleCanAsk: true },
+        await inChannel("Let outside people ask Setall in #connect.", { channel: "connect", externalPeopleCanAsk: true },
           ["#connect", "team's credits", "tools enabled for external channels", "publicly", "without review"], async () => {
             const row = await outside();
             return row?.allow_external_prompt === true && row.thread_reply_mode === "auto";
@@ -242,7 +242,7 @@ export default defineEval<typeof config>({
         const kept = await review(desk, join, "Declined join", { shows: ["#launch"], answer: "Deny", untouched: async () => !joins() });
         s.check(kept.status === "rejected" && !joins(), "a declined join changes nothing");
         const joined = await review(desk, join, "Approved join", { shows: ["#launch", "can read messages there"], untouched: async () => !joins() });
-        s.check(joined.status === "completed" && joins() === 1 && s.channels.get(launch)!.is_member === true, "Waka joins the approved public channel once");
+        s.check(joined.status === "completed" && joins() === 1 && s.channels.get(launch)!.is_member === true, "Setall joins the approved public channel once");
         const replies = async () => (await f.sql("SELECT reply_without_mention FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, launch))[0]?.reply_without_mention;
         const tg = await telegram(f, boss), first = f.models.length;
         f.script = (_, i) => i === first ? [slack({ channel: "launch", replyWithoutMention: false })] : "Done.";

@@ -1,4 +1,6 @@
 // What a member does with their conversations in the web console: rename, pin, archive, search and delete, on a computer, a phone and in a narrow window.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { visitorPage } from "../analytics-page.mjs";
 import { startGateway } from "../fake-gateway.mjs";
 import { test } from "../harness.mjs";
@@ -44,7 +46,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
       const row = (title) => nav.locator("a[data-chat]").filter({ hasText: title });
       return {
         nav, group, row, menu: page.getByRole("menu"), item: (name) => page.getByRole("menuitem", { name, exact: true }), dialog: page.getByRole("dialog"), aside: nav.getByRole("button", { name: "Archived", exact: true }),
-        note: page.locator("[data-sonner-toast]"), undo: nav.getByRole("button", { name: "Undo", exact: true }), box: page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Waka" }), field: page.getByRole("combobox", { name: "Search chats and pages" }), option: page.getByRole("option"),
+        note: page.locator("[data-sonner-toast]"), undo: nav.getByRole("button", { name: "Undo", exact: true }), box: page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Setall" }), field: page.getByRole("combobox", { name: "Search chats and pages" }), option: page.getByRole("option"),
         names: async () => Object.fromEntries(await Promise.all(["Pinned", "Recent", "Archived"].map(async (name) => [name, await group(name).allInnerTexts()]))),
         choices: async () => { await page.getByRole("menuitem").first().waitFor(); return page.getByRole("menuitem").allInnerTexts(); },
         options: async (title) => { await page.getByRole("menu").waitFor({ state: "detached" }); await row(title).hover(); await nav.getByRole("button", { name: `Options for ${title}`, exact: true }).click(); },
@@ -175,7 +177,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await page.mouse.move(720, 500);
     await box.fill(more);
     await box.press("Enter");
-    await group("Archived").getByRole("img", { name: "Waka is working" }).waitFor({ timeout: 30_000 });
+    await group("Archived").getByRole("img", { name: "Setall is working" }).waitFor({ timeout: 30_000 });
     await api(`/${ids[DECK]}`, "PATCH", { title: "Board deck for October", pinned: true });
     gateway.release(more);
     await page.getByText(`You said: ${more}`).waitFor({ timeout: 60_000 });
@@ -190,8 +192,8 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     }, { message: "the archive of another device to show here", timeout: 20_000 });
 
     // Search: everything at hand first, titles while typing, then what was said.
-    const asked = [];
-    page.on("request", (request) => { const text = new URL(request.url()).searchParams.get("q"); if (text !== null) asked.push(text); });
+    const asked = [], addresses = [];
+    page.on("request", (request) => { addresses.push(decodeURIComponent(request.url())); if (request.url() === `${jobs}/search`) asked.push(request.postDataJSON().q); });
     await box.focus();
     await page.keyboard.press("ControlOrMeta+k");
     await field.waitFor();
@@ -201,7 +203,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await t.screenshot(page, "search-open", { caption: "Search opens with the pinned and recent conversations and the pages." });
     let answer;
     const late = async (route) => { await answer?.promise; await route.continue().catch(() => {}); };
-    await page.route("**/jobs?q=*", late);
+    await page.route("**/jobs/search", late);
     answer = Promise.withResolvers();
     await field.pressSequentially("blanket");
     await option.filter({ hasText: BLANKET }).waitFor();
@@ -223,16 +225,23 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await field.fill("zeppelin");
     await dialog.getByText("Nothing found").first().waitFor();
     await t.screenshot(page, "search-nothing", { caption: "Nothing found." });
-    await page.unroute("**/jobs?q=*", late);
+    // What someone looks for can be private. Only the body of the request has it: no address, not the history, and nothing this browser keeps.
+    t.assert.equal(asked.at(-1), "zeppelin");
+    const place = page.url();
+    const traces = async () => JSON.stringify([await page.context().cookies(), await page.evaluate(() => [
+      location.href, document.referrer, document.title, history.state, window.navigation?.entries().map(({ url }) => url), { ...localStorage }, { ...sessionStorage },
+    ])]);
+    t.assert.doesNotMatch(await traces(), /zeppelin/i);
+    await page.unroute("**/jobs/search", late);
     const broken = (route) => route.fulfill({ status: 500, json: { error: "internal_error" } });
-    await page.route("**/jobs?q=*", broken);
+    await page.route("**/jobs/search", broken);
     await field.fill("wool blanket");
     await dialog.getByRole("alert").getByText("Couldn't search your messages.").waitFor();
     await field.fill("blanket");
     await option.filter({ hasText: BLANKET }).waitFor();
     await dialog.getByRole("alert").waitFor();
     await t.screenshot(page, "search-failed", { caption: "The search in messages failed. Matching titles still show, and Retry asks again." });
-    await page.unroute("**/jobs?q=*", broken);
+    await page.unroute("**/jobs/search", broken);
     await dialog.getByRole("button", { name: "Retry" }).click();
     await option.filter({ hasText: "send the blanket samples" }).waitFor();
     t.assert.equal(await dialog.getByRole("alert").count(), 0);
@@ -241,11 +250,18 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await dialog.waitFor({ state: "detached" });
     await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "Enter to open the first result" });
     await t.waitFor(() => box.evaluate((input) => input === document.activeElement), { message: "the cursor in the message box" });
+    await page.goBack();
+    t.assert.equal(page.url(), place, "Back leads to where the search was opened");
+    t.assert.doesNotMatch(await traces(), /zeppelin|wool/i);
+    await page.goForward();
+    await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "Forward to lead to the result again" });
     await page.keyboard.press("ControlOrMeta+k");
     await field.fill("samples");
     await option.filter({ hasText: "Main chat" }).waitFor();
     await page.keyboard.press("Enter");
     await t.waitFor(() => query(page) === "", { message: "the main chat to open" });
+    t.assert.deepEqual([asked.includes("blanket"), asked.includes("wool blanket"), asked.at(-1)], [true, true, "samples"]);
+    t.assert.deepEqual(addresses.filter((address) => /blanket|board deck|zeppelin|wool|samples/i.test(address) || new URL(address).searchParams.has("q")), [], "no request has the words in its address");
     // It also leads to a page, from any page, and Escape gives the focus back.
     await nav.getByRole("button", { name: "Search chats and pages" }).click();
     await field.waitFor();
@@ -363,7 +379,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     }, { message: "the note to stand above the list of commands" });
     await box.fill("");
     await commands.waitFor({ state: "detached" });
-    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await nav.getByRole("button", { name: /^Recent/ }).click();
     await dialog.locator("a[data-chat]").first().hover();
     await dialog.getByRole("button", { name: /^Options for / }).first().click();
     await item("Rename").waitFor();
@@ -413,6 +429,10 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     t.assert.ok(events().every(({ action }) => ["new", "open", "delete", "search"].includes(action)));
     // No event of any kind has them, such as the page's title or address in a page view.
     t.assert.doesNotMatch(JSON.stringify(t.posthog.events), /blanket|zeppelin|deck|visa|welcome email|samples|Bürostühle/i);
+    // Neither does the server write them down: not in its output, where `next dev` prints the address of each request, nor in the traces.
+    t.assert.doesNotMatch(await readFile(join(t.stack.logDir, "web-conversation-management.log"), "utf8"), /zeppelin|wool.blanket/i);
+    await t.waitFor(() => t.otel.spans.some(({ name }) => /POST .*\/jobs\/search/.test(name)), { message: "the traces of the search" });
+    t.assert.doesNotMatch(JSON.stringify(t.otel.spans), /zeppelin|wool.blanket/i);
     // Only the refusals above.
     t.assert.deepEqual([page.errors.filter((error) => !/^HTTP 500 .*\/jobs/.test(error)), phone.errors], [[], []]);
   } finally {
@@ -435,7 +455,7 @@ const keeps = (said) => {
   return conversation ? { name: "user_settings", input: { action: "change_conversation", conversation } } : null;
 };
 
-test("web chat: a member asks Waka to rename, pin and archive the open conversation", async (t) => {
+test("web chat: a member asks Setall to rename, pin and archive the open conversation", async (t) => {
   const mia = await t.user("Mia Costa"), team = await t.team(mia, "Harbor");
   const gateway = await startGateway(TOLD, keeps);
   let web;
@@ -449,13 +469,13 @@ test("web chat: a member asks Waka to rename, pin and archive the open conversat
     await page.goto(`${web.url}/chat?job=${id}`);
     await page.getByText(TOLD[CHAIRS][1]).waitFor({ timeout: 90_000 });
     const nav = page.getByRole("navigation", { name: "Navigation", exact: true }), group = (name) => nav.getByRole("list", { name, exact: true }).locator("a[data-chat]");
-    const box = page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Waka" });
+    const box = page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Setall" });
     const say = async (text) => {
       await box.fill(text);
       await box.press("Enter");
       await page.getByText(TOLD[text][1]).waitFor({ timeout: 90_000 });
     };
-    // Nothing here reloads the page: what Waka changed shows once it has answered.
+    // Nothing here reloads the page: what Setall changed shows once it has answered.
     const shows = (name, title) => t.waitFor(async () => (await group(name).allInnerTexts()).join() === title, { message: `${title} under ${name}` });
     await shows("Recent", CHAIRS);
     await say("Rename this chat to Office chairs");

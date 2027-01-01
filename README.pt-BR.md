@@ -242,7 +242,7 @@ Se faltarem variáveis `WAKA_S3_*` no primeiro build, a instalação com um cliq
 
 ### O console abriu, mas o Setall não responde. O que faço?
 
-**Com o Docker Compose**, confira `AI_GATEWAY_API_KEY` em `docker/.env` e rode `docker compose up -d` de novo. **A partir do código-fonte**, confira a variável no `.env` da raiz do repositório e reinicie o servidor com `pnpm dev:all`. **Na Vercel**, se aparecer “Waka’s AI needs a payment method before it can reply.”, peça a quem administra a equipe que cadastre um cartão em **AI Gateway** e confira os créditos disponíveis.
+**Com o Docker Compose**, confira `AI_GATEWAY_API_KEY` em `docker/.env` e rode `docker compose up -d` de novo. **A partir do código-fonte**, confira a variável no `.env` da raiz do repositório e reinicie o servidor com `pnpm dev:all`. **Na Vercel**, se aparecer “Setall’s AI needs a payment method before it can reply.”, peça a quem administra a equipe que cadastre um cartão em **AI Gateway** e confira os créditos disponíveis.
 
 ## Comunidade e contribuições
 

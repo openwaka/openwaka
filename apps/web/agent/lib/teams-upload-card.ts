@@ -8,10 +8,10 @@ import { isTeamsFile } from "./teams-files";
 import { requireMember, type MemberAuth } from "./tool-support";
 
 const copy = {
-  en: ["Resend the file in a private chat with Waka, or sign in and upload it to continue in this thread.", "Upload to Waka"],
-  zh: ["请在与 Waka 的私聊中重新发送文件，或登录 Waka 上传文件，在此对话中继续。", "上传到 Waka"],
-  "pt-BR": ["Reenvie o arquivo em uma conversa privada com a Waka ou entre na Waka e envie o arquivo para continuar nesta conversa.", "Enviar para a Waka"],
-  de: ["Sende die Datei in einem privaten Chat mit Waka erneut oder melde dich bei Waka an und lade sie hoch, um hier fortzufahren.", "Bei Waka hochladen"],
+  en: ["Resend the file in a private chat with Setall, or sign in and upload it to continue in this thread.", "Upload to Setall"],
+  zh: ["请在与 Setall 的私聊中重新发送文件，或登录 Setall 上传文件，在此对话中继续。", "上传到 Setall"],
+  "pt-BR": ["Reenvie o arquivo em uma conversa privada com a Setall ou entre na Setall e envie o arquivo para continuar nesta conversa.", "Enviar para a Setall"],
+  de: ["Sende die Datei in einem privaten Chat mit Setall erneut oder melde dich bei Setall an und lade sie hoch, um hier fortzufahren.", "Bei Setall hochladen"],
 } satisfies Record<Locale, [string, string]>;
 
 export function isTeamsRoomFile(file: TeamsAttachment) {

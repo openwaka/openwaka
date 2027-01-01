@@ -7,7 +7,7 @@ license: Complete terms in LICENSE.txt
 
 # PDF Processing Guide
 
-**OpenWaka workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. Reopen and check the finished file, then use `send_file` to return it in the originating chat.
+**Setall workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. Reopen and check the finished file, then use `send_file` to return it in the originating chat.
 
 
 ## Overview
@@ -235,7 +235,7 @@ pdftk input.pdf rotate 1east output rotated.pdf
 ## Common Tasks
 
 ### Extract Text from Scanned PDFs
-The OpenWaka sandbox includes English and Simplified Chinese OCR data. Select the page language (for example `lang="chi_sim+eng"` for mixed text). For a single line, crop the surrounding whitespace and use Tesseract's line mode. Check the recognized text against the scan.
+The Setall sandbox includes English and Simplified Chinese OCR data. Select the page language (for example `lang="chi_sim+eng"` for mixed text). For a single line, crop the surrounding whitespace and use Tesseract's line mode. Check the recognized text against the scan.
 
 ```python
 # Requires: pip install pytesseract pdf2image

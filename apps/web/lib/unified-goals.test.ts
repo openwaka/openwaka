@@ -10,12 +10,15 @@ import {
   evaluateCheckboxClick,
   extractGoalDocLinks,
   filterTeamGoals,
+  findWaitingMessageId,
   groupGoalActivityByDay,
   isDeliveryFailureReason,
   isMissingSelectedRun,
   isOnceUnconfirmedRun,
+  isWebOriginatedGoal,
   onceIsUpcoming,
   resolveCreditsPauseKind,
+  resolveGoalLegacyRedirect,
   resolveModalReturnRowKeys,
   resolveRecurringTaskModalState,
   resolveTaskPauseState,
@@ -501,7 +504,7 @@ describe("unifiedGoalsSince", () => {
 });
 
 describe("extractGoalDocLinks", () => {
-  it("extracts deduplicated Waka Doc links from goal result and logs", () => {
+  it("extracts deduplicated Setall Doc links from goal result and logs", () => {
     const links = extractGoalDocLinks({
       result: "Summary ready: [Interview Schedule](/p/doc_1) and https://example.com/p/doc_2",
       log: [
@@ -1097,5 +1100,127 @@ describe("system-paused automations stay in Active across list and modal", () =>
     assert.equal(resolveTaskPauseState({ kind: "event", event: afterResumeEvt }).systemPause, null);
     assert.equal(resolveTaskPauseState({ kind: "event", event: afterCompleteEvt }).inProgress, false);
     assert.equal(resolveTaskPauseState({ kind: "event", event: afterCompleteEvt }).canReopen, true);
+  });
+});
+
+describe("isWebOriginatedGoal and resolveGoalLegacyRedirect", () => {
+  it("distinguishes web-initiated goals from Slack and Teams origins", () => {
+    assert.equal(isWebOriginatedGoal(makeGoal({ app: "web", source: undefined })), true);
+    assert.equal(isWebOriginatedGoal(makeGoal({ app: "slack", source: { app: "slack", channelName: "sales" } })), false);
+    assert.equal(isWebOriginatedGoal(makeGoal({ app: "slack", source: undefined })), false);
+    assert.equal(isWebOriginatedGoal(makeGoal({ app: "web", source: { app: "teams" } })), false);
+    assert.equal(isWebOriginatedGoal(null), false);
+  });
+
+  it("redirects legacy /goals/{id} links while preserving query params and avoiding dead ends for non-web goals", () => {
+    // Web-initiated waiting goal -> modal + side chat + focus=waiting, preserving ?org= and ?from= and #hash
+    assert.equal(
+      resolveGoalLegacyRedirect(
+        { id: "g_web", app: "web", state: "waiting" },
+        "org=org_1&from=email",
+        "#q1",
+      ),
+      "/goals?org=org_1&from=email&goal=g_web&chat=g_web&focus=waiting#q1",
+    );
+
+    // Web-initiated active (non-waiting) goal -> modal + side chat without focus=waiting
+    assert.equal(
+      resolveGoalLegacyRedirect(
+        { id: "g_web", app: "web", state: "active" },
+        "org=org_1",
+      ),
+      "/goals?org=org_1&goal=g_web&chat=g_web",
+    );
+
+    // Slack goal WITH permalink -> modal only (modal has direct Slack link)
+    assert.equal(
+      resolveGoalLegacyRedirect(
+        { id: "g_slack", app: "slack", source: { app: "slack", channelName: "sales" }, state: "waiting", slackUrl: "https://team.slack.com/archives/C1/p1" },
+        "org=org_1",
+      ),
+      "/goals?org=org_1&goal=g_slack",
+    );
+
+    // Slack goal WITHOUT permalink -> stay on /goals/{id} (null) so no dead end
+    assert.equal(
+      resolveGoalLegacyRedirect(
+        { id: "g_slack_nolink", app: "slack", source: { app: "slack" }, state: "waiting", slackUrl: null },
+        "org=org_1",
+      ),
+      null,
+    );
+
+    // Teams goal (no external link) -> stay on /goals/{id} (null) so existing web answer path is preserved
+    assert.equal(
+      resolveGoalLegacyRedirect(
+        { id: "g_teams", app: "web", source: { app: "teams" }, state: "waiting" },
+        "org=org_1",
+      ),
+      null,
+    );
+
+    // Handover-replaced goal -> replacement goal preserving query params and hash
+    assert.equal(
+      resolveGoalLegacyRedirect(
+        { id: "g_old", app: "web", state: "stopped", replacedBy: "g_new" },
+        "org=org_1&from=email",
+        "#anchor",
+      ),
+      "/goals/g_new?org=org_1&from=email#anchor",
+    );
+  });
+});
+
+describe("findWaitingMessageId", () => {
+  it("resolves the same waiting message ID from open prompts, waitingFor text, synthetic messages, and clears when no longer waiting", () => {
+    const baseAt = Date.parse("2026-12-31T10:00:00.000Z");
+    const messages = [
+      { id: "m1", role: "user", text: "Book 10 customer interviews", at: baseAt - 60_000 },
+      { id: "m2", role: "assistant", text: "Robin is only free on Saturday at 14:00. Should I book Saturday?", at: baseAt },
+    ];
+
+    // Open prompt card wins
+    assert.equal(
+      findWaitingMessageId({
+        messages,
+        goal: { state: "waiting", waitingFor: "Robin only free on Saturday", waitingSince: "2026-12-31T10:00:00.000Z" },
+        openPromptIndex: 1,
+        locale: "en",
+      }),
+      "m2",
+    );
+
+    // Text match on waitingFor when no structured prompt card
+    assert.equal(
+      findWaitingMessageId({
+        messages,
+        goal: { state: "waiting", waitingFor: "Robin is only free on Saturday", waitingSince: "2026-12-31T10:00:00.000Z" },
+        openPromptIndex: -1,
+        locale: "en",
+      }),
+      "m2",
+    );
+
+    // Synthetic "goal" message fallback when unsaid
+    assert.equal(
+      findWaitingMessageId({
+        messages: [...messages, { id: "goal", role: "assistant", text: "Which venue?", at: baseAt + 1000 }],
+        goal: { state: "waiting", waitingFor: "Different wording", waitingSince: "2026-12-31T10:00:00.000Z" },
+        openPromptIndex: -1,
+        locale: "en",
+      }),
+      "goal",
+    );
+
+    // Once answered (state !== "waiting" and no open prompt), returns null so highlight clears immediately
+    assert.equal(
+      findWaitingMessageId({
+        messages,
+        goal: { state: "active", waitingFor: null, waitingSince: null },
+        openPromptIndex: -1,
+        locale: "en",
+      }),
+      null,
+    );
   });
 });

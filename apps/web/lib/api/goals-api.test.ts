@@ -348,7 +348,7 @@ test("what wakes a goal is listed without provider IDs, and goals show while Sla
     { on: "event", name: "Orders" },
   ]);
   assert.doesNotMatch(JSON.stringify(goal), /secret|CDEALS/);
-  assert.match(goal.slackUrl!, /app_redirect/, "the link falls back to Waka in Slack");
+  assert.match(goal.slackUrl!, /app_redirect/, "the link falls back to Setall in Slack");
   assert.equal((await w.list()).body.goals.length, 1);
 });
 

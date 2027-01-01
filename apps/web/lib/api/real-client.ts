@@ -47,7 +47,7 @@ async function getJson(url: string) {
 export type { MeOrganization } from "../contracts/me";
 
 export async function fetchMeContext(): Promise<{ status: number; body: Partial<MeContextBody> & { error?: unknown } }> {
-  const { status, body } = await getJson("/api/me/context?goals=1&activity=1&unifiedGoals=1");
+  const { status, body } = await getJson("/api/me/context?goals=1&activity=1&unifiedGoals=1&pluginPreview=1");
   if (status !== 200) return { status, body };
   const parsed = MeContextResponseSchema.safeParse(body);
   return { status, body: parsed.success ? parsed.data : {} };
@@ -434,6 +434,11 @@ export async function fetchOrgSkillCommands(orgId: string) {
 
 export async function fetchOrgSkill(orgId: string, name: string) {
   return getJson(`/api/orgs/${orgId}/skills/${encodeURIComponent(name)}`);
+}
+
+export function fetchMySkillSubmissions(orgId: string, id?: string, signal?: AbortSignal) {
+  const query = id ? "?id=" + encodeURIComponent(id) : "";
+  return send(`/api/orgs/${orgId}/skill-submissions/mine${query}`, { method: "GET", signal });
 }
 
 export function fetchSkillSubmissions(orgId: string) {

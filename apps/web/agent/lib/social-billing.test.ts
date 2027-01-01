@@ -394,7 +394,7 @@ test("a published post deleted before AIsa names its cost is reported, not charg
   assert.deepEqual([await status(publishing), await charges(a.orgId), warns()], ["settled", [], ["post_charge_missing", "post_charge_missing"]]);
 });
 
-test("a post cancelled or deleted outside Waka is released and reported, and an outage is not mistaken for that", async (t) => {
+test("a post cancelled or deleted outside Setall is released and reported, and an outage is not mistaken for that", async (t) => {
   const warns = warnings(t);
   const a = await team(t);
   const deleted = await a.create();

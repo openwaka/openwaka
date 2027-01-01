@@ -1,5 +1,6 @@
 "use client";
 
+import { useConnectorBreadcrumbs } from "./connector-shared";
 import { Breadcrumb } from "@/components/page-header";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -28,6 +29,7 @@ export function AsaasDetail() {
 
 function DetailView({ url }: { url: string }) {
   const { t, locale } = useLocale();
+  const crumbs = useConnectorBreadcrumbs();
   const [data, setData] = useState<Detail | null>();
   const [dialog, setDialog] = useState<"key" | "limit" | "disconnect" | null>(null);
   useEffect(() => {
@@ -49,7 +51,7 @@ function DetailView({ url }: { url: string }) {
     toast.success(t("connectorToastSaved"));
   };
   return <div className="w-full space-y-6">
-    <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }]} current="Asaas" />
+    <Breadcrumb items={crumbs} current="Asaas" />
     <PageHeader title="Asaas" description={t("asaasDesc")}
       actions={canManage && offered && !connection ? <Button onClick={() => setDialog("key")}>{t("asaasConnect")}</Button> : undefined} />
     {!offered && <p className="text-sm text-warning">{t("asaasOff")}</p>}

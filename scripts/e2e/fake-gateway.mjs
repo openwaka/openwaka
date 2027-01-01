@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const INTRO = "Hi Ada, I'm Waka, your team's AI coworker. Ask me anything, or give me something to do.";
+const INTRO = "Hi Ada, I'm Setall, your team's AI coworker. Ask me anything, or give me something to do.";
 
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
 const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } };

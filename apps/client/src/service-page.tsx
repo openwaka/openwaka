@@ -39,7 +39,7 @@ function Account(props: { state: ConnectorsState; account: ConnectorAccount; fir
   );
 }
 
-/** One service: what Waka sends the member from it, and its accounts by who can use them. Without `jobs` it says nothing of the updates. */
+/** One service: what Setall sends the member from it, and its accounts by who can use them. Without `jobs` it says nothing of the updates. */
 export function ServicePage(props: { state: ConnectorsState; asked: string[]; onAsked: (service: string) => void; onBack: () => void; jobs?: Jobs; onJob?: (job: OpenJob) => void }) {
   const { state } = props;
   state.watch();

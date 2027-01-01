@@ -202,7 +202,7 @@ export function prepareAdsCall(op: AdsOperation, input: AdsCallInput): PreparedA
   const activating = fields.filter((field) => body![field.name] != null && !isPausedValue(body![field.name]));
   if (activating.length && input.startDelivery !== true) {
     throw new Error(`${activating.map((field) => `${field.name}: ${String(body![field.name])}`).join(", ")} turns delivery on and can spend money. ` +
-      "Leave it out so Waka creates or keeps it paused, or set startDelivery: true only when the member explicitly asked to start delivery now.");
+      "Leave it out so Setall creates or keeps it paused, or set startDelivery: true only when the member explicitly asked to start delivery now.");
   }
   const defaults: Record<string, string> = {};
   const primary = fields.find((field) => field.name === "status") ?? fields.find((field) => field.name === "statusOption");
@@ -382,7 +382,7 @@ export function adsOperationDetail(op: AdsOperation) {
     notes.push("Can spend money. Set startDelivery: true only when the member explicitly asked to turn delivery on now.");
   }
   if (fields.length && op.method === "POST" && op.scope === "ads:spend") {
-    notes.push(`Waka creates it paused (${fields.map((field) => `${field.name}: ${field.paused}`).join(", ")}) unless startDelivery is true.`);
+    notes.push(`Setall creates it paused (${fields.map((field) => `${field.name}: ${field.paused}`).join(", ")}) unless startDelivery is true.`);
   }
   if (op.scope === "ads:spend" && Object.hasOwn(record(op.body?.properties) ?? {}, "validateOnly")) {
     notes.push("validateOnly: true checks the request without creating anything and needs no approval.");

@@ -1,4 +1,4 @@
-import { batch, computed, Image, inputModality, keyboardFrame, signal, Text, View, windowSize, type JSX } from "nsh";
+import { batch, computed, Image, keyboardFrame, signal, Text, View, windowSize, type JSX } from "nsh";
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import {
@@ -11,11 +11,12 @@ import download from "../assets/download.svg";
 import ellipsis from "../assets/ellipsis.svg";
 import play from "../assets/play.svg";
 import target from "../assets/target.svg";
-import { android, Cta, dense, DialogScroll, Icon, Option, OptionGroup, Options, optionsHeight, Panel, wide, WITHIN, type IconName } from "./ui";
+import zap from "../assets/zap.svg";
+import { android, Cta, dense, DialogScroll, FOCUS, Icon, Option, OptionGroup, Options, optionsHeight, Panel, wide, WITHIN, type IconName } from "./ui";
 
 /** What the pages with scheduled tasks, activity and goals put together from the component library. */
 
-const ICONS = { arrowUpRight, calendarDays, download, ellipsis, play, target };
+const ICONS = { arrowUpRight, calendarDays, download, ellipsis, play, target, zap };
 export type PartIconName = IconName | keyof typeof ICONS;
 
 /** An icon of the app's set, or one that only these pages use. */
@@ -105,15 +106,15 @@ export const HoldMenu = (props: Offer & { label?: string; small?: boolean; child
   </ContextMenu>
 );
 
-/** A menu under a `button`. The library's menu is a stop of the Tab key itself, so the button takes `focusable={false}` and the ring goes around the menu. */
+/** A menu under a `button`. */
 export const ButtonMenu = (props: { button: JSX.Element; children: JSX.Element }) => (
-  <DropdownMenu align="end" contentClass="min-w-52" class={`rounded-md ${inputModality() === "keyboard" ? "focus-within:ring-2 focus-within:ring-link" : ""}`} trigger={props.button}>{props.children}</DropdownMenu>
+  <DropdownMenu align="end" contentClass="min-w-52" trigger={props.button}>{props.children}</DropdownMenu>
 );
 
 /** "More" at the end of a row. */
 export function MoreMenu(props: { about: string; choices: Choice[]; disabled?: boolean }) {
   const more = (onPress?: () => void) => (
-    <Button variant="ghost" iconOnly size="sm" focusable={onPress ? undefined : false} accessibilityLabel={`${t("tasks.more")} ${props.about}`} tooltip={<Tooltip>{t("tasks.more")}</Tooltip>} class={iconBox()} disabled={props.disabled} onPress={onPress}>
+    <Button variant="ghost" iconOnly size="sm" accessibilityLabel={`${t("tasks.more")} ${props.about}`} tooltip={<Tooltip>{t("tasks.more")}</Tooltip>} class={`${iconBox()} ${FOCUS}`} disabled={props.disabled} onPress={onPress}>
       <PartIcon name="ellipsis" size={16} class="tint-foreground" />
     </Button>
   );

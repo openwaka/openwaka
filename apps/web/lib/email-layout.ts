@@ -32,10 +32,10 @@ export type EmailLayoutInput = {
 };
 
 const COPY: Record<Locale, { tagline: string; openLink: string }> = {
-  en: { tagline: "Waka, your AI coworker", openLink: "If the button does not work, open this link:" },
-  zh: { tagline: "Waka，你的 AI 同事", openLink: "按钮打不开时，复制这个链接到浏览器：" },
-  "pt-BR": { tagline: "Waka, seu colega de trabalho com IA", openLink: "Se o botão não funcionar, abra este link:" },
-  de: { tagline: "Waka, Ihr KI-Kollege", openLink: "Wenn die Schaltfläche nicht funktioniert, öffnen Sie diesen Link:" },
+  en: { tagline: "Setall, your AI coworker", openLink: "If the button does not work, open this link:" },
+  zh: { tagline: "Setall，你的 AI 同事", openLink: "按钮打不开时，复制这个链接到浏览器：" },
+  "pt-BR": { tagline: "Setall, seu colega de trabalho com IA", openLink: "Se o botão não funcionar, abra este link:" },
+  de: { tagline: "Setall, Ihr KI-Kollege", openLink: "Wenn die Schaltfläche nicht funktioniert, öffnen Sie diesen Link:" },
 };
 
 // The public site's paper palette (components/landing/editorial.css) and the console accent (DESIGN.md).
@@ -79,7 +79,7 @@ export function renderEmailHtml(input: EmailLayoutInput): string {
   const mark = base
     ? `<img src="${h(base)}/email/waka-mark.png" width="26" height="26" alt="" style="display:block;border:0;width:26px;height:26px">`
     : "";
-  const brand = `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${mark ? `<td style="padding-right:9px;vertical-align:middle">${mark}</td>` : ""}<td style="vertical-align:middle;font-family:${SANS};font-size:18px;font-weight:700;color:${C.ink};letter-spacing:-0.01em">Waka</td></tr></table>`;
+  const brand = `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${mark ? `<td style="padding-right:9px;vertical-align:middle">${mark}</td>` : ""}<td style="vertical-align:middle;font-family:${SANS};font-size:18px;font-weight:700;color:${C.ink};letter-spacing:-0.01em">Setall</td></tr></table>`;
   const brandLinked = base ? `<a href="${h(base)}/" style="text-decoration:none;color:${C.ink}">${brand}</a>` : brand;
   const title = input.title
     .map((part) => typeof part === "string" ? h(part) : `<span style="color:${C.blue}">${h(part.accent)}</span>`)

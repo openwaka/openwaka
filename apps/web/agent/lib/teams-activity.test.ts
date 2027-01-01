@@ -112,7 +112,7 @@ const mention = [{ type: "mention", mentioned: { id: "bot" }, text: "<at>Bot</at
 const ask = (text: string) => ({ text: "<at>Bot</at> " + text, entities: mention });
 const edited = { type: "messageUpdate", channelData: { eventType: "editMessage" } };
 
-test("a group mention sees who said what, including Waka's own answers, and each message only once per person", async t => {
+test("a group mention sees who said what, including Setall's own answers, and each message only once per person", async t => {
   const w = await workspace(t);
   const base = Date.now() - 10 * 60_000;
   const at = (minutes: number) => ({ id: String(base + minutes * 60_000), timestamp: new Date(base + minutes * 60_000).toISOString() });
@@ -130,10 +130,10 @@ test("a group mention sees who said what, including Waka's own answers, and each
   assert.match(w.sent[2]!.context, /Bob: make it a table/);
   const later = { id: String(Date.now()), conversation: group };
   await w.deliver(w.bob, { ...later, ...ask("and now?") });
-  assert.match(w.sent[3]!.context, /Waka: Launch: Friday\. Budget: 4,000\./, "a colleague can refer to an answer Waka posted");
+  assert.match(w.sent[3]!.context, /Setall: Launch: Friday\. Budget: 4,000\./, "a colleague can refer to an answer Setall posted");
 });
 
-test("someone added to a group chat does not get earlier messages through Waka", async t => {
+test("someone added to a group chat does not get earlier messages through Setall", async t => {
   const w = await workspace(t);
   const at = (secondsAgo: number) => {
     const time = Date.now() - secondsAgo * 1000;

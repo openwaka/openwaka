@@ -1,42 +1,42 @@
 {
-  "name": "Waka",
+  "name": "Setall",
   "id": "com.openwaka.client",
   "version": "0.1.0",
-  "build": 1,
+  "build": 2,
   "icon": {
-    "ios": "assets/icon.svg", "macos": "assets/icon-macos.svg", "windows": "assets/icon-windows.svg",
-    "android": { "foreground": "assets/icon-android.png", "background": "#1029d6" }
+    "ios": "assets/Setall.icon", "macos": "assets/Setall.icon", "windows": "assets/icon-windows.svg",
+    "android": { "foreground": "assets/icon-android.svg", "background": "#22c777", "monochrome": "assets/icon-android-mono.svg" }
   },
-  "schemes": ["waka"],
+  "schemes": ["waka", "setall"],
   "singleInstance": true,
-  "dependencies": { "nsh-extra": { "version": "^0.11.1", "features": ["push", "camera", "share"], "targets": ["ios", "android"] }, "nsh-ui": "^0.2.1" },
+  "dependencies": { "nsh-extra": { "version": "^0.12.0", "features": ["push", "camera", "share"], "targets": ["ios", "android"] }, "nsh-ui": "^0.2.1" },
   "android": { "permissions": ["MODIFY_AUDIO_SETTINGS"] },
   "ios": {
     "infoPlist": {
-      "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box.",
-      "NSCameraUsageDescription": "Waka adds the photo you take to your message."
+      "NSMicrophoneUsageDescription": "Setall turns what you say into text in the message box.",
+      "NSCameraUsageDescription": "Setall adds the photo you take to your message."
     },
     "infoPlistStrings": {
       "zh-Hans": {
-        "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。",
-        "NSCameraUsageDescription": "Waka 会把你拍的照片加到消息里。"
+        "NSMicrophoneUsageDescription": "Setall 会把你说的话变成输入框里的文字。",
+        "NSCameraUsageDescription": "Setall 会把你拍的照片加到消息里。"
       },
       "pt-BR": {
-        "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem.",
-        "NSCameraUsageDescription": "A Waka adiciona à mensagem a foto que você tira."
+        "NSMicrophoneUsageDescription": "A Setall transforma o que você diz em texto na caixa de mensagem.",
+        "NSCameraUsageDescription": "A Setall adiciona à mensagem a foto que você tira."
       },
       "de": {
-        "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um.",
-        "NSCameraUsageDescription": "Waka fügt Ihrer Nachricht das Foto hinzu, das Sie aufnehmen."
+        "NSMicrophoneUsageDescription": "Setall wandelt Gesprochenes in Text im Nachrichtenfeld um.",
+        "NSCameraUsageDescription": "Setall fügt Ihrer Nachricht das Foto hinzu, das Sie aufnehmen."
       }
     }
   },
   "macos": {
-    "infoPlist": { "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box." },
+    "infoPlist": { "NSMicrophoneUsageDescription": "Setall turns what you say into text in the message box." },
     "infoPlistStrings": {
-      "zh-Hans": { "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。" },
-      "pt-BR": { "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem." },
-      "de": { "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um." }
+      "zh-Hans": { "NSMicrophoneUsageDescription": "Setall 会把你说的话变成输入框里的文字。" },
+      "pt-BR": { "NSMicrophoneUsageDescription": "A Setall transforma o que você diz em texto na caixa de mensagem." },
+      "de": { "NSMicrophoneUsageDescription": "Setall wandelt Gesprochenes in Text im Nachrichtenfeld um." }
     }
   },
   "capabilities": {

@@ -1,6 +1,6 @@
 ---
 name: amazon-category-report
-description: Research an Amazon category/niche for product selection from a blank keyword and marketplace input using Waka's built-in AIsa MCP tools, save raw run evidence locally, run deterministic Stage-1 category market audit and Stage-2 full merchant decision analysis (unit economics/breakeven, 1-3★ reviews & sample kill criteria, same-window ABA/SIF/CPC & conversion, per-SKU compliance/IP verification, and Reddit/TikTok/YouTube social feedback), and deliver an Amazon category research report in the requester’s language with separate CSV files.
+description: Research an Amazon category/niche for product selection from a blank keyword and marketplace input using Setall's built-in AIsa MCP tools, save raw run evidence locally, run deterministic Stage-1 category market audit and Stage-2 full merchant decision analysis (unit economics/breakeven, 1-3★ reviews & sample kill criteria, same-window ABA/SIF/CPC & conversion, per-SKU compliance/IP verification, and Reddit/TikTok/YouTube social feedback), and deliver an Amazon category research report in the requester’s language with separate CSV files.
 allowed-tools: aisa_search aisa_get_schema aisa_quote aisa_run bash write_file read_file publish_doc send_file
 ---
 
@@ -13,7 +13,7 @@ Pass the selected language on every build, including archive replays. Write any 
 ## Budget & Scope (Consolidated Approvals)
 
 - **Hard user caps**: Establish marketplace, primary keyword, scope (`first-batch` default unless `full` merchant decision report is requested), and any user USD spend or item cap as hard ceilings before calling paid tools. Default AIsa spend cap when unspecified: `$1.50` (`first-batch`) or `$3.00` (`full`).
-- **Delivery.** By default, build the CSVs on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the file paths in `attachments`. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc” or “file only”, skip the Doc and send the CSVs in chat unless excluded.
+- **Delivery.** By default, build the CSVs on disk regardless of item count. Publish a Setall Doc with `publish_doc()`, passing the file paths in `attachments`. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc” or “file only”, skip the Doc and send the CSVs in chat unless excluded.
 - **Upfront estimate & merged wave approvals**: Estimate total AIsa spend across planned waves before the first paid call; if projected spend exceeds the user's cap, stop and ask first. Pack all independent calls of each wave into **one** `aisa_quote()` → `aisa_run()` batch (up to 20 calls/batch) so the user approves once per wave—**never split independent stages or small sub-batches into separate approval prompts**:
   - **Wave 1**: combine `primary_search` + any `parallel_supplemental_calls` into **one** `aisa_quote()` → `aisa_run()` batch.
   - **Wave 2**: batch all `keepa_identity` calls together; then combine `keepa_reverse_parents` + `sif_identity` (`--max-sif 15` so total `<= 20`) + `variation_probe` into **one** batch; batch `detail_verification` (TOP20 & `>=$40` unknowns only) into **one** call only if budget remains.
@@ -30,7 +30,7 @@ Pass the selected language on every build, including archive replays. Write any 
 - **Never rely on truncated tool previews or invent virtual request IDs**: when `aisa_run()` returns a file path and summary, pass that exact file path directly to Python / `collect_stage.py ingest` in `bash` (without reading the full file into chat) so workspace `source_origin` and `sha256` are preserved. When upstream omits `request_id`, leave it blank/`未返回` — never fabricate synthetic request IDs.
 - Keep supplier credentials and API keys out of the workspace and outputs. A quote is not an actual charge.
 
-## Blank-input collection workflow (Waka real AIsa MCP — 3-Wave Parallel Execution)
+## Blank-input collection workflow (Setall real AIsa MCP — 3-Wave Parallel Execution)
 
 Load the built-in `aisa` skill and follow [AIsa data collection runbook](references/aisa-data.md). Execute in a dedicated workspace run directory `<run-dir>` (for example, `research/<marketplace>-<slug>-<YYYY-MM-DD>`), parallelizing independent calls to cut wall-clock latency without weakening parent dedup or verification:
 
@@ -97,11 +97,11 @@ Follow [First-batch and merchant decision schema](references/first-batch-schema.
 
 ## Delivering the report
 
-By default, save the verified Markdown and CSVs together in the requester’s workspace. Keep the validated report unchanged and use the default HTTPS image mode. Publish a Waka Doc with `publish_doc()`, passing its title, `markdownPath` (or `markdown`) and all three generated CSVs in `attachments` for download from the Doc or a shared link. In the copy you publish, replace the CSV filenames in the text with the names you gave the attachments. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`.
+By default, save the verified Markdown and CSVs together in the requester’s workspace. Keep the validated report unchanged and use the default HTTPS image mode. Publish a Setall Doc with `publish_doc()`, passing its title, `markdownPath` (or `markdown`) and all three generated CSVs in `attachments` for download from the Doc or a shared link. In the copy you publish, replace the CSV filenames in the text with the names you gave the attachments. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`.
 
 ## Chat Reply Format
 
-Mention only delivered items. Keep the final chat message short and phone-readable, in the **user's language**. Put all full tables, review quotes, and audit details in the Waka Doc / Markdown and CSVs—never paste report chapters into chat:
-- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, a note that the downloadable CSVs are attached in the Doc (filenames if useful), included product count, and actual AIsa spend (note any **Unverified / Uncollected** stages).
+Mention only delivered items. Keep the final chat message short and phone-readable, in the **user's language**. Put all full tables, review quotes, and audit details in the Setall Doc / Markdown and CSVs—never paste report chapters into chat:
+- **Line 1**: Setall Doc link `[Title](url)` using the returned URL, a note that the downloadable CSVs are attached in the Doc (filenames if useful), included product count, and actual AIsa spend (note any **Unverified / Uncollected** stages).
 - **3–5 one-line bullets**: The 4 core seller answers (worth entering, priority spec & price band, 2 benchmark samples, pause trigger) plus any critical data gap.
 - **Final line**: One natural next step (e.g. supplying landed-cost assumptions for profit math, running Stage-2 `full` analysis, or zooming into one sub-track).

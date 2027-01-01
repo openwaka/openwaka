@@ -42,7 +42,7 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   await page.getByRole("heading", { name: "First version" }).waitFor();
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Turn off" }).click();
-  await page.getByText("This skill is off. Waka won't use it.").waitFor();
+  await page.getByText("This skill is off. Setall won't use it.").waitFor();
 
   const repo = "sales-ops/playbooks";
   const files = {
@@ -75,7 +75,7 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   await dialog.getByRole("button", { name: "Confirm replacement" }).click();
   await dialog.waitFor({ state: "hidden" });
   await page.getByRole("heading", { name: "Updated procedure" }).waitFor();
-  await page.getByText("This skill is off. Waka won't use it.").waitFor();
+  await page.getByText("This skill is off. Setall won't use it.").waitFor();
   await page.getByRole("list", { name: "Accounts for this skill" }).getByText("shopify", { exact: true }).waitFor();
   await page.getByRole("list", { name: "Accounts for this skill" }).getByText("gmail", { exact: true }).waitFor();
   const list = await t.api(admin, `/api/orgs/${team.id}/skills`);
@@ -114,12 +114,12 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   const member = await t.member(admin, team, "Catalog Member");
   const page = await t.page(admin);
   await page.goto("/skills");
-  const managed = page.getByRole("tree", { name: "Provided by Waka" });
+  const managed = page.getByRole("tree", { name: "Provided by Setall" });
   await managed.getByRole("treeitem", { name: reportTitle, exact: true }).click({ timeout: 60_000 });
   await page.locator("article").waitFor();
   await page.getByRole("button", { name: "Copy as team skill" }).waitFor();
   t.assert.equal(await page.getByRole("button", { name: "Edit", exact: true }).count(), 0);
-  await t.screenshot(page, "managed-detail", { fullPage: false, caption: "Waka 提供的技能独立分组，管理员可以下载、开关或复制。" });
+  await t.screenshot(page, "managed-detail", { fullPage: false, caption: "Setall 提供的技能独立分组，管理员可以下载、开关或复制。" });
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download .zip" }).click();
   const file = await download;
@@ -145,7 +145,7 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   await page.getByTestId("skill-zip-input").setInputFiles({ name: "custom.zip", mimeType: "application/zip", buffer: archive });
   await page.getByRole("dialog").getByRole("button", { name: "Upload skill" }).click();
   await page.getByRole("heading", { name: "Team procedure" }).waitFor();
-  const collision = page.getByText("A team skill has the same name. Waka uses the team version.");
+  const collision = page.getByText("A team skill has the same name. Setall uses the team version.");
   await collision.waitFor();
   await t.screenshot(page, "team-priority", { fullPage: false, caption: "团队中已有启用的同名技能时，页面标明当前使用团队版本。" });
   await page.getByRole("button", { name: "More actions" }).click();

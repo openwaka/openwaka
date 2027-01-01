@@ -1,6 +1,6 @@
 """Accept all tracked changes in a DOCX file using LibreOffice.
 
-OpenWaka adaptation: isolate the profile and publish the clean copy only after LibreOffice succeeds.
+Setall adaptation: isolate the profile and publish the clean copy only after LibreOffice succeeds.
 """
 
 import argparse

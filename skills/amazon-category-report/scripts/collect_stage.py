@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Blank-input Waka AIsa MCP collection stage planner, raw ingester, and verifier.
+"""Blank-input Setall AIsa MCP collection stage planner, raw ingester, and verifier.
 
 This script NEVER calls external APIs or models. It turns a blank user request
-(keyword + marketplace) into deterministic AIsa MCP call payloads for Waka's
+(keyword + marketplace) into deterministic AIsa MCP call payloads for Setall's
 built-in `aisa_quote` / `aisa_run` tools, persists each returned JSON payload
 under `<run-dir>/raw/` with a strict `run-manifest.json`, validates freshness
 and keyword alignment (rejecting stale/cross-keyword reuse), and computes exact
@@ -58,7 +58,7 @@ DEFAULT_TOOLS: dict[str, str] = {
 
 # Canonical supplemental track queries for the `travel_vacuum_bags` profile.
 # Matches the verified historical口径 (hanging garment, digital display pump, high-ticket integrated cubes)
-# while ALWAYS executing through the current run's Waka AIsa MCP.
+# while ALWAYS executing through the current run's Setall AIsa MCP.
 TRAVEL_VACUUM_SUPPLEMENTAL_QUERIES: list[dict[str, Any]] = [
     {
         "call_id": "hanging",
@@ -306,7 +306,7 @@ def _resolve_supplemental_records(
         # Match canonical supplemental query by call_id or normalized keyword
         canon = _SUPP_BY_CALL_ID.get(raw_cid) or _SUPP_BY_KEYWORD.get(_normalize_kw(raw_kw))
 
-        # Positional fallback to pending_supplemental_queries when Waka omits keyword on empty results
+        # Positional fallback to pending_supplemental_queries when Setall omits keyword on empty results
         if canon is None and pending_queries:
             if len(calls) == len(pending_queries):
                 cand = pending_queries[idx]
@@ -337,9 +337,9 @@ def _resolve_supplemental_records(
 
 
 def _extract_waka_calls(payload: Any, *, allow_workspace_json: bool = False) -> list[dict[str, Any]]:
-    """Extract normalized call entries from real Waka `aisa_run` output, direct Linkfox envelope, or Stage-2 workspace JSON."""
+    """Extract normalized call entries from real Setall `aisa_run` output, direct Linkfox envelope, or Stage-2 workspace JSON."""
     if isinstance(payload, dict):
-        # 1) Native Waka `aisa_run` output: { ok, untrusted?, calls: [{ tool, ok, data, costUsd? }] }
+        # 1) Native Setall `aisa_run` output: { ok, untrusted?, calls: [{ tool, ok, data, costUsd? }] }
         if isinstance(payload.get("calls"), list):
             return [c for c in payload["calls"] if isinstance(c, dict)]
         # 2) Batch wrapper with response.results: [{ tool, successful, data, request_id, ... }]
@@ -374,7 +374,7 @@ def _extract_waka_calls(payload: Any, *, allow_workspace_json: bool = False) -> 
             return [{"tool": "workspace_json", "ok": True, "data": payload}]
     if isinstance(payload, list) and allow_workspace_json:
         return [{"tool": "workspace_json", "ok": True, "data": payload}]
-    raise ValueError("Unsupported AIsa JSON payload shape; expected Waka `aisa_run` output `{ ok, calls: [...] }`.")
+    raise ValueError("Unsupported AIsa JSON payload shape; expected Setall `aisa_run` output `{ ok, calls: [...] }`.")
 
 
 _DOMAIN_CODE_TO_MP: dict[str, str] = {
@@ -1419,7 +1419,7 @@ def verify_run(run_dir: Path, *, require_keepa: bool = True, mode: str = "first-
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Blank-input Waka AIsa MCP collection orchestrator.")
+    parser = argparse.ArgumentParser(description="Blank-input Setall AIsa MCP collection orchestrator.")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_init = sub.add_parser("init", help="Initialize a fresh run directory and emit Stage-1 AIsa calls.")
@@ -1433,7 +1433,7 @@ def main() -> int:
     p_init.add_argument("--top-n", type=int, default=100)
     p_init.add_argument("--force", action="store_true")
 
-    p_ing = sub.add_parser("ingest", help="Validate and copy a real Waka aisa_run or workspace Stage-2 JSON into raw/.")
+    p_ing = sub.add_parser("ingest", help="Validate and copy a real Setall aisa_run or workspace Stage-2 JSON into raw/.")
     p_ing.add_argument("--run-dir", required=True, type=Path)
     p_ing.add_argument("--stage", required=True, choices=sorted(VALID_STAGES))
     p_ing.add_argument("--source", required=True, type=Path)

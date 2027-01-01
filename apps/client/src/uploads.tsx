@@ -14,6 +14,7 @@ import {
 import { Round, round } from "./chat-parts";
 import { asFile, isPicture, kindText } from "./files";
 import { api, me, serverUrl, teamPath } from "./session";
+import { oneFile } from "./turns";
 import { dense, Icon, IconButton, menuBox, menuRow, TextButton, type IconName } from "./ui";
 
 /** Why a file cannot go with the message. `unread`: this device did not give its bytes. */
@@ -85,12 +86,12 @@ export function createUploads(camera: () => Pick<CameraModule, "takePhoto"> | nu
     for (const item of put(files.map(({ name, file }) => ({ id: crypto.randomUUID(), name, file, phase: file ? "uploading" : missing })))) void upload(item);
   }
 
-  /** Adds files by the addresses that a file manager gives. NSH holds the bytes of 64 MiB at a time, so they are read one after another. */
+  /** Adds files by the addresses that a file manager gives. */
   async function open(uris: string[]) {
     for (const uri of uris) {
       const path = fileURLToPath(uri);
       const name = basename(path);
-      const bytes = items().length < CHAT_UPLOAD_MAX_FILES ? await readFile(path).catch(() => null) : null;
+      const bytes = items().length < CHAT_UPLOAD_MAX_FILES ? await oneFile(() => readFile(path)).catch(() => null) : null;
       add([{ name, file: bytes && new File([bytes], name) }], "unread");
     }
   }

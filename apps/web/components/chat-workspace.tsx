@@ -44,14 +44,20 @@ type ChatWorkspace = {
   follow: (event: { preventDefault(): void }, chat: OpenChat, options?: { write?: boolean; inSheet?: boolean }) => void;
   /** The address of a new conversation, or of the one that is open and still without a message. */
   newChat: () => OpenChat;
-  /** What gets the focus when the sheet or the search closes that a conversation was opened from. False while the search opens, which takes it. */
+  /**
+   * What gets the focus when a sheet or the search closes: the message box if a conversation was opened from it, or if one has
+   * loaded behind the search. False while the search opens, which takes it.
+   */
   afterSheet: () => HTMLElement | boolean;
   /** The search over the page. */
   searching: boolean;
   search: (open: boolean) => void;
-  /** Counts the requests for the cursor. `takeFocus` gives it to the conversation it is meant for, once. */
+  /**
+   * Counts the requests for the cursor. `takeFocus` gives it to the conversation it is meant for, once. A conversation that is
+   * `busy`, because the member types elsewhere by then, does not get it. Only behind the search the request stands until that closes.
+   */
   focus: number;
-  takeFocus: (id: string) => boolean;
+  takeFocus: (id: string, busy: boolean) => boolean;
 };
 
 const ChatWorkspaceContext = React.createContext<ChatWorkspace | null>(null);
@@ -142,8 +148,10 @@ export function ChatWorkspaceProvider({ children }: { children: React.ReactNode 
   }, []);
   const afterSheet = React.useCallback(() => {
     if (opening.current) return false;
-    const composer = writes.current && document.querySelector<HTMLElement>("[data-chat-pane]:not([hidden]) textarea[name=message]");
+    const pane = document.querySelector<HTMLElement>("[data-chat-pane]:not([hidden])"), due = !!pane && pane.dataset.chatPane === wanted.current;
+    const composer = (writes.current || due) && pane?.querySelector<HTMLElement>("textarea[name=message]");
     writes.current = false;
+    if (composer && due) wanted.current = null;
     return composer || true;
   }, []);
   const { draftId } = state;
@@ -151,10 +159,10 @@ export function ChatWorkspaceProvider({ children }: { children: React.ReactNode 
     const open = window.location.pathname === "/chat" && openChat(new URLSearchParams(window.location.search));
     return { id: open && open.fresh && open.id || draftId, fresh: true };
   }, [draftId]);
-  const takeFocus = React.useCallback((id: string) => {
-    if (wanted.current !== id) return false;
+  const takeFocus = React.useCallback((id: string, busy: boolean) => {
+    if (wanted.current !== id || (busy && opening.current)) return false;
     wanted.current = null;
-    return true;
+    return !busy;
   }, []);
 
   const value = React.useMemo<ChatWorkspace>(() => ({

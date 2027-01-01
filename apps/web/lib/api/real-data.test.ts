@@ -155,7 +155,7 @@ describe("org API tenancy", () => {
       assert.deepEqual(await response.json(), { admins: ["Ada"] });
       assert.equal(sends.length, 1);
       assert.equal(sends[0]!.to[0], `a_${userA}@example.com`);
-      assert.match(sends[0]!.subject, /请你补充 Waka 积分/);
+      assert.match(sends[0]!.subject, /请你补充 Setall 积分/);
       assert.ok(sends[0]!.text.includes("http://localhost:3000/billing"));
       assert.equal((await post()).status, 429);
       assert.equal(sends.length, 1);

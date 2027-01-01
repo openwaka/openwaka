@@ -27,7 +27,7 @@ RESEARCH_SKILLS = (
 class ResearchSkillDeliverables(unittest.TestCase):
     def assert_doc_delivery(self, text):
         rule = text.replace("`", "").lower()
-        for phrase in ("by default", "waka doc", "publish_doc()", "attachments",
+        for phrase in ("by default", "setall doc", "publish_doc()", "attachments",
                        "do not also call send_file() in chat", "use send_file() only for",
                        "no doc", "file only", "explicit request for the file in chat",
                        "publish_doc() fails, is unavailable, or returns"):
@@ -69,7 +69,7 @@ class ResearchSkillDeliverables(unittest.TestCase):
                 self.assert_doc_delivery(step)
                 reply = body.split("## Chat Reply Format", 1)[1]
                 first = next((line for line in reply.splitlines() if "**Line 1" in line), "")
-                for phrase in ("Waka Doc link", "[Title](url)", "filename", "download", "attached in the Doc"):
+                for phrase in ("Setall Doc link", "[Title](url)", "filename", "download", "attached in the Doc"):
                     self.assertIn(phrase, first)
                 if slug == "amazon-category-report":
                     self.assertRegex(step, r"CSVs.*`attachments`")
@@ -96,7 +96,7 @@ class ResearchSkillDeliverables(unittest.TestCase):
             with self.subTest(skill=slug):
                 source = (ROOT / "skills" / slug / "SKILL.md").read_text()
                 for paragraph in source.lower().split("\n\n"):
-                    if "publish_doc" in paragraph or "waka doc" in paragraph:
+                    if "publish_doc" in paragraph or "setall doc" in paragraph:
                         self.assertNotRegex(paragraph, gate, "Deliver the Doc even for small requests")
 
     def test_skill_creator_teaches_the_same_default(self):
@@ -104,7 +104,7 @@ class ResearchSkillDeliverables(unittest.TestCase):
         rule = next((line for line in creator.splitlines() if "publish_doc" in line), "")
         self.assert_doc_delivery(rule)
         self.assert_no_duplicate_send(rule)
-        for term in ("research", "audit", "shortlist", "report", "structured waka doc",
+        for term in ("research", "audit", "shortlist", "report", "structured setall doc",
                      "regardless of item count", ".xlsx", ".csv", "chat only", "no file", "skip the doc"):
             self.assertIn(term, rule.lower())
 

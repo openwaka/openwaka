@@ -1,5 +1,6 @@
 // What web chat says when a message does not become an answer: it was stopped, Waka failed, there is no network, or it is still on its way.
 import { visitorPage } from "../analytics-page.mjs";
+import { copy } from "../copy.mjs";
 import { startGateway } from "../fake-gateway.mjs";
 import { test } from "../harness.mjs";
 
@@ -21,8 +22,8 @@ test("web chat says what became of a message: stopped, failed, offline or still 
   try {
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
     web = await t.stack.startWeb("web-chat-states", { ...stackEnv, ...gateway.env }, { cleanEnv: true });
-    const page = await visitorPage(t, ada, { viewport: { width: 1280, height: 800 } });
-    const pane = page.locator("[data-chat-pane]:not([hidden])"), box = pane.getByRole("textbox", { name: "Message Waka" });
+    const page = await visitorPage(t, ada, { viewport: { width: 1280, height: 800 }, appearance: "sidebar=wide" });
+    const pane = page.locator("[data-chat-pane]:not([hidden])"), box = pane.getByRole("textbox", { name: copy.en.chatPlaceholder });
     const replies = pane.locator(".is-assistant"), own = pane.locator(".is-user"), alert = pane.getByRole("alert");
     const row = (title) => page.locator("a[data-chat]").filter({ hasText: title });
     const start = async (text) => {
@@ -48,7 +49,7 @@ test("web chat says what became of a message: stopped, failed, offline or still 
     await stop.waitFor({ state: "detached" });
     t.assert.equal(await pane.getByText("Still working…").count(), 0, "nothing is left to wait for");
     await pane.getByRole("button", { name: "Send", exact: true }).waitFor();
-    await t.screenshot(page, "stopped", { caption: "Escape stopped the reply. What Waka had written stays, and a quiet line says who ended it." });
+    await t.screenshot(page, "stopped", { caption: "Escape stopped the reply. What Setall had written stays, and a quiet line says who ended it." });
     gateway.release(STEPS);
     await page.reload();
     await own.filter({ hasText: STEPS }).waitFor({ timeout: 60_000 });
@@ -56,15 +57,35 @@ test("web chat says what became of a message: stopped, failed, offline or still 
 
     // Waka fails: the page says so in its own words, the sidebar has a red dot, and one click asks once more.
     gateway.break(SHOPS);
+    const broke = pane.getByText(copy.en.chatFailed);
+    // The page reads how a reply ended once it has. Ada leaves before that answer is there.
+    const { promise: left, resolve: leave } = Promise.withResolvers();
+    const isRead = (url) => url.pathname === "/eve/v1/web" && url.searchParams.has("conversation");
+    await page.route(isRead, async (route) => {
+      if (route.request().method() === "GET" && await broke.count()) await left;
+      await route.continue().catch(() => {});
+    });
     await start(SHOPS);
-    const broke = pane.getByText("Waka hit an error and couldn't finish this reply.");
     await broke.waitFor({ timeout: 90_000 });
     t.assert.equal(await pane.getByText("I hit an error while handling").count(), 0);
     await pane.getByText(/^Error ID: \S+$/).waitFor();
     await t.screenshot(page, "failed", { caption: "A reply that failed looks like one: an icon, a short reason, the number for support in small print, and Retry." });
     await page.getByRole("navigation", { name: "Navigation", exact: true }).locator('a[href="/chat"]').click();
-    await row(SHOPS).getByRole("img", { name: "Waka hit an error" }).waitFor({ timeout: 30_000 });
+    await page.waitForURL(web.url + "/chat");
+    leave();
+    await row(SHOPS).getByRole("img", { name: copy.en.chatMarkFailed }).waitFor({ timeout: 30_000 });
+    await page.unroute(isRead);
     await t.screenshot(page, "failed-row", { caption: "From another conversation, a red dot marks the one that failed." });
+    // The narrow sidebar has it on the item that opens the list, and on the row in there.
+    const narrow = await visitorPage(t, ada, { viewport: { width: 1280, height: 800 } });
+    await narrow.goto(web.url + "/files");
+    const recent = narrow.getByRole("button", { name: /^Recent/ });
+    await recent.getByRole("img", { name: copy.en.chatMarkFailed }).waitFor({ timeout: 60_000 });
+    await recent.click();
+    await narrow.getByRole("dialog", { name: "Chats" }).locator("a[data-chat]").filter({ hasText: SHOPS }).getByRole("img", { name: copy.en.chatMarkFailed }).waitFor();
+    await t.screenshot(narrow, "failed-row-narrow", { caption: "Recent in the narrow sidebar opens the conversations, where the same red dot marks the one that failed.", fullPage: false });
+    t.assert.deepEqual(narrow.errors, []);
+    await narrow.close();
     await row(SHOPS).click();
     gateway.mend(SHOPS);
     await pane.getByRole("button", { name: "Retry" }).click();

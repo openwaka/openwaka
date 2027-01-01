@@ -14,7 +14,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   });
   return new Response(bytes, { headers: {
     "Content-Type": "application/zip",
-    "Content-Disposition": 'attachment; filename="waka-teams-app.zip"',
+    "Content-Disposition": 'attachment; filename="setall-teams-app.zip"',
     "Cache-Control": "no-store",
   } });
 }

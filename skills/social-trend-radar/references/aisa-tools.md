@@ -94,7 +94,7 @@ Today's hot-search board — what the whole platform is searching, not topic-fil
 - Returns `data.data.word_list[]` with `word` and `hot_value`. `radar.py` keeps them as `trend` rows dated the collection day.
 
 ## Output Handling
-Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass the paths to `scripts/radar.py posts`, which accepts both Waka's saved `aisa_run` files and `aisa call --json` output, and sums the actual spend from them.
+Large `aisa_run()` responses are saved to a workspace file and return its path plus a short summary. Never read the full file into chat. Pass the paths to `scripts/radar.py posts`, which accepts both Setall's saved `aisa_run` files and `aisa call --json` output, and sums the actual spend from them.
 
 ## Fallback Rule
 If a pinned tool returns `invalid_arguments`, call `aisa_get_schema()` on that exact name once, re-quote and re-run. If a platform has no working tool, mark it **Not checked**.

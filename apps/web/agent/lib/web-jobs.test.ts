@@ -399,7 +399,7 @@ for (const place of ["main chat", "job"] as const) test(`the ${place} keeps its 
   assert.deepEqual(texts(await read(ana, job)), ["Back again", "Noted."], "expired messages do not come back");
 });
 
-test("merging two memberships of a person makes their main chats one, also while Waka still answers in the old one", async () => {
+test("merging two memberships of a person makes their main chats one, also while Setall still answers in the old one", async () => {
   const [teamsOnly, ana] = [await join(), await join()];
   await talk(teamsOnly, "chat", "From Teams", "Noted.");
   await talk(ana, "chat", "From the web", "Hi.");
@@ -538,7 +538,7 @@ test("a message saved just before a merge commits is kept, and the next one brin
   assert.deepEqual(await stored(webThreadId(teamsOnly.memberId)), []);
 });
 
-test("Waka introduces itself in the member's own chat only", async () => {
+test("Setall introduces itself in the member's own chat only", async () => {
   const ana = await join(), job = newId();
   const intro = await post(ana, job, WEB_CHAT_INTRO, { job: { title: "Intro" } });
   assert.deepEqual([intro.status, intro.turn], [200, null]);
@@ -626,7 +626,7 @@ test("the record follows the turn, and a failure to write it never breaks one", 
   assert.deepEqual((texts(await read(ana, job)) as string[]).slice(-2), ["Once more", "Sent once more."]);
 });
 
-test("an archive the member asks for in the conversation outlasts the answer, and ends when Waka writes again", async (t) => {
+test("an archive the member asks for in the conversation outlasts the answer, and ends when Setall writes again", async (t) => {
   t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "" });
   const [ana, ben] = [await join(), await join()], job = newId();
   // Ben has a conversation with the same ID.
@@ -675,7 +675,7 @@ test("an archive the member asks for in the conversation outlasts the answer, an
   await (await ask("Take it out of the archive", { archived: false })).settle("Done.");
   assert.equal(await isArchived(), false);
   const undone = await ask("Archive this", { archived: true });
-  assert.equal(await keepJob(ana.memberId, job, { archived: false }), true, "on the page, before Waka has answered");
+  assert.equal(await keepJob(ana.memberId, job, { archived: false }), true, "on the page, before Setall has answered");
   await undone.settle("Archived.");
   assert.equal(await isArchived(), false);
 
@@ -734,7 +734,7 @@ test("a scheduled run lands in the job that gets its results and counts there", 
   assert.deepEqual({ own: await read(ana), other: await read(ana, other) }, before);
 });
 
-test("nothing is left of a deleted job, whatever Waka was doing", async () => {
+test("nothing is left of a deleted job, whatever Setall was doing", async () => {
   const [ana, ben] = [await join(), await join("admin")], [job, kept] = [newId(), newId()];
   await talk(ana, job, "Secret plan", "Understood.", { job: { title: "Secret", quiet: true } });
   await talk(ana, kept, "Keep this", "Kept.", { job: { title: "Kept" } });
@@ -803,7 +803,7 @@ test("deleting an account ends its chats, and what settles then writes nothing b
   assert.deepEqual(texts(await read(ben)), ["Hello", "Hi."]);
 });
 
-test("what Waka was still doing when a team was deleted writes nothing back", async () => {
+test("what Setall was still doing when a team was deleted writes nothing back", async () => {
   const team = await makeTestOrg();
   const [ana, ben, cleo] = [await join("admin", team), await join("member", team), await join()];
   await talk(ana, undefined, "Secret plan", "Understood.");
@@ -950,12 +950,12 @@ test("the person who made a task hears why it brought nothing to another app", a
   await sleep(200);
   assert.deepEqual(sent.map(({ token, thread, title, body }) => ({ token, thread, title, body })).sort((a, b) => a.title.localeCompare(b.title)), [
     { token, thread: job, title: "Stock on WhatsApp", body: "The result didn't get to WhatsApp." },
-    { token, thread: unpaid.id, title: "Weekly numbers", body: "Your team has used up its Waka credits." },
-    { token, thread: renamed.id, title: "What we spend", body: "Your team has used up its Waka credits." },
+    { token, thread: unpaid.id, title: "Weekly numbers", body: "Your team has used up its Setall credits." },
+    { token, thread: renamed.id, title: "What we spend", body: "Your team has used up its Setall credits." },
   ]);
 });
 
-test("Waka forgets a phone only when Apple says that the app is gone from it", async (t) => {
+test("Setall forgets a phone only when Apple says that the app is gone from it", async (t) => {
   const refuse = (status: number, reason: string, more = {}) => () => Response.json({ reason, ...more }, { status });
   const opened = new Date(Date.now() - 60_000);
   const cases: [string, (notice: Notice) => Response | undefined, boolean][] = [

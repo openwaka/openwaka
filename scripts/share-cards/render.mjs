@@ -44,7 +44,7 @@ try {
         title.querySelector("em").textContent = last;
         await Promise.all([...document.images].map((image) => image.decode()));
         await document.fonts.ready;
-        if ([...document.fonts].some(font => font.status === "error")) throw new Error("Missing Waka typeface");
+        if ([...document.fonts].some(font => font.status === "error")) throw new Error("Missing Setall typeface");
         const size = parseFloat(getComputedStyle(title).fontSize);
         const width = home ? 460 : 507;
         title.style.fontSize = Math.floor(size * Math.min(1, width / title.offsetWidth)) + "px";

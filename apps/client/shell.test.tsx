@@ -57,7 +57,7 @@ test("shows the pages that the team has beside every page of a wide window, and 
 });
 
 /** The pages by their names in the sidebar. */
-const PAGES = [["Activity", "activity"], ["Goals", "goals"], ["Chat apps", "chat-apps"], ["Scheduled tasks", "tasks"], ["Integrations", "tools"], ["Docs", "docs"], ["Files", "files"], ["Skills", "skills"]] as const;
+const PAGES = [["Activity", "activity"], ["Goals", "goals"], ["Chat apps", "chat-apps"], ["Automations", "tasks"], ["Integrations", "tools"], ["Docs", "docs"], ["Files", "files"], ["Skills", "skills"]] as const;
 const EVERYTHING: Routes = {
   [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }), [`GET ${ORG}/activity`]: { body: { waiting: [] } }, [`GET ${ORG}/goals`]: { body: { goals: [] } },
 };
@@ -213,7 +213,7 @@ test("gives a conversation beside the sidebar one column of 720 points, in the m
   const app = await start({ [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: words }] }], pending: [], handled: ["hello"] } satisfies ChatHistory } });
   await app.waitFor(`text:${words}`);
   const { x, width } = app.layout(`text:${words}`)!;
-  // The sidebar takes 248 of the 1280, and the same room is left on both sides. Waka's mark takes 42 of the column.
+  // The sidebar takes 248 of the 1280, and the same room is left on both sides. Setall's mark takes 42 of the column.
   const left = 248 + (1280 - 248 - 720) / 2;
   expect([x, x + width]).toEqual([left + 42, left + 720]);
 });
@@ -389,7 +389,7 @@ test("keeps the sidebar in the narrowest window of a computer", async () => {
 });
 
 test("finds a conversation, a page and the settings with the keyboard alone", async () => {
-  const app = await start({ [`GET ${ORG}/jobs?q=*`]: { body: { items: [] } satisfies JobSearch } });
+  const app = await start({ [`POST ${ORG}/jobs/search`]: { body: { items: [] } satisfies JobSearch } });
   const search = async (words: string) => {
     await app.keyboard.press("mod+k");
     await app.waitFor("id:search");
@@ -424,7 +424,7 @@ test("has the settings in place of the pages until the member goes back", async 
   await app.waitFor("id:account");
   await app.press("id:settings-billing");
   await app.waitUntil(() => app.openedUrls().at(-1) === `${SERVER}/billing?org=org`);
-  await app.press("role:button[Back to Waka]");
+  await app.press("role:button[Back to Setall]");
   await app.waitFor("id:nav-apps");
   // It leads to where they were, whichever settings they have looked at.
   await app.press("id:nav-apps");
@@ -432,7 +432,7 @@ test("has the settings in place of the pages until the member goes back", async 
   await app.keyboard.press("mod+,");
   await app.press("id:settings-account");
   await app.waitFor("id:account");
-  await app.press("role:button[Back to Waka]");
+  await app.press("role:button[Back to Setall]");
   await app.waitFor("id:chat-apps");
   expect(selected(app, "id:nav-apps")).toBe(true);
   await app.press("role:button[Your account]");
@@ -445,7 +445,7 @@ test("shows an admin how far the team has come, with the credits that the server
   const app = await start({ [`GET ${ORG}/setup`]: { body: setup } });
   await app.waitFor("id:setup-meter >> text:1/3");
   await app.waitFor("id:setup-meter >> text:2,500 credits to unlock");
-  await app.press("id:setup-meter >> text:Set up Waka");
+  await app.press("id:setup-meter >> text:Set up Setall");
   await app.waitFor("id:setup-page >> text:1,000 of 3,500 free credits unlocked");
   // Whoever leaves before the end keeps the way back.
   await app.press("id:setup-page >> role:button[Do this later]");
@@ -460,7 +460,7 @@ test("says beside each step which credits it brings, so that they make up those 
   const rewards = [{ stage: "signup", credits: 1000, unlockedAt: "2026-12-20T08:00:00Z" }, { stage: "slack", credits: 4000, unlockedAt: null }, { stage: "chat_app", credits: 500, unlockedAt: null }, { stage: "team", credits: 2500, unlockedAt: null }] satisfies SetupState["rewards"];
   let setup: SetupState = { tools: true, teammates: false, apps: ["slack", "telegram"], linked: [], rewards };
   const app = await start({ [`GET ${ORG}/setup`]: () => ({ body: setup }) });
-  await app.press("id:setup-meter >> text:Set up Waka");
+  await app.press("id:setup-meter >> text:Set up Setall");
   await app.waitFor("id:setup-page >> text:1,000 of 8,000 free credits unlocked");
   expect(app.texts().filter((text) => text.startsWith("+"))).toEqual(["+4,000 credits", "+2,500 credits", "+500 credits"]);
 

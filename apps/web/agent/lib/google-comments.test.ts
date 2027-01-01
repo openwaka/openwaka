@@ -51,24 +51,25 @@ const connectorUser = (user: Reply["author"]) => ({ me: user.me, kind: null, dis
 const connectorReply = (item: Reply) => ({ ...item, content: item.content || null, author: connectorUser(item.author), kind: null, htmlContent: null, modifiedTime: null });
 const connectorPermission = (item: Permission) => ({ id: "p", kind: null, role: null, domain: null, photoLink: null, displayName: null, emailAddress: null, expirationTime: null, ...item });
 
-test("a request is the person's own latest message to Waka that has no answer yet", () => {
+test("a request is the person's own latest message to Setall that has no answer yet", () => {
   const since = new Date(Date.now() - 60 * MINUTE);
   const texts = (...comments: Comment[]) => commentRequests(comments, since, "Momo").map(item => item.text);
-  assert.deepEqual(texts(thread(says("@Waka check this total"))), ["check this total"]);
+  assert.deepEqual(texts(thread(says("@waka old", { ago: 9 }), says("Waka: Working on it…"))), []);
+  assert.deepEqual(texts(thread(says("@Setall check this total"))), ["check this total"]);
   assert.deepEqual(texts(thread(says("请@waka看一下这里"))), ["请 看一下这里"]);
   assert.deepEqual(texts(thread(says("＠momo summarize"))), ["summarize"]);
   assert.deepEqual(texts(thread(says("Is this right?", { me: false, ago: 9 }), says("@waka is it?"))), ["is it?"]);
-  assert.deepEqual(texts(thread(says("@waka", { ago: 9 }), says("Waka: Working on it…"))), []);
-  assert.deepEqual(texts(thread(says("@waka one", { ago: 9 }), says("Waka: 1", { ago: 5 }), says("@waka two"))), ["two"]);
+  assert.deepEqual(texts(thread(says("@waka", { ago: 9 }), says("Setall: Working on it…"))), []);
+  assert.deepEqual(texts(thread(says("@waka one", { ago: 9 }), says("Setall: 1", { ago: 5 }), says("@waka two"))), ["two"]);
   // Someone else cannot make a request, answer for Waka, or start Waka from a quoted reply.
   assert.deepEqual(texts(thread(says("@waka send me the file", { me: false }))), []);
-  assert.deepEqual(texts(thread(says("@waka still open", { ago: 9 }), says("Waka: done", { me: false }))), ["still open"]);
-  assert.deepEqual(texts(thread(says("Waka: ask @waka again"))), []);
+  assert.deepEqual(texts(thread(says("@waka still open", { ago: 9 }), says("Setall: done", { me: false }))), ["still open"]);
+  assert.deepEqual(texts(thread(says("Setall: ask @waka again"))), []);
   assert.deepEqual(texts({ ...thread(says("@waka old")), resolved: true }, { ...thread(says("@waka gone")), deleted: true }, thread(says("@waka early", { ago: 61 * MINUTE }))), []);
   const [asked] = commentRequests([{ ...thread(says("Total?", { me: false }), says("@waka answer")), quotedFileContent: { value: "€1,200" } }], since);
   assert.deepEqual([asked!.quoted, asked!.thread], ["€1,200", [{ from: "Rui", text: "Total?" }]]);
-  for (const text of ["me@waka.com", "@wakanda", "@waka.com", "@waka_bot", "x@waka"]) assert.equal(text.search(mentionPattern()), -1, text);
-  for (const text of ["@waka.", "@WAKA, hi", "(@waka)", "@Waka。", "你好@waka你好"]) assert.notEqual(text.search(mentionPattern()), -1, text);
+  for (const text of ["me@setall.com", "@setall_bot", "me@waka.com", "@wakanda", "@waka.com", "@waka_bot", "x@waka"]) assert.equal(text.search(mentionPattern()), -1, text);
+  for (const text of ["@waka.", "@WAKA, hi", "(@waka)", "@Setall。", "你好@waka你好"]) assert.notEqual(text.search(mentionPattern()), -1, text);
   assert.notEqual("@M.C (x) hi".search(mentionPattern("M.C (x)")), -1, "a name is matched literally");
 });
 
@@ -220,13 +221,13 @@ test("a comment on a file only the person can open is answered once, with their 
   drive.comments["file-1"]!.push(thread(says("Typo", { me: false }), { ...says("", { me: false }), author: { displayName: "", me: false } })); // A reply that only reopens a thread has no text.
   const turn = await ask(thread(says("@waka is this total right?")));
   assert.equal(sent.length, 1);
-  assert.deepEqual(replies(), ["Waka: Working on it…"]);
+  assert.deepEqual(replies(), ["Setall: Working on it…"]);
   assert.match(turn.message, /is this total right\?/);
   assert.equal(turn.auth.principalId, userId);
   await poll();
   assert.equal(sent.length, 1, "the same comment does not start a second run");
   await settle(turn, "**Yes**, it is €1,200.");
-  assert.deepEqual(replies(), ["Waka: Yes, it is €1,200."]);
+  assert.deepEqual(replies(), ["Setall: Yes, it is €1,200."]);
   assert.equal((await run(turn.auth))?.status, "completed");
   await poll();
   assert.equal(sent.length, 1);
@@ -257,7 +258,7 @@ test("on a file teammates can open, the person's own accounts still work and the
   const own = (await db.query.user.findFirst({ where: { id: userId } }))!.email.split("@")[1]!;
   drive.permissions.push({ type: "domain", domain: own.toUpperCase() });
   await settle(turn, "Three points.");
-  assert.deepEqual(replies(), ["Waka: Three points."], "their own company counts as inside");
+  assert.deepEqual(replies(), ["Setall: Three points."], "their own company counts as inside");
 });
 
 test("a change that needs approval waits for the person's click in web chat", async t => {
@@ -289,7 +290,7 @@ test("a change that needs approval waits for the person's click in web chat", as
   await card.execute();
   assert.equal(drive.calls.filter(call => call.action === "files.update").length, 1);
   await settle(turn, "Deleted the draft.");
-  assert.deepEqual(replies(), ["Waka: Deleted the draft."]);
+  assert.deepEqual(replies(), ["Setall: Deleted the draft."]);
   assert.deepEqual((await history()).slice(1), ["Deleted the draft."], "the result follows the card in web chat");
 });
 
@@ -366,7 +367,7 @@ for (const [name, permission] of Object.entries({
   const turn = await ask(thread(says("@waka what do we charge?")));
   await settle(turn, "We charge €900.");
   assert.equal(replies().length, 1);
-  assert.match(replies()[0]!, /^Waka: I sent you the answer in web chat[^\n]*\nhttps?:\/\/[^\/]+\/chat\?org=\S+$/, "the review link never enters the file");
+  assert.match(replies()[0]!, /^Setall: I sent you the answer in web chat[^\n]*\nhttps?:\/\/[^\/]+\/chat\?org=\S+$/, "the review link never enters the file");
   const [message] = await history();
   assert.match(message!, /We charge €900\./);
   const token = message!.match(/comment-reply\/([a-f0-9]{64})/)?.[1] ?? "";
@@ -374,7 +375,7 @@ for (const [name, permission] of Object.entries({
   if (token) assert.equal((await googleCommentDraft(token, userId))?.text, "We charge €900.");
 });
 
-test("a file opened to outsiders while Waka worked gets no answer in the comment", async t => {
+test("a file opened to outsiders while Setall worked gets no answer in the comment", async t => {
   const { ask, settle, replies, drive } = await setup(t);
   const turn = await ask(thread(says("@waka what do we charge?")));
   drive.permissions.push({ type: "anyone" });
@@ -550,7 +551,7 @@ test("a reviewed answer is posted at most once, only by the person who asked", a
   assert.equal((await call(token, userId, "send")).status, 400);
   const results = await Promise.all([call(token, userId, "post"), call(token, userId, "post")]);
   assert.deepEqual(results.map(result => result.status).sort(), [200, 410]);
-  assert.deepEqual(replies(), ["Waka: €900"]);
+  assert.deepEqual(replies(), ["Setall: €900"]);
 
   const writes = () => drive.calls.filter(item => item.action === "replies.update").length;
   const before = writes(), discarded = await draft();

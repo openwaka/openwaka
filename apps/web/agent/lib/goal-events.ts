@@ -28,10 +28,10 @@ const copy = {
 };
 
 const replyNotice = {
-  en: "Waka can reply once per matching Slack message in its thread and mention you.",
-  zh: "Waka 可以在每条匹配消息的 Slack 话题里回复一次并提及你。",
-  "pt-BR": "A Waka pode responder uma vez na conversa de cada mensagem correspondente no Slack e mencionar você.",
-  de: "Waka kann zu jeder passenden Slack-Nachricht einmal im Thread antworten und Sie erwähnen.",
+  en: "Setall can reply once per matching Slack message in its thread and mention you.",
+  zh: "Setall 可以在每条匹配消息的 Slack 话题里回复一次并提及你。",
+  "pt-BR": "A Setall pode responder uma vez na conversa de cada mensagem correspondente no Slack e mencionar você.",
+  de: "Setall kann zu jeder passenden Slack-Nachricht einmal im Thread antworten und Sie erwähnen.",
 };
 
 const mailCopy = {

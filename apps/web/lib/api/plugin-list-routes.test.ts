@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it, type TestContext } from "node:test";
 
+import { GET as removalRoute } from "../../app/api/orgs/[orgId]/plugins/[installationId]/removal/route";
 import { GET as catalogRoute } from "../../app/api/orgs/[orgId]/plugins/catalog/route";
 import { POST as previewRoute } from "../../app/api/orgs/[orgId]/plugins/preview/route";
 import { POST as requestRoute } from "../../app/api/orgs/[orgId]/plugins/request/route";
@@ -148,7 +149,60 @@ it("shows the bound service, handles older installs and identifies the plugin on
   assert.deepEqual(await detail(), { ...expected, status: "signIn" });
   await db.delete(service).where(bound);
   assert.deepEqual(await detail(), { ...expected, status: "missing" });
+  as(admin);
+  const retry = await removalRoute(new Request("http://localhost/api"), { params: Promise.resolve({ orgId, installationId: item.id }) });
+  assert.deepEqual((await retry.json()).services, []);
   await db.delete(service).where(eq(service.id, server.server.id));
+});
+
+it("previews only installed connections and explicit references in readable unfinished work, then uninstalls just that package", async t => {
+  const endpoint = "https://report.example.org/tools";
+  github(t, { [reviewed]: { ...files("Reports."), ".mcp.json": JSON.stringify({ Reports: { type: "http", url: endpoint } }) } });
+  const separate = await addMcpServer({ organizationId: orgId, userId: admin }, { name: "Reports", url: endpoint });
+  assert.ok(separate.ok);
+  const plugin = await installed();
+  const removal = (team = orgId) => removalRoute(new Request("http://localhost/api"),
+    { params: Promise.resolve({ orgId: team, installationId: plugin.id }) });
+  as(member);
+  assert.equal((await removal()).status, 403);
+  as(offAdmin);
+  assert.equal((await removal(offOrgId)).status, 404);
+  as(admin);
+  assert.deepEqual((await (await removal()).json()).tasks, []);
+
+  const base = { organizationId: orgId, createdByUserId: admin, kind: "once", timeZone: "UTC", localStart: new Date(),
+    visibility: "personal", instruction: "Use /plan, then send the private draft." };
+  const [mine, shared] = await db.insert(tables.reminder).values([
+    { ...base, title: "My report" },
+    { ...base, title: "Weekly run", visibility: "org", createdByUserId: member, status: "paused",
+      instruction: "使用 /" + plugin.name.replaceAll(".", "_") + "--plan。" },
+    { ...base, title: "Hidden reminder", createdByUserId: member },
+    { ...base, title: "Other team", organizationId: otherOrgId, createdByUserId: stranger, visibility: "org" },
+    { ...base, title: "Finished", status: "completed" },
+    { ...base, title: "Plan", instruction: "Explain planning with /else--plan and plan-more." },
+  ]).returning();
+  for (const creator of [admin, member]) {
+    const account = requireRow(await db.query.member.findFirst({ where: { userId: creator, organizationId: orgId } }));
+    const [chat] = await db.insert(tables.chat).values({ organizationId: orgId, platform: "web", chatType: "p2p",
+      channelId: "web:" + account.id + ":goal-" + randomUUID(), threadRootId: account.id }).returning();
+    await db.insert(tables.reminder).values({ ...base, chatId: chat.id, createdByUserId: creator,
+      contextMode: "conversation", title: creator === admin ? "My goal" : "Hidden goal", capMicros: BigInt(10000) });
+  }
+  const response = await removal();
+  assert.match(response.headers.get("cache-control")!, /no-store/);
+  const result = await response.json();
+  assert.deepEqual(result.services, [{ name: "Reports 2", domain: "report.example.org" }]);
+  assert.deepEqual(result.skills, ["plan"]);
+  assert.equal(result.incomplete, false);
+  assert.deepEqual(result.tasks.map((task: { title: string }) => task.title).sort(), ["My goal", "My report", "Weekly run"]);
+  assert.doesNotMatch(JSON.stringify(result), /private draft|Hidden|Other team|\/tools/);
+  const remove = (revision: string) => removeRoute(new Request("http://localhost/api", { method: "DELETE",
+    body: JSON.stringify({ id: plugin.id, revision }) }), ctx());
+  assert.equal((await remove(randomUUID())).status, 409);
+  assert.equal((await remove(result.revision)).status, 200);
+  assert.deepEqual((await db.query.mcpServer.findMany({ where: { organizationId: orgId, url: endpoint } })).map(row => row.id), [separate.server.id]);
+  assert.deepEqual((await db.query.reminder.findMany({ where: { id: { in: [mine.id, shared.id] } } })).map(row => row.status).sort(), ["active", "paused"]);
+  assert.equal((await removal()).status, 404);
 });
 
 describe("installing from the plugin list", () => {
@@ -197,6 +251,51 @@ describe("installing from the plugin list", () => {
     const stale = await install({ fingerprint: plugin.fingerprint });
     assert.deepEqual([stale.status, (await stale.json()).error], [409, "preview_changed"]);
     assert.deepEqual(await stored(), []);
+  });
+
+  it("matches declarations, not mentions, without opening archives or exposing admin details", async t => {
+    const tree = files("Use Gmail.");
+    tree["skills/plan/SKILL.md"] = tree["skills/plan/SKILL.md"]!.replace("---\n\nUse", "metadata:\n  waka-connectors: shopify shopify https://example.org\n---\n\nUse");
+    tree["skills/gmail/SKILL.md"] = "---\nname: gmail\ndescription: Use Gmail.\n---\n\nRead mail.";
+    const source = github(t, { [reviewed]: tree });
+    const plugin = await installed();
+    source.calls.length = 0;
+    as(member);
+    const forApp = (service: string, id?: string) => catalogRoute(new Request("http://localhost/api?skillsFor=" + service), ctx(id));
+    const [row] = await listing();
+    assert.deepEqual(row.skills.find((s: { name: string }) => s.name === "plan").connectors, ["shopify"]);
+    assert.equal(row.skills.find((s: { name: string }) => s.name === "gmail").connectors, undefined);
+    assert.deepEqual((await (await forApp("shopify")).json()).skills.filter((s: { plugin?: string }) => s.plugin), [{ name: "plan", plugin: plugin.id }]);
+    assert.deepEqual((await (await forApp("gmail")).json()).skills.filter((s: { plugin?: string }) => s.plugin), []);
+    assert.equal((await forApp("bad%2Fkey")).status, 400);
+    as(stranger);
+    assert.equal((await forApp("shopify")).status, 404);
+    as(offAdmin);
+    assert.equal((await forApp("shopify", offOrgId)).status, 404);
+    assert.deepEqual(source.calls, []);
+  });
+
+  it("finds declared platform aliases and keeps social and advertising requirements distinct", async t => {
+    const tree = files("Mention Google Ads.");
+    tree["skills/plan/SKILL.md"] = tree["skills/plan/SKILL.md"]!.replace("---\n\nMention", "metadata:\n  waka-connectors: facebook\n---\n\nMention");
+    tree["skills/googleads/SKILL.md"] = "---\nname: googleads\ndescription: Use Google Ads.\n---\n\nNo declaration.";
+    github(t, { [reviewed]: tree });
+    const plugin = await installed();
+    as(member);
+    const skills = async (query: string) => {
+      const response = await catalogRoute(new Request("http://localhost/api?skillsFor=" + query), ctx());
+      assert.equal(response.status, 200);
+      return (await response.json()).skills as { name: string; managed?: boolean; plugin?: string; sources?: string[] }[];
+    };
+    const google = await skills("googleads&unified=1");
+    assert.deepEqual(google.find(s => s.name === "client-report"), { name: "client-report", managed: true, sources: ["ads"] });
+    assert.ok(!google.some(s => s.plugin));
+    const meta = await skills("meta&unified=1");
+    assert.deepEqual(meta.find(s => s.name === "client-report")?.sources, ["ads"]);
+    assert.deepEqual(meta.filter(s => s.plugin), [{ name: "plan", plugin: plugin.id, sources: ["social"] }]);
+    assert.ok(!(await skills("facebook")).some(s => s.name === "client-report"));
+    assert.ok(!(await skills("meta")).some(s => s.plugin));
+    assert.ok((await skills("googleads")).some(s => s.name === "client-report"));
   });
 
   it("lets a member see the installed plugin but not preview, install or update it, and hides everything from other teams", async t => {

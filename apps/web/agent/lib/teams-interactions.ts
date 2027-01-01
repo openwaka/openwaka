@@ -37,7 +37,7 @@ import { teamsChannelRooms } from "./teams-rooms";
 
 const copy = {
   en: {
-    pending: "Open a private chat with Waka and send a message to receive your pending card.",
+    pending: "Open a private chat with Setall and send a message to receive your pending card.",
     connect: "Connect account", connected: "Account connected", ended: "Sign-in ended. Say “try again” and I'll send a new link.",
     approval: "I need your approval. Please answer the card in our private chat.",
     signIn: "You need to sign in to an account first. Please use the card in our private chat.",
@@ -45,7 +45,7 @@ const copy = {
     openCard: "Open card", requester: (name: string) => `This card is for ${name}.`,
   },
   zh: {
-    pending: "请打开和 Waka 的私聊，发一条消息接收待处理的卡片。",
+    pending: "请打开和 Setall 的私聊，发一条消息接收待处理的卡片。",
     connect: "连接账号", connected: "账号已连接", ended: "登录已结束。跟我说「再试一次」，我就发新链接。",
     approval: "有一项操作需要你批准，请在和我的私聊里处理卡片。",
     signIn: "需要你先登录账号，请在和我的私聊里打开登录卡片。",
@@ -53,7 +53,7 @@ const copy = {
     openCard: "打开卡片", requester: (name: string) => `这张卡片只供 ${name} 使用。`,
   },
   "pt-BR": {
-    pending: "Abra uma conversa privada com a Waka e envie uma mensagem para receber o cartão pendente.",
+    pending: "Abra uma conversa privada com a Setall e envie uma mensagem para receber o cartão pendente.",
     connect: "Conectar conta", connected: "Conta conectada", ended: "Login encerrado. Diga “tentar de novo” e eu envio um novo link.",
     approval: "Preciso da sua aprovação. Responda ao cartão na nossa conversa privada.",
     signIn: "Você precisa entrar em uma conta primeiro. Use o cartão na nossa conversa privada.",
@@ -61,7 +61,7 @@ const copy = {
     openCard: "Abrir cartão", requester: (name: string) => `Este cartão é para ${name}.`,
   },
   de: {
-    pending: "Öffnen Sie den privaten Chat mit Waka und senden Sie eine Nachricht, um die ausstehende Karte zu erhalten.",
+    pending: "Öffnen Sie den privaten Chat mit Setall und senden Sie eine Nachricht, um die ausstehende Karte zu erhalten.",
     connect: "Konto verbinden", connected: "Konto verbunden", ended: "Anmeldung beendet. Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen einen neuen Link.",
     approval: "Ich brauche Ihre Freigabe. Bitte beantworten Sie die Karte in unserem privaten Chat.",
     signIn: "Sie müssen sich zuerst bei einem Konto anmelden. Bitte nutzen Sie die Karte in unserem privaten Chat.",

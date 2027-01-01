@@ -9,7 +9,7 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Influencer Discovery & Outreach
-- tagline: Find Instagram, TikTok and YouTube creators by niche and country. Waka checks their public contact details and builds an outreach list.
+- tagline: Find Instagram, TikTok and YouTube creators by niche and country. Setall checks their public contact details and builds an outreach list.
 - blurb: Find creators by country and niche.
 - deliverable: A creator shortlist with public contact details
 - cover: /solutions/influencer-outreach/cover.png
@@ -30,14 +30,14 @@ Brand marketing teams and agencies spend hours digging through hashtags, copying
 
 ### How it works
 #### From niche brief to an Excel creator shortlist
-1. **Set platform, country, and hard caps**: Tell Waka the platform (Instagram, TikTok, or YouTube), market, niche, creator cap, AIsa budget cap, and whether to skip outreach drafts.
-2. **Approve the quoted lookup batch**: Review the estimated AIsa search cost (for example US$0.0600 for one 10-result Instagram search) and click Approve in OpenWaka before paid calls run.
+1. **Set platform, country, and hard caps**: Tell Setall the platform (Instagram, TikTok, or YouTube), market, niche, creator cap, AIsa budget cap, and whether to skip outreach drafts.
+2. **Approve the quoted lookup batch**: Review the estimated AIsa search cost (for example US$0.0600 for one 10-result Instagram search) and click Approve in Setall before paid calls run.
 3. **Filter fit and verify emails**: Scripts deduplicate results, compare niche relevance, followers, engagement, and average views, and run email lookup while leaving unconfirmed emails blank.
-4. **Send you the list**: Waka gives a short summary and what it spent in chat, then sends a spreadsheet: one page with the creators, one with the summary, and anything unchecked clearly marked.
+4. **Send you the list**: Setall gives a short summary and what it spent in chat, then sends a spreadsheet: one page with the creators, one with the summary, and anything unchecked clearly marked.
 
 ### What you get
 #### What the creator discovery shortlist delivers
-Here is a real run: 5 Instagram creators in Mexico who review running shoes. Waka sent back a spreadsheet shortlist for $0.07 in AIsa data (budget $0.30), with no outreach drafts as asked. Creator handles and contact details are left out here for privacy.
+Here is a real run: 5 Instagram creators in Mexico who review running shoes. Setall sent back a spreadsheet shortlist for $0.07 in AIsa data (budget $0.30), with no outreach drafts as asked. Creator handles and contact details are left out here for privacy.
 
 | Section | Creator shortlist (Mexico Instagram running-shoe reviewers) | Output |
 | --- | --- | --- |
@@ -50,26 +50,26 @@ Here is a real run: 5 Instagram creators in Mexico who review running shoes. Wak
 | Workbook structure | mexico_instagram_running_shoe_reviewers_2026-12-07.xlsx: Shortlist tab (Priority Tier, Handle, Display Name, Platform, Profile URL, Region, Content Language, Followers, Avg Views, Engagement Rate, 30-Day Activity Evidence, Public Email, Email Verification Level, Fit Reason, Red Flags / Notes) and formula-driven Summary tab | Excel workbook |
 
 ### FAQ
-- **Where does Waka pull creator metrics and emails from?**
-  It uses Waka's built-in AIsa creator discovery and email lookup tools across Instagram, TikTok, and YouTube. You do not need to connect personal social logins or external influencer platforms.
+- **Where does Setall pull creator metrics and emails from?**
+  It uses Setall's built-in AIsa creator discovery and email lookup tools across Instagram, TikTok, and YouTube. You do not need to connect personal social logins or external influencer platforms.
 - **Why did the Mexico run mark all 5 creators as unvetted discovery candidates?**
-  Under the small discovery budget, Waka did not check individual post dates or open outside websites to cross-verify the two returned emails. Rather than calling them vetted, Waka labels their stage and verification gaps directly so your team knows what still needs checking.
+  Under the small discovery budget, Setall did not check individual post dates or open outside websites to cross-verify the two returned emails. Rather than calling them vetted, Setall labels their stage and verification gaps directly so your team knows what still needs checking.
 - **What happens if a discovery result lists an email that lookup cannot confirm?**
-  Waka drops the unconfirmed address and leaves the email cell blank instead of putting an unreliable or guessed email into your outreach sheet.
-- **Can Waka draft outreach emails once I pick my shortlist?**
-  Yes. When you ask for outreach (instead of excluding drafts) and connect Gmail in Integrations, Waka drafts personalized pitches and waits for your approval before sending anything.
-- **Can Waka find creators similar to one I already work with?**
-  Yes. Send one to three creators who worked well for you and the platform you want. Waka uses them as seeds to find creators with a comparable audience and content, and adds them to the same shortlist with followers, engagement and any verified public contact.
+  Setall drops the unconfirmed address and leaves the email cell blank instead of putting an unreliable or guessed email into your outreach sheet.
+- **Can Setall draft outreach emails once I pick my shortlist?**
+  Yes. When you ask for outreach (instead of excluding drafts) and connect Gmail in Integrations, Setall drafts personalized pitches and waits for your approval before sending anything.
+- **Can Setall find creators similar to one I already work with?**
+  Yes. Send one to three creators who worked well for you and the platform you want. Setall uses them as seeds to find creators with a comparable audience and content, and adds them to the same shortlist with followers, engagement and any verified public contact.
 
 ### CTA
-- label: Try it in OpenWaka
+- label: Try it in Setall
 - heading: Build your next creator shortlist without guesswork
-- body: Open Waka chat with /influencer-outreach and the Mexico Instagram running-shoe prompt prefilled, or swap in your own platform, country, niche, and spend cap.
+- body: Open Setall chat with /influencer-outreach and the Mexico Instagram running-shoe prompt prefilled, or swap in your own platform, country, niche, and spend cap.
 
 ## zh
 
 - title: 达人发现与建联
-- tagline: 按国家和细分领域筛选 Instagram、TikTok 和 YouTube 达人。Waka 会核对公开的联系方式，把适合合作的人选整理成表。
+- tagline: 按国家和细分领域筛选 Instagram、TikTok 和 YouTube 达人。Setall 会核对公开的联系方式，把适合合作的人选整理成表。
 - blurb: 筛选合适的达人，核对公开联系方式
 - deliverable: 达人候选名单和公开联系方式
 - cover: /solutions/influencer-outreach/cover.png
@@ -90,14 +90,14 @@ Here is a real run: 5 Instagram creators in Mexico who review running shoes. Wak
 
 ### How it works
 #### 从品类需求到可直接筛选的 Excel 达人表
-1. **定好平台、国家与上限**：告诉 Waka 目标平台（Instagram、TikTok 或 YouTube）、国家市场、细分赛道、人数上限、AIsa 预算上限，以及是否跳过建联信。
+1. **定好平台、国家与上限**：告诉 Setall 目标平台（Instagram、TikTok 或 YouTube）、国家市场、细分赛道、人数上限、AIsa 预算上限，以及是否跳过建联信。
 2. **批准预计的检索费用**：发起付费调用前先在聊天里确认报价（例如 1 次返回 10 条结果的 Instagram 达人搜索报价 US$0.0600），点 Approve 后再执行。
 3. **筛选内容匹配并核验邮箱**：脚本自动去重并核对赛道相关性、粉丝数、互动率与场均播放，调用邮箱查询并把未确认的邮箱留空。
 4. **把名单发给你**：在聊天里先说结论和实际花费，再发一份表格：一页是达人名单，一页是汇总，没核实的地方逐项标出来。
 
 ### What you get
 #### 达人筛选与建联表实际交付什么
-下面是一次真实运行：找 5 位墨西哥 Instagram 跑鞋测评达人。Waka 发回一份达人表格，AIsa 数据花费 $0.07（预算 $0.30），按要求没写建联信。为保护隐私，下表只放汇总数字，不公开达人账号和邮箱。
+下面是一次真实运行：找 5 位墨西哥 Instagram 跑鞋测评达人。Setall 发回一份达人表格，AIsa 数据花费 $0.07（预算 $0.30），按要求没写建联信。为保护隐私，下表只放汇总数字，不公开达人账号和邮箱。
 
 | 交付项 | 实际运行结果（墨西哥 Instagram 跑鞋测评达人） | 交付位置 |
 | --- | --- | --- |
@@ -111,25 +111,25 @@ Here is a real run: 5 Instagram creators in Mexico who review running shoes. Wak
 
 ### FAQ
 - **达人数据和邮箱来自哪里，需要登录我自己的社媒账号吗？**
-  不需要绑定个人社媒账号。技能直接调用 Waka 内置的 AIsa 达人检索与邮箱查询工具，覆盖 Instagram、TikTok 和 YouTube。
+  不需要绑定个人社媒账号。技能直接调用 Setall 内置的 AIsa 达人检索与邮箱查询工具，覆盖 Instagram、TikTok 和 YouTube。
 - **为什么墨西哥这批 5 位达人全部标为「未核验发现候选」？**
-  这次小预算排查没有逐条核对最近发文日期，也没有打开外部网站二次验证返回的两个邮箱。Waka 不会把未做完背调的名单写成「已核验」，而是明确标出核验阶段与缺口。
+  这次小预算排查没有逐条核对最近发文日期，也没有打开外部网站二次验证返回的两个邮箱。Setall 不会把未做完背调的名单写成「已核验」，而是明确标出核验阶段与缺口。
 - **发现接口给了邮箱，但邮箱查询没查到时会怎么处理？**
-  Waka 会直接留空，不会把未经交叉确认或猜出来的邮箱放进建联表里。
-- **选好达人后，Waka 能帮我写建联信吗？**
-  可以。只要不排除建联信且在 Integrations 接入了 Gmail，Waka 可以按每位达人的内容特点起草定制建联信，并等你逐条确认后才发送。
+  Setall 会直接留空，不会把未经交叉确认或猜出来的邮箱放进建联表里。
+- **选好达人后，Setall 能帮我写建联信吗？**
+  可以。只要不排除建联信且在 Integrations 接入了 Gmail，Setall 可以按每位达人的内容特点起草定制建联信，并等你逐条确认后才发送。
 - **能按我们合作过的达人找相似的吗？**
-  可以。发一到三个合作效果好的达人账号，再说明要哪个平台。Waka 以他们为参照，找受众和内容相近的达人，一样整理进名单，附上粉丝数、互动率和核实过的公开联系方式。
+  可以。发一到三个合作效果好的达人账号，再说明要哪个平台。Setall 以他们为参照，找受众和内容相近的达人，一样整理进名单，附上粉丝数、互动率和核实过的公开联系方式。
 
 ### CTA
-- label: 在 OpenWaka 中试用
+- label: 在 Setall 中试用
 - heading: 用一条消息拉出下一批目标市场达人短名单
-- body: 打开 Waka 对话，自动带上 /influencer-outreach 和墨西哥 Instagram 跑鞋测评示例指令，换成你的平台、国家、品类和预算上限即可开始。
+- body: 打开 Setall 对话，自动带上 /influencer-outreach 和墨西哥 Instagram 跑鞋测评示例指令，换成你的平台、国家、品类和预算上限即可开始。
 
 ## pt-BR
 
 - title: Descoberta e contato de criadores
-- tagline: Encontre criadores no Instagram, TikTok e YouTube por país e nicho. A Waka verifica os contatos públicos e organiza uma lista para sua campanha.
+- tagline: Encontre criadores no Instagram, TikTok e YouTube por país e nicho. A Setall verifica os contatos públicos e organiza uma lista para sua campanha.
 - blurb: Filtre criadores por país e nicho.
 - deliverable: Seleção de criadores com dados públicos de contato
 - cover: /solutions/influencer-outreach/cover.png
@@ -150,14 +150,14 @@ Marcas de e-commerce e agências gastam horas copiando números de seguidores em
 
 ### How it works
 #### Do briefing do nicho à planilha de criadores em Excel
-1. **Defina plataforma, país e limites**: Informe à Waka a plataforma (Instagram, TikTok ou YouTube), mercado, nicho, máximo de criadores, teto na AIsa e se deve pular rascunhos de e-mail.
-2. **Aprove o lote cotado no chat**: Revise a estimativa de custo (como US$0.0600 para uma busca de 10 criadores no Instagram) e clique em Approve no OpenWaka antes da coleta.
+1. **Defina plataforma, país e limites**: Informe à Setall a plataforma (Instagram, TikTok ou YouTube), mercado, nicho, máximo de criadores, teto na AIsa e se deve pular rascunhos de e-mail.
+2. **Aprove o lote cotado no chat**: Revise a estimativa de custo (como US$0.0600 para uma busca de 10 criadores no Instagram) e clique em Approve no Setall antes da coleta.
 3. **Filtre aderência e cheque e-mails**: Scripts removem duplicatas, avaliam aderência ao nicho, seguidores, engajamento e visualizações médias, deixando em branco qualquer e-mail sem confirmação.
-4. **Receba a lista**: A Waka dá um resumo curto e o gasto no chat e envia uma planilha: uma aba com os criadores, outra com o resumo, e o que não foi conferido fica marcado.
+4. **Receba a lista**: A Setall dá um resumo curto e o gasto no chat e envia uma planilha: uma aba com os criadores, outra com o resumo, e o que não foi conferido fica marcado.
 
 ### What you get
 #### O que a lista de descoberta de criadores entrega
-Veja uma execução real: 5 criadores no Instagram no México que avaliam tênis de corrida. A Waka enviou uma planilha com a lista por $0.07 em dados da AIsa (orçamento de $0.30), sem rascunhos de contato, como pedido. Perfis e contatos ficam de fora aqui por privacidade.
+Veja uma execução real: 5 criadores no Instagram no México que avaliam tênis de corrida. A Setall enviou uma planilha com a lista por $0.07 em dados da AIsa (orçamento de $0.30), sem rascunhos de contato, como pedido. Perfis e contatos ficam de fora aqui por privacidade.
 
 | Item | Lista de criadores (Instagram México, tênis de corrida) | Entrega |
 | --- | --- | --- |
@@ -171,25 +171,25 @@ Veja uma execução real: 5 criadores no Instagram no México que avaliam tênis
 
 ### FAQ
 - **De onde vêm as métricas e os e-mails dos criadores?**
-  A skill usa as ferramentas AIsa integradas à Waka para descoberta e consulta de e-mail no Instagram, TikTok e YouTube, sem exigir login nas suas contas sociais.
+  A skill usa as ferramentas AIsa integradas à Setall para descoberta e consulta de e-mail no Instagram, TikTok e YouTube, sem exigir login nas suas contas sociais.
 - **Por que os 5 criadores do México ficaram marcados como candidatos não validados?**
-  Nessa coleta enxuta, a Waka não conferiu as datas das postagens recentes nem abriu sites externos para reconfirmar os dois e-mails retornados. Em vez de exagerar a validação, ela sinaliza exatamente o que ainda precisa ser conferido.
+  Nessa coleta enxuta, a Setall não conferiu as datas das postagens recentes nem abriu sites externos para reconfirmar os dois e-mails retornados. Em vez de exagerar a validação, ela sinaliza exatamente o que ainda precisa ser conferido.
 - **O que acontece quando um e-mail aparece na descoberta mas falha na consulta?**
-  A Waka descarta o endereço sem confirmação e deixa a célula em branco, evitando e-mails incertos ou chutados na planilha.
-- **A Waka pode redigir os e-mails de contato depois que eu aprovar a lista?**
-  Sim. Quando você pedir rascunhos e conectar o Gmail em Integrations, a Waka prepara mensagens personalizadas e aguarda sua aprovação antes de enviar qualquer e-mail.
-- **A Waka encontra criadores parecidos com um com quem já trabalhamos?**
-  Sim. Envie de um a três criadores que deram bom resultado e diga a plataforma. A Waka usa esses perfis como referência para achar criadores com público e conteúdo parecidos e os coloca na mesma lista, com seguidores, engajamento e contato público verificado, quando houver.
+  A Setall descarta o endereço sem confirmação e deixa a célula em branco, evitando e-mails incertos ou chutados na planilha.
+- **A Setall pode redigir os e-mails de contato depois que eu aprovar a lista?**
+  Sim. Quando você pedir rascunhos e conectar o Gmail em Integrations, a Setall prepara mensagens personalizadas e aguarda sua aprovação antes de enviar qualquer e-mail.
+- **A Setall encontra criadores parecidos com um com quem já trabalhamos?**
+  Sim. Envie de um a três criadores que deram bom resultado e diga a plataforma. A Setall usa esses perfis como referência para achar criadores com público e conteúdo parecidos e os coloca na mesma lista, com seguidores, engajamento e contato público verificado, quando houver.
 
 ### CTA
-- label: Testar no OpenWaka
+- label: Testar no Setall
 - heading: Monte sua próxima lista de criadores sem achismo
-- body: Abra o chat da Waka com /influencer-outreach e o pedido de avaliadores de tênis no México preenchido, ou troque pela sua plataforma, país, nicho e teto de gasto.
+- body: Abra o chat da Setall com /influencer-outreach e o pedido de avaliadores de tênis no México preenchido, ou troque pela sua plataforma, país, nicho e teto de gasto.
 
 ## de
 
 - title: Influencer-Suche und Ansprache
-- tagline: Nennen Sie Nische und Land. Waka findet Creator auf Instagram, TikTok und YouTube, prüft öffentliche Kontakte und gibt Ihnen eine Liste zur Ansprache.
+- tagline: Nennen Sie Nische und Land. Setall findet Creator auf Instagram, TikTok und YouTube, prüft öffentliche Kontakte und gibt Ihnen eine Liste zur Ansprache.
 - blurb: Finden Sie Creator in Ihrer Nische und Ihrem Land, Kontakte bereits geprüft.
 - deliverable: Eine Shortlist von Creatorn, die Sie ansprechen können
 - cover: /solutions/influencer-outreach/cover.png
@@ -210,14 +210,14 @@ Marketingteams und Agenturen verbringen Stunden damit, Hashtags zu durchsuchen, 
 
 ### How it works
 #### Vom Nischen-Briefing zur Excel-Shortlist mit Creatorn
-1. **Plattform, Land und feste Grenzen festlegen**: Nennen Sie Waka die Plattform (Instagram, TikTok oder YouTube), den Markt, die Nische, die Creator-Obergrenze, die AIsa-Budgetgrenze und ob Ansprache-Entwürfe entfallen sollen.
-2. **Kostenschätzung für den Abfragestapel freigeben**: Prüfen Sie die geschätzten AIsa-Suchkosten (zum Beispiel 0,0600 $ für eine Instagram-Suche mit 10 Ergebnissen) und klicken Sie in OpenWaka auf „Freigeben“, bevor kostenpflichtige Abfragen laufen.
+1. **Plattform, Land und feste Grenzen festlegen**: Nennen Sie Setall die Plattform (Instagram, TikTok oder YouTube), den Markt, die Nische, die Creator-Obergrenze, die AIsa-Budgetgrenze und ob Ansprache-Entwürfe entfallen sollen.
+2. **Kostenschätzung für den Abfragestapel freigeben**: Prüfen Sie die geschätzten AIsa-Suchkosten (zum Beispiel 0,0600 $ für eine Instagram-Suche mit 10 Ergebnissen) und klicken Sie in Setall auf „Freigeben“, bevor kostenpflichtige Abfragen laufen.
 3. **Passung filtern und E-Mails prüfen**: Skripte entfernen Dubletten, vergleichen Nischenrelevanz, Follower, Engagement und durchschnittliche Aufrufe und führen die E-Mail-Suche aus. Unbestätigte E-Mails bleiben leer.
-4. **Liste erhalten**: Waka gibt im Chat eine kurze Zusammenfassung und nennt seine Ausgaben, dann sendet er eine Tabelle: eine Seite mit den Creatorn, eine mit der Zusammenfassung, und alles Ungeprüfte ist klar markiert.
+4. **Liste erhalten**: Setall gibt im Chat eine kurze Zusammenfassung und nennt seine Ausgaben, dann sendet er eine Tabelle: eine Seite mit den Creatorn, eine mit der Zusammenfassung, und alles Ungeprüfte ist klar markiert.
 
 ### What you get
 #### Was die Shortlist aus der Creator-Suche liefert
-Hier ein echter Lauf: 5 Instagram-Creator in Mexiko, die Laufschuhe testen. Waka schickte eine Shortlist als Tabelle für 0,07 $ an AIsa-Daten (Budget 0,30 $), wie gewünscht ohne Ansprache-Entwürfe. Handles und Kontaktdaten der Creator sind hier aus Datenschutzgründen ausgelassen.
+Hier ein echter Lauf: 5 Instagram-Creator in Mexiko, die Laufschuhe testen. Setall schickte eine Shortlist als Tabelle für 0,07 $ an AIsa-Daten (Budget 0,30 $), wie gewünscht ohne Ansprache-Entwürfe. Handles und Kontaktdaten der Creator sind hier aus Datenschutzgründen ausgelassen.
 
 | Abschnitt | Creator-Shortlist (Instagram-Laufschuh-Tester in Mexiko) | Ergebnis |
 | --- | --- | --- |
@@ -230,18 +230,18 @@ Hier ein echter Lauf: 5 Instagram-Creator in Mexiko, die Laufschuhe testen. Waka
 | Aufbau der Arbeitsmappe | mexico_instagram_running_shoe_reviewers_2026-12-07.xlsx: Reiter Shortlist (Priority Tier, Handle, Display Name, Platform, Profile URL, Region, Content Language, Followers, Avg Views, Engagement Rate, 30-Day Activity Evidence, Public Email, Email Verification Level, Fit Reason, Red Flags / Notes) und formelbasierter Reiter Summary | Excel-Arbeitsmappe |
 
 ### FAQ
-- **Woher bezieht Waka Creator-Kennzahlen und E-Mails?**
-  Er nutzt die integrierten AIsa-Tools von Waka für Creator-Suche und E-Mail-Abfrage auf Instagram, TikTok und YouTube. Sie müssen keine persönlichen Social-Logins oder externen Influencer-Plattformen verbinden.
+- **Woher bezieht Setall Creator-Kennzahlen und E-Mails?**
+  Er nutzt die integrierten AIsa-Tools von Setall für Creator-Suche und E-Mail-Abfrage auf Instagram, TikTok und YouTube. Sie müssen keine persönlichen Social-Logins oder externen Influencer-Plattformen verbinden.
 - **Warum hat der Mexiko-Lauf alle 5 Creator als ungeprüfte Kandidaten aus der Suche gekennzeichnet?**
-  Beim kleinen Suchbudget hat Waka weder einzelne Beitragsdaten geprüft noch externe Websites geöffnet, um die zwei gelieferten E-Mails gegenzuprüfen. Statt sie als geprüft zu bezeichnen, nennt Waka die Stufe und die Prüflücken offen, damit Ihr Team weiß, was noch zu prüfen ist.
+  Beim kleinen Suchbudget hat Setall weder einzelne Beitragsdaten geprüft noch externe Websites geöffnet, um die zwei gelieferten E-Mails gegenzuprüfen. Statt sie als geprüft zu bezeichnen, nennt Setall die Stufe und die Prüflücken offen, damit Ihr Team weiß, was noch zu prüfen ist.
 - **Was passiert, wenn ein Suchergebnis eine E-Mail nennt, die die Abfrage nicht bestätigen kann?**
-  Waka verwirft die unbestätigte Adresse und lässt die E-Mail-Zelle leer, statt eine unsichere oder erratene E-Mail in Ihre Ansprache-Tabelle zu schreiben.
-- **Kann Waka Ansprache-E-Mails entwerfen, sobald ich meine Shortlist gewählt habe?**
-  Ja. Wenn Sie Ansprache verlangen (statt Entwürfe auszuschließen) und Gmail unter „Integrationen“ verbinden, entwirft Waka persönliche Pitches und wartet auf Ihre Freigabe, bevor er etwas sendet.
-- **Kann Waka Creator finden, die einem ähneln, mit dem ich schon arbeite?**
-  Ja. Senden Sie ein bis drei Creator, die für Sie gut funktioniert haben, und die gewünschte Plattform. Waka nutzt sie als Ausgangspunkte, um Creator mit vergleichbarer Zielgruppe und ähnlichen Inhalten zu finden, und fügt sie derselben Shortlist hinzu, mit Followern, Engagement und jedem verifizierten öffentlichen Kontakt.
+  Setall verwirft die unbestätigte Adresse und lässt die E-Mail-Zelle leer, statt eine unsichere oder erratene E-Mail in Ihre Ansprache-Tabelle zu schreiben.
+- **Kann Setall Ansprache-E-Mails entwerfen, sobald ich meine Shortlist gewählt habe?**
+  Ja. Wenn Sie Ansprache verlangen (statt Entwürfe auszuschließen) und Gmail unter „Integrationen“ verbinden, entwirft Setall persönliche Pitches und wartet auf Ihre Freigabe, bevor er etwas sendet.
+- **Kann Setall Creator finden, die einem ähneln, mit dem ich schon arbeite?**
+  Ja. Senden Sie ein bis drei Creator, die für Sie gut funktioniert haben, und die gewünschte Plattform. Setall nutzt sie als Ausgangspunkte, um Creator mit vergleichbarer Zielgruppe und ähnlichen Inhalten zu finden, und fügt sie derselben Shortlist hinzu, mit Followern, Engagement und jedem verifizierten öffentlichen Kontakt.
 
 ### CTA
-- label: In OpenWaka ausprobieren
+- label: In Setall ausprobieren
 - heading: Erstellen Sie Ihre nächste Creator-Shortlist ohne Rätselraten
-- body: Öffnen Sie den Waka-Chat mit /influencer-outreach und dem vorausgefüllten Prompt zu Instagram-Laufschuh-Testern in Mexiko, oder setzen Sie stattdessen Ihre eigene Plattform, Ihr Land, Ihre Nische und Ihre Ausgabengrenze ein.
+- body: Öffnen Sie den Setall-Chat mit /influencer-outreach und dem vorausgefüllten Prompt zu Instagram-Laufschuh-Testern in Mexiko, oder setzen Sie stattdessen Ihre eigene Plattform, Ihr Land, Ihre Nische und Ihre Ausgabengrenze ein.

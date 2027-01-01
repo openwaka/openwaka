@@ -12,7 +12,7 @@ const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url")
 test("Teams onboarding: connect, install, see it confirmed and get the first message", async t => {
   const admin = await t.user("Morgan Lee");
   const tenant = randomUUID(), appId = randomUUID(), storeId = randomUUID();
-  const bot = { id: "28:" + appId, name: "Waka" };
+  const bot = { id: "28:" + appId, name: "Setall" };
   const from = { id: "sender", aadObjectId: randomUUID(), name: "Morgan Lee" };
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const posts = [];
@@ -84,8 +84,8 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
       await send("message", { text, locale: "en-US" });
       await waitFor(() => posts.length === index + 2, { timeout: 30_000, message: "the answer to " + text });
     }
-    t.assert.match(posts[0].text, /^Hi, I’m Waka, your AI coworker\./);
-    t.assert.match(posts[1].text, /^Hi, I’m Waka\. Your Microsoft organization isn’t connected to Waka yet\./);
+    t.assert.match(posts[0].text, /^Hi, I’m Setall, your AI coworker\./);
+    t.assert.match(posts[1].text, /^Hi, I’m Setall\. Your Microsoft organization isn’t connected to Setall yet\./);
     t.assert.equal(posts[2].text, posts[0].text);
     t.assert.ok(posts.every(post => post.text.includes(origin + "/setup?app=teams")));
 
@@ -95,7 +95,7 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     await t.createTeamInBrowser(page, "Northwind");
     const [team] = await t.query('SELECT o.id FROM organization o JOIN member m ON m."organizationId" = o.id WHERE m."userId" = $1', [admin.userId]);
 
-    const step = stepIn(page, "Add Waka to Microsoft Teams");
+    const step = stepIn(page, "Add Setall to Microsoft Teams");
     const connect = step.getByRole("button", { name: "Connect Microsoft Teams" });
     await connect.waitFor({ timeout: 60_000 });
     await t.screenshot(page, "connect", { caption: "First, a Microsoft administrator connects the organization." });
@@ -119,9 +119,9 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
 
     const download = step.getByRole("link", { name: "Download package (ZIP)" });
     await download.waitFor({ timeout: 30_000 });
-    await step.getByText("Nobody has installed Waka yet, as far as it can tell.").waitFor();
+    await step.getByText("Nobody has installed Setall yet, as far as it can tell.").waitFor();
     await step.getByText("Done", { exact: true }).waitFor();
-    await step.getByRole("link", { name: "Open Waka in Teams" }).waitFor();
+    await step.getByRole("link", { name: "Open Setall in Teams" }).waitFor();
     const zip = await page.request.get(new URL(await download.getAttribute("href"), web.url).href, { timeout: 90_000 });
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
     await t.screenshot(page, "install", { caption: "Connecting the organization does the step. Three steps follow: the package, the upload, and installing it for everyone." });
@@ -132,7 +132,7 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     await step.getByRole("button", { name: "Copy steps" }).click();
     await page.getByText("Steps copied").waitFor();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    t.assert.match(copied, /^Please add Waka[\s\S]*\n1\. Save the ZIP[\s\S]*\n2\. Upload it[\s\S]*Upload new app[\s\S]*\n3\. Install it for everyone \(Optional\)[\s\S]*Edit installs/);
+    t.assert.match(copied, /^Please add Setall[\s\S]*\n1\. Save the ZIP[\s\S]*\n2\. Upload it[\s\S]*Upload new app[\s\S]*\n3\. Install it for everyone \(Optional\)[\s\S]*Edit installs/);
     t.assert.doesNotMatch(copied, /\*\*/);
 
     // An administrator pushes the app to an employee, then the admin adds it personally. The page updates by itself.
@@ -147,10 +147,10 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     await new Promise(resolve => setTimeout(resolve, 1_000));
     t.assert.equal(posts.length, sent + 1, "one welcome for repeated events");
     t.assert.equal(sent, 3);
-    t.assert.match(posts[sent].text, /^Hi, I’m Waka, your AI coworker\.[\s\S]*1\. [\s\S]*2\. [\s\S]*3\. /);
-    const open = step.getByRole("link", { name: "Open Waka in Teams" });
+    t.assert.match(posts[sent].text, /^Hi, I’m Setall, your AI coworker\.[\s\S]*1\. [\s\S]*2\. [\s\S]*3\. /);
+    const open = step.getByRole("link", { name: "Open Setall in Teams" });
     t.assert.equal(await open.getAttribute("href"), "https://teams.microsoft.com/l/chat/0/0?users=" + encodeURIComponent(bot.id));
-    await t.screenshot(page, "installed", { caption: "Teams reported the installation, and the step opens the chat with Waka." });
+    await t.screenshot(page, "installed", { caption: "Teams reported the installation, and the step opens the chat with Setall." });
     await step.getByText("How to install it for everyone").click();
     await step.getByText(/Edit installs/).waitFor();
     await t.screenshot(page, "installed-everyone", { caption: "One person having the app does not mean everyone does, so the admin can open how to install it for all." });
@@ -158,7 +158,7 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
 
     // The same page before installation, in the other languages on a phone.
     await t.query("DELETE FROM chat_state_cache WHERE key_prefix = $1", ["openwaka:teams-notice:" + team.id]);
-    for (const [locale, name] of [["zh", "把 Waka 加到 Microsoft Teams"], ["pt-BR", "Adicione a Waka ao Microsoft Teams"], ["de", "Waka zu Microsoft Teams hinzufügen"]]) {
+    for (const [locale, name] of [["zh", "把 Setall 加到 Microsoft Teams"], ["pt-BR", "Adicione a Setall ao Microsoft Teams"], ["de", "Setall zu Microsoft Teams hinzufügen"]]) {
       const mobile = await signedIn(web.url, locale, 390);
       await mobile.goto(web.url + "/setup?app=teams");
       await stepIn(mobile, name).getByRole("link", { name: /ZIP/ }).waitFor({ timeout: 60_000 });
@@ -171,7 +171,7 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     store = await t.stack.startWeb("teams-onboarding", { ...settings, TEAMS_STORE_APP_ID: storeId });
     const listed = await signedIn(store.url, "en", 1280);
     await listed.goto(store.url + "/setup?app=teams");
-    const get = stepIn(listed, "Add Waka to Microsoft Teams").getByRole("link", { name: "Get Waka in Teams" });
+    const get = stepIn(listed, "Add Setall to Microsoft Teams").getByRole("link", { name: "Get Setall in Teams" });
     await get.waitFor({ timeout: 90_000 });
     t.assert.equal(await get.getAttribute("href"), "https://teams.microsoft.com/l/app/" + storeId);
     t.assert.equal(await listed.getByRole("link", { name: /ZIP/ }).count(), 0);

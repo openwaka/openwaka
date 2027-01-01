@@ -1,4 +1,4 @@
-import { batch, cleanup, signal, Text, View, WebView, type ViewRef, type WebViewRef } from "nsh";
+import { batch, cleanup, signal, Text, View, WebView, type JSX, type ViewRef, type WebViewRef } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -119,8 +119,8 @@ export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void
   );
 }
 
-/** What stands over a doc or a picture that has the page to itself: the way back, its name with one line about it, and what to do with it. */
-export const ReaderHead = (props: { ref?: (back: ViewRef) => void; back: Back; title: string; note?: string; action?: string; busy?: boolean; onAction: () => void }) => (
+/** What stands over a doc or a picture that has the page to itself: the way back, its name with one line about it, and what to do with it. On a computer, `news` takes the place of that line. */
+export const ReaderHead = (props: { ref?: (back: ViewRef) => void; back: Back; title: string; note?: string; news?: JSX.Element; action?: string; busy?: boolean; onAction: () => void }) => (
   <If
     when={dense()}
     else={
@@ -138,7 +138,7 @@ export const ReaderHead = (props: { ref?: (back: ViewRef) => void; back: Back; t
     <View class="border-b border-border pb-4" style={{ paddingTop: topSpace() }}>
       <View class="w-full max-w-[1016px] self-center px-5">
         <BackLink ref={props.ref} back={props.back} />
-        <View class="pt-2"><PageHeader title={props.title} note={props.note}><If when={props.action}>{(action) => <Chip label={action()} busy={props.busy} onPress={props.onAction} />}</If></PageHeader></View>
+        <View class="pt-2"><PageHeader title={props.title} note={props.note} news={props.news}><If when={props.action}>{(action) => <Chip label={action()} busy={props.busy} onPress={props.onAction} />}</If></PageHeader></View>
       </View>
     </View>
   </If>

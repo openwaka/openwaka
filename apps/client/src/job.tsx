@@ -12,6 +12,7 @@ import { keepDraft, type Drafts } from "./drafts";
 import { FilesPanel, readReply, type Attachment } from "./files";
 import { jobChoices, type JobActions } from "./job-menu";
 import { isPrivate, placeText, runText, scheduleText, seenText, taskText, type Jobs, type OpenJob, type Unsent } from "./jobs";
+import { Mark } from "./mark";
 import { createNextStep } from "./next-step";
 import { note } from "./notes";
 import { OfferedChoices, type Choice } from "./page-parts";
@@ -20,10 +21,10 @@ import type { Requests } from "./requests";
 import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { SetupNote, type Setup } from "./setup";
-import { barItem, Card, Cta, dense, DialogScroll, Icon, IconButton, Mark, Option, OptionGroup, Options, optionsHeight, Panel, TextButton, Trouble, wide } from "./ui";
+import { barItem, Card, Cta, dense, DialogScroll, Icon, IconButton, Option, OptionGroup, Options, optionsHeight, Panel, TextButton, Trouble, wide } from "./ui";
 import { wrote } from "./written";
 
-/** The member's own conversation with Waka. `tools` are the logos of what it can work in, and `greets` lets Waka speak first. */
+/** The member's own conversation with Setall. `tools` are the logos of what it can work in, and `greets` lets Setall speak first. */
 export function AskPage(props: { room: Room; greets: boolean; tools: string[]; setup: Setup; onBack?: () => void; onTools: () => void; onInvite: () => void; onOpenTask?: (taskId: string) => void; onSkills: () => void; onNew: () => void }) {
   const { room } = props;
   const next = createNextStep(room);
@@ -35,7 +36,7 @@ export function AskPage(props: { room: Room; greets: boolean; tools: string[]; s
       <If
         when={dense()}
         else={
-          <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
+          <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Setall" about={t("job.only_you")}>
             <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${barItem()}`}>
               {/* What waits for the member needs the room for its words. */}
               <If when={room.mood() !== "needs"}><Logos of={props.tools.slice(0, 3)} size={20} /></If>
@@ -75,8 +76,8 @@ function LastRun(props: { run: JobResult; channel: JobTask["channel"]; busy: boo
 }
 
 /**
- * One job: what Waka did for it, when it runs, and what the member and Waka said about it. Its results can go to Slack once the team
- * has it, and `canPost` allows channels. `chatIn` is where the member's chat with Waka in another app opens.
+ * One job: what Setall did for it, when it runs, and what the member and Setall said about it. Its results can go to Slack once the team
+ * has it, and `canPost` allows channels. `chatIn` is where the member's chat with Setall in another app opens.
  */
 export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; requests: Requests; kept: Kept; drafts: Drafts; inSlack: boolean; canPost: boolean; chatIn: (channel: JobTask["channel"]) => string | null | undefined; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onOpenTask?: (taskId: string) => void; onSkills: () => void; onNew: () => void; onGone: () => void }) {
   const { job, jobs, requests } = props;
@@ -139,7 +140,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
   /** The channel that has the results now. Without a name it can also be one that the server cannot name, so nothing is marked then. */
   const here = () => { const now = task(); return now?.channel === "slack" ? now.room ?? undefined : undefined; };
   const mine = () => live() !== null && !live()!.from;
-  /** What the member and Waka said about a teammate's job. The server deletes that alone, and the job itself only once nothing of it is left. */
+  /** What the member and Setall said about a teammate's job. The server deletes that alone, and the job itself only once nothing of it is left. */
   const talk = () => !mine() && chat.items().length > 0;
   const seen = () => seenText(live());
   const place = () => task() ? placeText(task()!) : "";

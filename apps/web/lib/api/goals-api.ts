@@ -289,18 +289,59 @@ export async function goalsWithQuestion(actor: OrgActor) {
 }
 
 /** The same goals for Activity, with the place each one runs in. */
-export async function listGoalQuestions(actor: OrgActor) {
+export async function listGoalQuestions(actor: OrgActor, options?: { unified?: boolean }) {
   const rows = await goalsWithQuestion(actor);
   if (!rows.length) return [];
-  const [slack, chats] = await Promise.all([slackOf(actor.organizationId), db.query.chat.findMany({
-    where: { organizationId: actor.organizationId, id: { in: rows.flatMap((row) => row.chatId ?? []) } }, columns: { id: true, channelId: true },
-  })]);
+  const unified = options?.unified === true;
+  const [slack, chats, creator] = await Promise.all([
+    slackOf(actor.organizationId),
+    db.query.chat.findMany({
+      where: { organizationId: actor.organizationId, id: { in: rows.flatMap((row) => row.chatId ?? []) } },
+      columns: { id: true, channelId: true },
+    }),
+    unified ? creatorOf(actor) : Promise.resolve(null),
+  ]);
+  const chatById = new Map(chats.map((chat) => [chat.id, chat]));
   const channels = new Map(chats.filter(chat => !parseWebThreadId(chat.channelId)).map(chat => [chat.id, slackThreadTarget(chat.channelId).channelId]));
-  const names = await channelNames(slack, channels.values());
-  return rows.map((row) => {
-    const channelId = channels.get(row.chatId!);
-    return { goal: row, direct: !channelId || channelId.startsWith("D"), room: channelId ? names.get(channelId) ?? null : null };
-  });
+  if (!unified) {
+    const names = await channelNames(slack, channels.values());
+    return rows.map((row) => {
+      const channelId = channels.get(row.chatId!);
+      return {
+        goal: row,
+        direct: !channelId || channelId.startsWith("D"),
+        room: channelId ? names.get(channelId) ?? null : null,
+        origin: undefined as "web" | "slack" | "teams" | undefined,
+        slackUrl: null as string | null,
+      };
+    });
+  }
+
+  // Verify Slack channel access with the same permission check used on Goals pages so private channels or
+  // permalinks are never exposed to anyone who cannot currently open the channel.
+  const nonDmChannels = [...channels.values()].filter((id) => !id.startsWith("D"));
+  const accessible = creator && nonDmChannels.length ? await openChannelDetails(creator, nonDmChannels) : new Map<string, string | null>();
+  return Promise.all(
+    rows.map(async (row) => {
+      const chat = row.chatId ? chatById.get(row.chatId) : undefined;
+      const channelId = row.chatId ? channels.get(row.chatId) : undefined;
+      if (channelId && chat) {
+        const isDm = channelId.startsWith("D");
+        const canOpen = isDm || accessible.has(channelId);
+        const room = isDm ? null : (accessible.get(channelId) ?? null);
+        const slackUrl = canOpen ? await threadUrl(slack, slackThreadTarget(chat.channelId)) : null;
+        return { goal: row, direct: isDm, room, origin: "slack" as const, slackUrl };
+      }
+      const isTeams = Boolean(row.board?.postTo && readTeamsDestination(row.board.postTo));
+      return {
+        goal: row,
+        direct: true,
+        room: null,
+        origin: (isTeams ? "teams" : "web") as "web" | "teams",
+        slackUrl: null as string | null,
+      };
+    }),
+  );
 }
 
 /** What wakes the goal before its next check. Match values are provider IDs, so only their field names are used. */

@@ -41,7 +41,7 @@ export type SubscriptionAction = {
 export const RECONNECT_PAUSE = -1;
 const pauseFailed = "Could not pause the app subscription.";
 export type EventDelivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
-  | { channelId: string; connectionId: string }
+  | { channelId: string; connectionId: string; external?: boolean }
   | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string }
   | { platform: "teams"; channelId: string; memberId: string; chatType: ChatType } };
 type Instruction = EventDelivery & { goal?: { id: string; followUp?: boolean; match: NonNullable<Handler["match"]> } } & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
@@ -120,6 +120,28 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId && byId.get(item.sourceId)?.kind !== "app" ? output : null },
   }));
   return { sources, items };
+}
+
+/** Channel policy controls the destination. A connected source must also allow that audience. */
+export async function eventSourceAllowsExternal(organizationId: string, sourceId: string, tx: Database = db) {
+  const item = await tx.query.eventSource.findFirst({
+    where: { organizationId, id: sourceId, ownerMemberId: { isNull: true } },
+    columns: { kind: true, connectionId: true, appTriggerId: true },
+  });
+  if (!item) return false;
+  if (item.kind === "webhook") return true;
+  if (item.kind !== "app") return false;
+  if (!item.connectionId) return isBuiltInSource(item);
+  const account = await tx.query.connection.findFirst({
+    where: { organizationId, id: item.connectionId, ownerMemberId: { isNull: true }, allowExternalChannels: true },
+  });
+  return !!account && connectionAccountStatus(account, new Date()) === "active";
+}
+
+async function checkEventSource(tx: Database, organizationId: string, sourceId: string, { destination }: EventDelivery) {
+  if (destination && "external" in destination && destination.external && !await eventSourceAllowsExternal(organizationId, sourceId, tx)) {
+    throw new EventHandlerConfigError("Choose an internal Slack channel or a private chat for this source.");
+  }
 }
 
 async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { deliveryChannel: channel, destination }: EventDelivery) {
@@ -249,6 +271,7 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
       }).returning({ id: source.id, kind: source.kind });
       parent = { ...created, personal: input.kind !== "webhook" };
     }
+    await checkEventSource(tx, actor.organizationId, parent.id, instruction);
     if (goal?.followUp && (!("appTriggerId" in parent) || parent.appTriggerId !== "gmail.on_message_received" ||
         Object.keys(goal.match).length !== 1 || goal.match.threadId?.length !== 1)) {
       throw new EventHandlerConfigError("A follow-up requires a Gmail thread.");
@@ -333,6 +356,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     if ("deliveryChannel" in change && change.deliveryChannel === "chat" && !current.isCreator) {
       throw new EventHandlerConfigError("Only the creator can select a chat.");
     }
+    if ("deliveryChannel" in change) await checkEventSource(tx, actor.organizationId, current.sourceId, change);
     const patch = "status" in change ? change : {
       instruction: change.instruction, scriptSource: change.scriptSource, deliveryChannel: change.deliveryChannel,
       targetChatId: await checkDelivery(tx, actor, change),

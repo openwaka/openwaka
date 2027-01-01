@@ -15,6 +15,13 @@ const SIGN_IN = "sign-in";
 /** The session the person has left, until the server has ended it. It would go on sending its news to this phone. */
 const LEFT = "left";
 
+/**
+ * Keeps a value on this device, or with null keeps it no longer. A full disk takes nothing, and the person goes on without: the app has
+ * the value until it closes. The log names what is missing and never its value, which can be the session.
+ */
+export const keep = (name: string, value: string | null) =>
+  (value === null ? Storage.removeItem(name) : Storage.setItem(name, value)).catch((error: { code?: string }) => console.error(`"${name}" is not on the disk: ${error.code}`));
+
 let server = DEFAULT_SERVER;
 /** The first screen has its opening still to play. */
 let fresh = false;
@@ -23,7 +30,7 @@ let pending: { state: string; verifier: string; method?: SignInMethod; newTeam?:
 
 /** undefined while the stored session loads, null when signed out. */
 export const token = signal<string | null | undefined>(undefined);
-/** The session here has ended, whoever ended it, and with it what Waka tells the person. */
+/** The session here has ended, whoever ended it, and with it what Setall tells the person. */
 export const signedOut = signal(false);
 export const signInError = signal(false);
 /** Grows when the browser sends the person back to choose another way to sign in. */
@@ -48,7 +55,7 @@ export function takeOpening() {
 
 export async function restoreSession() {
   fresh = !await Storage.getItem(OPENED);
-  if (fresh) await Storage.setItem(OPENED, "1");
+  if (fresh) await keep(OPENED, "1");
   server = (await Storage.getItem("server")) ?? DEFAULT_SERVER;
   pending = JSON.parse(await Storage.getItem(SIGN_IN) ?? "null");
   token.set(await Storage.getItem("token"));
@@ -61,7 +68,7 @@ export async function restoreSession() {
 async function endLeft() {
   const as = await Storage.getItem(LEFT);
   const response = as && await api("/api/auth/sign-out", { method: "POST", body: {}, as }).catch(() => null);
-  if (response && response.status < 500) await Storage.removeItem(LEFT);
+  if (response && response.status < 500) await keep(LEFT, null);
 }
 
 /**
@@ -77,10 +84,13 @@ export const language = () => {
 export const loadUrl = (path: string) => platform.os === "android" ? serverUrl(path).replace("http://localhost:", "http://127.0.0.1:") : serverUrl(path);
 
 const DEVICES: Partial<Record<typeof platform.os, string>> = { ios: "iPhone", macos: "Mac", windows: "Windows", android: "Android" };
-/** Names this device in the person's list of signed-in devices. The server reads it at sign-in (apps/web/lib/device-name.ts). */
+/**
+ * Names this device in the person's list of signed-in devices. The server reads it at sign-in (apps/web/lib/device-name.ts), and
+ * one from before the app was called Setall knows only the former name.
+ */
 const userAgent = () => `Waka (${platform.idiom === "pad" ? "iPad" : DEVICES[platform.os] ?? platform.os})`;
 
-/** Calls the Waka API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
+/** Calls the Setall API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
 export async function api(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal; as?: string } = {}) {
   const sent = init.as ?? token();
   const bytes = init.body instanceof Blob ? init.body : null;
@@ -105,7 +115,7 @@ export async function api(path: string, init: { method?: string; body?: unknown;
   return response;
 }
 
-/** Reads JSON from the Waka API, and throws unless it answers 200. */
+/** Reads JSON from the Setall API, and throws unless it answers 200. */
 export async function get<T>(path: string): Promise<T> {
   const response = await api(path);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -130,7 +140,7 @@ export const myTeam = computed(() => me()?.organizations.find((organization) => 
 export const isAdmin = () => myTeam()?.role === "admin";
 
 /**
- * Scheduled tasks run in the member's own time zone, and Waka's own notices are in their language. Where the account has none
+ * Scheduled tasks run in the member's own time zone, and Setall's own notices are in their language. Where the account has none
  * yet, it gets the phone's, as it gets the browser's on the first visit of the web console.
  */
 export async function saveDefaults() {
@@ -215,7 +225,7 @@ export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/meth
  */
 export async function startSignIn(method?: SignInMethod, newTeam = false) {
   pending = { state: secret(), verifier: secret(), method, newTeam };
-  await Storage.setItem(SIGN_IN, JSON.stringify(pending));
+  await keep(SIGN_IN, JSON.stringify(pending));
   await openSignIn();
 }
 
@@ -254,8 +264,8 @@ export async function finishSignIn(code: string) {
   if (token()) return;
   if (!issued) return signInError.set(true);
   pending = null;
-  await Storage.removeItem(SIGN_IN);
-  await Storage.setItem("token", issued);
+  await keep(SIGN_IN, null);
+  await keep("token", issued);
   batch(() => { token.set(issued); signedOut.set(false); });
 }
 
@@ -265,11 +275,11 @@ export const WRITTEN = "written";
 /** `gone` says that the account has ended, too. The next person on this device must not find what this one wrote. */
 export async function forgetSession(gone = false) {
   batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
-  await Storage.removeItem("token");
-  await Storage.removeItem(WRITTEN);
+  await keep("token", null);
+  await keep(WRITTEN, null);
 }
 
-/** A path on the Waka server, or another site's address unchanged. */
+/** A path on the Setall server, or another site's address unchanged. */
 export const serverUrl = (path: string) => new URL(path, server).toString();
 
 /** A page of the web console in the team of this session, because the browser may have another one open. */
@@ -289,7 +299,7 @@ export function openLink(link: string) {
 }
 
 export async function signOut() {
-  await Storage.setItem(LEFT, token()!);
+  await keep(LEFT, token()!);
   await forgetSession();
   await endLeft();
 }

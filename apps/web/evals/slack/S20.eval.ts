@@ -34,7 +34,7 @@ export default defineEval<typeof config>({
         }
 
         if (i === 0) {
-          await f.message("Waka, summarize this thread.", { actor: "bob", thread: root, follow: true });
+          await f.message("Setall, summarize this thread.", { actor: "bob", thread: root, follow: true });
           f.check(f.models.length === start && session.pendingInteractions.length === 1 &&
             JSON.stringify(card.blocks) === original && !(await f.reminders()).length, "Bob's follow leaves Alice's request pending");
         }

@@ -34,12 +34,12 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     const other = await visitorPage(t, member, { viewport: { width: 390, height: 844 } });
     await other.addInitScript(() => localStorage.setItem("__ph_opt_in_out_phc_e2e", "0"));
     const open = async () => {
-      await button(page, "Add custom").click({ timeout: 60_000 });
+      await button(page, "Add plugin").click({ timeout: 60_000 });
       await menu(page).click({ timeout: 15_000 });
     };
     const dialog = page.getByRole("dialog");
     await page.goto(web.url + "/connector");
-    await page.getByRole("heading", { name: "Integrations" }).first().waitFor({ timeout: 60_000 });
+    await page.getByRole("heading", { name: "Plugins", exact: true }).first().waitFor({ timeout: 60_000 });
     await open();
     await t.screenshot(page, "add-plugin", { caption: "Administrators can start from a public GitHub URL or a local ZIP." });
     await upload(dialog, { "SKILL.md": catalog("stock")["skills/stock/SKILL.md"] });
@@ -77,7 +77,23 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.equal(reads()[0].properties.rank_band, "first");
     t.assert.doesNotMatch(JSON.stringify(reads()), /stock|inventory|media\.example|SKILL\.md/i);
     await button(dialog, "Install").click();
+    const setup = page.getByRole("dialog", { name: "Installation complete" });
+    await button(setup, "Sign in now").waitFor();
+    const choices = () => t.posthog.events.filter(e => e.event === "waka_plugin_setup_choice" && e.properties.org_id === team.id);
+    t.assert.equal(choices().length, 0);
+    await setup.getByText("catalog.example.test", { exact: true }).waitFor();
+    await t.screenshot(page, "after-install", { caption: "Only the newly installed plugin is shown. No account is connected yet." });
+    await button(setup, "Sign in now").click();
+    const login = page.getByRole("dialog", { name: "inventory", exact: true });
+    await login.getByRole("combobox").waitFor();
+    t.assert.equal(await page.locator('[data-slot="dialog-content"]').filter({ visible: true }).count(), 1);
+    await t.screenshot(page, "setup-login", { caption: "Review the team and the service before deciding whether to continue." });
+    await button(login, "Cancel").click();
+    await button(setup, "Not now").click();
     await dialog.waitFor({ state: "hidden" });
+    await t.waitFor(() => choices().length === 1, { message: "one decision per setup" });
+    t.assert.equal(choices()[0].properties.action, "login");
+    t.assert.doesNotMatch(JSON.stringify(choices()), /inventory|catalog\.example/i);
     const [{ id }] = await list();
     const services = () => t.query(`SELECT id, "pluginServerName", enabled, "allowExternalChannels", "ownerMemberId",
       "oauthCiphertext" IS NULL AND "headersCiphertext" IS NULL AS empty FROM mcp_server
@@ -86,7 +102,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.deepEqual(await services(), [{ id: service.id, pluginServerName: "inventory", enabled: false, allowExternalChannels: false,
       ownerMemberId: null, empty: true }]);
     await page.getByRole("link", { name: /inventory.*1 skill/i }).first().waitFor();
-    await t.screenshot(page, "catalog", { caption: "Installed plugins appear in Integrations without refreshing." });
+    await t.screenshot(page, "catalog", { caption: "Installed plugins appear under Added without refreshing." });
     await page.getByRole("link", { name: /inventory.*1 skill/i }).first().click();
     await button(page, "Uninstall").waitFor();
     await page.getByText("ZIP", { exact: true }).waitFor();
@@ -201,7 +217,13 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await t.waitFor(() => reads().length === 2, { message: "one click for each preview" });
     await page.setViewportSize(screen);
     await button(dialog, "Install selected").click();
+    await button(setup, "Sign in now").waitFor();
+    await setup.getByText("Shipping desk", { exact: true }).first().waitFor();
+    t.assert.equal(await setup.getByRole("listitem").count(), 1, "exclude earlier and unchecked packages");
+    await button(setup, "Not now").click();
     await dialog.waitFor({ state: "hidden" });
+    await t.waitFor(() => choices().some(e => e.properties.action === "later"), { message: "setup deferred" });
+    t.assert.equal(choices().length, 2);
     t.assert.deepEqual((await list()).map(p => [p.name, p.commit]), [["inventory", undefined], ["shipping", commit]]);
     const shipping = (await list()).find(p => p.name === "shipping");
     const shippingUrl = web.url + "/connector?plugin=" + shipping.id;
@@ -377,13 +399,15 @@ test("plugins: a reserved team service name identifies its plugin and an older i
     const page = await t.page(admin);
     const dialog = page.getByRole("dialog");
     const add = async label => {
-      await button(page, "Add custom").click({ timeout: 60_000 });
+      await button(page, "Add plugin").click({ timeout: 60_000 });
       await page.getByRole("menuitem", { name: label, exact: true }).click();
     };
     await page.goto(web.url + "/connector");
     await add("Install from GitHub or ZIP");
     await upload(dialog, catalog("shop"));
     await button(dialog, "Install").click();
+    await button(dialog, "Sign in now").waitFor();
+    await button(dialog, "Not now").click();
     await dialog.waitFor({ state: "hidden" });
     await add("MCP server");
     await dialog.locator("#mcp-name").fill("inventory");
@@ -406,3 +430,88 @@ test("plugins: a reserved team service name identifies its plugin and an older i
     await web.stop();
   }
 });
+
+test("plugins: review uninstall, keep independent connections and open related work after the list refreshes", async t => {
+  const admin = await t.user("Shop Admin"), team = await t.team(admin, "Corner Coffee");
+  const colleague = await t.member(admin, team, "Shop Member");
+  const web = await t.stack.startWeb("plugin-removal", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    const page = await t.page(admin);
+    const dialog = page.getByRole("dialog");
+    const path = web.url + "/api/orgs/" + team.id + "/plugins";
+    const form = new FormData();
+    form.set("zip", new Blob([zipFiles(Object.entries(catalog("warehouse")).map(([path, data]) => ({ path, data })))]), "warehouse.zip");
+    const send = suffix => fetch(path + suffix, { method: "POST", body: form, headers: { cookie: admin.cookie } });
+    const { plugins: [preview] } = await (await send("/preview")).json();
+    form.set("directory", preview.directory ?? "");
+    form.set("fingerprint", preview.fingerprint);
+    const { plugin } = await (await send("")).json();
+    await t.query(`INSERT INTO mcp_server (id,"organizationId",name,url,"updatedAt")
+      VALUES (gen_random_uuid()::text,$1,'Standalone catalog','https://catalog.example.test/mcp',now())`, [team.id]);
+    await t.query(`INSERT INTO reminder (id,"organizationId","createdByUserId",title,instruction,kind,"minuteOfDay",weekdays,"timeZone",visibility,"updatedAt")
+      VALUES (gen_random_uuid()::text,$1,$2,'Weekly count','Use /warehouse--stock','weekly',540,ARRAY[1],'UTC','org',now()),
+        (gen_random_uuid()::text,$1,$2,'Private count','Use /stock','weekly',540,ARRAY[1],'UTC','personal',now())`, [team.id, colleague.userId]);
+    const [{ id: chat }] = await t.query(`INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId")
+      SELECT gen_random_uuid()::text,$1,'web','web:' || id || ':goal-' || gen_random_uuid()::text,'p2p',id FROM member
+      WHERE "organizationId"=$1 AND "userId"=$2 RETURNING id`, [team.id, admin.userId]);
+    await t.query(`INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,visibility,kind,"localStart","contextMode","timeZone","updatedAt")
+      VALUES (gen_random_uuid()::text,$1,$2,$3,'Reorder supplies','Use /stock to check supplies',1000000,'{"plan":[],"log":[]}','personal','once',now(),'conversation','UTC',now())`,
+    [team.id, admin.userId, chat]);
+    await page.goto(web.url + "/connector?plugin=" + plugin.id);
+    const open = () => button(page, "Uninstall").click({ timeout: 60_000 });
+    const confirm = button(dialog, "Uninstall");
+    const services = () => t.query('SELECT name FROM mcp_server WHERE "organizationId"=$1 ORDER BY name', [team.id]);
+    await open();
+    await dialog.getByText("Weekly count", { exact: true }).waitFor();
+    await dialog.getByText("Reorder supplies", { exact: true }).waitFor();
+    await dialog.getByText("inventory · catalog.example.test").waitFor();
+    t.assert.doesNotMatch(await dialog.innerText(), /Private count|Standalone catalog/);
+    await t.screenshot(page, "review-removal", { fullPage: false, caption: "Review the installed connection and the team task and personal goal that mention this skill. Another member’s personal task stays private." });
+    await button(dialog, "Cancel").click();
+    await dialog.waitFor({ state: "hidden" });
+    t.assert.equal((await services()).length, 2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route(path + "/" + plugin.id + "/removal", async route => {
+      const result = await route.fetch();
+      await route.fulfill({ json: { ...await result.json(), tasks: [], incomplete: true } });
+    }, { times: 1 });
+    await open();
+    await dialog.getByText(/Some tasks or goals could not be checked/).waitFor();
+    t.assert.equal(await dialog.getByText(/No matching/).count(), 0);
+    await t.screenshot(page, "incomplete-check", { fullPage: false, caption: "A partial lookup warns the admin instead of claiming that nothing matched." });
+    await page.route(path, route => route.fulfill({ status: 409, json: { error: "conflict" } }), { times: 1 });
+    await confirm.click();
+    const failed = page.getByText("Check the installed plugins and try again.");
+    await failed.waitFor();
+    t.assert.equal((await services()).length, 2);
+    await dialog.waitFor({ state: "hidden" });
+    await open();
+    await failed.waitFor({ state: "hidden", timeout: 2_000 });
+    await dialog.getByText("Weekly count", { exact: true }).waitFor();
+    t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    t.assert.ok(await confirm.evaluate(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), "the confirmation stays visible even when the list scrolls");
+    await t.screenshot(page, "review-phone", { fullPage: false, caption: "On a phone, the review keeps both links accessible before confirmation." });
+    await confirm.click();
+    await page.waitForURL(web.url + "/connector");
+    const review = button(page, "Review possible effects");
+    await review.waitFor();
+    t.assert.deepEqual(await services(), [{ name: "Standalone catalog" }]);
+    await t.waitFor(async () => !(await page.locator('a[href*="plugin=' + plugin.id + '"]').count()), { message: "catalog refreshed" });
+    await t.screenshot(page, "removed", { fullPage: false, caption: "After uninstall, the separate connection stays and the review remains available." });
+    await review.click();
+    await t.screenshot(page, "related-work", { fullPage: false, caption: "Reopen the list after the plugin disappears. The task and goal still run." });
+    for (const title of ["Weekly count", "Reorder supplies"]) {
+      const tab = page.context().waitForEvent("page");
+      await page.getByRole("link", { name: "Open " + title, exact: true }).click();
+      const detail = await tab;
+      await detail.getByText(title, { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await detail.close();
+    }
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await web.stop();
+  }
+}, { timeout: 180_000 });

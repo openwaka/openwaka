@@ -12,10 +12,10 @@ export async function sendEarlyAccessEmail(application: { email: string; company
   if (!expiresAt) throw new Error("Approval date is missing");
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }).format(expiresAt);
   const subject = {
-    en: `${application.company}: your Waka application is approved`,
-    zh: `${application.company}：你的 Waka 申请已通过`,
-    "pt-BR": `${application.company}: sua solicitação da Waka foi aprovada`,
-    de: `${application.company}: Ihre Zusage für Waka Early Access`,
+    en: `${application.company}: your Setall application is approved`,
+    zh: `${application.company}：你的 Setall 申请已通过`,
+    "pt-BR": `${application.company}: sua solicitação da Setall foi aprovada`,
+    de: `${application.company}: Ihre Zusage für Setall Early Access`,
   }[locale];
   const instruction = {
     en: `Your application is approved. Activate your account by signing in with ${application.email}. When your first eligible team is created, it receives $200 in shared credits. This approval and link expire on ${date} UTC. Create your team before then; credits already granted do not expire. The link does not sign you in, and only your verified email can use the approval.`,

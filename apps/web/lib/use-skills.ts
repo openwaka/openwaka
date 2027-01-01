@@ -67,6 +67,11 @@ export function skillHref(name: string, file?: string, managed = false): string 
   return query.size ? `${base}?${query}` : base;
 }
 
+/** In the preview, the team overview and its original SKILL.md have separate destinations. */
+export function teamSkillFileHref(name: string, file: string) {
+  return file === SKILL_FILE ? skillHref(name) + "?file=" + SKILL_FILE : skillHref(name, file);
+}
+
 /** The skill a pathname shows (`/skills/<name>`), or null on the Skills home and on other pages. */
 export function skillNameFromPath(pathname: string): string | null {
   const match = /^\/skills\/([^/]+)\/?$/.exec(pathname);

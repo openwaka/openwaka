@@ -95,7 +95,7 @@ test("link destinations: a chat sign-in link offers the right account, or says t
 
   const member = await t.page(omar, { viewport: DESKTOP });
   await member.goto(await connectPath(t, team, omar, connections.Invoices));
-  await member.getByText("An admin can connect or reconnect Gmail in Waka.").waitFor();
+  await member.getByText("An admin can connect or reconnect Gmail in Setall.").waitFor();
   t.assert.equal(await link(member, "Sign in as an admin").count(), 0);
   t.assert.equal(await button(member, "Sign in with another account").count(), 0);
   await shots(t, member, "connect-ask-admin", "The person the link is for is no admin. No sign-in would help, so the page says whom to ask.");
@@ -171,7 +171,7 @@ test("link destinations: team creation, Slack and its skills keep the person's p
       await button(page, "Use in Slack").first().click();
       const dialog = page.getByRole("dialog", { name: "Use in Slack" });
       const text = await dialog.getByText(/^@Setall \//).innerText();
-      await dialog.getByText("Paste it in your direct message with Waka, then send it.").waitFor();
+      await dialog.getByText("Paste it in your direct message with Setall, then send it.").waitFor();
       await shots(t, page, name + "-slack", "Using a skill in Slack shows the message, copies it and opens the direct message.");
       if (name === "skill-card") {
         // Safari can block the tab. The dialog then stays, with a link that opens Slack.
@@ -197,7 +197,7 @@ test("link destinations: team creation, Slack and its skills keep the person's p
     await link(visitor, "Allow").click();
     await visitor.waitForURL(web.url + "/chat");
     await visitor.getByRole("button", { name: "Switch team" }).filter({ hasText: "Northwind" }).waitFor();
-    await visitor.getByRole("textbox", { name: "Message Waka" }).waitFor();
+    await visitor.getByRole("textbox", { name: "Message Setall" }).waitFor();
     await shots(t, visitor, "slack-sign-in", "Signing in with Slack opens the connected team without a team picker.");
     for (const tab of [page, teams, visitor]) t.assert.deepEqual(tab.errors, []);
   } finally {

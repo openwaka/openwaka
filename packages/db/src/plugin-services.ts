@@ -5,6 +5,8 @@ import { normalizeMcpServerName } from "./mcp-server";
 import { chatStateCache as cache, mcpServer as service } from "./schema";
 import { deleteToolPolicies } from "./service-tool-policy";
 
+export const pluginToolReviewPrefix = (organizationId: string) => "plugin-tool-review:" + organizationId;
+
 /**
  * Check the object index without holding a database connection. Each successful writer invalidates
  * other reads that started before its commit, even when an uninstall found no service rows to delete.
@@ -50,6 +52,7 @@ async function writeServices(organizationId: string, pluginInstallationId: strin
     if (remove.length) {
       await tx.delete(service).where(and(where, inArray(service.id, remove)));
       await deleteToolPolicies({ organizationId, source: "mcp", targetIds: remove }, tx);
+      await tx.delete(cache).where(and(eq(cache.keyPrefix, pluginToolReviewPrefix(organizationId)), inArray(cache.cacheKey, remove)));
     }
     for (const [pluginServerName, url] of missing) {
       const label = normalizeMcpServerName(Array.from(pluginServerName.trim()).slice(0, 40).join(""));

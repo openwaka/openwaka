@@ -383,7 +383,7 @@ const createLook = () => ({
   at: 0,
 });
 
-/** Everything Waka can work in on one page, with what the member has first. */
+/** Everything Setall can work in on one page, with what the member has first. */
 function Integrations(props: { state: ConnectorsState; look: ReturnType<typeof createLook>; asked: string[]; back?: Back | null; banner?: JSX.Element; onAsk: (text: string) => void }) {
   const { state, look } = props;
   const { tab, query, category, sort, shown } = look;
@@ -500,9 +500,9 @@ function Integrations(props: { state: ConnectorsState; look: ReturnType<typeof c
 }
 
 /**
- * What Waka can work in: the services of the catalog, and what was added by hand. A wide window shows them all, and a service on a
+ * What Setall can work in: the services of the catalog, and what was added by hand. A wide window shows them all, and a service on a
  * page of its own. On a phone a press on the title changes the kind, and a service opens in a sheet. With `jobs`, a service says what
- * Waka sends the member from it, and `banner` stands over the tools.
+ * Setall sends the member from it, and `banner` stands over the tools.
  */
 export function ToolsPage(props: { state: ConnectorsState; onBack?: () => void; onAsk: (text: string) => void; jobs?: Jobs; onJob?: (job: OpenJob) => void; banner?: JSX.Element }) {
   const { state } = props;

@@ -54,7 +54,7 @@ export function createNewChat(kept: Kept, drafts: Drafts, listed: (id: string) =
   });
   return {
     left,
-    /** What a new chat opens: one of those with the member's words, so that they are still there, or else an empty one. One that Waka gave words to would send them. */
+    /** What a new chat opens: one of those with the member's words, so that they are still there, or else an empty one. One that Setall gave words to would send them. */
     open: () => (left()[0] ?? alone().find(({ job }) => !job.start?.text))?.job ?? emptyJob(),
   };
 }

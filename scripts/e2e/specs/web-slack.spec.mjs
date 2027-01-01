@@ -213,7 +213,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     if (operation === "conversations.info") {
       if (fields.channel === "CUNKNOWN") return json({ ok: false, error: "missing_scope" });
       return json({ ok: true, channel: { id: fields.channel, name: fields.channel === shared ? "partners" : undefined,
-        is_im: fields.channel === dm, user: outsiderId, is_shared: fields.channel === shared, is_private: false, is_channel: fields.channel !== dm } });
+        is_im: fields.channel === dm, user: outsiderId, is_shared: fields.channel === shared, is_private: false, is_channel: fields.channel !== dm, is_member: fields.channel !== dm } });
     }
     if (operation === "conversations.replies" && [shared, "CUNKNOWN"].includes(fields.channel)) {
       return json({ ok: true, messages: [
@@ -699,6 +699,16 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       // #e2e schedule in a mention asks for a reminder more than 7 days ahead, which needs approval. Unmentioned replies are answered only when
       // they ask for it (an edit's diff may repeat an earlier marker); otherwise the model stays quiet.
       const parts = latest.includes("clicked a suggested follow-up") ? text("Follow-up received.")
+        : latest.includes("Continue the original request.") ? text("Form received.")
+        : answered("button-schedule") ? text("Digest saved.")
+        : latest.includes("[Next-step schedule button clicked") ? [{
+          type: "tool-call", toolCallId: "button-schedule", toolName: "schedule_task",
+          input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", visibility: "org", title: "Monday digest", instruction: "Post the digest.", aisaBudgetUsd: 1 }),
+        }]
+        : latest.includes("#e2e form") && !unmentioned ? [{
+          type: "tool-call", toolCallId: `form-${modelRequests.length}`, toolName: "send_slack_form",
+          input: JSON.stringify({ message: "Where to?", title: "Trip", buttonLabel: "Fill in", submitLabel: "Send", respondents: "requester", fields: [{ type: "text", label: "City", required: true }] }),
+        }]
         : lookup && !answered(lookup)
         ? [{ type: "tool-call", toolCallId: lookup, toolName: "read_slack_channel_history", input: JSON.stringify({ threadTs: lookupThread }) }]
         : latest.includes("[Scheduled task") ? text("Scheduled result.")
@@ -959,6 +969,20 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       { message: "the steered turn to clear its processing status" });
     t.assert.deepEqual(posts(message => message.thread_ts === fresh).map(message => message.text ?? message.markdown_text), [ANSWER]);
 
+    const interact = (payload) => signedPost(new URLSearchParams({ payload: JSON.stringify({ api_app_id: followApp, team: { id: followTeam }, ...payload }) }).toString(),
+      { "content-type": "application/x-www-form-urlencoded" });
+    /** Someone presses Approve on a card. */
+    const approve = (user, card) => {
+      const button = findApproval(typeof card.blocks === "string" ? JSON.parse(card.blocks) : card.blocks);
+      t.assert.ok(button, "the card has its approve button");
+      return interact({
+        type: "block_actions", user: { id: user }, channel: { id: channel },
+        container: { type: "message", channel_id: channel, message_ts: card.ts, thread_ts: card.thread_ts },
+        message: { ts: card.ts, thread_ts: card.thread_ts },
+        actions: [{ action_id: button.action_id, value: button.value, type: "button", action_ts: slackClock() }],
+      });
+    };
+    const settled = (card) => outbound.some(m => m.operation === "chat.update" && m.ts === card.ts);
     async function requestReminder(thread) {
       await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> #e2e schedule", ts: slackClock(), thread_ts: thread });
       return waitFor(() => outbound.find((message) => message.thread_ts === thread && JSON.stringify(message).includes("eve_input:")),
@@ -980,16 +1004,22 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     const suggestion = {
       orgId: team.id, memberId: memberRow, token, userId: first.userId, requesterName: first.name, locale: "en",
       channel: "slack", conversationKey: [followTeam, channel, approvalRoot].join(":"), status: "open",
-      auth: { authenticator: "slack", principalId: first.userId, principalType: "user", attributes: {} },
+      auth: { authenticator: "waka-slack", principalId: first.userId, principalType: "user", attributes: {
+        orgId: team.id, userId: first.userId, memberId: memberRow, slackTeamId: followTeam, slackUserId: "UFIRST", slackThreadId: `${channel}:${approvalRoot}`,
+      } },
       messageRef: { channel: "slack", channelId: channel, teamId: followTeam, ts: suggestionTs, threadTs: approvalRoot },
-      actions: [{ kind: "prompt", label: "Yes", message: "Hidden suggestion details" }],
-      createdAt: new Date().toISOString(), sessionId: "earlier", replyId: randomUUID(),
+      actions: [
+        { kind: "prompt", label: "Yes", message: "Hidden suggestion details" },
+        { kind: "schedule", label: "Every Monday", message: "Send me this every Monday", requiresSpendConfirm: true,
+          schedule: { kind: "weekly", weekdays: [1], minuteOfDay: 540, timeZone: "UTC", explicitTime: true, showTimeZone: false } },
+      ],
+      createdAt: new Date().toISOString(), replyId: randomUUID(),
     };
-    const ask = user => signedPost(new URLSearchParams({ payload: JSON.stringify({
-      type: "block_actions", api_app_id: followApp, user: { id: user }, team: { id: followTeam }, channel: { id: channel },
+    const ask = (user, i = 0) => interact({
+      type: "block_actions", user: { id: user }, channel: { id: channel },
       message: { ts: suggestionTs, thread_ts: approvalRoot }, response_url: `https://hooks.slack.com/actions/${followTeam}/1/${user}`,
-      actions: [{ action_id: "waka_next_step:0", value: JSON.stringify({ t: token, i: 0 }), type: "button", action_ts: slackClock() }],
-    }) }).toString(), { "content-type": "application/x-www-form-urlencoded" });
+      actions: [{ action_id: `waka_next_step:${i}`, value: JSON.stringify({ t: token, i }), type: "button", action_ts: slackClock() }],
+    });
     const card = await requestReminder(approvalRoot);
     await say("UFIRST", "<@USECOND> #e2e follow reply sounds good", slackClock(), approvalRoot);
     await say("USECOND", "#e2e follow reply I'm curious too", slackClock(), approvalRoot);
@@ -999,34 +1029,25 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal((await reminders()).length, 0);
     t.assert.equal(modelRequests.some(request => request.includes("I'm curious too")), false);
     t.assert.equal(modelRequests.filter((request) => request.includes("sounds good")).length, 0, "the requester's chatter did not reach the paused turn");
+    const [active] = await t.query("SELECT value FROM chat_state_cache WHERE key_prefix = 'openwaka:slack-active' AND cache_key LIKE $1", [`%${approvalRoot}%`]);
     await t.query(
       "INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at) VALUES ('openwaka:next-step-actions', $1, $2, now() + interval '7 days')",
-      [[team.id, memberRow, token].join(":"), JSON.stringify(suggestion)],
+      [[team.id, memberRow, token].join(":"), JSON.stringify({ ...suggestion, sessionId: JSON.parse(active.value).sessionId })],
     );
     const receipts = () => posts(m => m.thread_ts === approvalRoot && m.text?.includes("asked “Yes”"));
     const answers = () => posts(m => m.thread_ts === approvalRoot && (m.text ?? m.markdown_text) === "Follow-up received.");
     // Eve withdraws an open request when the person it waits for writes, even in a queued message. So the owner is asked to decide first.
-    await ask("UFIRST");
-    await waitFor(() => notices.some(({ to, text }) => to === "UFIRST" && text.includes("still waiting for you in this thread")), { message: "the owner's private notice while the approval waits" });
+    for (const i of [0, 1]) {
+      await ask("UFIRST", i);
+      await waitFor(() => notices.filter(({ to, text }) => to === "UFIRST" && text.includes("still waiting for you in this thread")).length === i + 1,
+        { message: `the owner's private notice after button ${i} while the approval waits` });
+    }
     await ask("USECOND");
     await waitFor(() => receipts().length === 1, { message: "a teammate's separate question in the same thread" });
     t.assert.equal(answers().length, 0, "neither suggestion displaced the decision");
-    t.assert.equal(outbound.some(m => m.operation === "chat.update" && m.ts === card.ts), false, "the card still waits for the owner");
+    t.assert.equal(settled(card), false, "the card still waits for the owner");
     t.assert.equal((await reminders()).length, 0, "clicking Yes did not approve a pending task");
-    const button = findApproval(typeof card.blocks === "string" ? JSON.parse(card.blocks) : card.blocks);
-    t.assert.ok(button, "the card still has its approve button");
-    const timestamp = String(Math.floor(Date.now() / 1_000));
-    const click = new URLSearchParams({ payload: JSON.stringify({
-      type: "block_actions", api_app_id: followApp, user: { id: "UFIRST" }, team: { id: followTeam }, channel: { id: channel },
-      container: { type: "message", channel_id: channel, message_ts: card.ts, thread_ts: approvalRoot },
-      message: { ts: card.ts, thread_ts: approvalRoot },
-      actions: [{ action_id: button.action_id, value: button.value, type: "button", action_ts: slackClock() }],
-    }) }).toString();
-    const clicked = await fetch(web.url + "/eve/v1/slack", { method: "POST", body: click, headers: {
-      "content-type": "application/x-www-form-urlencoded", "x-slack-request-timestamp": timestamp,
-      "x-slack-signature": "v0=" + createHmac("sha256", secret).update(`v0:${timestamp}:${click}`).digest("hex"),
-    } });
-    t.assert.equal(clicked.status, 200);
+    await approve("UFIRST", card);
     await waitFor(async () => (await reminders())[0],
       { timeout: 60_000, message: "the approved reminder to be saved" });
     await waitFor(() => posts((message) => message.thread_ts === approvalRoot && (message.text ?? message.markdown_text) === "Follow reminder saved.")[0],
@@ -1044,11 +1065,57 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       t.assert.ok(questions[i].includes("Yes"));
       t.assert.ok(!questions[i].includes("Hidden suggestion details"));
     }
+
+    // The schedule button acts for the person who presses it: that person can approve its card, and nobody else.
+    await ask("UFIRST", 1);
+    const budget = await waitFor(() => outbound.find(m => m.thread_ts === approvalRoot && m.ts !== card.ts && JSON.stringify(m).includes("eve_input:")),
+      { timeout: 50_000, message: "the card for the paid schedule" });
+    const digests = () => t.query('SELECT "createdByUserId" FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Monday digest"]);
+    const refused = (user) => outbound.filter(m => m.operation === "chat.postEphemeral" && m.user === user && m.text?.includes("Only the person who requested this")).length;
+    await approve("USECOND", budget);
+    await waitFor(() => refused("USECOND") === 1, { message: "the refusal of a teammate's approval" });
+    t.assert.equal(settled(budget), false, "the card still waits for the person who pressed the button");
+    await approve("UFIRST", budget);
+    await waitFor(async () => (await digests()).length, { timeout: 50_000, message: "the schedule its owner approved" });
+    t.assert.deepEqual(await digests(), [{ createdByUserId: first.userId }]);
+    t.assert.equal(refused("UFIRST"), 0);
+    await waitFor(() => posts(m => m.thread_ts === approvalRoot && (m.text ?? m.markdown_text) === "Digest saved.")[0], { timeout: 50_000, message: "the scheduled turn to finish" });
+
     await say("UFIRST", "#e2e follow reply thanks, one more thing", slackClock(), approvalRoot);
     await waitFor(() => modelRequests.find((request) => request.includes("one more thing")), { timeout: 50_000, message: "the requester heard again after the approval" });
     t.assert.equal(posts(message => message.thread_ts === fresh).length, 1, "the interrupted generation posted no extra reply");
     // Later turns can see the chatter in thread history, but never as their own input.
     t.assert.equal(modelRequests.filter(request => request.split("</slack_thread_context>").at(-1).includes("sounds good")).length, 0);
+
+    // A form for one person continues the request. While the thread waits for that person, the answers stay in the thread and withdraw nothing.
+    const formRoot = slackClock();
+    async function requestForm(count) {
+      await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> #e2e form", ts: slackClock(), thread_ts: formRoot });
+      return waitFor(() => posts(m => m.thread_ts === formRoot && JSON.stringify(m.blocks)?.includes("waka_slack_form"))[count - 1], { timeout: 50_000, message: `form ${count}` });
+    }
+    async function submitForm(form, city) {
+      const [, { elements: [{ value }] }] = typeof form.blocks === "string" ? JSON.parse(form.blocks) : form.blocks;
+      await interact({ type: "view_submission", user: { id: "UFIRST", team_id: followTeam }, view: {
+        id: "V1", callback_id: "waka_slack_form", private_metadata: JSON.stringify({ ...JSON.parse(value), messageTs: form.ts }),
+        state: { values: { f0: { f0: { type: "plain_text_input", value: city } } } },
+      } });
+      return waitFor(() => posts(m => m.thread_ts === formRoot && m.text?.includes(`City: ${city}`))[0], { message: "the answers in the thread" });
+    }
+    const continued = () => posts(m => m.thread_ts === formRoot && (m.text ?? m.markdown_text) === "Form received.").length;
+    await submitForm(await requestForm(1), "Lisbon");
+    await waitFor(() => continued() === 1, { timeout: 50_000, message: "the request to go on with the answers" });
+    const later = await requestForm(2);
+    const waiting = await requestReminder(formRoot);
+    await submitForm(later, "Porto");
+    await waitFor(() => outbound.some(m => m.operation === "chat.postEphemeral" && m.user === "UFIRST" && m.thread_ts === formRoot && m.text.includes("Your answers are in the thread")),
+      { message: "the private notice that the answers wait" });
+    t.assert.equal(settled(waiting), false, "the answers did not withdraw the approval");
+    await approve("UFIRST", waiting);
+    await waitFor(async () => (await reminders()).length === 2, { timeout: 50_000, message: "the reminder approved after the form" });
+    t.assert.equal(continued(), 1, "the answers started no turn");
+    await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> go on with the form", ts: slackClock(), thread_ts: formRoot });
+    const resumed = await waitFor(() => fullPrompts.find(prompt => prompt.includes("go on with the form")), { timeout: 50_000, message: "the mention after the approval" });
+    t.assert.ok(resumed.includes("City: Porto"), "the model reads the answers in the thread");
 
     // A scheduled result posted in a thread Waka never spoke in makes that thread followed.
     const scheduledRoot = slackClock();
@@ -1074,7 +1141,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     await receive({ type: "agent_session_stopped", channel, user: "USECOND", thread_ts: stopRoot });
     await waitFor(() => posts((message) => message.thread_ts === stopRoot && message.text === "Stopped by <@USECOND>")[0],
       { timeout: 20_000, message: "the other member's signed Stop confirmation" });
-    t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Follow reminder"])).length, 1);
+    t.assert.equal((await reminders()).length, 2);
   } finally {
     firstReply.resolve();
     historyStarted.resolve();

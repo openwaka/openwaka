@@ -171,6 +171,18 @@ type SlackClick = {
   waitsFor: (address: string, auth: ReturnType<typeof slackMemberAuth>) => Promise<boolean>;
 };
 
+/**
+ * The person who clicked, with the identity of their own messages in this thread, and whether the thread waits for them.
+ * Eve withdraws an open request when the person it waits for sends a message, even a queued one. Others' messages wait.
+ */
+async function clicker(
+  { connection, userId, channelId, waitsFor }: SlackClick, member: Parameters<typeof slackMemberAuth>[1], threadTs: string,
+) {
+  const thread = slackContinuationToken({ channelId, threadTs });
+  const auth = slackMemberAuth(connection, member, userId, thread);
+  return { thread, auth, waiting: await waitsFor(slackSessionAddress(thread, connection, auth.attributes), auth) };
+}
+
 /** A channel follow-up starts a new queued turn. It never answers a pending request. */
 async function askInThread(
   params: SlackClick, stored: StoredNextStepActionSet, index: number, threadTs: string, label: string,
@@ -185,10 +197,8 @@ async function askInThread(
   if (audience !== "public" && audience !== "private") return copy.actionFailed;
   const member = await resolveSlackMember(userId, teamId, true, true, signal);
   if (!member || member.orgId !== stored.orgId) return copy.actionFailed;
-  const thread = slackContinuationToken({ channelId, threadTs });
-  // Eve withdraws an open request when the person it waits for sends a message, even a queued one. Others' messages wait.
-  const asker = slackMemberAuth(connection, member, userId, thread);
-  if (await params.waitsFor(slackSessionAddress(thread, connection, asker.attributes), asker)) return copy.openRequest;
+  const { thread, waiting } = await clicker(params, member, threadTs);
+  if (waiting) return copy.openRequest;
   const { name } = await memberInfo(member.userId, member.orgId);
   const claim = await claimSlackPrompt(stored, member.memberId, index);
   if (!claim) {
@@ -293,11 +303,15 @@ export async function handleSlackNextStepAction(params: SlackClick): Promise<voi
     return;
   }
 
+  const own = await clicker(params, member, ref.threadTs ?? "").catch(() => null);
+  if (!own || own.waiting) return tellEphemeral(own ? copy.openRequest : copy.actionFailed);
+
   const result = await dispatchNextStepClick({
     orgId: stored.orgId,
     memberId: stored.memberId,
     token: stored.token,
     actionIndex: parsed.i,
+    issuer: own.auth.issuer,
     attachSession: args.attachSession,
     afterSend: async (record) => {
       await syncNextStepMessage(record).catch(() => undefined);

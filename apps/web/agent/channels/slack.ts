@@ -413,6 +413,12 @@ async function slackSessionState(session: SessionReader, auth: NonNullable<Membe
   return { interactions, inputs, active, blocked };
 }
 
+/** Whether the session at this address waits for this person: an approval, a question, a budget or a sign-in. */
+async function waitsForSender(address: string, auth: NonNullable<MemberAuth["current"]>) {
+  const session = await slackWebhookContext.getStore()?.resolveSession?.(address);
+  return !!session && [...(await slackSessionState(session, auth)).interactions.values()].some(Boolean);
+}
+
 /** Returns true if any interaction (approval, question, budget, sign-in) is currently open on this session. */
 async function sessionHasOpenInteraction(session: SessionReader): Promise<boolean> {
   const open = new Set<string>();
@@ -883,6 +889,13 @@ const FORM_STALLED: Record<Locale, string> = {
   de: "Ihre Antworten stehen im Thread, aber Setall konnte nicht weitermachen. Erwähnen Sie @Setall dort, um fortzufahren.",
 };
 
+const FORM_WAITING: Record<Locale, string> = {
+  en: "Your answers are in the thread. I'm still waiting for you on another step there. Finish that first, then mention @Setall to continue.",
+  zh: "你的答案已经发到话题里。那里还有一步在等你处理，处理完再 @Setall 继续。",
+  "pt-BR": "Suas respostas estão na conversa. Ainda estou esperando você em outra etapa lá. Conclua essa etapa e depois mencione a @Setall para continuar.",
+  de: "Ihre Antworten stehen im Thread. Dort warte ich noch bei einem anderen Schritt auf Sie. Schließen Sie ihn zuerst ab und erwähnen Sie dann @Setall, um fortzufahren.",
+};
+
 /** Returns what to tell the person privately, or nothing when the answers arrived and Waka went on. */
 async function postFormAnswers(connection: SlackWebhookConnection, form: SlackForm, user: string, text: string) {
   const { channelId, threadTs, messageTs, respondents } = form;
@@ -922,8 +935,13 @@ async function postFormAnswers(connection: SlackWebhookConnection, form: SlackFo
   const source = slackWebhookContext.getStore()?.from?.(address);
   try {
     if (!source) throw new Error("Slack form session unavailable");
+    // The answers would withdraw the request that waits for this person. They stay in the thread, where the next mention reads them.
+    if (await waitsForSender(address, auth)) {
+      await update;
+      return FORM_WAITING;
+    }
     await source.send(message, {
-      auth, turnPolicy: "queue",
+      auth, turnPolicy: "queue", answerText: "",
       state: { channelId, threadTs, teamId, installationTeamId: teamId, triggeringUserId: user, triggeringMessageTs: post.ts },
     });
   } catch {
@@ -984,7 +1002,7 @@ const slack = slackChannel({
     ctx.waitUntil((async () => {
       const notice = await postFormAnswers(connection, form, event.user.id, text).catch(() => FORM_UNCONFIRMED);
       if (!notice) return;
-      console.warn("Slack form submission failed");
+      if (notice !== FORM_WAITING) console.warn("Slack form submission failed");
       await requestSlack(connection, "chat.postEphemeral", {
         channel: form.channelId, thread_ts: form.threadTs, user: event.user.id,
         text: notice[await slackTeamLocale(connection.organizationId)].replace("@Setall", `<@${connection.botUserId}>`),
@@ -2228,10 +2246,7 @@ const routes = slack.routes.map((route) => {
                 responseUrl: payload.response_url,
                 connection,
                 args,
-                waitsFor: async (address, auth) => {
-                  const session = await args.resolveSession(address);
-                  return !!session && [...(await slackSessionState(session, auth)).interactions.values()].some(Boolean);
-                },
+                waitsFor: waitsForSender,
               }).catch(() => console.warn("Slack next-step action failed")));
             }
             return new Response("ok");

@@ -19,6 +19,8 @@ Jedes Mitglied kann ein privates Konto oder eines für das ganze Team verbinden 
 
 ## Verwendung
 
+Während Social-Media- und Werbekonten geladen werden, können Sie weiter in den Apps und eigenen Integrationen stöbern. Fehlt eine Liste, wählen Sie **Erneut versuchen**.
+
 Wenn der [Skill](skills.md) den Dienst nennt, können Sie auch in den Skill-Details **Verbinden** wählen. Ist die Anmeldung für ein Social-Media-Konto abgelaufen, können Admins **Erneut verbinden** wählen. Bei mehreren abgelaufenen Konten wählen sie zuerst eines aus.
 
 Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldung zu einem Entwurf im Webchat. Bearbeiten oder verwerfen Sie ihn. Zugriff müssen Sie gesondert erlauben.

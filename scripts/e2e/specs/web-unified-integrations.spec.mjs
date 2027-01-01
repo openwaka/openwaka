@@ -105,6 +105,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations", a
 
     // Connected counts what is ready whoever provides it: AIsa, three platforms and the custom API.
     const connected = page.getByRole("tab", { name: /^Connected/ });
+    await connected.getByText("5", { exact: true }).waitFor();
     t.assert.equal((await connected.innerText()).replace(/\s/g, ""), "Connected5");
     await connected.click();
     await page.getByRole("tabpanel", { name: "All" }).waitFor({ state: "hidden" });

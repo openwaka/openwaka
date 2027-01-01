@@ -23,6 +23,8 @@ Any member can connect a private or team account and share a private one later. 
 
 ## How to use it
 
+If social or ad accounts fail to load, choose **Retry**.
+
 Choose **Connect** on a [skill](skills.md). Admins can **Reconnect** expired social accounts, choosing one if several match.
 
 Choosing a service online opens a draft after sign-in. Access needs approval.
@@ -34,7 +36,7 @@ Choosing a service online opens a draft after sign-in. Access needs approval.
 
 In preview, apps list related skills. Social and ad accounts stay separate. Choose an account if asked. Examples open drafts in new tabs. Where supported, Gmail lists alerts like customer complaints separately. No inbox is selected. Edit and send to request setup.
 
-If the service rejects your credentials and explains why, only you see the reason.
+If a service explains why it rejected your credentials, only you see it.
 
 Ask in web chat, Slack, Teams, Telegram, WhatsApp or iMessage. In verified internal Slack rooms, the card stays in the thread and its one-hour link opens only for you. Pick there who can use the account. It starts on team for admins and on you for others. Picking yourself also lets Setall read it there, where all see results. Slack Connect allows only **External** team accounts, and no connecting or disconnecting. Guest and unverified rooms have no access.
 
@@ -44,7 +46,7 @@ Disconnect personal accounts in direct chat. Check the service, name and type. O
 
 Some services need an app registered with the service for one-click authorization. If the deployment provides one, the service's settings say "Using the OAuth application provided by this deployment" and anyone can connect. Otherwise, or to use the team's own app, an admin enters its client ID and secret in the service's settings, using the callback address shown there, and picks the permissions to request. Members then authorize their own accounts. Until then the page names the admins to ask and has **Copy link**. Copy the full secret. One masked with asterisks or dots is refused. Later an admin can choose Replace application or Remove application. Without the team's app, the service uses the deployment's or the platform's app if any, or needs this setup again. Either way, accounts connected through the old app, private ones included, show "Sign-in expired" until reconnected.
 
-Microsoft may ask for an administrator’s approval, for example for OneDrive or [SharePoint](sharepoint.md). Close that page. The service page, or the page behind a chat sign-in link, has **Copy approval link**. Send it to your organization’s Microsoft administrator. One approval covers everyone there. Without a link, the administrator connects first and consents for the organization.
+Microsoft may ask for an administrator’s approval, e.g. for OneDrive or [SharePoint](sharepoint.md). Close that page. The service page, or the page behind a chat sign-in link, has **Copy approval link**. Send it to your Microsoft administrator. One approval covers everyone there. Without a link, the administrator connects first and consents for the organization.
 
 Fill in other app settings the service requests. For QuickBooks Online, keep Environment set to `production` with Production keys or enter `sandbox` with Development keys. Enter lists one item per line. When replacing an app, enter its secrets again.
 
@@ -52,7 +54,7 @@ In [Teams](channel-teams.md), you can connect and use team accounts in verified 
 
 ## Limits and boundaries
 
-- If Setall cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. If the page says you are signed in to another account, switch there. Automations never send sign-in links, but link to the service’s page.
+- If Setall cannot identify the service, check its name in Integrations. Ask for a new link if yours expired or was used. If the page says you are signed in to another account, switch there. Automations never send sign-in links, but link to the service’s page.
 - Only actions the service offers are available. Setall [asks before risky steps](approval-modes.md). Check each [account’s tool permissions](connected-accounts.md).
 - If a change times out, Setall cannot tell whether it happened. It checks the result before trying again.
 - For catalog services, API keys and credentials go to the integration provider that runs the sign-in and actions. Setall does not keep them.

@@ -12,6 +12,8 @@ import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags"
 import { goalAccountsNotice, goalCap, goalCapNote, goalCardCopy, goalSharedNotice } from "@waka/protocol/goal-plan";
 import { webReplyPrefix } from "@waka/protocol/web-chat";
 import { RefusedDelivery, SlackRateLimited } from "../lib/final-reply";
+import { requireSlackWatchAccess } from "../lib/slack-goal-access";
+import { clearDeniedSlackWatches } from "../lib/slack-event-access";
 import { hasSlackReview } from "../lib/slack-external-review";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
@@ -176,7 +178,10 @@ async function colleagueRoom({ current }: MemberAuth, raw: unknown) {
   return { input, id: room.id, actor: { organizationId: orgId, userId, memberId } };
 }
 
-const goalDescription = "Manage a long-running goal in this conversation. Main web chat and Microsoft Teams allow only read and start. Read lists unfinished goals there, and people do the rest on the goal page at its path. After starting there, reply in one line with a Markdown link to the returned path. Read before starting. Settle what done means, a plan and total credits. Start shows them on a card for approval, so call it instead of writing the plan in chat. In a private web goal do not ask for accounts: checks can use the person’s own and the team’s. In Slack, or if others read the goal or its result, settle accounts too and pass connectionIds to start, from read with service there and accounts elsewhere. Request authorize only when an account is refused, and in Slack for a new account. Watch matching events by sourceId, connectionId + triggerId, slackChannel or webhook name. A new watch replaces the filter on that source. For Gmail replies watch all outstanding thread IDs together with at for the one follow-up. Update progress with what is pending and until when. A Gmail watch sets the next check. Otherwise choose it after each step. Ask before the first email outside the company or a major plan change. Report only results, problems or decisions. Slow down after unanswered updates. Finish sends result and ends the turn. People also pause, resume, stop and change the cap on the Goals page, which this conversation does not show. Trust the status returned here over earlier messages, and never pause or resume to undo a change you did not make.";
+const goalDescription = "Manage a long-running goal in this conversation. Main web chat and Microsoft Teams allow only read and start. Read lists unfinished goals there, and people do the rest on the goal page at its path. After starting there, reply in one line with a Markdown link to the returned path. Read before starting. Settle what done means, a plan and total credits. Start shows them on a card for approval, so call it instead of writing the plan in chat. In a private web goal do not ask for accounts: checks can use the person’s own and the team’s. In Slack, or if others read the goal or its result, settle accounts too and pass connectionIds to start, from read with service there and accounts elsewhere. Request authorize only when an account is refused, and in Slack for a new account. Watch matching events by sourceId, connectionId + triggerId, slackChannel or webhook name. A new watch replaces the filter on that source. For Gmail replies watch all outstanding thread IDs together with at for the one follow-up. Update progress with what is pending and until when. A Gmail watch sets the next check. Otherwise choose it after each step. Ask before the first email outside the company or a major plan change. Report only results, problems or decisions. Slow down after unanswered updates. Finish sends result and ends the turn.";
+
+export const goalResumeGuidance = "Goals can change on the web or pause automatically. When asked to continue or resume in a goal conversation, call read first. If status is paused and mine is true, call resume. Leave active goals running. Say it resumed only after resume succeeds. On failure explain what is needed without sharing private details. Never undo someone else’s change on your own.";
+
 const goalInput = z.object({
   ...watchInput.partial().shape,
   action: z.enum(["read", "start", "accounts", "authorize", "watch", "unwatch", "check", "update", "finish", "pause", "resume", "stop", "cap"]),
@@ -189,7 +194,7 @@ const goalInput = z.object({
 // Providers expect a top-level object. Validate each action's required fields
 // with the same discriminated schema at approval and execution.
 export const goal = defineTool({
-  description: goalDescription,
+  description: goalDescription + " " + goalResumeGuidance,
   inputSchema: goalInput,
   approval: reviewedApproval("goal-target", async (raw, { session }) => {
     if (await colleagueRoom(session.auth, raw)) return null;
@@ -224,7 +229,8 @@ export const goal = defineTool({
     if (input.action === "read") {
       const row = current ?? rows[0];
       if (!row) return { status: "none" };
-      return { ...await goalView(row), ...(row.createdByUserId === actor.userId && { watches: await goalWatches(actor.organizationId, row.id) }) };
+      const mine = row.createdByUserId === actor.userId;
+      return { ...await goalView(row), mine, ...(mine && { watches: await goalWatches(actor.organizationId, row.id) }) };
     }
     if (input.action === "watch") {
       const plan = await planWatch(actor, input);
@@ -271,8 +277,12 @@ export const goal = defineTool({
     if (input.action === "finish" && actor.app === "slack" && await hasSlackReview(ctx.session, ctx.session.turn.id)) {
       throw new Error("Cannot post a goal result while this reply requires review.");
     }
+    if (input.action === "resume" && actor.app === "slack" && !actor.wakeId && current.status === "paused" && current.createdByUserId === actor.userId) {
+      await requireSlackWatchAccess(actor.organizationId, actor.memberId, current.id);
+    }
     const changed = await changeGoal(actor, current.id,
       input.action === "check" ? { action: "check", at: new Date(input.at) } : input, syncSubscription);
+    if (input.action === "resume") await clearDeniedSlackWatches(current.id);
     if (input.action === "finish") {
       // Keep the reply tied to the owner's message, leaving the ordinary reply ID free for files.
       const attrs = ctx.session.auth.current!.attributes;
@@ -325,6 +335,6 @@ export const goalWork = {
     .replace("Main web chat and Microsoft Teams allow only read and start. Read lists unfinished goals there, and people do the rest on the goal page at its path.", "Main web chat and Microsoft Teams allow only start and accounts here.")
     .replace("Read before starting.", "Read tasks before starting.")
     .replace("from read with service there and accounts elsewhere", "from accounts with service")
-    .replace(/ People also pause.*/, " Use tasks to read goals and manage their status."),
+    + " Use tasks to read goals and manage their status.",
   inputSchema: goalInput.extend({ action: goalInput.shape.action.exclude(["read", "pause", "resume", "stop"]) }),
 };

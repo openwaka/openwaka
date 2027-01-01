@@ -66,4 +66,11 @@ test("cached Slack listener access reuses both allow and deny results until expi
   room.external = false;
   assert.equal(await readableSlackSource(orgId, memberId, "CPUBLIC", undefined, { useCache: true }), null);
   assert.equal(slackCalls, afterDeny);
+
+  // Resuming while the notice is in flight must be able to clear the denial already.
+  await readableSlackSource(orgId, memberId, "CPRIVATE", undefined, { useCache: true, async onLoss() {
+    const before = slackCalls;
+    await readableSlackSource(orgId, memberId, "CPRIVATE", undefined, { useCache: true });
+    assert.equal(slackCalls, before);
+  } });
 });

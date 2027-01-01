@@ -287,10 +287,10 @@ export async function dispatchEvents(
         const { reminderSender } = await import("../schedules/reminders");
         const event = parseEvent(payload);
         const app = job.sourceKind === "app" ? event as { triggerId?: string; payload?: unknown } : null;
-        const ids = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received",
+        const { ids, omitted } = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received",
           job.sourceKind === "webhook" ? job.item.match ?? {} : undefined);
         const sent = await dispatchScheduledTurn(reminderSender(to), job.scheduled, job, {
-          sourceId: job.item.sourceId, trigger: app?.triggerId ?? job.sourceKind, ...ids,
+          ids: { sourceId: job.item.sourceId, trigger: app?.triggerId ?? job.sourceKind, ...ids }, omitted,
         }, job.sourceKind === "slack_channel" && slack ? { ...slack, runId: id } : undefined);
         // The handler's work ends on queue admission, even when the conversation is waiting for approval.
         await settle(id, sent ? "completed" : "skipped");

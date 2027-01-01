@@ -482,16 +482,21 @@ function matches(match: Handler["match"], payload: unknown) {
     choices.some(choice => choice === field(payload, key)));
 }
 
-// Send only identifiers. Never copy a provider's free text, addresses or mail body into a goal wake.
+// Only these fixed paths can appear in the omission notice. All values remain untrusted.
 export function goalEventIds(payload: unknown, gmail: boolean, webhookMatch?: NonNullable<Handler["match"]>) {
   const keys = gmail ? ["threadId", "messageId"] : ["id", "issueId", "threadId", "messageId", "channel", "ts", "issue.id", "data.id"];
-  return Object.fromEntries(keys.flatMap(key => {
+  const ids: Record<string, string | number> = {};
+  const omitted: string[] = [];
+  for (const key of keys) {
     const value = field(payload, key);
-    // Keep free text out of webhook IDs unless the owner approved that exact value for this field.
-    if (webhookMatch && typeof value === "string" && !/^[A-Za-z0-9_.:/#@+=-]{1,128}$/.test(value)
-      && !webhookMatch[key]?.includes(value)) return [];
-    return (typeof value === "string" && value.length <= 512) || typeof value === "number" ? [[key, value]] : [];
-  }));
+    if (typeof value === "number") ids[key] = value;
+    if (typeof value !== "string") continue;
+    // Limit free text exposure. Even a compact ID can contain instructions.
+    const allowed = !webhookMatch || /^[A-Za-z0-9_.:/#@+=-]{1,128}$/.test(value) || webhookMatch[key]?.includes(value);
+    if (allowed && value.length <= 512) ids[key] = value;
+    else if (webhookMatch) omitted.push(key);
+  }
+  return { ids, omitted };
 }
 
 /** A signed delivery and the single read after subscription can see the same message under different envelope IDs. */
@@ -679,7 +684,7 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 // Returns the runs whose failure paused their handler.
 export async function expireEventRuns(sync?: SubscriptionAction) {
-  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", "goal-reply", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", "goal-reply", "goal-webhook", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
     // As with finished goals, the last handler going away lets the sweep retire the subscription.
     const staleWatches = db.select({ id: handler.id }).from(handler).innerJoin(reminder, eq(handler.reminderId, reminder.id))

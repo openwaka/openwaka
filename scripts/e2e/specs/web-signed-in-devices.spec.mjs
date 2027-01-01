@@ -46,7 +46,8 @@ async function fakeModel() {
 test("Signed-in devices: one browser signs the others out, which land on the sign-in page", async t => {
   const maya = await t.user("Maya Silva"), team = await t.team(maya, "Northwind");
   // The sign-in of the test itself names no browser, and is an old one here.
-  await t.query(`UPDATE session SET "createdAt" = now() - interval '9 days', "updatedAt" = now() - interval '3 days' WHERE "userId" = $1`, [maya.userId]);
+  const [old] = await t.query(`UPDATE session SET "createdAt" = now() - interval '9 days', "updatedAt" = now() - interval '3 days' WHERE "userId" = $1
+    RETURNING "createdAt" AT TIME ZONE 'UTC' AS signed, "updatedAt" AT TIME ZONE 'UTC' AS active`, [maya.userId]);
   const gateway = await fakeModel();
   const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...base } = t.stack.env;
   let web;
@@ -58,7 +59,7 @@ test("Signed-in devices: one browser signs the others out, which land on the sig
       await t.signInInBrowser(page, maya.email, web.url + "/login");
       return page;
     };
-    const mac = await open({ userAgent: MAC, viewport: { width: 1280, height: 900 } });
+    const mac = await open({ userAgent: MAC, timezoneId: "UTC", viewport: { width: 1280, height: 900 } });
     const phone = await open({ userAgent: IPHONE, viewport: { width: 390, height: 844 }, touch: true });
     const call = (page, path, options) => page.evaluate(async ([path, options]) => {
       const response = await fetch(path, options);
@@ -82,7 +83,9 @@ test("Signed-in devices: one browser signs the others out, which land on the sig
     await section(mac).getByText("Chrome on Mac").waitFor();
     t.assert.deepEqual(await names(mac), ["Chrome on Mac", "Safari on iPhone", "Setall app on iPhone", "Unknown device"]);
     t.assert.match(await rows(mac).first().innerText(), /^Chrome on Mac\nSigned in Today \d\d:\d\d\nThis device$/);
-    t.assert.match(await rows(mac).last().innerText(), /^Unknown device\nSigned in \w+ \d+ · Last active around \w+ \d+\nSign out$/);
+    const day = date => date.toLocaleDateString("en", { timeZone: "UTC", month: "short", day: "numeric",
+      year: date.getUTCFullYear() === new Date().getUTCFullYear() ? undefined : "numeric" });
+    t.assert.equal(await rows(mac).last().innerText(), `Unknown device\nSigned in ${day(old.signed)} · Last active around ${day(old.active)}\nSign out`);
     t.assert.equal(await rows(mac).first().getByRole("button").count(), 0, "the device in use has no button here");
     const tokens = (await t.query(`SELECT token FROM session WHERE "userId" = $1`, [maya.userId])).map(({ token }) => token);
     const listed = JSON.stringify(await call(mac, "/api/me/devices")), html = await mac.content();

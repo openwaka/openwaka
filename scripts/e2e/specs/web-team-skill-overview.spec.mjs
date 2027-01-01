@@ -38,7 +38,9 @@ test("team skill: members see the instructions and can try the command without s
     await page.getByRole("heading", { level: 1, name: "Weekly stock" }).waitFor({ timeout: 60_000 });
     await page.getByRole("heading", { name: "Count deliveries" }).waitFor();
     await page.getByRole("list", { name: "Accounts for this skill" }).getByText("Gmail", { exact: true }).waitFor();
-    await page.getByText("Only admins can edit team skills.").waitFor();
+    const suggestion = page.getByText(/Only admins can edit team skills/);
+    await suggestion.waitFor();
+    t.assert.match(await suggestion.innerText(), /If your team accepts submissions.*team-only chat.*once an admin publishes it.*If submissions are off, contact an admin/);
     t.assert.equal(await page.getByText("Compare weekly sales across stores.", { exact: true }).count(), 1);
     t.assert.equal(await page.getByText("Reads", { exact: true }).count(), 0);
     t.assert.equal(await page.getByRole("tree").count(), 0);

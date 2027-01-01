@@ -10,24 +10,24 @@ import { asaasConnection } from "@/lib/asaas/connection";
 import { isAsaasPixEnabled, pluginPreviewEnabled } from "@/lib/feature-flags";
 import { mcpReady } from "@/lib/mcp-oauth-lock";
 
-/** The page waits for this list, so a slow AIsa counts as unavailable instead of holding it. */
+/** Bound both lists, including the shared profile lookup. */
 const SERVICE_TIMEOUT_MS = 10_000;
 
 export async function GET(request: Request, { params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
+  const part = new URL(request.url).searchParams.get("part");
+  if (part === "services") return json(await readServices(orgId, request.signal));
   const viewerMemberId = ctx.actor.memberId;
   const visible = viewerMemberId
     ? { organizationId: orgId, OR: [{ ownerMemberId: { isNull: true as const } }, { ownerMemberId: viewerMemberId }] }
     : { organizationId: orgId, ownerMemberId: { isNull: true as const } };
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(SERVICE_TIMEOUT_MS)]);
-  const [apps, servers, apis, social, ads, asaas, asaasOffered, plugins, allowMemberCustomTools] = await Promise.all([
+  const [apps, servers, apis, services, asaas, asaasOffered, plugins, allowMemberCustomTools] = await Promise.all([
     listConnectionAccounts(orgId, undefined, ctx.actor.userId),
     db.query.mcpServer.findMany({ where: { ...visible, pluginInstallationId: { isNull: true } }, columns: { id: true, name: true, ownerMemberId: true, enabled: true, oauthCiphertext: true } }),
     db.query.customApi.findMany({ where: { ...ownApis, ...visible }, columns: { id: true, name: true, ownerMemberId: true, enabled: true, credentialsSealed: true } }),
-    serviceAccounts(orgId, "social", signal).catch(() => null),
-    serviceAccounts(orgId, "ads", signal).catch(() => null),
+    part === "local" ? { accounts: [], unavailable: [] } : readServices(orgId, request.signal),
     asaasConnection(orgId), isAsaasPixEnabled(orgId),
     pluginPreviewEnabled(orgId).catch(() => false),
     isMemberCustomToolsAllowed(orgId),
@@ -37,7 +37,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
       source: "oomol", service: a.provider, targetId: a.id, label: a.label, scope: a.scope, status: a.status,
       accessScope: a.accessScope, sharedBy: a.sharedBy, connectedBy: a.connectedByUserId,
     })),
-    ...social ?? [], ...ads ?? [],
+    ...services.accounts,
     ...servers.map(a => {
       const personal = Boolean(a.ownerMemberId);
       return {
@@ -58,6 +58,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   return json({
     ...(plugins && { pluginPreview: true }),
     accounts, canManage: isOrgAdminRole(ctx.actor.role), aisaTurnLimitMicros: aisaTurnLimitMicros(), aisaPricing: creditPricing(),
-    unavailable: [...(social ? [] : ["social"]), ...(ads ? [] : ["ads"])],
+    unavailable: services.unavailable,
   });
+}
+
+async function readServices(orgId: string, requestSignal: AbortSignal) {
+  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(SERVICE_TIMEOUT_MS)]);
+  const [social, ads] = await Promise.all([
+    serviceAccounts(orgId, "social", signal).catch(() => null),
+    serviceAccounts(orgId, "ads", signal).catch(() => null),
+  ]);
+  return {
+    accounts: [...social ?? [], ...ads ?? []],
+    unavailable: [...(social ? [] : ["social"]), ...(ads ? [] : ["ads"])],
+  };
 }

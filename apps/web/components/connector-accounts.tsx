@@ -236,7 +236,8 @@ export function ConnectorServiceView({ service }: { service: string }) {
                 </Button>
               </div>}
             {body.accounts.some(account => account.status === "active") &&
-              <PluginExamples orgId={organizationId} service={service} watch={body.appEventsAvailable && !watchOffer} />}
+              <PluginExamples orgId={organizationId} service={service}
+                watch={body.appEventsAvailable && (service === "gmail" ? watchOffer === null : !watchOffer)} />}
             <AppSkills orgId={organizationId} service={service} />
           </>}
         </TabsContent>

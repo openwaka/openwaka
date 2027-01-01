@@ -85,6 +85,22 @@ describe("unifyCatalog", () => {
     assert.ok(tiktok.searchAliases.includes("tiktok_business"));
   });
 
+  it("keeps the same cards and known connections while only affected platform totals are incomplete", () => {
+    const loading = unifyCatalog(catalog, { ...integrations, unavailable: ["social", "ads"] }, t, true);
+    assert.deepEqual(unifyCatalog(catalog, integrations, t, true), list, "refreshing complete lists keeps the known counts");
+    const partial = unifyCatalog(catalog, { ...integrations, unavailable: ["social"] }, t);
+    assert.deepEqual(ids(loading), ids(list));
+    assert.deepEqual(ids(partial), ids(list));
+    const state = (catalog: CatalogList, service: string) => catalog.services.find(item => item.service === service)?.accountState;
+    assert.equal(state(loading, "instagram"), "loading");
+    assert.equal(state(loading, "googleads"), "loading");
+    assert.equal(state(loading, "gmail"), undefined);
+    assert.equal(state(partial, "instagram"), "unavailable");
+    assert.equal(state(partial, "tiktok"), "unavailable");
+    assert.equal(state(partial, "googleads"), undefined);
+    assert.equal(state(list, "instagram"), undefined);
+  });
+
   it("counts categories from the cards it shows and drops empty ones", () => {
     const count = (id: string) => list.categories.find((category) => category.id === id)?.count;
     assert.equal(count("empty"), undefined);

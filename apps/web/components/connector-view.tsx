@@ -1,5 +1,6 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
 
 import * as React from "react";
@@ -38,7 +39,7 @@ import { fetchConnectorCatalog, fetchIntegrations } from "@/lib/api/real-client"
 import { DICTIONARY, useLocale, type TranslationKey } from "@/lib/i18n";
 import { CATEGORY_LABEL_KEYS } from "@/lib/connector-categories";
 import { useDemo } from "@/lib/state";
-import { isCatalogList, isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
+import { aisaReady, isCatalogList, isIntegrations, isServiceAccount, isServiceList, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
 import { AddCustom, CustomList, matchCustom, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 import { PluginImport } from "./plugin-import";
@@ -68,6 +69,7 @@ export type CatalogListItem = {
   searchAliases: string[];
   categoryIds: string[];
   accounts: AccountCounts & Partial<Record<ConnectionScope | "shared", AccountCounts>>;
+  accountState?: "loading" | "unavailable";
   /** Ready without an account. It stays first in every order. */
   builtIn?: true;
   /** A custom API or MCP server of the team or of this member, with its own page. The note says why it does not work yet. */
@@ -85,7 +87,7 @@ export type CatalogList = {
 const BATCH = 48;
 
 /** What the page reads. */
-type Loaded = { list: CatalogList; all: Integrations };
+type Loaded = { orgId: string; list: CatalogList; all: Integrations; pending: "load" | "retry" | false };
 
 /** The last catalog read per team, so coming back to the page renders at once while a fresh read runs. */
 const catalogCache = new Map<string, Loaded>();
@@ -105,13 +107,15 @@ export function ConnectorView() {
   const mcp = useMcpServers();
   const rest = useCustomApis();
   const [importing, setImporting] = React.useState<{ team: string; listed?: string }>();
-  const [loaded, setLoaded] = React.useState<(Loaded & { orgId: string }) | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const [loaded, setLoaded] = React.useState<Loaded | null>(null);
+  const [failure, setFailure] = React.useState<{ orgId: string; error: string }>();
+  const error = failure?.orgId === organizationId ? failure?.error : undefined;
   /** Bumped by Retry to read the catalog again. */
   const [revision, setRevision] = React.useState(0);
 
   const found = organizationId ? (loaded?.orgId === organizationId ? loaded : catalogCache.get(organizationId) ?? null) : null;
-  const [pluginAccess, setPluginAccess] = React.useState<{ orgId: string; admin: boolean }>();
+  const [pluginAccess, setPluginAccess] = React.useState(() => found?.all.pluginPreview
+    ? { orgId: found.orgId, admin: found.all.canManage } : undefined);
   const pluginTeam = pluginAccess?.orgId === organizationId ? organizationId : null;
   const pluginAdmin = canManageOrg && pluginAccess?.admin === true;
   const plugins = usePluginCatalog(pluginTeam, query);
@@ -133,7 +137,7 @@ export function ConnectorView() {
   const installDialog = pluginAdmin && pluginTeam && importing?.team === pluginTeam
     ? <PluginImport key={pluginTeam} orgId={pluginTeam} listed={importing.listed} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
   const catalog = React.useMemo(() => {
-    const all = found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key]);
+    const all = found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key], Boolean(found.pending));
     if (!all || !pluginTeam) return all;
     // Every recommended plugin can be filtered, also when no service shares its category.
     const missing = [...new Set(listedPlugins.map((plugin) => plugin.category))].filter((id) => !all.categories.some((item) => item.id === id));
@@ -143,32 +147,72 @@ export function ConnectorView() {
   // A shared link or a team switch can name a category this catalog does not have. It shows everything then.
   const category = catalog && !catalog.categories.some((item) => item.id === pickedCategory) ? null : pickedCategory;
 
-  // One read per team (and per Retry); everything the user clicks afterwards is worked out from it here.
+  // Load the catalog and local accounts together. Searching and sorting stay local.
   React.useEffect(() => {
     if (!organizationId) return;
-    let cancelled = false;
+    const controller = new AbortController();
     // A connector catalog outage must not block management of local plugin packages.
-    const integrations = fetchIntegrations(organizationId).then(all => {
-      if (!cancelled) setPluginAccess(all.status === 200 && isIntegrations(all.body) && all.body.pluginPreview === true
+    const integrations = fetchIntegrations(organizationId, "local", controller.signal).then(all => {
+      if (!controller.signal.aborted) setPluginAccess(all.status === 200 && isIntegrations(all.body) && all.body.pluginPreview === true
         ? { orgId: organizationId, admin: all.body.canManage } : undefined);
       return all;
     });
     void Promise.all([fetchConnectorCatalog(organizationId), integrations]).then(([res, all]) => {
-      if (cancelled) return;
+      if (controller.signal.aborted) return;
       const failed = res.status !== 200 || !isCatalogList(res.body) ? res : all.status !== 200 || !isIntegrations(all.body) ? all : null;
       if (failed) {
-        setError(typeof failed.body?.error === "string" ? failed.body.error : "request_failed");
+        setFailure({ orgId: organizationId, error: typeof failed.body?.error === "string" ? failed.body.error : "request_failed" });
         return;
       }
-      const next = { list: res.body as CatalogList, all: all.body as Integrations };
+      const local = all.body as Integrations;
+      // Back keeps this team's last account lists until their replacements arrive.
+      const cached = catalogCache.get(organizationId)?.all;
+      const previous = cached && aisaReady(cached) ? cached : undefined;
+      const pending = aisaReady(local);
+      const next: Loaded = {
+        orgId: organizationId, list: res.body as CatalogList, pending: pending ? "load" : false,
+        all: pending ? {
+          ...local, accounts: [...local.accounts, ...(previous?.accounts.filter(isServiceAccount) ?? [])],
+          unavailable: previous?.unavailable ?? ["social", "ads"],
+        } : local,
+      };
       catalogCache.set(organizationId, next);
-      setError(next.all.unavailable.length ? "connector_failed" : null);
-      setLoaded({ orgId: organizationId, ...next });
+      setFailure(undefined);
+      setLoaded(next);
     });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [organizationId, revision]);
+
+  // A list that could not be read keeps the accounts already known, next to the notice.
+  React.useEffect(() => {
+    if (!loaded?.pending || loaded.orgId !== organizationId) return;
+    const controller = new AbortController();
+    void fetchIntegrations(loaded.orgId, "services", controller.signal).then(({ status, body }) => {
+      if (controller.signal.aborted) return;
+      const all: Integrations = status === 200 && isServiceList(body)
+        ? { ...loaded.all, accounts: [...loaded.all.accounts.filter(a => !isServiceAccount(a) || body.unavailable.includes(a.source)), ...body.accounts], unavailable: body.unavailable }
+        : { ...loaded.all, unavailable: ["social", "ads"] };
+      const next: Loaded = { ...loaded, all, pending: false };
+      trackProductEvent("waka_catalog_accounts_loaded", {
+        org_id: loaded.orgId, retry: loaded.pending === "retry",
+        missing: all.unavailable.length === 2 ? "both" : all.unavailable[0] ?? "none",
+      });
+      catalogCache.set(loaded.orgId, next);
+      setLoaded(next);
+    });
+    return () => controller.abort();
+  }, [loaded, organizationId]);
+
+  const incomplete = found && found.all.unavailable.length > 0;
+  const notice = found && !error && tab !== "mcp" && aisaReady(found.all) && (
+    <div role="status" className="flex min-h-8 items-center gap-2 text-2sm text-muted-foreground max-sm:min-h-10">
+      {found.pending ? t("connectorLoadingAccounts") : incomplete ? <>
+        <span>{t(found.all.unavailable.length === 2 ? "connectorMissingAccounts" :
+          found.all.unavailable[0] === "social" ? "connectorMissingSocial" : "connectorMissingAds")}</span>
+        <Button type="button" size="sm" variant="link" onClick={() => setLoaded({ ...found, pending: "retry" })}>{t("retry")}</Button>
+      </> : null}
+    </div>
+  );
 
   // The filters live in the address without a navigation, so going back or sharing the link restores them.
   React.useEffect(() => {
@@ -213,7 +257,7 @@ export function ConnectorView() {
   const resultCount = tab === "all" ? (directory ? directory.added.length + directory.more.length : results.length)
     : directory?.addedCount ?? visibleConnected.length;
   useCatalogSearch("connectors", organizationId, trimmedQuery, tab === "all" ? category : null,
-    catalog && catalog.runtime !== "unconfigured" && !error && tab !== "mcp" && (!pluginTeam || plugins.items) ? resultCount : null);
+    catalog && catalog.runtime !== "unconfigured" && !error && !(tab === "connected" && incomplete) && tab !== "mcp" && (!pluginTeam || plugins.items) ? resultCount : null);
   const listKey = [organizationId, category, sort, trimmedQuery].join("\n");
   const shown = revealed.list === listKey ? revealed.count : BATCH;
   const revealMore = () => {
@@ -243,10 +287,10 @@ export function ConnectorView() {
     admin={pluginAdmin} onRemoved={setRemoved} back={() => window.history.replaceState(null, "", "/connector")} />;
   if (pluginTeam && directory) {
     const filter = { directory: true, categories, total: directory.total, value: category, onChange: pickCategory };
-    const first = !trimmedQuery && (tab !== "all" || !category) && plugins.items && !error && catalog &&
+    const first = !incomplete && !trimmedQuery && (tab !== "all" || !category) && plugins.items && !error && catalog &&
       !directory.added.some(item => !("builtIn" in item && item.builtIn));
     const starters = catalog?.services.filter(item => ["gmail", "shopify"].includes(item.service)) ?? [];
-    const empty = !initialLoading && !error && plugins.items && !directory.added.length &&
+    const empty = !(incomplete && tab === "connected") && !initialLoading && !error && plugins.items && !directory.added.length &&
       (tab === "connected" || !directory.more.length);
     const suggestion = first && <li className={cn("flex min-h-[76px] flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border px-4 py-3",
       directory.added.length ? "@min-[572px]:col-start-2 @min-[572px]:-col-end-1" : "col-span-full")}>
@@ -288,7 +332,7 @@ export function ConnectorView() {
         <div className="flex flex-wrap items-center gap-3">
           <TabsList className="mr-auto h-auto max-w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto @max-[640px]:w-full max-[26rem]:*:gap-1 max-[26rem]:*:px-1.5 max-[26rem]:*:text-[13px]">
             <TabsTrigger value="all">{t("connectorCategoryAll")}{catalog && plugins.items && <TabCount value={directory.total} />}</TabsTrigger>
-            <TabsTrigger value="connected">{t("pluginDirectoryAdded")}{catalog && plugins.items && <TabCount value={directory.addedCount} />}</TabsTrigger>
+            <TabsTrigger value="connected">{t("pluginDirectoryAdded")}{catalog && plugins.items && !incomplete && <TabCount value={directory.addedCount} />}</TabsTrigger>
             <TabsTrigger value="mcp">{t("pluginDirectoryCustom")}{custom && plugins.items && <TabCount value={custom.servers.length + custom.apis.length + pluginCount} />}</TabsTrigger>
           </TabsList>
           {tab === "all" && <CategorySelect {...filter} label={category ? selectedLabel : t("connectorCategoryAll")} />}
@@ -296,12 +340,13 @@ export function ConnectorView() {
           <SearchInput wrapperClassName="w-full @max-[844px]:order-first @min-[844px]:w-70" value={query}
             placeholder={t("pluginDirectorySearch")} onChange={event => setQuery(event.target.value)} />
         </div>
+        {notice && <div className="-my-3">{notice}</div>}
         {tab !== "mcp" && <TabsContent value={tab} className="min-w-0 space-y-8">
           {error && <PageLoadError error={error} onRetry={() => setRevision(value => value + 1)} />}
           {plugins.items === null && <PageLoadError message={t("pluginLoadFailed")} onRetry={plugins.reload} />}
           {catalog?.runtime === "unconfigured" && <p className="text-sm text-muted-foreground">{t("connectorRuntimeMissing")}</p>}
           {(directory.added.length > 0 || first) && <section aria-labelledby="added-plugins" className="space-y-3">
-            <h2 id="added-plugins" className="flex items-center gap-2 text-lg font-semibold">{t("pluginDirectoryAdded")}<SectionCount count={directory.added.length} /></h2>
+            <h2 id="added-plugins" className="flex items-center gap-2 text-lg font-semibold">{t("pluginDirectoryAdded")}{catalog && plugins.items && !incomplete && <SectionCount count={directory.added.length} />}</h2>
             {cards(directory.added, true)}
           </section>}
           {tab === "all" && (directory.more.length > 0 || category) && <section aria-labelledby="connector-all" className="scroll-mt-15 space-y-3 md:scroll-mt-3">
@@ -359,7 +404,7 @@ export function ConnectorView() {
           </TabsTrigger>
           <TabsTrigger value="connected">
             {t("connectorSectionConnected")}
-            {initialLoading ? null : <TabCount value={visibleConnected.length} />}
+            {!catalog || incomplete ? null : <TabCount value={visibleConnected.length} />}
           </TabsTrigger>
           <TabsTrigger value="mcp">
             {t("customTab")}
@@ -368,7 +413,8 @@ export function ConnectorView() {
         </TabsList>
       </div>
 
-      <div className="space-y-10 pt-7">
+      {notice && <div className="mt-2">{notice}</div>}
+      <div className={cn("space-y-10", notice ? "pt-3" : "pt-7")}>
         {/* Custom integrations do not come from the OOMOL catalog, so their tab never waits for it or shows its errors. */}
         {tab !== "mcp" && error ? (
           <PageLoadError error={error} onRetry={() => setRevision((value) => value + 1)} />
@@ -410,7 +456,7 @@ export function ConnectorView() {
         <TabsContent value="connected">
           {initialLoading ? (
             <GridSkeleton />
-          ) : !catalog ? null : visibleConnected.length === 0 ? (
+          ) : !catalog || (incomplete && !visibleConnected.length) ? null : visibleConnected.length === 0 ? (
             trimmedQuery ? noResults
               : <EmptyState title={t("connectorConnectedEmpty")} action={<Button type="button" variant="outline" onClick={() => setTab("all")}>{t("connectorBrowseAll")}</Button>} />
           ) : (
@@ -675,28 +721,30 @@ function ServiceCard({ service, onOpen, directory }: { service: CatalogListItem;
           {directory && service.custom && <Badge variant="secondary">{t("pluginDirectoryCustom")}</Badge>}
           {!directory && service.builtIn ? <Badge variant="info">{t("integrationBuiltIn")}</Badge> : null}
         </span>
-        {directory ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+        {directory ? <span className={cn("flex min-w-0 items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]",
+          !service.accountState && "flex-wrap")}>
           {service.builtIn ? <span>{t("pluginDirectoryReady")}</span> : <>
             {service.custom || !isConnected(service) ? <span title={description} className="truncate">{description}</span> : null}
-            {service.custom?.note ? <span>{t(service.custom.note)}</span> : <AccountState accounts={service.accounts} directory />}
+            {service.custom?.note ? <span>{t(service.custom.note)}</span> : <AccountState service={service} directory />}
           </>}
         </span> : <span className="flex min-w-0 items-center gap-2">
           <span title={description} className={cn("min-w-0 flex-1 text-[13px] text-muted-foreground", !service.builtIn && "truncate")}>{description}</span>
-          {service.custom?.note ? <span className="shrink-0 text-[13px] font-medium text-muted-foreground">{t(service.custom.note)}</span> : <AccountState accounts={service.accounts} />}
+          {service.custom?.note ? <span className="shrink-0 text-[13px] font-medium text-muted-foreground">{t(service.custom.note)}</span> : <AccountState service={service} />}
         </span>}
       </span>
     </Link>
   );
 }
 
-function AccountState({ accounts, directory }: { accounts: CatalogListItem["accounts"]; directory?: boolean }) {
+function AccountState({ service, directory }: { service: CatalogListItem; directory?: boolean }) {
+  const { accounts, accountState } = service;
   const { t } = useLocale();
   const { active, expired, reconnecting } = accounts;
   if (active > 0) {
     const teamCount = accounts.team?.active;
     const sharedCount = accounts.shared?.active ?? 0;
     const privateCount = accounts.personal?.active;
-    const label = teamCount === undefined || privateCount === undefined
+    const label = accountState ? t("connectorSectionConnected") : teamCount === undefined || privateCount === undefined
       ? t("connectorAccountsActive", { count: active })
       : [
           teamCount > 0 && t("connectorAccountsTeam", { count: teamCount }),
@@ -723,7 +771,9 @@ function AccountState({ accounts, directory }: { accounts: CatalogListItem["acco
   if (reconnecting > 0) {
     return <span className="truncate text-[13px] font-medium text-muted-foreground">{t("connectorStatusReconnecting")}</span>;
   }
-  return null;
+  return accountState ? <span className="shrink-0 text-[13px] text-muted-foreground">
+    {t(accountState === "loading" ? "connectorReading" : "connectorUnknown")}
+  </span> : null;
 }
 
 /** The fields a search for an integration matches, lowercased. */

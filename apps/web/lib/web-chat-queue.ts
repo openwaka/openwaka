@@ -1,4 +1,5 @@
 import type { WebTaskData } from "@chat-adapter/web";
+import type { ChatHistory } from "@waka/protocol/api";
 import type { FileUIPart, UIMessage } from "ai";
 
 export type SendMode = "steer" | "queue";
@@ -55,4 +56,14 @@ export function longPasteFile(text: string, names: string[]) {
 export function restorePaste(draft: string, paste: InlinePaste, caret: number) {
   const { start, end } = draft === paste.draft ? paste : { start: caret, end: caret };
   return { value: draft.slice(0, start) + paste.text + draft.slice(end), caret: start + paste.text.length };
+}
+
+/** Show a displaced request once, below the updates. Keep the actual transcript and the SDK's send order intact. */
+export function withOpenCard(messages: UIMessage[], card: ChatHistory["openCard"]): UIMessage[] {
+  if (!card) return messages;
+  const original = messages.find(message => message.role === "assistant" && message.id === card.id);
+  if (!original && !card.text) return messages;
+  return [...messages.filter(message => message !== original), original ?? {
+    id: card.id, role: "assistant", metadata: { at: card.at }, parts: [{ type: "text", text: card.text! }],
+  }];
 }

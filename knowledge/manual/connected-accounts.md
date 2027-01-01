@@ -21,11 +21,13 @@ Your team owns each connection. Access:
 
 The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.
 
-Your team can have several accounts per service, each with a unique name (1–40 characters).
+Each service can have several accounts with unique names (1–40 characters).
 
 ## Availability and prerequisites
 
-Under **Integrations**, **All** and **Connected** count active accounts per service by type. Open a service for status and who added or shared each account. Group totals include **Reconnecting** and **Sign-in expired**.
+On return, the last total stays visible during refresh. Incomplete lists hide it.
+
+**All** and **Connected** count active accounts by service and type. Open one for status and who added or shared it. Group totals include **Reconnecting** and **Sign-in expired**.
 
 You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can switch **Allow in external channels** on or off in chat or on the team account's **Access** tab. It starts off. Such accounts show an **External** badge.
 

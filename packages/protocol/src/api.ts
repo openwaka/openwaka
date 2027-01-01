@@ -15,6 +15,8 @@ export type ChatHistory = {
     metadata?: { at: string; issuedSignIn?: boolean };
     parts: ({ type: "text"; text: string } | { type: "file"; url: string; filename: string })[];
   }[];
+  /** An unanswered request displaced by other messages. Its text is included only after the original leaves history. */
+  openCard?: { id: string; text?: string; at?: string };
   /** The member's message that Setall works on now, and since when. Not while it waits for an answer. */
   running?: { messageId: string; elapsedMs: number };
   pending?: string[];

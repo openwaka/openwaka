@@ -1,21 +1,4 @@
 {
-  "Billing": {
-    "limitError": "Das Limit pro Abrechnungszeitraum muss mindestens eine Aufladung abdecken ({price}).",
-    "thresholdError": "Wählen Sie einen Schwellenwert unter der Anzahl der Credits im gewählten Paket."
-  },
-  "ScheduledTasks": {
-    "firstRun": "Erste Ausführung {time}",
-    "privateWeb": "Privater Chat mit Setall über Web-Chat",
-    "mainWeb": "Hauptchat mit Setall über Web-Chat",
-    "privateChat": "Privater Chat mit Setall über {app}",
-    "thread": "ursprünglicher Thread",
-    "current": "dieser Thread",
-    "post": "neuer Beitrag im Kanal",
-    "teamsPost": "bei jeder Ausführung eine neue Teams-Nachricht",
-    "group": "Gruppenchat",
-    "channel": "Kanal",
-    "preview": "Zuerst zur Prüfung per Slack-Direktnachricht an die Person, die die Automatisierung erstellt hat"
-  },
   "Landing": {
     "signIn": "Anmelden",
     "openConsole": "Konsole öffnen",

@@ -1,8 +1,3 @@
-import enMessages from "@/messages/en.json";
-import zhMessages from "@/messages/zh.json";
-import ptMessages from "@/messages/pt-BR.json";
-import deMessages from "@/messages/de.json";
-
 import type { Locale } from "@/lib/locale";
 
 /** Localized billing page copy. See docs/billing.md#billing-page. */
@@ -178,7 +173,8 @@ const en = {
   spendAtMost: "Spend at most",
   limitLabel: "Billing-period limit",
   limitTail: "per billing period on auto top-ups",
-  ...enMessages.Billing,
+  limitError: "The billing-period limit must cover at least one top-up ({price}).",
+  thresholdError: "Choose a threshold below the number of credits in the selected pack.",
   autoOff: "Off. When credits run out, Setall pauses until someone tops up.",
   limitReached: "This billing period’s limit is reached: {spent} of {limit}. Auto top-up is paused until {date}.",
   limitSpent: "{spent} of {limit} spent on auto top-ups this billing period. Resets {date}.",
@@ -444,7 +440,8 @@ const zh: BillingCopy = {
   spendAtMost: "每个账单周期自动充值最多花",
   limitLabel: "账单周期上限",
   limitTail: "",
-  ...zhMessages.Billing,
+  limitError: "账单周期上限至少要够充值一次（{price}）。",
+  thresholdError: "充值阈值必须低于所选积分包的积分数。",
   autoOff: "已关闭。积分用完后，Setall 会暂停，直到有人充值。",
   limitReached: "本期上限已用完：{spent} / {limit}。自动充值暂停到 {date}。",
   limitSpent: "本期自动充值已花 {spent} / {limit}，{date} 重置。",
@@ -708,7 +705,8 @@ const ptBR: BillingCopy = {
   spendAtMost: "Gastar no máximo",
   limitLabel: "Limite por período de cobrança",
   limitTail: "por período de cobrança em recargas automáticas",
-  ...ptMessages.Billing,
+  limitError: "O limite por período de cobrança precisa cobrir pelo menos uma recarga ({price}).",
+  thresholdError: "Escolha um saldo mínimo menor que a quantidade de créditos do pacote selecionado.",
   autoOff: "Desativada. Quando os créditos acabam, o Setall pausa até alguém recarregar.",
   limitReached: "O limite deste período de cobrança foi atingido: {spent} de {limit}. A recarga automática fica pausada até {date}.",
   limitSpent: "{spent} de {limit} gastos em recargas automáticas neste período de cobrança. Reinicia em {date}.",
@@ -972,7 +970,8 @@ const de: BillingCopy = {
   spendAtMost: "Höchstens",
   limitLabel: "Limit pro Abrechnungszeitraum",
   limitTail: "pro Abrechnungszeitraum für automatisches Aufladen ausgeben",
-  ...deMessages.Billing,
+  limitError: "Das Limit pro Abrechnungszeitraum muss mindestens eine Aufladung abdecken ({price}).",
+  thresholdError: "Wählen Sie einen Schwellenwert unter der Anzahl der Credits im gewählten Paket.",
   autoOff: "Aus. Wenn das Guthaben aufgebraucht ist, pausiert Setall, bis jemand auflädt.",
   limitReached: "Das Limit dieses Abrechnungszeitraums ist erreicht: {spent} von {limit}. Das automatische Aufladen ist bis {date} pausiert.",
   limitSpent: "{spent} von {limit} in diesem Abrechnungszeitraum für automatisches Aufladen ausgegeben. Zurücksetzung am {date}.",

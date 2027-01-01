@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { ManagedSkillView } from "@/components/managed-skill-view";
+import { PluginSkillOverview } from "@/components/plugin-skill-overview";
 import { PageLoadError } from "@/components/page-header";
 import { SkillFile } from "@/components/skill-file";
 import { SkillSubmissionView } from "@/components/skill-submission";
@@ -21,6 +22,9 @@ export function SkillDetailView({ rawName }: { rawName: string }) {
   const searchParams = useSearchParams();
   const submission = searchParams?.get("submission");
   if (submission) return <SkillSubmissionView key={submission} id={submission} name={name} />;
+  if (searchParams?.get("source") === "plugin") {
+    return <PluginSkillOverview name={name} installation={searchParams.get("installation")} />;
+  }
   return searchParams?.get("source") === "managed"
     ? <ManagedSkillView key={name} name={name} requestedFile={searchParams.get("file")} />
     : <TeamSkillView name={name} requestedFile={searchParams?.get("file")} />;

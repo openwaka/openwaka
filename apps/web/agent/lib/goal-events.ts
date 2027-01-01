@@ -13,11 +13,12 @@ import { webGoalRoom } from "./web-conversation";
 
 const GMAIL_MESSAGE = "gmail.on_message_received";
 const id = z.string().trim().min(1);
+export const watchMatchError = "Watch requires match with an array of exact values per field. Ask the owner for a real sample if unsure. To create a webhook, retry watch with webhook and match. No separate automation is needed.";
 export const watchInput = z.object({
   action: z.literal("watch"), at: z.iso.datetime({ offset: true }).optional(), sourceId: id.optional(), slackChannel: id.optional(), webhook: id.optional(),
   connectionId: id.optional(), triggerId: id.optional(), config: z.record(z.string(), z.unknown()).optional(),
-  match: z.record(id, z.array(z.union([id, z.number(), z.boolean()])).min(1)).refine(fields => Object.keys(fields).length > 0)
-    .describe("All fields must match exactly, including case and type. Webhooks: match object and event, e.g. {\"orderId\":[\"123\"],\"type\":[\"shipped\"]}. For unknown fields or values, ask the owner for a real sample first. Never guess. Goals see only matches and fixed IDs. Use a regular webhook automation to read the body. Gmail: connectionId, match.threadId with ALL pending threads, at for one common deadline. Slack: threadId or channel. Teams: replyTo or channel. Explain that watches cannot filter message content."),
+  match: z.record(id, z.array(z.union([id, z.number(), z.boolean()])).min(1)).refine(fields => Object.keys(fields).length > 0, watchMatchError)
+    .describe("All fields must match exactly, including case and type. Webhooks: match object and event, e.g. {\"orderId\":[\"123\"],\"type\":[\"shipped\"]}. For unknown fields or values, ask the owner for a real sample first. Never guess. Goals see only matched values and these IDs when present: id, issueId, threadId, messageId, channel, ts, issue.id, data.id. For a Site with sign-in reuse sourceId site_<docId>, match formId and type. Confirm the actual fields in the Site code. Older Sites may send only type until updated and republished. Only a private goal can query Site rows. Save the last seen ID or time and set a follow-up to catch missed submissions. Use a regular webhook automation to read the body. Gmail: connectionId, match.threadId with ALL pending threads, at for one common deadline. Slack: threadId or channel. Teams: replyTo or channel. Explain that watches cannot filter message content."),
 });
 
 const copy = {
@@ -141,7 +142,9 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
   if (!target) throw new Error("Source unavailable.");
   const locale = await goalCardLocale(actor.userId, row.title);
   const replies = kind === "slack_channel" && (!existing || existing.slackChannelId);
-  const prompt = [copy[locale], ...kind === "webhook" ? [webhookNotice[locale]] : [],
+  // Site code sends its own event IDs, so its owner has nothing to set up.
+  const notice = kind === "webhook" && !(existing && existing.id.startsWith("site_"));
+  const prompt = [copy[locale], ...notice ? [webhookNotice[locale]] : [],
     ...replies ? [replyNotice[locale]] : [], ...await channelNotice(actor, locale, row.board?.postTo), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
     JSON.stringify(input.match)].join("\n");
   if (prompt.length > 2500) throw new Error("Shorten the filter to fit the approval.");

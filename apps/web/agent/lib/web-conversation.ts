@@ -53,6 +53,11 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   return { id, status, chatId, owner, participant, team, audience, memberIds: [ownerId, ...rows.map(row => row.memberId)].filter(memberId => memberId !== null) };
 }
 
+/** A check can wait for approval while its owner adds readers. Recheck the live room before each private read. */
+export async function webGoalReportsPrivately(speaker: SessionIdentity, attrs: Record<string, unknown>) {
+  return !attrs.webAudience && attrs.goalReportsPrivately === "true" && !await webGoalRoom(speaker, String(attrs.webThreadId));
+}
+
 /** A goal conversation holds one goal, from the approved start on. */
 export const webGoal = async (threadId: string): Promise<Pick<GoalRow, "id" | "status" | "createdByUserId" | "board"> | undefined> => db.query.reminder.findFirst({
   where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true } },

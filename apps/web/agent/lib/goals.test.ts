@@ -63,6 +63,20 @@ async function fixture(t: TestContext, billing = false) {
   return { f, ctx, actor, goal, row, read, tick, started };
 }
 
+test("a private Slack goal loses read-only Site access if its DM peer becomes a guest", async t => {
+  const { f, tick } = await fixture(t);
+  Object.assign(process.env, { WAKA_SITES_ORGS: f.orgId, WAKA_SITES_NEON_ORG_ID: "org", WAKA_SITES_NEON_API_KEY: "fake",
+    WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team" });
+  const [{ auth: current }] = await tick();
+  const ctx = { session: { auth: { current } } };
+  const tools = eve("#dynamic/definition.js").dynamicEvaluate((await import("../tools/sites")).default);
+  const offered = await tools(ctx);
+  assert.deepEqual(Object.keys(offered ?? {}), ["site_data"]);
+  f.room.senderGuest = true;
+  assert.equal(await tools(ctx), null);
+  await assert.rejects(async () => offered.site_data.execute({ action: "query", docId: "private", statement: "SELECT 1" }, ctx), /private goal|verify/);
+});
+
 test("Slack offers goals by default in DMs and internal channels only", async t => {
   const { makeContext, room } = await slackWorkspace(t);
   for (const channel of ["DCREATOR", "CPUBLIC", "CPRIVATE"]) {
@@ -153,6 +167,7 @@ test("goal cards use the language of the goal, like their buttons, over the acco
     prompts.push(card.prompt());
     await card.answer("deny");
   }
+  assert.match(prompts.at(-1)!, /X-Waka-Event-Id/);
   for (const prompt of prompts) {
     assert.match(prompt.split("\n")[0], /[\u3400-\u9fff]/);
     assert.equal(inferApprovalLocale(prompt, "en"), "zh");

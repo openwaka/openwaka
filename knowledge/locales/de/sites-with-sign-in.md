@@ -44,6 +44,8 @@ Zum reinen Anzeigen genügt eine [Website mit Live-Daten](sites.md).
 
 **Nachrichten.** Bitten Sie Setall, etwa Freigaben im ursprünglichen Chat zu melden. Löschen Sie die Automatisierung, um die Meldungen zu beenden. Die Website bleibt aktiv.
 
+**Auf ein Formular warten.** „Zähle neue Bestellungen bei Eingang und prüfe mittags noch einmal.“ Wer die Website erstellt hat oder das Team verwaltet, kann ein [Ziel](slack-goals.md) nutzen, dessen Chat und Ergebnis nur für diese Person sichtbar sind. Es kann die Daten aller Kunden lesen und Einträge auch bei fehlender Meldung finden. Geteilte Ziele können anhand der Meldung abgeschlossen werden, haben aber keinen Lesezugriff. Ältere Websites senden weiter Meldungen. Aktualisieren Sie das Formular und veröffentlichen Sie die Website erneut. Geben Sie die Formular- und Eintrags-ID nur bei einmaligen Ereignissen wie einem neuen Eintrag an. Lassen Sie beide bei wiederholbaren Änderungen weg, damit jede Freigabe eine Meldung auslöst. Fehlt eine ID oder ist sie ungültig, kommt die Meldung im Chat an. Ein Ziel für dieses Formular muss dann auf die nächste geplante Prüfung warten.
+
 **Wiederherstellen.** Wählen Sie unter Docs im **Versionsverlauf** die Version und **Diese Version wiederherstellen** oder fragen Sie Setall. Das dauert bis zu zwei Minuten und lässt Daten unverändert.
 
 **Löschen.** Beim Löschen werden die Website, alle Versionen und alle eingegebenen Daten entfernt. Das ist endgültig.

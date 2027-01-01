@@ -580,9 +580,12 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
     targets = targets.filter(t => !t.goal || (t.status === "active" && (delivery?.triggerId !== "gmail.on_message_received" || !!gmailId) && matchedFields(t.match, payload)));
     if (delivery && !targets.length) return { status: 204, runs: [] } as const;
     if (hadTargets && !targets.length) return { status: 202, runs: [] } as const;
-    const channelReceipt = !delivery && receipt && targets.some(t => t.goal || t.delivery === "chat");
+    // A Site retries the same submission for both the goal and its original chat notification.
+    const once = (t: typeof targets[number]) => t.goal || t.delivery === "chat" ||
+      (parent.kind === "webhook" && sourceId.startsWith("site_") && t.handlerType === "script");
+    const channelReceipt = !delivery && receipt && targets.some(once);
     if (channelReceipt && await tx.query.chatStateCache.findFirst({ where: { ...receipt, expiresAt: { gt: new Date() } }, columns: { cacheKey: true } })) {
-      targets = targets.filter(t => !t.goal && t.delivery !== "chat");
+      targets = targets.filter(t => !once(t));
       if (!targets.length) return { status: 202, runs: [] } as const;
     }
     const now = Date.now();
@@ -608,7 +611,7 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       }
     }
     // Reserve only after both capacity checks. A retry of a 429 must still be admitted.
-    if (receipt && (delivery || targets.some(t => t.goal || t.delivery === "chat"))) {
+    if (receipt && (delivery || targets.some(once))) {
       const expiresAt = new Date(now + 86_400_000);
       const saved = await tx.insert(chatStateCache).values({ ...receipt, value: "1", expiresAt }).onConflictDoUpdate({
         target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, new Date(now)),

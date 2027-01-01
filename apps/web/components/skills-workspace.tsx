@@ -16,14 +16,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useLocale } from "@/lib/i18n";
-import { isSkillsPath, skillHref, skillNameFromPath, teamSkillFileHref } from "@/lib/use-skills";
+import { isSkillsPath, skillHref, skillNameFromPath, skillFileHref } from "@/lib/use-skills";
 
 type Guard = { discard: () => void };
 
 type SkillsWorkspace = {
   /** The drawer and the full sidebar show the skills list instead of the main navigation. */
   skillsNav: boolean;
-  teamOverview: boolean;
+  skillOverview: boolean;
   /** The back row was used: the main navigation shows even though the page is a skills page. */
   showMainNav: () => void;
   /** The Skills item of the main navigation was used: the skills list is back. */
@@ -54,7 +54,7 @@ export function useOpenSkillFile() {
   const { pluginPreview } = useWorkbenchOrg();
   return React.useCallback(
     (name: string, file?: string, managed = false) => {
-      const href = pluginPreview && !managed && file ? teamSkillFileHref(name, file) : skillHref(name, file, managed);
+      const href = pluginPreview && file ? skillFileHref(name, file, managed) : skillHref(name, file, managed);
       if (window.location.pathname === skillHref(name)) window.history.pushState(null, "", href);
       else router.push(href);
     },
@@ -81,8 +81,8 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
   const { t } = useLocale();
   const { role, pluginPreview } = useWorkbenchOrg();
   const query = useSearchParams();
-  const teamOverview = pluginPreview && !!skillNameFromPath(pathname) && !query?.get("file") &&
-    !query?.get("submission") && query?.get("source") !== "managed";
+  const skillOverview = pluginPreview && !!skillNameFromPath(pathname) && !query?.get("file") &&
+    !query?.get("submission");
   const onSkillsPage = isSkillsPath(pathname);
   const [mainNav, setMainNav] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
@@ -146,7 +146,7 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
 
   const value = React.useMemo<SkillsWorkspace>(
     () => ({
-      teamOverview,
+      skillOverview,
       skillsNav: onSkillsPage && !mainNav,
       showMainNav: () => setMainNav(true),
       showSkillsNav: () => setMainNav(false),
@@ -155,7 +155,7 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
       confirmLeave,
       setGuard,
     }),
-    [onSkillsPage, mainNav, role, teamOverview, confirmLeave, setGuard],
+    [onSkillsPage, mainNav, role, skillOverview, confirmLeave, setGuard],
   );
 
   const settle = (discard: boolean) => {
@@ -172,16 +172,16 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
       <SkillUploadDialog open={uploading} onOpenChange={setUploading} />
       <AlertDialog open={pending !== null} onOpenChange={(open) => (open ? undefined : settle(false))}>
         <AlertDialogContent
-          className={teamOverview ? "w-[calc(100%-2rem)] data-[size=default]:sm:max-w-[480px]" : undefined}
+          className={skillOverview ? "w-[calc(100%-2rem)] data-[size=default]:sm:max-w-[480px]" : undefined}
           finalFocus={() => document.getElementById("skill-editor") ?? true}
         >
           <AlertDialogHeader>
             <AlertDialogTitle>{t("skillsDiscardTitle")}</AlertDialogTitle>
             <AlertDialogDescription>{t("skillsDiscardBody")}</AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter className={teamOverview ? "flex-col sm:flex-row-reverse sm:justify-start" : undefined}>
-            <AlertDialogCancel variant={teamOverview ? "default" : "outline"}>{t("skillsKeepEditing")}</AlertDialogCancel>
-            <AlertDialogAction variant={teamOverview ? "destructive" : "default"} onClick={() => settle(true)}>{t("skillsDiscard")}</AlertDialogAction>
+          <AlertDialogFooter className={skillOverview ? "flex-col sm:flex-row-reverse sm:justify-start" : undefined}>
+            <AlertDialogCancel variant={skillOverview ? "default" : "outline"}>{t("skillsKeepEditing")}</AlertDialogCancel>
+            <AlertDialogAction variant={skillOverview ? "destructive" : "default"} onClick={() => settle(true)}>{t("skillsDiscard")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

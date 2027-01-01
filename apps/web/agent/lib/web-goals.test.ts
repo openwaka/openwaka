@@ -1123,7 +1123,8 @@ test("a colleague's turn reads the goal and brings its next check forward, but c
   assert.partialDeepStrictEqual(await goal.execute({ action: "read" }, ctx), { title: "Orders", nextRunAt: hours(5) });
   const plan = [{ step: "Count", done: true }];
   for (const input of [{ action: "pause" }, { action: "resume" }, { action: "stop" }, { action: "cap", capCredits: 900 }, { action: "accounts", service: "gmail" },
-    { action: "update", plan, progress: "Done" }, { action: "finish", result: "Done" }, { action: "authorize", connectionId: "any" },
+    { action: "update", plan, progress: "Done" }, { action: "update", progress: "Waiting", at: hours(72) },
+    { action: "finish", result: "Done" }, { action: "authorize", connectionId: "any" },
     { action: "watch", webhook: "Orders", match: { id: ["1"] } }, { action: "unwatch", sourceId: "any" }] as const) {
     assert.match(JSON.stringify(await approvalCard(goal, input, context).request()), /denied.*Only the goal's owner/);
     await assert.rejects(async () => goal.execute(input as Parameters<typeof goal.execute>[0], ctx), /Only the goal's owner/);

@@ -515,3 +515,66 @@ test("plugins: review uninstall, keep independent connections and open related w
     await web.stop();
   }
 }, { timeout: 180_000 });
+
+test("installation guidance: check a source and read service notices before opening a choice", async t => {
+  const admin = await t.user("Dana"), team = await t.team(admin, "North shop");
+  const web = await t.stack.startWeb("install-guidance", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    const page = await visitorPage(t, admin, { viewport: { width: 390, height: 844 } });
+    const dialog = page.getByRole("dialog");
+    const open = async () => {
+      await page.goto(web.url + "/connector");
+      await button(page, "Add plugin").click({ timeout: 60_000 });
+      await menu(page).click();
+    };
+    const github = async (repo, files) => {
+      t.github.revision(repo, "HEAD", commit, files);
+      await dialog.getByRole("textbox").fill("https://github.com/" + repo);
+      await button(dialog, "Preview").click();
+    };
+    const fits = async () => t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const empty = { "README.md": "Instructions only." };
+    await open();
+    await github("store/empty", empty);
+    await dialog.getByText(/GitHub repository is public/).waitFor();
+    await dialog.getByText(/API or MCP server under Add plugin/).waitFor();
+    t.assert.equal(await button(dialog, "Install").count(), 0);
+    await fits();
+    await t.screenshot(page, "github", { fullPage: false, caption: "Check the public GitHub folder. An API or server address has its own menu item." });
+    await button(dialog, "Back").click();
+    await upload(dialog, empty);
+    await dialog.getByText(/Check the ZIP/).waitFor();
+    t.assert.equal(await dialog.getByText(/GitHub repository/).count(), 0);
+    await t.screenshot(page, "zip", { fullPage: false, caption: "A ZIP with no matching files has different advice." });
+    await button(dialog, "Back").click();
+    await upload(dialog, catalog("inventory"));
+    const notice = dialog.getByText(/New services are off for external channels/);
+    await notice.waitFor();
+    await dialog.getByText("catalog.example.test", { exact: true }).waitFor();
+    await fits();
+    await t.screenshot(page, "service", { fullPage: false, caption: "Check the service domain and what a call sends before installing." });
+    await button(dialog, "Back").click();
+    const simple = catalog("guide");
+    delete simple[".mcp.json"];
+    const files = {};
+    for (const [folder, item] of [["guide", simple], ["warehouse", catalog("warehouse")]]) {
+      for (const [path, data] of Object.entries(item)) files[folder + "/" + path] = data;
+    }
+    await github("store/collection", files);
+    const row = name => dialog.locator("section").filter({ has: page.getByRole("checkbox", { name }) });
+    const guide = row("guide"), warehouse = row("warehouse");
+    await warehouse.getByText(/warehouse · catalog.example.test/).waitFor();
+    t.assert.equal(await warehouse.locator("details[open]").count(), 0);
+    t.assert.equal(await guide.getByText(/listed domain/).count(), 0);
+    t.assert.equal(await notice.filter({ visible: true }).count(), 1);
+    await fits();
+    await t.screenshot(page, "choices", { fullPage: false, caption: "Only the plugin with a service displays the notice, even while collapsed." });
+    await warehouse.locator("summary").click();
+    t.assert.equal(await notice.filter({ visible: true }).count(), 1);
+    t.assert.equal(await button(dialog, "Install selected").isDisabled(), true);
+    t.assert.deepEqual(page.errors, []);
+    await page.close();
+  } finally {
+    await web.stop();
+  }
+}, { timeout: 180_000 });

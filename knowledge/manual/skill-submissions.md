@@ -17,7 +17,7 @@ Only admins can add [team skills](skills.md). If you are not an admin, Setall ca
 
 ## Availability and prerequisites
 
-Any member can submit a skill from a chat with Setall that only the team can read. Admins do not need to submit. Setall adds the skill for them once they agree. If Setall sends you to an admin instead of submitting, your installation does not offer this yet.
+When your team accepts submissions, ask Setall in a team-only chat to suggest a change to a team skill. Everyone can use the update once an admin publishes it. If submissions are off, contact an admin. Admins can add a skill directly after confirming.
 
 Admins decide on the card Setall sends them, in a direct chat with Setall, or on the Skills page under **Waiting to publish**. In internal channels, Setall can list submitted skill names, status and Skills page links without showing draft contents or return reasons.
 

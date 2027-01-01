@@ -17,8 +17,8 @@ import { postSlackChannelMessage, reviewSlackPost } from "./slack-external-revie
 import { authenticatedPayload, eventPrompt } from "./event-payload";
 import { runEventScript } from "./event-script";
 import { openEventDm, postEventDm } from "./slack-dm";
-import { checkSlackWatches, slackGoalOwners } from "./slack-goal-access";
-import { readableSlackSource, slackEventMessage } from "./slack-event-access";
+import { checkSlackWatches } from "./slack-goal-access";
+import { slackEventMessage } from "./slack-event-access";
 import { record } from "./tool-support";
 import { patientTeamsCheck } from "./teams-channel-members";
 import { teamsChannelReaders, teamsEventMessage } from "./teams-event-access";
@@ -339,14 +339,11 @@ export async function receiveSlackMessage(
     or(eq(s.slackChannelId, message.channel), isNull(s.slackChannelId)),
   ));
   if (!matches.length) return;
-  const owners = await slackGoalOwners(organizationId, slackTeamId, message.channel);
-  const checks = new Map<string, ReturnType<typeof readableSlackSource>>();
+  const checks = new Map<string, ReturnType<typeof checkSlackWatches>>();
   const payload = JSON.stringify(message);
   await Promise.all(matches.map(async ({ id, memberId, channel, types }) => {
     if (!memberId || !types?.includes("message")) return;
-    const access = checks.get(memberId) ?? (owners.has(memberId)
-      ? checkSlackWatches(organizationId, memberId, message.channel, slackTeamId)
-      : readableSlackSource(organizationId, memberId, message.channel, slackTeamId, { useCache: true }));
+    const access = checks.get(memberId) ?? checkSlackWatches(organizationId, memberId, message.channel, slackTeamId);
     checks.set(memberId, access);
     if (!await access.catch(() => null)) return;
     const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, JSON.stringify([message.channel, message.ts]), message);

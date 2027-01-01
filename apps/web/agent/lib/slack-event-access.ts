@@ -2,7 +2,7 @@ import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
-import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, slackUnanswered, verifiedSlackAudience } from "./slack-channel-meta";
+import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, slackUnanswered, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { scheduledSlackMember } from "./slack-member";
 import { record } from "./tool-support";
 
@@ -72,11 +72,11 @@ export async function readableSlackSource(
   memberId: string,
   channel: string | null,
   teamId?: string,
-  options?: { useCache?: boolean; onLoss?: (loss: SlackGoalLoss) => Promise<void>; membershipOnly?: boolean },
+  options?: { useCache?: boolean; onLoss?: (loss: SlackGoalLoss, audience: SlackAudience) => Promise<void>; membershipOnly?: boolean },
 ): Promise<SlackSourceAccess | null> {
   const team = teamId ?? (await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } }))?.slackTeamId;
   if (!team) return null;
-  const cacheKey = options?.useCache && !options.onLoss && channel !== null && /^[CG][A-Z0-9]+$/.test(channel)
+  const cacheKey = options?.useCache && channel !== null && /^[CG][A-Z0-9]+$/.test(channel)
     ? slackAccessCacheKey(organizationId, team, memberId, channel)
     : null;
   if (cacheKey) {
@@ -108,7 +108,7 @@ export async function readableSlackSource(
   const room = await readSlackRoom(botToken, id, signal);
   // A restricted result alone (including an incomplete member list) is never evidence of lost access.
   const lost = async (cause: SlackGoalLoss["cause"]) => {
-    if (!slackUnanswered(signal)) await options?.onLoss?.({ channel: id, name: room.channelName, cause });
+    if (!slackUnanswered(signal)) await options?.onLoss?.({ channel: id, name: room.channelName, cause }, room.audience);
   };
   if (room.archived || room.isMember === false) {
     await lost(room.archived ? "archived" : "absent");
@@ -122,7 +122,7 @@ export async function readableSlackSource(
     if (room.audience === "private") return finish(null);
   }
   if (options?.membershipOnly) return null;
-  // Use the same snapshot for the audience check. Ordinary listeners can read public channels without joining.
+  // Use the same snapshot for the audience check. Listeners can read public channels without joining.
   const audience = await verifiedSlackAudience(room.audience, botToken, team, [], [botUserId, owner.slackUserId], signal, undefined, [...members]);
   if (audience !== room.audience) return finish(null);
   return finish({ slackTeamId: team, slackChannelId: id, name: "#" + (room.channelName ?? id) });

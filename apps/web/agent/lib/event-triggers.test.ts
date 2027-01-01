@@ -2315,14 +2315,14 @@ test("a Slack goal cannot change an approved reply or bypass a workspace pause",
 
 const inDays = (days: number) => new Date(Date.now() + days * 86400_000);
 
-async function watchedGoal(t: TestContext) {
+async function watchedGoal(t: TestContext, origin = "CPUBLIC") {
   const w = await workspace(t);
-  w.room.members.push("USENDER");
-  const actor = await goalActor(w.makeContext("CPUBLIC").session.auth);
+  if (origin === "CPUBLIC") w.room.members.push("USENDER");
+  const actor = await goalActor(w.makeContext(origin).session.auth);
   assert.ok(actor);
   const team = actor.teamId!, channel = "CPUBLIC";
-  const add = async (threadId: string, watch = channel) => {
-    const owner = { ...actor, threadId: channel + ":" + threadId };
+  const add = async (threadId: string, watch = channel, destination = origin) => {
+    const owner = { ...actor, threadId: destination + ":" + threadId };
     const row = await startGoal(owner, { ...instruction, plan: ["Wait"], capMicros: BigInt(1000) });
     await changeGoal(owner, row.id, { action: "check", at: inDays(30) });
     await createEventTrigger(owner, { kind: "slack_channel", name: "Orders", slackTeamId: team, slackChannelId: watch },
@@ -2337,19 +2337,77 @@ async function watchedGoal(t: TestContext) {
     { type: "message", channel, user: "ULISTENER", ts: "1700000001.000002", thread_ts: root, text: "Ready", ...extra });
   const status = async (goal = id) => (await db.query.reminder.findFirst({ where: { id: goal } }))!;
   const web = () => db.$count(tables.chatStateLists, like(tables.chatStateLists.listKey, "%" + webThreadId(w.memberId)));
-  const reads: string[] = [];
+  const reads: string[] = [], rosters: string[] = [];
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const op = String(input).split("/").at(-1);
     if (op === "auth.test") return Response.json({ ok: true, team_id: team, url: "https://workspace.slack.com/" });
+    if (op === "conversations.members") rosters.push(new URLSearchParams(String(init?.body)).get("channel")!);
     if (op === "conversations.info") reads.push(new URLSearchParams(String(init?.body)).get("channel")!);
     return previous(input, init);
   });
-  return { ...w, owner, id, add, send, fire, status, web, reads, sweep: () => checkSlackGoalAccess(w.orgId) };
+  const expireAccess = () => db.execute(sql`UPDATE chat_state_cache SET expires_at = now()
+    WHERE key_prefix = ${SLACK_EVENT_ACCESS_CACHE_PREFIX} AND cache_key = ${[w.orgId, team, w.memberId, channel].join(":")}`);
+  return { ...w, owner, id, add, send, fire, status, web, reads, rosters, expireAccess, sweep: () => checkSlackGoalAccess(w.orgId) };
 }
 
+test("a public watch from a DM needs no channel membership on dispatch or sweep and wakes once", async t => {
+  const { fire, send, status, sweep, web } = await watchedGoal(t, "DCREATOR");
+  const posts = captureSlackDms(t);
+  await fire();
+  await fire();
+  await sweep();
+  assert.equal((await status()).status, "active");
+  assert.equal(send.mock.callCount(), 1);
+  assert.equal(posts.length, 0);
+  assert.equal(await web(), 0);
+});
+
+test("a public watch sweep pauses only the goal in the channel the owner left", async t => {
+  const { add, room, status, web, fire, sweep } = await watchedGoal(t);
+  const other = await add("1700000000.000002", "CPUBLIC", "COTHER");
+  const posts = captureSlackDms(t);
+  await fire({ thread_ts: "123.456" }); // The sweep must ignore a cached allow.
+  room.members = ["UBOT", "ULISTENER"];
+  await sweep();
+  await sweep();
+  assert.equal((await status()).status, "paused");
+  assert.equal((await status(other.id)).status, "active");
+  assert.deepEqual(posts.map(([, target]) => target), ["USENDER", "DCREATOR"]);
+  assert.equal(await web(), 1);
+});
+
+test("a goal watching a private channel from elsewhere pauses when its owner leaves", async t => {
+  const { add, room, status, fire, web } = await watchedGoal(t);
+  const other = await add("1700000000.000002", "CPRIVATE");
+  const posts = captureSlackDms(t);
+  room.members = ["UBOT", "ULISTENER"];
+  await fire({ channel: "CPRIVATE" });
+  assert.equal((await status(other.id)).status, "paused");
+  assert.deepEqual(posts.map(([, target]) => target), ["USENDER", "DCREATOR"]);
+  assert.equal(await web(), 1);
+});
+
+test("20 messages outside a watched thread share one Slack membership lookup within five minutes", async t => {
+  const { fire, send, reads, rosters, room, status, expireAccess } = await watchedGoal(t);
+  const posts = captureSlackDms(t);
+  for (let i = 0; i < 20; i++) await fire({ thread_ts: "123.456", ts: `1700000002.0000${10 + i}` });
+  assert.equal(send.mock.callCount(), 0);
+  assert.deepEqual(rosters, ["CPUBLIC"]);
+  assert.deepEqual(reads, ["CPUBLIC"]);
+  room.members = ["UBOT", "ULISTENER"];
+  await fire({ thread_ts: "123.456" });
+  assert.equal((await status()).status, "active");
+  assert.equal(posts.length, 0);
+  await expireAccess();
+  await fire({ thread_ts: "123.456" });
+  assert.equal((await status()).status, "paused");
+  assert.deepEqual(rosters, ["CPUBLIC", "CPUBLIC"]);
+  assert.deepEqual(posts.map(([, target]) => target), ["USENDER", "DCREATOR"]);
+});
+
 for (const reason of ["removed", "archived", "left"] as const) test(`a watched Slack goal pauses once when ${reason}, even a month before its next check`, async t => {
-  const { room, owner, id, status, fire, send, web, reads, sweep } = await watchedGoal(t);
+  const { room, owner, id, status, fire, send, web, reads, expireAccess, sweep } = await watchedGoal(t);
   const posts = captureSlackDms(t);
   assert.ok((await status()).nextRunAt! > inDays(29));
   await fire({ bot_id: "BOTHER", user: "UOTHER" });
@@ -2372,6 +2430,7 @@ for (const reason of ["removed", "archived", "left"] as const) test(`a watched S
     room.members.push("USENDER");
     await changeGoal(owner, id, { action: "resume" });
     room.members.pop();
+    await expireAccess();
     await fire();
     assert.equal((await status()).status, "paused");
     assert.deepEqual(posts.map(([, target]) => target), ["USENDER", "DCREATOR", "USENDER", "DCREATOR"]);
@@ -2380,7 +2439,7 @@ for (const reason of ["removed", "archived", "left"] as const) test(`a watched S
 });
 
 test("unanswered Slack checks leave a watch intact and two goals share one live channel check", async t => {
-  const { room, add, status, reads, fire, send, sweep } = await watchedGoal(t);
+  const { room, add, status, reads, fire, send, expireAccess, sweep } = await watchedGoal(t);
   const second = await add("1700000000.000002");
   const posts = captureSlackDms(t);
   room.unavailable = "ratelimited";
@@ -2389,6 +2448,7 @@ test("unanswered Slack checks leave a watch intact and two goals share one live 
   assert.deepEqual(reads, ["CPUBLIC"]);
   for (const error of ["internal_error", "missing_scope", "ratelimited"]) {
     room.unavailable = error;
+    await expireAccess();
     await fire();
     assert.equal((await status()).status, "active");
     assert.equal((await status(second.id)).status, "active");
@@ -2398,6 +2458,7 @@ test("unanswered Slack checks leave a watch intact and two goals share one live 
   room.unavailable = false;
   room.joined = false;
   reads.length = 0;
+  await expireAccess();
   await fire();
   assert.deepEqual(reads, ["CPUBLIC"]);
   assert.equal((await status()).status, "paused");
@@ -2406,7 +2467,7 @@ test("unanswered Slack checks leave a watch intact and two goals share one live 
 });
 
 test("an inaccessible private channel uses its saved name, while an incomplete member list proves nothing", async t => {
-  const { room, orgId, fire, status } = await watchedGoal(t);
+  const { room, orgId, fire, status, expireAccess } = await watchedGoal(t);
   const posts = captureSlackDms(t);
   await db.update(tables.eventSource).set({ name: "#shipping" }).where(eq(tables.eventSource.organizationId, orgId));
   room.members = [];
@@ -2414,6 +2475,7 @@ test("an inaccessible private channel uses its saved name, while an incomplete m
   assert.equal((await status()).status, "active");
   assert.equal(posts.length, 0);
   room.unavailable = "channel_not_found";
+  await expireAccess();
   await fire();
   assert.equal((await status()).status, "paused");
   assert.match(posts[1][2], /#shipping/);

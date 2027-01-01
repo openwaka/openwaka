@@ -13,19 +13,15 @@ const watches = sql`
     AND s."slackEventTypes" @> '["message"]' AND s."slackChannelId" IS NOT NULL AND s."slackTeamId" IS NOT NULL
     AND s."ownerMemberId" = c."threadRootId" AND c.platform = 'slack'`;
 
-export async function slackGoalOwners(org: string, team: string, channel: string) {
-  const owners = await db.execute<{ member: string }>(sql`
-    SELECT DISTINCT s."ownerMemberId" AS member ${watches}
-    AND s."organizationId" = ${org} AND s."slackTeamId" = ${team} AND s."slackChannelId" = ${channel}`, "objects");
-  return new Set(owners.map(row => row.member));
-}
-
 export function checkSlackWatches(org: string, member: string, channel: string, team: string, membershipOnly = false) {
-  return readableSlackSource(org, member, channel, team, { membershipOnly, async onLoss(loss) {
+  return readableSlackSource(org, member, channel, team, { useCache: !membershipOnly, membershipOnly, async onLoss(loss, audience) {
+    // Public channels require owner membership only for goals running in that channel.
+    const originOnly = loss.cause === "left" && audience === "public";
     // Re-read after Slack answered. The owner may have removed the watch in the meantime.
     const goals = await db.execute<{ id: string; name: string }>(sql`
       SELECT DISTINCT r.id, s.name ${watches} AND s."organizationId" = ${org} AND s."slackTeamId" = ${team}
-      AND s."slackChannelId" = ${channel} AND s."ownerMemberId" = ${member}`, "objects");
+      AND s."slackChannelId" = ${channel} AND s."ownerMemberId" = ${member}
+      ${originOnly ? sql`AND split_part(c."channelId", ':', 1) = s."slackChannelId"` : sql``}`, "objects");
     for (const { id, name } of goals) {
       // Private channels may disappear from conversations.info. Use the name saved at approval.
       const saved = name.startsWith("#") ? name.slice(1) : undefined;

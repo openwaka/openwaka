@@ -6,12 +6,28 @@ import { readableSlackSource, SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-ev
 
 // Only a watch on a specific channel has a membership to lose. A workspace-wide listener
 // skipping a channel does not mean its owner lost access to the whole workspace.
-const watches = sql`
+const channelWatches = sql`
   FROM event_source s JOIN event_handler h ON h."sourceId" = s.id JOIN reminder r ON r.id = h."reminderId"
   JOIN chat c ON c.id = r."chatId"
-  WHERE s.kind = 'slack_channel' AND s.status = 'active' AND h.status = 'active' AND r.status = 'active'
+  WHERE s.kind = 'slack_channel' AND s.status = 'active' AND h.status = 'active'
     AND s."slackEventTypes" @> '["message"]' AND s."slackChannelId" IS NOT NULL AND s."slackTeamId" IS NOT NULL
     AND s."ownerMemberId" = c."threadRootId" AND c.platform = 'slack'`;
+
+const watches = sql`${channelWatches} AND r.status = 'active'`;
+
+/** A paused goal can still have active handlers. Check their channels live before reporting a successful chat resume. */
+export async function requireSlackWatchAccess(org: string, member: string, id: string) {
+  const channels = await db.execute<{ team: string; channel: string; origin: string }>(sql`
+    SELECT DISTINCT s."slackTeamId" AS team, s."slackChannelId" AS channel, split_part(c."channelId", ':', 1) AS origin
+    ${channelWatches} AND r.id = ${id} AND r.status = 'paused' AND s."organizationId" = ${org} AND s."ownerMemberId" = ${member}`, "objects");
+  for (const { team, channel, origin } of channels) {
+    let leftOrigin = false;
+    const access = await readableSlackSource(org, member, channel, team, {
+      async onLoss() { leftOrigin = channel === origin; },
+    });
+    if (!access || leftOrigin) throw new Error("Could not verify access to a watched channel. Check access for the owner and Setall, then try again.");
+  }
+}
 
 /** A later timer has no event credentials. Recheck the current goal and its approved watch. */
 export async function watchesSlackMessage(attrs: Record<string, unknown>, team: string, channel: string, threadId: string, ts: string) {

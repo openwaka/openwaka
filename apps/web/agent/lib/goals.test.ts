@@ -488,6 +488,8 @@ test("marked-up model, tool, child and late charges share one cap and one notice
   assert.equal(posts.length, 1);
   assert.equal(posts[0][1], "DCREATOR");
   assert.equal((await readOwnGoal(actor, row.id))?.spentMicros, BigInt(2500));
+  await assert.rejects(goal.execute({ action: "resume" }, ctx), /cap above/);
+  assert.equal((await read()).status, "paused");
   await changeVisibleGoal(actor, row.id, { action: "complete" });
   assert.equal(await goalMayRun(auth, true), false);
   assert.equal((await read()).board?.pausedFor, "complete");

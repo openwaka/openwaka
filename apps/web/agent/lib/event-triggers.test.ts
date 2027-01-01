@@ -14,7 +14,7 @@ import timers from "node:timers/promises";
 import {
   eveMemoryObjectKey, loadOrgDeletionSnapshot, loadKeptMemberCleanupSnapshot, webhookMemoryKeys,
   cancelReminder, editReminder, changeGoal, changeVisibleGoal, pollDueReminders, setGoalApproval, startScheduledTurn, setConnectionToolPolicy, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
-  grantManualCredits, issueWebhookSetup, listGoals, openChannelSecret, readCreditBalance, recordAisaAsyncJob, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
+  grantManualCredits, issueWebhookSetup, listGoals, openChannelSecret, pauseGoal, readCreditBalance, recordAisaAsyncJob, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, makeTestOrg, dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { organizationOAuthConfigSlug } from "@waka/connector-client";
@@ -29,6 +29,8 @@ import { scheduledReply } from "@waka/protocol/web-chat";
 import { changeGoalForMember } from "../../lib/api/goals-api";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import goals from "../tools/goal";
+import tasks from "../tools/tasks";
+import { selectTaskTools } from "./task-rollout";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { slackWebhookContext } from "./slack-webhook";
 import { readSlackThreadCache, recordSlackInboundEvent } from "./slack-thread-cache";
@@ -2417,12 +2419,12 @@ async function watchedGoal(t: TestContext, origin = "CPUBLIC") {
   const actor = await goalActor(w.makeContext(origin).session.auth);
   assert.ok(actor);
   const team = actor.teamId!, channel = "CPUBLIC";
-  const add = async (threadId: string, watch = channel, destination = origin) => {
+  const add = async (threadId: string, watch = channel, destination = origin, watchedThread = threadId) => {
     const owner = { ...actor, threadId: destination + ":" + threadId };
     const row = await startGoal(owner, { ...instruction, plan: ["Wait"], capMicros: BigInt(1000) });
     await changeGoal(owner, row.id, { action: "check", at: inDays(30) });
     await createEventTrigger(owner, { kind: "slack_channel", name: "Orders", slackTeamId: team, slackChannelId: watch },
-      { ...instruction, goal: { id: row.id, match: { threadId: [threadId] } } });
+      { ...instruction, goal: { id: row.id, match: { threadId: [watchedThread] } } });
     return { owner, id: row.id };
   };
   const root = "1700000000.000001";
@@ -2472,6 +2474,97 @@ test("a public watch sweep pauses only the goal in the channel the owner left", 
   assert.deepEqual(posts.map(([, target]) => target), ["USENDER", "DCREATOR"]);
   assert.equal(await web(), 1);
 });
+
+for (const name of ["goal", "tasks"] as const) {
+  async function offered(ctx: ReturnType<Awaited<ReturnType<typeof slackWorkspace>>["makeContext"]>) {
+    process.env.WAKA_FLAG_UNIFIED_GOALS = name === "tasks" ? "1" : "0";
+    await selectTaskTools(ctx.turn.id, ctx.session.auth);
+    return dynamicEvaluate(name === "tasks" ? tasks : goals)(ctx);
+  }
+
+  test(`Slack goal continuation with ${name} requires a fresh read and the owner's request`, t => contextStorage.run(new ContextContainer(), async () => {
+    const w = await workspace(t);
+    const ctx = w.makeContext("CPUBLIC");
+    const tools = await offered(ctx);
+    const { description } = tools[name];
+    assert.match(description, /continue or resume.*read.*paused.*resume/i);
+    assert.match(description, /Leave active goals running/);
+    assert.match(description, /only after.*succeeds/i);
+    assert.match(description, /never undo.*on your own/i);
+    if (name === "tasks") assert.match(tools.goal.description, /Use tasks to read goals/);
+  }));
+
+  test(`Slack goal continuation with ${name} keeps watch details private and denies a peer`, t => contextStorage.run(new ContextContainer(), async () => {
+    const email = randomUUID() + "@example.test";
+    const w = await slackWorkspace(t, { UOTHER: email });
+    const ctx = w.makeContext("CPUBLIC");
+    const owner = await goalActor(ctx.session.auth);
+    assert.ok(owner);
+    const row = await startGoal(owner, { ...instruction, plan: ["Wait"], capMicros: BigInt(1000) });
+    await pauseGoal(w.orgId, row.id, { reason: "access" });
+    const userId = randomUUID();
+    await db.insert(tables.user).values({ id: userId, email, name: "Peer", emailVerified: true });
+    await makeTestMember(w.orgId, userId);
+    t.after(() => dropTestUsers([userId]));
+    ctx.session.auth.current = memberAuth("waka-slack", { orgId: w.orgId, userId, memberId: `m-${w.orgId}-${userId}` },
+      { ...ctx.session.auth.current.attributes, slackUserId: "UOTHER" });
+    const tool = (await offered(ctx))[name];
+    const read = await tool.execute({ action: "read" }, ctx);
+    assert.doesNotMatch(JSON.stringify(read), /pausedFor|watches|reconnect/);
+    if (name === "goal") assert.equal(read.mine, false);
+    await assert.rejects(tool.execute({ action: "resume", ...(name === "tasks" && { key: "goal:" + row.id }) }, ctx), /unavailable|owner/i);
+    assert.equal((await listGoals(owner))[0].status, "paused");
+  }));
+
+  for (const reason of ["access", "removed", "credits", "owner"] as const) {
+    test(`Slack goal continuation with ${name} after pause (${reason})`, t => contextStorage.run(new ContextContainer(), async () => {
+      const w = await watchedGoal(t);
+      const origin = reason === "removed" ? "CPRIVATE" : "CPUBLIC";
+      await changeGoal(w.owner, w.id, { action: "stop" });
+      const { id } = await w.add("123.456", "CPRIVATE", origin, "987.654");
+      const posts = captureSlackDms(t);
+      const reply = (ts: string) => w.fire({ channel: "CPRIVATE", thread_ts: "987.654", ts });
+      const ctx = w.makeContext(origin);
+      const tool = (await offered(ctx))[name];
+      const key = "goal:" + id;
+      const read = async () => {
+        const result = await tool.execute({ action: "read" }, ctx);
+        return name === "tasks" ? result.items.find((item: { key: string }) => item.key === key) : result;
+      };
+      const resume = () => tool.execute({ action: "resume", ...(name === "tasks" && { key }) }, ctx);
+      const before = await w.status(id);
+      assert.equal((await read()).status, "active");
+      assert.equal((await w.status(id)).nextRunAt?.getTime(), before.nextRunAt?.getTime());
+
+      if (reason === "access") {
+        w.room.members = ["UBOT", "ULISTENER"];
+        await reply("1700000001.000002");
+      } else if (reason === "removed") {
+        w.room.joined = false;
+        await w.sweep();
+        w.room.joined = true;
+      } else if (reason === "credits") {
+        await pauseGoal(w.orgId, id, { reason });
+      } else {
+        assert.deepEqual(await changeGoalForMember({ ...w.actor, role: "member" }, id, { action: "pause" }), { ok: true });
+      }
+      const pausedFor = reason === "removed" ? "access" : reason;
+      assert.partialDeepStrictEqual(await read(), { status: "paused", mine: true });
+      assert.partialDeepStrictEqual(await w.status(id), { status: "paused", nextRunAt: null, board: { pausedFor } });
+      if (reason === "access") {
+        await assert.rejects(resume(), /access.*watched channel/i);
+        assert.equal((await w.status(id)).status, "paused");
+        w.room.members.push("USENDER");
+      }
+      assert.partialDeepStrictEqual(await resume(), name === "tasks" ? { ok: true, key } : { status: "active" });
+      assert.equal((await read()).status, "active");
+      await reply("1700000002.000003");
+      await reply("1700000002.000003");
+      assert.equal(w.send.mock.callCount(), 1);
+      assert.deepEqual(posts.map(([, target]) => target), pausedFor === "access" ? ["USENDER", "DCREATOR"] : []);
+    }));
+  }
+}
 
 for (const action of ["chat", "resume", "reopen"] as const) test(`a private watch wakes immediately after ${action} restores the goal`, async t => {
   const { add, room, status, fire, web, send, actor, makeContext } = await watchedGoal(t);

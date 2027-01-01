@@ -124,8 +124,8 @@ export async function shareBrowser(ctx: BrowserContext, waiting?: LiveBrowser["w
   // A sandbox that stopped comes back with a new key, and maybe at another address.
   const address = saved?.key === key ? saved.address : await liveBrowserAddress(ctx.session.id, await ctx.getSandbox());
   if (!address) return false;
-  await saveLiveBrowser(ctx.session.id, { orgId, userId, address, key, keep: Boolean(signIns), ...(waiting && { waiting }) });
-  return true;
+  return saveLiveBrowser(ctx.session.id, { orgId, userId, address, key, keep: Boolean(signIns), ...(waiting && { waiting }) },
+    ctx.session.auth.current?.attributes.webThreadId);
 }
 
 /** Keeps what a page says between agent-browser's markers for untrusted content. */

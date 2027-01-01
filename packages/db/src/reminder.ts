@@ -1,6 +1,7 @@
 import * as tables from "./schema";
 import { transaction, db, hasDatabaseError, requireRow, type Database } from "./client";
 import { and, eq, sql } from "drizzle-orm";
+import { deleteTaskDiscussions } from "./deletion";
 import { withPendingOccurrence } from "./occurrence-owner";
 import {
   nextSlotAfter,
@@ -186,6 +187,16 @@ export async function cancelReminder(
       nextRunAt: null,
       scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1`,
     }).where(eq(tables.reminder.id, reminderId)).returning().then(([row]) => requireRow(row));
+    if (row.createdByUserId && row.capMicros === null && row.executionMode === "turn") {
+      // A discussion has a durable chat row even when its history expired or its first delivery failed.
+      // Both lookups use existing unique indexes. Never scan web state for a task without a discussion.
+      const [owner] = await tx.execute<{ id: string }>(sql`
+        SELECT m.id FROM member m JOIN chat c ON c."organizationId" = m."organizationId"
+          AND c.platform = 'web' AND c."threadRootId" = m.id AND c."channelId" = 'web:' || m.id || ${":discuss-" + row.id}
+        WHERE m."organizationId" = ${row.organizationId} AND m."userId" = ${row.createdByUserId}
+      `, "objects");
+      if (owner) await deleteTaskDiscussions(tx, row.organizationId, owner.id, row.id);
+    }
     return { row, changed: true };
   });
   if (result?.changed) onCancelled?.(result.row);

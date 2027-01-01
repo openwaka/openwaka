@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureMainChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, ensureMainChat, parseWebThreadId, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { pluginToolReviewPrefix } from "./plugin-services";
 import { poolSlots } from "./pool-slots";
 import { deleteConnections } from "./connector-tool-policy";
@@ -494,7 +494,10 @@ export async function cancelOrgReminders(orgId: string, db: Database = database)
 
 /** Where the web channel (apps/web/agent/channels/web.ts) keeps its threads outside `chat`, and the column that names one. */
 export const WEB_STATE: { table: SQL; key: SQL; session?: SQL }[] = [
-  { table: sql`chat_state_cache`, key: sql`cache_key` },
+  { table: sql`chat_state_cache`, key: sql`cache_key`,
+    session: sql`CASE WHEN cache_key ~ '^receipt:web:[^:]+:discuss-[^:]+:' THEN split_part(trim(both '"' from value), ':', 1)
+      WHEN cache_key LIKE 'settled:%:web:%:discuss-%' THEN split_part(cache_key, ':', 2)
+      WHEN cache_key LIKE 'active:web:%:discuss-%' THEN substring(value from '"sessionId":"([^"]+)"') END` },
   // The ID of Waka's own reply names the Eve session that wrote it (webReplyPrefix). The client chooses the IDs of the member's messages.
   { table: sql`chat_state_lists`, key: sql`list_key`,
     session: sql`CASE WHEN value LIKE '%"isMe":true%' THEN substring(value from '"id":"reply:[^":]*:([^":]+):') END` },
@@ -532,7 +535,7 @@ async function deleteChatStateForMembers(
   db: Database,
   input: { memberIds: readonly string[]; waUserIds: readonly string[] },
 ): Promise<void> {
-  const sessions: string[] = [];
+  const sessions: string[] = [], discussions: string[] = [];
   for (const memberId of input.memberIds) {
     await deleteEmailMemberState(db, memberId);
     // How a delivery settled is kept under the session and the delivery that its receipt names.
@@ -543,10 +546,14 @@ async function deleteChatStateForMembers(
     `);
     // Every conversation, including drafts that never got a chat row.
     for (const { table, key, session = sql`NULL` } of WEB_STATE) {
-      const gone = await db.execute<{ session: string | null }>(sql`
-        DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL RETURNING ${session} AS session
+      const gone = await db.execute<{ session: string | null; discussion: boolean }>(sql`
+        DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL
+        RETURNING ${session} AS session, starts_with(${webConversationOf(key, memberId)}, 'discuss-') AS discussion
       `, "objects");
-      sessions.push(...gone.flatMap((row) => row.session ?? []));
+      for (const row of gone) if (row.session) {
+        sessions.push(row.session);
+        if (row.discussion) discussions.push(row.session);
+      }
     }
     // Their private chats in other chat apps.
     const chats = await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, privateChatPrefix(memberId)))
@@ -562,6 +569,7 @@ async function deleteChatStateForMembers(
     await deleteNextStepActionsForMember(memberId, db);
   }
   await queueSessionEnds(db, sessions);
+  await clearDiscussionSessionState(db, discussions);
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {
     await db.execute(sql`
@@ -610,6 +618,7 @@ export async function deleteOrganizationDatabaseRecords(
 ): Promise<{ deleted: boolean; storageCleanupIds: string[] }> {
   return transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:delete-org-tx:${orgId}`}, 0))`);
+    await lockDepartingMembers(tx, input.memberIds);
     await deleteChatStateForMembers(tx, { memberIds: input.memberIds, waUserIds: input.waUserIds });
     await tx.execute(sql`
       DELETE FROM chat_state_cache WHERE (key_prefix = 'openwaka:email-org' AND value = ${orgId})
@@ -715,6 +724,117 @@ export async function deleteJobConversations(tx: Database, organizationId: strin
   for (const { table, key } of WEB_STATE) await tx.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${chosen(key)}`);
   await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${jobPrefix(memberId)} AND ${jobId === undefined ? sql`true` : sql`cache_key = ${jobId}`}`);
   await deleteNextStepActionsForWebJobs(memberId, jobId, tx);
+}
+
+/** Take these before deleting any discussions or changing their reminders. Writers take the same locks in share mode. */
+export async function lockDepartingMembers(tx: Database, ids: readonly string[]) {
+  const { member } = tables;
+  if (!ids.length) return;
+  // The update/cancel permission check already locks the reminder before its member.
+  await tx.execute(sql`SELECT r.id FROM reminder r JOIN member m
+    ON m."organizationId" = r."organizationId" AND m."userId" = r."createdByUserId"
+    WHERE m.id = ANY(${sql.param([...ids])}::text[]) ORDER BY r.id FOR NO KEY UPDATE OF r`);
+  await tx.select({ id: member.id }).from(member).where(inArray(member.id, [...ids])).orderBy(member.id).for("update");
+}
+
+async function lockDiscussion(tx: Database, memberId: string, taskId: string) {
+  const [live] = await tx.execute<{ org: string; owner: string }>(sql`
+    WITH task AS MATERIALIZED (
+      SELECT "organizationId", "createdByUserId" FROM reminder WHERE id = ${taskId} AND status <> 'cancelled' FOR SHARE
+    )
+    SELECT m."organizationId" AS org, m."userId" AS owner FROM task JOIN member m
+      ON m."organizationId" = task."organizationId" AND m."userId" = task."createdByUserId"
+    WHERE m.id = ${memberId} FOR SHARE OF m
+  `, "objects");
+  return live;
+}
+
+/**
+ * Session keys need not contain a thread address. Once cancellation has removed the matching receipt,
+ * no subsequent thread cleanup could find them. Hold the same locks through the write instead.
+ * Other conversations use the caller's connection as before.
+ */
+export async function writeTaskSessionState(
+  threadId: unknown, sessionId: string, write: (tx: Database) => Promise<unknown>, existing?: Database,
+): Promise<boolean> {
+  const web = parseWebThreadId(threadId);
+  if (!web?.taskId) {
+    await write(existing ?? database);
+    return true;
+  }
+  const { memberId, taskId } = web;
+  const save = async (tx: Database) => {
+    if (!await lockDiscussion(tx, memberId, taskId)) {
+      await queueSessionEnds(tx, [sessionId]);
+      return false;
+    }
+    await write(tx);
+    return true;
+  };
+  return existing ? save(existing) : transaction(save);
+}
+
+/**
+ * Register before the first write. The SDK writes through its own pool, so check again after each write.
+ * Reminder first, then member. A concurrent removal or cancellation either waits and cleans our write,
+ * or commits first and we remove it here. Never hold a transaction across an upload or agent turn.
+ */
+export async function checkTaskDiscussion(threadId: string, register?: { orgId: string; userId: string }) {
+  const web = parseWebThreadId(threadId);
+  if (!web?.taskId) return true;
+  const { memberId, taskId } = web;
+  return transaction(async tx => {
+    const live = await lockDiscussion(tx, memberId, taskId);
+    if (register) {
+      if (!live || live.org !== register.orgId || live.owner !== register.userId) return false;
+      await ensureChat({ organizationId: live.org, platform: "web", channelId: threadId, threadRootId: memberId, chatType: "p2p" }, tx);
+    } else if (!live) {
+      await clearTaskState(tx, memberId, taskId);
+    }
+    return !!live;
+  }, { timeout: 30_000 });
+}
+
+/** Private discussions do not own a delivery chat. Delete their web state and end even a waiting Eve session. */
+export async function deleteTaskDiscussions(tx: Database, organizationId: string, memberId: string, taskId?: string) {
+  const chosen = await clearTaskState(tx, memberId, taskId);
+  const { chat } = tables;
+  const chats = and(eq(chat.organizationId, organizationId), eq(chat.platform, "web"), eq(chat.threadRootId, memberId), chosen(sql`${chat.channelId}`));
+  await keepChargeRows(tx, organizationId, chats);
+  await tx.delete(chat).where(chats);
+}
+
+async function clearTaskState(tx: Database, memberId: string, taskId?: string) {
+  const name = taskId ? "discuss-" + taskId : null;
+  const chosen = (key: SQL) => name ? sql`${webConversationOf(key, memberId)} = ${name}`
+    : sql`starts_with(${webConversationOf(key, memberId)}, 'discuss-')`;
+  const receipts = await tx.execute<{ receipt: string }>(sql`
+    SELECT trim(both '"' from value) AS receipt FROM chat_state_cache WHERE key_prefix = 'web'
+      AND starts_with(cache_key, 'receipt:') AND ${chosen(sql`cache_key`)}
+  `, "objects");
+  const sessions = receipts.map(({ receipt }) => receipt.split(":")[0]!);
+  if (receipts.length) await tx.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, "web"),
+    inArray(tables.chatStateCache.cacheKey, receipts.map(({ receipt }) => "settled:" + receipt))));
+  for (const { table, key, session = sql`NULL` } of WEB_STATE) {
+    const gone = await tx.execute<{ session: string | null }>(sql`
+      DELETE FROM ${table} WHERE key_prefix = 'web' AND ${chosen(key)} RETURNING ${session} AS session
+    `, "objects");
+    sessions.push(...gone.flatMap(row => row.session ?? []));
+  }
+  await queueSessionEnds(tx, sessions);
+  await clearDiscussionSessionState(tx, sessions);
+  return chosen;
+}
+
+async function clearDiscussionSessionState(tx: Database, sessions: string[]) {
+  if (sessions.length) {
+    const ids = sql.param([...new Set(sessions)]);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN ('openwaka:stopped-request', 'openwaka:waiting-approval')
+      AND split_part(cache_key, '/', 1) = ANY(${ids}::text[])`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'browser-live' AND cache_key = ANY(${ids}::text[])`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'connect-origin'
+      AND CASE WHEN key_prefix = 'connect-origin' THEN value::jsonb ->> 'sessionId' END = ANY(${ids}::text[])`);
+  }
 }
 
 /** A team that stays, with every membership one person has or had there. `left`: they are no longer in the team. */
@@ -883,6 +1003,7 @@ export async function deleteUserDatabaseRecords(input: {
     const staying = new Set((await tx.select({ id: tables.organization.id }).from(tables.organization)
       .where(inArray(tables.organization.id, input.keptMemberships.map((team) => team.organizationId)))
       .orderBy(tables.organization.id).for("key share")).map(({ id }) => id));
+    await lockDepartingMembers(tx, input.keptMemberships.flatMap(team => team.memberIds));
     for (const team of input.keptMemberships.filter(({ organizationId }) => staying.has(organizationId))) {
       if (!team.left) await setTeamsAccountBlock(tx, team.organizationId, input.userId, true);
       const prefixes = await deleteMemberOrgDatabaseRecords(tx, { ...team, userId: input.userId });

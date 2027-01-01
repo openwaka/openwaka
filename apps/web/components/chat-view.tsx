@@ -15,6 +15,7 @@ import { Conversation, ConversationContent, ConversationScrollButton } from "@/c
 import { useStickToBottomContext } from "use-stick-to-bottom";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
+import type { ChatHistory as WebHistory } from "@waka/protocol/api";
 import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { NextStepActions, NextStepSend, NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
@@ -34,7 +35,7 @@ import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } f
 import { ChatQueue } from "@/components/chat-queue";
 import { CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
 import {
-  SEND_MODE_KEY, activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
+  SEND_MODE_KEY, activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withOpenCard, withSteers,
   type QueuedMessage, type SendMode,
 } from "@/lib/web-chat-queue";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -48,6 +49,7 @@ import type { ChatAppId } from "@/lib/chat-apps";
 import { momentLabel, pauses, timeLabel } from "@/lib/chat-times";
 import { failedReply, type FailedReply } from "@/lib/failed-reply";
 import { noteStopped, readStopped, stoppedLines } from "@/lib/stopped-replies";
+import { reminderQuestion, reminderQuestionId } from "@/lib/reminder-question";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { jobTitle } from "@/lib/job-title";
 import { keysElsewhere } from "@/lib/keys-elsewhere";
@@ -109,6 +111,7 @@ type InterruptedSend = {
   steer?: boolean; user: UIMessage; priorId?: string; since: number; confirmed: boolean; started?: "here" | "elsewhere";
 };
 type ChatHistory = {
+  openCard?: WebHistory["openCard"];
   messages: UIMessage[]; running?: { messageId: string; elapsedMs: number }; pending?: string[]; handled?: string[];
   /** The goal this conversation started, on a page about a goal. */
   goalId?: string;
@@ -122,7 +125,7 @@ export type ChatPlace = {
   failed: (retry: () => void) => React.ReactNode;
   historyInterval?: number;
   onHistory?: (history: { goalId?: string }) => void;
-  onSend?: (kind: "message" | "answer") => void;
+  onSend?: (kind: "message" | "answer") => "reschedule" | void;
   /** The server refused a click or a message, or no longer has this conversation for the member. Reads again what the page shows about it. */
   onRefused: (click?: boolean) => Promise<unknown>;
   /** An approval is open, so a message asks for a change to it. */
@@ -249,7 +252,7 @@ export function ChatView({ chatApps, jobId, place, pane }: { chatApps: ChatAppId
   const [begun, setBegun] = React.useState(false);
   /** Written here, it has nothing to load. One that turns out to have begun elsewhere has. */
   const own = fresh || begun;
-  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; running: InterruptedSend[]; read?: number } | "error" | "gone" | null>(
+  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; openCard?: WebHistory["openCard"]; running: InterruptedSend[]; read?: number } | "error" | "gone" | null>(
     () => own && orgId ? { orgId, messages: [], running: [] } : null);
   // Load the commands together with the history, so commands in past messages are highlighted as they appear.
   useSkillCommands(orgId);
@@ -268,7 +271,7 @@ export function ChatView({ chatApps, jobId, place, pane }: { chatApps: ChatAppId
       const body = await response.json() as ChatHistory;
       if (!live) return;
       read(body);
-      setHistory({ orgId, messages: body.messages, running: runningSend(body), read: Date.now() });
+      setHistory({ orgId, messages: body.messages, openCard: body.openCard, running: runningSend(body), read: Date.now() });
     };
     load().catch(() => live && setHistory("error"));
     return () => {
@@ -291,14 +294,15 @@ export function ChatView({ chatApps, jobId, place, pane }: { chatApps: ChatAppId
   }
   if (!orgId || history?.orgId !== orgId) return place ? place.loading : <ChatSkeleton />;
   // A team switch starts the other team's conversation, and on the chat page so does one that began elsewhere.
-  return <ChatConversation key={pane ? `${orgId}:${history.read ?? ""}` : orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} jobId={jobId} place={place}
+  return <ChatConversation key={pane ? `${orgId}:${history.read ?? ""}` : orgId} initialMessages={history.messages} initialCard={history.openCard} initialRunning={history.running} chatApps={chatApps} jobId={jobId} place={place}
     pane={pane && { ...pane, onSend: (title) => { if (title) setBegun(true); pane.onSend(title); } }} />;
 }
 
-function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, place, pane }: {
-  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[]; jobId?: string; place?: ChatPlace; pane?: ChatPane;
+function ChatConversation({ initialMessages, initialCard, initialRunning, chatApps, jobId, place, pane }: {
+  initialMessages: UIMessage[]; initialCard?: WebHistory["openCard"]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[]; jobId?: string; place?: ChatPlace; pane?: ChatPane;
 }) {
   const conversation = place?.conversation ?? jobId;
+  const [openCard, setOpenCard] = React.useState(initialCard);
   const thread = conversation ?? "chat";
   const main = !place;
   const active = pane?.active ?? true;
@@ -559,6 +563,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
       }
     }
     if (history && !streaming) {
+      setOpenCard(history.openCard);
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
       // What was just sent has no time yet, and the history knows it. A reply that was cut off is not in there and stays.
@@ -617,10 +622,10 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   const progress = streaming && last?.role === "assistant" ? activeProgress(last) : undefined;
   const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
-    () => withSteers(messages, [...interrupted.filter(item => item.steer).map(item => item.user), ...steers])
+    () => withSteers(withOpenCard(messages, openCard), [...interrupted.filter(item => item.steer).map(item => item.user), ...steers])
       .filter((message) => (textOf(message) || (message.role === "user" && fileParts(message).length)) &&
       !(message.role === "user" && message.parts.some(isIntro))),
-    [messages, steers, interrupted],
+    [messages, steers, interrupted, openCard],
   );
   const colleague = place?.colleague;
   const visibleItems = React.useMemo(
@@ -692,7 +697,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     });
   }, [orgId, request, replyId, streaming]);
 
-  const activePromptId = lastIndex >= 0 && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled && (!place?.guest || asksEveryone(visibleItems[lastIndex]!))
+  // Bringing a card back for clicks must not change which typed words count as a choice.
+  const activePromptId = lastIndex >= 0 && visibleItems[lastIndex]!.id !== openCard?.id && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled && (!place?.guest || asksEveryone(visibleItems[lastIndex]!))
     ? visibleItems[lastIndex]!.id
     : null;
   // The history gives a card that was just streamed another ID, which can happen between the click and its failure.
@@ -759,6 +765,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   const noteSent = (id: string) => setSentAt(current => ({ ...current, [id]: new Date().toISOString() }));
 
   function submit(message: UIMessage) {
+    setOpenCard(undefined);
     const user = jobId && !saved ? { ...message, metadata: { ...message.metadata as object, job: {} } } : message;
     setSendFailed(false);
     setStopFailed(false);
@@ -815,7 +822,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     if (run) setRunId(null);
     const smart = !answers && tiers && tier === "smart";
     if (smart) setTier("balanced");
-    place?.onSend?.("message");
+    const reschedule = place?.onSend?.("message") === "reschedule";
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
     const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }), ...(smart && { modelTier: "smart" as const }) };
     if (!answers) clearNextStepRef.current?.();
@@ -830,7 +837,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
     // Words can only answer the request this page shows, so the server has to know which one that is.
     const open = place && activePromptId ? promptInteraction(resolvedPrompts[lastIndex]!.prompt) : undefined;
-    submit(queuedUser(item, { ...(choice?.budget ?? choice?.always), ...(open && { open }) }));
+    if (reschedule) {
+      setMessages(current => [...current, {
+        id: reminderQuestionId(item.id), role: "assistant", parts: [{ type: "text", text: reminderQuestion[locale] }],
+      }]);
+    }
+    submit(queuedUser(item, { ...(choice?.budget ?? choice?.always), ...(open && { open }), ...(reschedule && { reschedule }) }));
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -1005,6 +1017,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
       .then(r => (r.ok ? r.json() : null))
       .then((history: ChatHistory | null) => {
         if (!history?.messages) return;
+        setOpenCard(history.openCard);
         setMessages(history.messages);
         setInterrupted(current => current.filter(send =>
           history.running?.messageId === send.user.id ||

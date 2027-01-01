@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
@@ -7,22 +7,32 @@ import { createRequire, registerHooks } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  createReminder, db, deleteOrganizationDatabaseRecords, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
+  cancelReminder, deleteTaskDiscussions, ObjectFileSystem, createReminder, db, deleteOrganizationDatabaseRecords, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
   startScheduledTurn, tables, transaction, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import type { ChatHistory, NewJob } from "@waka/protocol/api";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { emptySessionView as eventView } from "eve/events";
 import type { SessionAuthContext } from "eve/context";
 import { jwtVerify } from "jose";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { detachMemberApps } from "../../lib/app-subscriptions";
 import { mergeChannelMember } from "../../lib/auth/channel-member-merge";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { deleteJob, listJobs, searchJobs } from "../../lib/api/jobs-api";
 import { receiveChatUploadPart } from "../../lib/api/chat-upload";
-import { conversationState, keepJob, linkJobTask, readJob, startJob } from "../../lib/jobs";
+import { conversationState, keepJob, linkJobTask, readJob, readJobs, startJob } from "../../lib/jobs";
+import { readLiveBrowser, saveLiveBrowser } from "../../lib/browser-live";
+import { sealConnectFollowUp } from "../../lib/connect-link";
+import { rememberConnectOrigin, takeConnectOrigin } from "../../lib/connect-origin";
+import { consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { listWaitingApprovals } from "../../lib/waiting-approvals";
+import { readStoppedRequest, saveStoppedRequest, stoppedRequestKey } from "../../lib/stopped-requests";
+import { registerAisaAsyncJob } from "./aisa-async-charges";
+import { waitForVideo } from "./aisa-video-delivery";
 import { userSettings } from "../tools/user_settings";
 import { resendResult } from "./resend-result";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
@@ -132,9 +142,9 @@ const ended: string[] = [];
 const cancelled: [string, string][] = [];
 const eve = {
   from: (address: string) => ({
-    async send(message: unknown, options: { auth: SessionAuthContext; context?: unknown }) {
+    async send(message: unknown, options: { auth: SessionAuthContext; context?: unknown; metadata?: unknown }) {
       const { auth } = options;
-      const turn = startTurn(address, auth, { message, context: options.context });
+      const turn = startTurn(address, auth, { message, context: options.context, ...(options.metadata !== undefined && { metadata: options.metadata }) });
       await turn.begin();
       arrivals.get(String(auth.attributes.webMessageId))!(turn);
       return turn.delivery;
@@ -153,12 +163,12 @@ function call(who: Person, method: "GET" | "POST" | "DELETE", query: Record<stri
   return (route.handler as (request: Request, args: unknown) => Promise<Response>)(request, eve);
 }
 
-type Post = { messageId?: string; job?: NewJob; files?: { type: "file"; url: string; mediaType: string; filename: string }[] };
+type Post = { metadata?: Record<string, unknown>; reschedule?: unknown; messageId?: string; job?: NewJob; files?: { type: "file"; url: string; mediaType: string; filename: string }[] };
 /** Send a message. `turn` is null when Waka did not take it as one, and `done` ends with the streamed answer. */
-async function post(who: Person, id: unknown, text: string, { messageId = randomUUID(), job, files = [] }: Post = {}) {
+async function post(who: Person, id: unknown, text: string, { messageId = randomUUID(), job, files = [], reschedule, metadata }: Post = {}) {
   const arrival = Promise.withResolvers<Turn>();
   arrivals.set(messageId, arrival.resolve);
-  const response = await call(who, "POST", {}, { id, messages: [{ id: messageId, role: "user", parts: [{ type: "text", text }, ...files], ...(job && { metadata: { job } }) }] });
+  const response = await call(who, "POST", {}, { id, messages: [{ id: messageId, role: "user", parts: [{ type: "text", text }, ...files], ...((job || reschedule !== undefined || metadata) && { metadata: { ...metadata, job, reschedule } }) }] });
   const done = response.text();
   const turn = response.ok ? await Promise.race([arrival.promise, done.then(() => null)]) : null;
   return { status: response.status, messageId, turn, done };
@@ -206,6 +216,260 @@ async function taskFor(owner: Person, { channelId = webThreadId(owner.memberId),
     timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000),
   });
 }
+
+for (const race of ["cancel", "leave", "live"] as const) {
+  test("discussion approval about to enter Activity during " + race, { timeout: 15_000 }, async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId });
+    const owner = await join(), task = await taskFor(owner), address = "discuss-" + task.id;
+    const thread = webThreadId(owner.memberId, address);
+    const { turn, done } = await post(owner, address, "Send a report");
+    assert.ok(turn);
+    // showPrompt has appended the card. Its last operation before approvalWaits clears any free-text question.
+    const stopped = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+    const query = db.$client.query.bind(db.$client) as (...args: unknown[]) => unknown;
+    t.mock.method(db.$client, "query", (...args: unknown[]) => {
+      const result = query(...args);
+      if (String(args[0]).includes("DELETE") && Array.isArray(args[1]) && args[1].includes("question:" + thread)) {
+        return Promise.resolve(result).then(async value => {
+          stopped.resolve();
+          await release.promise;
+          return value;
+        });
+      }
+      return result;
+    });
+    const asking = turn.ask("Send this private report?");
+    await Promise.race([stopped.promise, asking.then(() => assert.fail("missed the approval barrier"))]);
+    try {
+      assert.ok((await stored(thread)).includes("msg-history:" + thread));
+      assert.deepEqual(await listWaitingApprovals(orgId, owner.userId), []);
+      if (race === "leave") {
+        await transaction(async tx => {
+          await detachMemberApps(orgId, [{ id: owner.memberId, userId: owner.userId }], tx);
+          await tx.delete(tables.member).where(eq(tables.member.id, owner.memberId));
+        });
+      } else if (race === "cancel") await cancelReminder(task.id, task.visibility);
+    } finally {
+      release.resolve();
+    }
+    await asking;
+    const cards = await listWaitingApprovals(orgId, owner.userId);
+    const count = () => db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.keyPrefix, "openwaka:waiting-approval"),
+      sql`starts_with(${tables.chatStateCache.cacheKey}, ${turn.sessionId + "/"})`));
+    if (race === "live") {
+      assert.deepEqual(cards.map(card => card.sessionId), [turn.sessionId]);
+      assert.equal(await count(), 1);
+      await cancelReminder(task.id, task.visibility);
+    } else assert.deepEqual(cards, []);
+    assert.equal(await count(), 0);
+    assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix: "openwaka:session-to-end", cacheKey: turn.sessionId } }));
+    await turn.settle(null);
+    await done;
+    assert.deepEqual(await stored(thread), []);
+  });
+}
+
+test("discussion session writes cannot return after cancellation", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId, CHANNEL_SECRET_KEY: "local-discussion-test" });
+  const owner = await join(), task = await taskFor(owner), address = "discuss-" + task.id;
+  const { turn } = await talk(owner, address, "Check this", "Ready");
+  const { sessionId, auth, turnId } = turn, { userId } = owner;
+  const stop = () => saveStoppedRequest({ orgId, userId, sessionId, turnId, auth, channel: "web", audience: "direct", url: null,
+    requests: [{ turnId, text: "Private follow-up", title: "Continue" }] }, AbortSignal.timeout(5000), 5000);
+  const readStop = () => readStoppedRequest(stoppedRequestKey(sessionId, userId));
+  await stop();
+  assert.ok(await readStop());
+  await cancelReminder(task.id, task.visibility);
+  assert.equal(await readStop(), null);
+  await stop();
+  assert.equal(await readStop(), null);
+});
+
+for (const kind of ["browser", "connection", "review", "video"] as const) {
+  test("discussion session cannot save a late " + kind, async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId, CHANNEL_SECRET_KEY: "local-discussion-test" });
+    const owner = await join(), task = await taskFor(owner);
+    const { turn } = await talk(owner, "discuss-" + task.id, "Check", "Ready");
+    const { sessionId, auth, turnId } = turn, { userId } = owner;
+    const session = { id: sessionId, auth: { current: auth } };
+    const cancel = () => cancelReminder(task.id, task.visibility);
+    if (kind === "browser") {
+      const save = () => saveLiveBrowser(sessionId, { orgId, userId, address: "https://example.test", key: "test" }, auth.attributes.webThreadId);
+      await save();
+      assert.ok(await readLiveBrowser(sessionId));
+      await cancel();
+      await save();
+      assert.equal(await readLiveBrowser(sessionId), null);
+    } else if (kind === "connection") {
+      const secret = randomUUID(), sealed = sealConnectFollowUp(createHash("sha256").update(secret).digest("hex"));
+      const save = () => rememberConnectOrigin(secret, session, { name: "Calendar", then: "continue", locale: "en" }, new Date(Date.now() + 60_000));
+      await save();
+      const taken = await takeConnectOrigin(sealed);
+      assert.ok(taken);
+      await cancel();
+      await taken.restore();
+      assert.equal(await takeConnectOrigin(sealed), null);
+      await save();
+      assert.equal(await takeConnectOrigin(sealed), null);
+    } else if (kind === "review") {
+      const key = JSON.stringify([sessionId, randomUUID()]);
+      const save = () => rememberConnectorTarget("task-actions-target", orgId, userId, key, "private plan", session);
+      const take = () => consumeConnectorTarget("task-actions-target", orgId, userId, key);
+      await save();
+      assert.equal(await take(), "private plan");
+      await cancel();
+      await assert.rejects(save(), /discussion/);
+      assert.equal(await take(), null);
+    } else {
+      const jobId = "video_task_" + newId();
+      assert.ok(await registerAisaAsyncJob({ auth: session.auth, sessionId, turnId, jobId, heldMicros: 1, readCall: null }));
+      // The membership check and then threadExists both read the reminder. Cancel after the final read.
+      const read = db.query.reminder.findFirst.bind(db.query.reminder);
+      let checked = 0;
+      t.mock.method(db.query.reminder, "findFirst", async (...args: Parameters<typeof read>) => {
+        const row = await read(...args);
+        if (row?.id === task.id && ++checked === 2) await cancel();
+        return row;
+      });
+      assert.equal(await waitForVideo({ session, view: eventView() } as never, turnId), false);
+      assert.equal(checked, 2);
+      const anchor = await turnChargeAnchor(session.auth, sessionId, turnId);
+      assert.ok(anchor);
+      assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: "openwaka:video-stop", cacheKey: anchor.anchorId } }), undefined);
+    }
+  });
+}
+
+for (const race of ["cancel", "leave", "account", "history", "uncommitted", "reply", "live"] as const) {
+  test("discussion write during " + race, { timeout: 20_000 }, async t => {
+    const directory = await mkdtemp(joinPath(tmpdir(), "discussion-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId, WAKA_LOCAL_BLOB_DIR: directory });
+    const owner = await join(), task = await taskFor(owner);
+    await db.update(tables.reminder).set({ status: "completed" }).where(eq(tables.reminder.id, task.id));
+    const address = "discuss-" + task.id, thread = webThreadId(owner.memberId, address);
+    const earlier = await talk(owner, address, "First", "Ready");
+    const upload = await receiveChatUploadPart({ orgId, userId: owner.userId, uploadId: randomUUID(), part: 0, parts: 1,
+      name: "notes.txt", type: "text/plain", bytes: Buffer.from("Notes") });
+    assert.ok(upload);
+    const files: Post["files"] = [{ type: "file", url: upload.url, filename: upload.filename, mediaType: upload.mediaType }];
+    const stopped = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+    if (race === "history" || race === "reply") {
+      const query = db.$client.query.bind(db.$client) as (...args: unknown[]) => unknown;
+      t.mock.method(db.$client, "query", (...args: unknown[]) => {
+        if (String(args[0]).includes("INSERT INTO chat_state_lists") && Array.isArray(args[1]) &&
+            args[1][1] === "msg-history:" + thread && JSON.parse(args[1][2]).author.isMe === (race === "reply")) {
+          stopped.resolve();
+          return release.promise.then(() => query(...args));
+        }
+        return query(...args);
+      });
+    } else {
+      const get = ObjectFileSystem.prototype.readFileDigest;
+      t.mock.method(ObjectFileSystem.prototype, "readFileDigest", async function (this: ObjectFileSystem, ...args: Parameters<typeof get>) {
+        const result = await get.apply(this, args);
+        if (args[0].endsWith("/notes.txt")) {
+          stopped.resolve();
+          await release.promise;
+        }
+        return result;
+      });
+    }
+    sessionIds.delete(thread);
+    const sending = post(owner, address, "Tomorrow", { files, reschedule: true }).then(async sent => {
+      await sent.turn?.settle("Done");
+      await sent.done;
+      return sent;
+    });
+    await Promise.race([stopped.promise, sending.then(() => assert.fail("send did not reach the barrier"))]);
+    try {
+      if (race === "leave") {
+        await transaction(async tx => {
+          await detachMemberApps(orgId, [{ id: owner.memberId, userId: owner.userId }], tx);
+          await tx.delete(tables.member).where(eq(tables.member.id, owner.memberId));
+        });
+      } else if (race === "account") {
+        const team = await loadKeptMemberCleanupSnapshot(orgId, owner.memberId, owner.userId);
+        await deleteUserDatabaseRecords({ userId: owner.userId, email: "owner@example.test", keptMemberships: [team], waUserIds: [] });
+      } else if (race === "uncommitted") {
+        await transaction(async tx => {
+          await tx.update(tables.reminder).set({ status: "cancelled" }).where(eq(tables.reminder.id, task.id));
+          await deleteTaskDiscussions(tx, orgId, owner.memberId, task.id);
+          release.resolve();
+          // Do not commit until the late writer is actually waiting for this transaction.
+          const until = Date.now() + 3000;
+          while (true) {
+            const waiting = await tx.execute(sql`SELECT 1 FROM pg_locks
+              WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`, "objects");
+            if (waiting.length) break;
+            assert.ok(Date.now() < until, "the upload write must wait for cancellation");
+            await sleep(10);
+          }
+        });
+      } else if (race !== "live") await cancelReminder(task.id, task.visibility);
+    } finally {
+      release.resolve();
+    }
+    const sent = await sending;
+    const keys = await stored(thread);
+    const chats = await db.$count(tables.chat, eq(tables.chat.channelId, thread));
+    if (race === "live") {
+      assert.equal(chats, 1);
+      assert.ok(keys.some(key => key.startsWith("uploads:")));
+      assert.ok(keys.includes("msg-history:" + thread));
+      assert.ok(JSON.stringify(await read(owner, address)).includes("notes.txt"));
+      return;
+    }
+    assert.deepEqual(keys, []);
+    assert.equal(chats, 0);
+    for (const turn of [earlier.turn, ...(sent.turn ? [sent.turn] : [])]) {
+      assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey,
+        "settled:" + turn.sessionId + ":" + turn.delivery.deliveryId)), 0);
+      assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix: "openwaka:session-to-end", cacheKey: turn.sessionId } }));
+    }
+  });
+}
+
+test("a rescheduling question is saved once before the creator's answer and reaches that turn only", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId });
+  const owner = await join(), other = await join("admin");
+  await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, owner.userId));
+  const task = await taskFor(owner);
+  const address = "discuss-" + task.id;
+  const question = "要再提醒一次吗？告诉我时间就行。";
+  const marked = { reschedule: true, metadata: { webReminderTask: task.id, webReminderQuestion: "Forged text" } };
+  const checkAbsent = async (id: string, options: Post) => {
+    const { turn } = await talk(owner, id, "Checking", "Done", options);
+    assert.doesNotMatch(JSON.stringify(turn.input), /Forged text|再提醒一次/);
+    assert.deepEqual(texts(await read(owner, id)), ["Checking", "Done"]);
+  };
+  await checkAbsent("chat", marked);
+  await checkAbsent(address, marked);
+  await db.update(tables.reminder).set({ status: "completed" }).where(eq(tables.reminder.id, task.id));
+  assert.equal((await post(other, address, "Checking", marked)).status, 404);
+  const fake = await talk(owner, address, "Question", "Answer", { reschedule: "Forged text" });
+  assert.doesNotMatch(JSON.stringify(fake.turn.input), /Forged text|再提醒一次/);
+  const sent = await talk(owner, address, "好的", "几点？", marked);
+  const context = JSON.stringify(sent.turn.input);
+  assert.ok(context.includes(question), context);
+  assert.match(context, /decline/);
+  assert.deepEqual((sent.turn.input as { metadata?: unknown }).metadata, { webReminderTask: task.id, webReminderQuestion: question });
+  const history = await read(owner, address) as ChatHistory;
+  assert.deepEqual(texts(history), ["Checking", "Done", "Question", "Answer", question, "好的", "几点？"]);
+  assert.deepEqual(history.messages.slice(-3).map(m => m.role), ["assistant", "user", "assistant"]);
+  const retry = await post(owner, address, "好的", { ...marked, messageId: sent.messageId });
+  await retry.turn?.settle("几点？");
+  await retry.done;
+  const count = async () => (texts(await read(owner, address)) as string[]).filter(text => text === question).length;
+  assert.equal(await count(), 1);
+  const quoted = await db.execute(sql`SELECT 1 FROM chat_state_lists WHERE key_prefix = 'web'
+    AND list_key = ${"msg-history:" + webThreadId(owner.memberId, address)} AND value::jsonb -> 'replyTo' ->> 'text' = ${question}`, "objects");
+  assert.equal(quoted.length, 1);
+  const next = await talk(owner, address, "Later", "OK");
+  assert.ok(!JSON.stringify(next.turn.input).includes(question));
+  await talk(owner, address, "不用了", "好的。", marked);
+  assert.equal(await count(), 2);
+});
 
 /** Starts the task's due run in the session the channel gives it. */
 async function run(reminderId: string) {
@@ -624,6 +888,27 @@ test("the record follows the turn, and a failure to write it never breaks one", 
   broken.mock.restore();
   assert.ok(warn.mock.callCount() > 0);
   assert.deepEqual((texts(await read(ana, job)) as string[]).slice(-2), ["Once more", "Sent once more."]);
+});
+
+test("a task discussion cannot rename, pin or archive a conversation, even one with the same task ID", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId });
+  const owner = await join(), task = await taskFor(owner);
+  await talk(owner, "chat", "Main", "Ready");
+  await talk(owner, task.id, "Check stock", "Done", { job: { title: "Stock" } });
+  const before = await readJobs(owner.memberId);
+  assert.ok(before.has(task.id));
+  const { turn, done } = await post(owner, "discuss-" + task.id, "Change this conversation");
+  assert.ok(turn);
+  const session = { id: turn.sessionId, auth: { current: turn.auth, initiator: turn.auth }, turn: { id: turn.turnId, sequence: 1 } };
+  for (const conversation of [{ title: "New name" }, { pinned: true }, { archived: true }]) {
+    const ctx = { callId: randomUUID(), session } as unknown as Parameters<typeof userSettings.execute>[1];
+    await assert.rejects(async () => userSettings.execute({ action: "change_conversation", conversation }, ctx), /Only a separate conversation.*Nothing changed/);
+  }
+  await turn.settle("Nothing changed.");
+  await done;
+  assert.deepEqual(await readJobs(owner.memberId), before);
+  assert.deepEqual(texts(await read(owner)), ["Main", "Ready"]);
+  assert.deepEqual(texts(await read(owner, task.id)), ["Check stock", "Done"]);
 });
 
 test("an archive the member asks for in the conversation outlasts the answer, and ends when Setall writes again", async (t) => {

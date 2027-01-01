@@ -30,9 +30,13 @@ import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
+import { reminderQuestion } from "@/lib/reminder-question";
 import { isWebOriginatedGoal } from "@/lib/unified-goals";
 
+type TaskChat = { title: string; reschedule?: () => void };
+
 type GoalSideChatContextValue = {
+  task?: TaskChat;
   goal: GoalDetail | null;
   goalId: string | null;
   conversation: string;
@@ -42,7 +46,7 @@ type GoalSideChatContextValue = {
   focusWaiting: boolean;
   focusNonce: number;
   autoFocusComposer: boolean;
-  sendingRef: React.RefObject<((kind: "message" | "answer") => void) | null>;
+  sendingRef: React.RefObject<((kind: "message" | "answer") => "reschedule" | void) | null>;
   onCanStartOverChange?: (canStartOver: boolean) => void;
 };
 
@@ -307,9 +311,32 @@ export function GoalSideChat({
   );
 }
 
+export function TaskSideChat({ orgId, conversation, reload, title, reschedule, focusWaiting, focusNonce, onClose, onUpdated }: {
+  orgId: string;
+  conversation: string;
+  reload: () => Promise<unknown>;
+  title: string;
+  reschedule?: () => void;
+  focusWaiting: boolean;
+  focusNonce: number;
+  onClose: () => void;
+  onUpdated: () => Promise<unknown>;
+}) {
+  const { t } = useLocale();
+  return (
+    <SideChatShell title={title} subtitle={t("unifiedGoalsSideChatOnlyYou")} onClose={onClose}
+      closeLabel={t("unifiedGoalsSideChatClose")} backLabel={t("unifiedGoalsSideChatBack")} ariaLabel={t("unifiedGoalsSideChatRegion")}>
+      <GoalSideChatTalk orgId={orgId} conversation={conversation} goalId={null} goal={null}
+        task={{ title, reschedule }} focusWaiting={focusWaiting} focusNonce={focusNonce} autoFocusComposer
+        reloadGoal={reload} onGoalUpdated={onUpdated} />
+    </SideChatShell>
+  );
+}
+
 const SideChatConversation = (chat: ChatParts) => <GoalSideChatPane chat={chat} />;
 
 function GoalSideChatTalk({
+  task,
   orgId,
   conversation,
   goalId,
@@ -324,6 +351,7 @@ function GoalSideChatTalk({
 }: {
   orgId: string;
   conversation: string;
+  task?: TaskChat;
   goalId: string | null;
   goal: GoalDetail | null;
   focusWaiting: boolean;
@@ -365,17 +393,18 @@ function GoalSideChatTalk({
 
   const refresh = () =>
     Promise.all([
-      goalId ? reloadGoal().catch(() => undefined) : look(),
+      goalId || task ? reloadGoal().catch(() => undefined) : look(),
       reloadList().catch(() => undefined),
       onGoalUpdated().catch(() => undefined),
     ]);
 
   async function refused(click?: boolean) {
     const [found] = await refresh();
-    if (click && !goalId && !found && hereRef.current) toast.error(t("errorConflict"));
+    if (click && !task && !goalId && !found && hereRef.current) toast.error(t("errorConflict"));
   }
 
   const contextValue: GoalSideChatContextValue = {
+    task,
     goal,
     goalId,
     conversation,
@@ -404,7 +433,7 @@ function GoalSideChatTalk({
         <PageLoadError message={t("chatLoadError")} onRetry={retry} />
       </div>
     ),
-    placeholder: (approval) => (!goalId && !sentRef.current ? t("goalsAskPlaceholder") : placeholder(approval)),
+    placeholder: (approval) => (!goalId && !task && !sentRef.current ? t("goalsAskPlaceholder") : placeholder(approval)),
     onHistory: heard,
     historyInterval: goal ? goalRefreshInterval(goal) : undefined,
     onRefused: refused,
@@ -412,8 +441,8 @@ function GoalSideChatTalk({
     colleague,
     closed,
     onSend: (kind) => {
-      sendingRef.current?.(kind);
-      if (goalId || sentRef.current) return;
+      if (sendingRef.current?.(kind) === "reschedule") return "reschedule";
+      if (goalId || task || sentRef.current) return;
       sentRef.current = true;
       trackProductEvent("waka_goal_draft_started", { org_id: orgId });
     },
@@ -429,10 +458,11 @@ function GoalSideChatTalk({
 function GoalSideChatPane({ chat }: { chat: ChatParts }) {
   const ctx = React.useContext(GoalSideChatContext)!;
   const { goal, goalId, conversation, busy, change, focusWaiting, focusNonce, autoFocusComposer, sendingRef, onCanStartOverChange } = ctx;
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const rootRef = React.useRef<HTMLDivElement>(null);
   const [acceptCapOpen, setAcceptCapOpen] = React.useState(false);
+  const [answeredNonce, setAnsweredNonce] = React.useState<number>();
 
   const {
     capped, owner, prompts, openPrompt, working, turn, asked, mayAnswer, behind, written, shown, above, note, hasFooter, waitingMessageId,
@@ -466,8 +496,14 @@ function GoalSideChatPane({ chat }: { chat: ChatParts }) {
     });
   }, [autoFocusComposer, conversation, focusNonce, focusWaiting, goal?.id, highlightedId]);
 
+  const question = ctx.task?.reschedule && answeredNonce !== focusNonce && !working && openPrompt < 0;
   React.useLayoutEffect(() => {
     sendingRef.current = (kind) => {
+      if (kind === "message" && question && ctx.task?.reschedule) {
+        setAnsweredNonce(focusNonce);
+        ctx.task.reschedule();
+        return "reschedule";
+      }
       if (goal && mayAnswer && (openPrompt >= 0 || asked)) {
         const approval = openPrompt >= 0 ? chat.prompts[openPrompt]!.prompt.kind === "approval" : goal.approval;
         trackProductEvent("waka_goal_answered", {
@@ -500,8 +536,8 @@ function GoalSideChatPane({ chat }: { chat: ChatParts }) {
     return code;
   };
 
-  const isDraftEmpty = !goal && !goalId && shown.length === 0 && !working;
-  const isExistingEmpty = Boolean(goal) && shown.length === 0 && !working && !note && !goal!.offer && !goal!.takeOver && written.length === 0;
+  const isDraftEmpty = !ctx.task && !goal && !goalId && shown.length === 0 && !working;
+  const isExistingEmpty = Boolean(goal || ctx.task) && shown.length === 0 && !working && !note && !goal?.offer && !goal?.takeOver && written.length === 0;
   const split = useSideChatSplit();
   const mainChatColumn = useChatColumn();
   const columnClass = split ? "px-4" : mainChatColumn;
@@ -532,7 +568,7 @@ function GoalSideChatPane({ chat }: { chat: ChatParts }) {
             </ul>
           </div>
         </div>
-      ) : isExistingEmpty ? (
+      ) : isExistingEmpty && !question ? (
         <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center">
           <p className="text-sm text-muted-foreground">{t("unifiedGoalsSideChatEmpty")}</p>
         </div>
@@ -541,11 +577,13 @@ function GoalSideChatPane({ chat }: { chat: ChatParts }) {
           {...chat}
           surface="goal"
           column={columnClass}
-          label={goal?.title ?? t("goalsNewTitle")}
-          messages={shown.map(({ message }) => message)}
-          prompts={shown.map(({ prompt }) => prompt)}
+          label={ctx.task?.title ?? goal?.title ?? t("goalsNewTitle")}
+          messages={[...shown.map(({ message }) => message), ...(question ? [{
+            id: "reschedule", role: "assistant" as const, parts: [{ type: "text" as const, text: reminderQuestion[locale] }],
+          }] : [])]}
+          prompts={[...shown.map(({ prompt }) => prompt), ...(question ? [null] : [])]}
           waiting={chat.waiting && !behind}
-          before={above}
+          before={index => index <= shown.length ? above(index) : null}
           highlightedMessageId={highlightedId}
           focusMessageNonce={focusNonce}
         >

@@ -1,4 +1,4 @@
-import { db, openChannelSecret, sealChannelSecret, tables, transaction } from "@waka/db";
+import { db, openChannelSecret, sealChannelSecret, tables, transaction, writeTaskSessionState } from "@waka/db";
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 
@@ -93,7 +93,7 @@ async function dropSame(tx: Transaction, rows: StoppedRequest[], requests: Reque
 export async function saveStoppedRequest(stop: Omit<StoppedRequest, "key" | "turnIds" | "at" | "state"> & { turnId: string }, signal: AbortSignal, timeout: number) {
   const { turnId, ...rest } = stop;
   const key = stoppedRequestKey(stop.sessionId, stop.userId);
-  await locked(stop.orgId, async (tx) => {
+  await locked(stop.orgId, tx => writeTaskSessionState(stop.auth.attributes.webThreadId, stop.sessionId, async () => {
     const rows = (await tx.select().from(cache).where(ofPerson(stop))).map(opened);
     // What was already announced, or that the person called off, had its one chance.
     const earlier = rows.find((row) => row.key === key && row.state === "waiting");
@@ -109,7 +109,7 @@ export async function saveStoppedRequest(stop: Omit<StoppedRequest, "key" | "tur
     await dropSame(tx, rows.filter((other) => other.key !== key), stop.requests);
     await tx.insert(cache).values({ keyPrefix: PREFIX, cacheKey: key, ...row }).onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: row });
     signal.throwIfAborted();
-  }, { timeout, maxWait: timeout });
+  }, tx), { timeout, maxWait: timeout });
 }
 
 export async function readStoppedRequest(key: string): Promise<StoppedRequest | null> {

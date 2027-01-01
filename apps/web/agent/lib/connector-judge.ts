@@ -47,6 +47,10 @@ async function stateFor(ctx: DecisionContext, call: DecisionCall, inStep: boolea
   if (goal === null || (goalId && !goal)) return null;
   const heard = inStep ? await heardInStep(session.id, ctx.abortSignal) : heardState.get();
   const messages = wordsOf(heard, scope.userId, goal?.createdAt);
+  // Channel context is absent from heardState. Add only the question for this answer to the local copy.
+  if (call.reminderQuestion && messages?.at(-1)?.from === "owner" && heard.people[scope.userId]?.at(-1)?.id === session.turn?.id) {
+    messages.splice(-1, 0, { from: "waka", text: call.reminderQuestion });
+  }
   return messages && connectorDecisionState(call, messages, goal);
 }
 
@@ -153,7 +157,7 @@ export async function judgeCall(ctx: DecisionContext, call: DecisionCall, catalo
   return verdict;
 }
 
-export type OwnCall = Pick<DecisionCall, "action" | "input"> & {
+export type OwnCall = Pick<DecisionCall, "action" | "input" | "reminderQuestion"> & {
   /** An explicit provider override still requires an affirmative verdict. */
   requireExplicitRequest?: boolean;
   description: string;

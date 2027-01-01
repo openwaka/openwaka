@@ -1,4 +1,4 @@
-import { db, tables } from "@waka/db";
+import { db, tables, writeTaskSessionState } from "@waka/db";
 import { and, eq, gt, lte, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 import { createHash } from "node:crypto";
@@ -50,8 +50,9 @@ export async function rememberConnectOrigin(
   const set = { value: JSON.stringify(value), expiresAt };
   try {
     await db.delete(cache).where(and(eq(cache.keyPrefix, PREFIX), lte(cache.expiresAt, new Date())));
-    await db.insert(cache).values({ keyPrefix: PREFIX, cacheKey: keyOf(secret), ...set })
-      .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set });
+    await writeTaskSessionState(auth.attributes.webThreadId, value.sessionId, tx =>
+      tx.insert(cache).values({ keyPrefix: PREFIX, cacheKey: keyOf(secret), ...set })
+        .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set }));
   } catch {
     // The link still works without it, and its page then says to go back and ask again.
     console.warn("Could not keep where a connection was asked for");
@@ -81,11 +82,15 @@ export async function takeConnectOrigin(sealed: string): Promise<{ origin: Conne
   const key = openConnectFollowUp(sealed);
   if (!key) return null;
   const [taken] = await db.delete(cache).where(and(row(key), gt(cache.expiresAt, new Date()))).returning();
-  return taken ? {
-    origin: JSON.parse(taken.value) as ConnectOrigin,
+  if (!taken) return null;
+  const origin = JSON.parse(taken.value) as ConnectOrigin;
+  return {
+    origin,
     idempotencyKey: `${PREFIX}:${key}`,
-    restore: async () => { await db.insert(cache).values(taken).onConflictDoNothing(); },
-  } : null;
+    restore: async () => {
+      await writeTaskSessionState(origin.auth.attributes.webThreadId, origin.sessionId, tx => tx.insert(cache).values(taken).onConflictDoNothing());
+    },
+  };
 }
 
 /**

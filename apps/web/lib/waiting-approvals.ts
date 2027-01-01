@@ -1,4 +1,4 @@
-import { db, settleWaitingApproval, tables, type ApprovalOutcome, type Database } from "@waka/db";
+import { db, writeTaskSessionState, settleWaitingApproval, tables, type ApprovalOutcome, type Database } from "@waka/db";
 import { and, eq, isNull, lte, sql } from "drizzle-orm";
 
 import type { ActivityChannel } from "./activity";
@@ -30,11 +30,11 @@ export type WaitingApproval = {
   direct: boolean; room: string | null; url: string | null; run?: string;
 };
 
-export async function saveWaitingApproval(card: WaitingApproval, expiresAt?: Date) {
+export async function saveWaitingApproval(card: WaitingApproval, expiresAt?: Date, webThreadId?: unknown) {
   // A date in the past makes the next sweep check the card, in case it was answered before this row existed.
-  await db.insert(cache).values({
+  await writeTaskSessionState(webThreadId, card.sessionId, tx => tx.insert(cache).values({
     keyPrefix: PREFIX, cacheKey: keyOf(card.sessionId, card.interactionId), value: JSON.stringify(card), expiresAt, updatedAt: new Date(0),
-  }).onConflictDoNothing();
+  }).onConflictDoNothing());
 }
 
 /** The session is over. `outcomeOf` says how each card that still waits ended. Without it they leave no history. */

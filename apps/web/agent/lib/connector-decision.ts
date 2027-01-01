@@ -69,6 +69,8 @@ type Hints = Partial<Record<typeof hintNames[number], boolean>>;
 export type DecisionCall = {
   service: string; server?: string; action: string; kind: "write" | "destructive"; input: Record<string, unknown>;
   description?: string; hints?: Hints; reach?: string;
+  /** The chosen reminder’s quoted title and verified question, for this rescheduling check only. */
+  reminderQuestion?: string;
 };
 
 /** Keep the approved plan intact. Trim oldest words first, preserving the speaker even on a partial line. */

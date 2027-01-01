@@ -11,13 +11,14 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
+import { webBatchPrompt } from "@waka/protocol/batch-selection";
 import { goalAccountsNotice, goalPlan } from "@waka/protocol/goal-plan";
 import { goalLinkPath } from "../../lib/goals";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, getGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
 import { listWaitingApprovals, saveWaitingApproval } from "../../lib/waiting-approvals";
-import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "@waka/protocol/web-chat";
+import { chatSignInMarkdown, clickMessage, promptAnswers, webReplyPrefix } from "@waka/protocol/web-chat";
 import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
 import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
@@ -481,6 +482,58 @@ async function sharing(t: TestContext) {
   };
   return { ...f, asks, row, people, joined, guest, third, thirdId: `m-${orgId}-${third}`, outside, as, inbox, post, call, get, sessionId, save, cancelled, lost };
 }
+
+test("a main chat with only answered cards skips the session lookup after later updates", async t => {
+  const { web, memberId } = await fixture(t);
+  const thread = webThreadId(memberId);
+  const resolveSession = t.mock.fn(async () => null);
+  const get = Reflect.get(web.channel.routes.find(route => route.method === "GET")!, "handler");
+  const read = async () => (await get(new Request("http://localhost/eve/v1/web"), { resolveSession } as never)).json();
+  for (const [id, outcome] of [["answered", true], ["replaced", "superseded"], ["batch", "expired"]] as const) {
+    const text = id === "batch" ? webBatchPrompt("session.batch", "Send 2 emails?\n- First\n- Second") + "\n1. Approve\n2. Deny"
+      : "Send this?\n\n1. Approve\n2. Deny\n\n" + promptAnswers(id, ["approve", "deny"]);
+    await web.appendReply(thread, webReplyPrefix("start") + "session:" + id, text);
+    await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: `answered:${id}:${thread}`, value: JSON.stringify(outcome) });
+  }
+  await web.appendReply(thread, "later", "An update");
+  assert.equal((await read()).messages.length, 4);
+  assert.equal(resolveSession.mock.callCount(), 0);
+  await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, `answered:batch:${thread}`));
+  await read();
+  assert.equal(resolveSession.mock.callCount(), 1, "an unclaimed batch still needs the session");
+});
+
+test("history projects only the owner's current, unclaimed card, including a pre-existing check", async t => {
+  const f = await sharing(t);
+  const { threadId, sessionId, guest, joined, web } = f;
+  const interactionId = "ask", id = webReplyPrefix("") + sessionId + ":" + interactionId;
+  const request = { kind: "approval", prompt: "Send to orders@example.test?", options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const read = Reflect.get(web.channel.routes.find(route => route.method === "GET")!, "handler");
+  const history = async () => (await read(new Request("http://localhost/eve/v1/web?conversation=" + threadId), {
+    resolveSession: async () => ({ id: sessionId, async *stream() {
+      const events = [
+        { type: "interaction.opened", data: { interactionId, subject: { turnId: "ask" }, request } },
+        { type: "turn.paused", data: { turnId: "ask", awaiting: [{ interactionId }] } },
+      ];
+      for (const [line, event] of events.entries()) yield { ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString() } };
+    } }),
+  } as never)).json();
+
+  await f.asks(interactionId, false, false);
+  await web.appendReply(threadId, id, request.prompt + "\n\n1. Approve\n2. Deny\n\n" + promptAnswers(interactionId, ["approve", "deny"]));
+  assert.equal((await history()).openCard, undefined, "already at the end");
+  await web.appendReply(threadId, "later", "An update");
+  assert.deepEqual((await history()).openCard, { id });
+  await f.people(joined);
+  f.as(guest);
+  assert.equal((await history()).openCard, undefined, "no owner projection in a colleague's response");
+  f.as(f.userId);
+  await f.asks("replacement", false);
+  assert.equal((await history()).openCard, undefined, "the page now waits on a different request");
+  await f.asks(interactionId, false);
+  await f.save("answered:ask:", true);
+  assert.equal((await history()).openCard, undefined, "the other tab won before Eve settled");
+});
 
 test("web goal approval stays with the owner while a colleague writes, then removal cuts off the next request", async t => {
   const f = await sharing(t);

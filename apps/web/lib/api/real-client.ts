@@ -167,12 +167,12 @@ export async function createOrgReminder(orgId: string, payload: unknown) {
   return sendJson(`/api/orgs/${orgId}/reminders`, "POST", payload);
 }
 
-export async function updateOrgReminder(orgId: string, reminderId: string, payload: unknown) {
-  return sendJson(`/api/orgs/${orgId}/reminders/${reminderId}`, "PATCH", payload);
+export async function updateOrgReminder(orgId: string, reminderId: string, payload: unknown, markComplete = false) {
+  return sendJson(`/api/orgs/${orgId}/reminders/${reminderId}${markComplete ? "?markComplete=1" : ""}`, "PATCH", payload);
 }
 
-export async function deleteOrgReminder(orgId: string, reminderId: string) {
-  return sendJson(`/api/orgs/${orgId}/reminders/${reminderId}`, "DELETE");
+export async function deleteOrgReminder(orgId: string, reminderId: string, markComplete = false) {
+  return sendJson(`/api/orgs/${orgId}/reminders/${reminderId}${markComplete ? "?markComplete=1" : ""}`, "DELETE");
 }
 
 export async function runOrgReminder(orgId: string, reminderId: string) {

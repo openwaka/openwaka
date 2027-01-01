@@ -44,7 +44,7 @@ Scheitert die Zugriffsprüfung, stoppt die Zustellung. Setall benachrichtigt Sie
 
 Wählen Sie das Ziel für Ergebnisse. Ihr Team sieht die Automatisierung und ihre Anweisungen. Geben Sie für Integrationen App, Aktion und Empfänger an. Nur Teamkonten sind verfügbar. Aktionen mit Genehmigung werden übersprungen.
 
-Öffnen Sie nach dem Speichern den Einrichtungslink und zeigen Sie die Zugangsdaten vertraulich an. Sie können das Python-3-Beispiel ohne oder mit Schlüssel kopieren. Halten Sie den Schlüssel geheim. Ein Test löst die Automatisierung aus und kann Credits verbrauchen. Prüfen Sie Eingang und Ergebnis in der Automatisierung. Verwenden Sie je Ereignis eine neue ID, außer bei Wiederholungen desselben Ereignisses.
+Öffnen Sie nach dem Speichern den Einrichtungslink und zeigen Sie die Zugangsdaten vertraulich an. Sie können das Python-3-Beispiel ohne oder mit Schlüssel kopieren. Halten Sie den Schlüssel geheim. Ein Test löst die Automatisierung aus und kann Credits verbrauchen. Prüfen Sie Eingang und Ergebnis in der Automatisierung. Verwenden Sie je Ereignis eine neue ID, außer bei Wiederholungen desselben Ereignisses. Ziele ignorieren Wiederholungen mit derselben ID für 24 Stunden. Ohne ID werden nur identische Nachrichten innerhalb von 10 Minuten übersprungen. Schon eine andere Sendezeit zählt als neues Ereignis.
 
 Wenn **Ziele** auch Automatisierungen enthält, pausiert das Abschließen im Chat die Überwachung. Sie können sie später fortsetzen.
 

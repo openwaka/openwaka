@@ -27,6 +27,13 @@ const copy = {
   de: "Das Ziel bei einem passenden Ereignis fortsetzen?",
 };
 
+const webhookNotice = {
+  en: "Send a unique X-Waka-Event-Id per event. Reuse it on retries, even if the timestamp changes.",
+  zh: "每个事件都要带唯一的 X-Waka-Event-Id。重试时即使时间戳变了，也要沿用原编号。",
+  "pt-BR": "Envie um X-Waka-Event-Id exclusivo por evento. Reutilize o ID nas novas tentativas, mesmo que o horário mude.",
+  de: "Senden Sie für jedes Ereignis eine eigene X-Waka-Event-Id. Verwenden Sie bei Wiederholungen dieselbe ID, auch bei geändertem Zeitstempel.",
+};
+
 const replyNotice = {
   en: "Setall can reply once per matching Slack message in its thread and mention you.",
   zh: "Setall 可以在每条匹配消息的 Slack 话题里回复一次并提及你。",
@@ -134,7 +141,8 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
   if (!target) throw new Error("Source unavailable.");
   const locale = await goalCardLocale(actor.userId, row.title);
   const replies = kind === "slack_channel" && (!existing || existing.slackChannelId);
-  const prompt = [copy[locale], ...replies ? [replyNotice[locale]] : [], ...await channelNotice(actor, locale, row.board?.postTo), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
+  const prompt = [copy[locale], ...kind === "webhook" ? [webhookNotice[locale]] : [],
+    ...replies ? [replyNotice[locale]] : [], ...await channelNotice(actor, locale, row.board?.postTo), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
     JSON.stringify(input.match)].join("\n");
   if (prompt.length > 2500) throw new Error("Shorten the filter to fit the approval.");
   return { review: { actor, pin: JSON.stringify([actor, instruction, target, prompt]), prompt }, save: async () => {

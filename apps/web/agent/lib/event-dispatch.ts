@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { claimTeamsEvent, db, enqueueEvent, finishEventRun, goalEventIds, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
@@ -286,7 +287,8 @@ export async function dispatchEvents(
         const { reminderSender } = await import("../schedules/reminders");
         const event = parseEvent(payload);
         const app = job.sourceKind === "app" ? event as { triggerId?: string; payload?: unknown } : null;
-        const ids = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received");
+        const ids = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received",
+          job.sourceKind === "webhook" ? job.item.match ?? {} : undefined);
         const sent = await dispatchScheduledTurn(reminderSender(to), job.scheduled, job, {
           sourceId: job.item.sourceId, trigger: app?.triggerId ?? job.sourceKind, ...ids,
         }, job.sourceKind === "slack_channel" && slack ? { ...slack, runId: id } : undefined);
@@ -316,11 +318,13 @@ export async function receiveWebhook(request: Request, { params, to, waitUntil }
     columns: { organizationId: true, status: true, webhookSecretSealed: true, webhookAuthMode: true },
   });
   if (!source?.webhookSecretSealed || !source.webhookAuthMode) return new Response(null, { status: 404 });
-  const body = await authenticatedPayload(request, source.webhookAuthMode, openChannelSecret(source.webhookSecretSealed));
+  const eventId = request.headers.get("x-waka-event-id") || request.headers.get("x-github-delivery") || undefined;
+  const rawDigest = eventId ? undefined : createHash("sha256");
+  const body = await authenticatedPayload(request, source.webhookAuthMode, openChannelSecret(source.webhookSecretSealed), rawDigest);
   if (body instanceof Response) return body;
   if (source.status !== "active") return new Response(null, { status: 409 });
   const { runs, status } = await enqueueEvent(source.organizationId, params.sourceId, Buffer.byteLength(body), undefined,
-    request.headers.get("x-waka-event-id") || request.headers.get("x-github-delivery") || undefined, parseEvent(body));
+    eventId, parseEvent(body), rawDigest?.digest("hex"));
   if (runs.length) waitUntil(dispatchEvents(to, runs, body).catch(() => console.warn("Event dispatch unavailable")));
   return new Response(null, { status, headers: status === 429 ? { "Retry-After": "60" } : undefined });
 }

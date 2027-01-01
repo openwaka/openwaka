@@ -1138,7 +1138,7 @@
   "eventAfterSave": "Depois de salvar, abra o link de configuração para conectar o remetente.",
   "eventAfterSaveAgent": "Após salvar, conecte o remetente. Cada execução usa créditos da equipe.",
   "eventUsed": "Credencial já visualizada",
-  "eventExampleNote": "Uma solicitação real executa a automação e pode consumir créditos. Use um novo ID por evento e repita o ID só ao tentar de novo.",
+  "eventExampleNote": "Pedidos reais podem consumir créditos. Envie um X-Waka-Event-Id exclusivo por evento. Ao repetir o exemplo, defina WAKA_EVENT_ID com o ID exibido antes. Sem ID, as metas só ignoram conteúdos idênticos por 10 minutos. Mudar só a hora já conta como novo evento.",
   "eventVariable": "Antes de executar, defina {variable} com a credencial da página de configuração.",
   "eventCopyGuide": "Copiar instruções",
   "eventCopyAll": "Copiar tudo com a credencial",

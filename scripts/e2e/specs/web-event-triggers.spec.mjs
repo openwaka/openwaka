@@ -482,3 +482,26 @@ test("a page watch shows its site, interval, last check and read error", async t
   t.assert.equal((await t.query("SELECT 1 FROM chat_state_cache WHERE cache_key=$1", [source])).length, 0);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });
+
+test("webhook setup explains stable event IDs on desktop and phone", async t => {
+  const owner = await t.user("Robin");
+  const team = await t.team(owner, "Sales");
+  for (const locale of ["en", "zh"]) {
+    await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', [locale, owner.userId]);
+    const { setupUrl } = await t.api(owner, "/api/orgs/" + team.id + "/event-triggers", {
+      method: "POST", body: { name: "Orders " + locale, title: "Orders", instruction: "Track shipments.", authMode: "hmac_sha256" },
+    });
+    const page = await t.page(owner, { locale });
+    await page.goto(new URL(setupUrl).pathname);
+    await page.addStyleTag({ content: "code { color: transparent !important }" });
+    await page.getByRole("button", { name: locale === "zh" ? "查看凭据" : "Reveal credential" }).click();
+    await page.getByText(/Python 3/).waitFor();
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await t.screenshot(page, `webhook-${locale}-${width}`, { caption: "Webhook setup in " + locale + " at " + width + " px. Credentials hidden." });
+    }
+    t.assert.match(await page.locator("main p:visible").last().innerText(), /X-Waka-Event-Id.*10/);
+    t.assert.match(await page.locator("pre").textContent(), /os.getenv\("WAKA_EVENT_ID"\).*uuid.uuid4.*X-Waka-Event-Id": event_id/s);
+  }
+});

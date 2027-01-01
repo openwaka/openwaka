@@ -483,18 +483,24 @@ function matches(match: Handler["match"], payload: unknown) {
 }
 
 // Send only identifiers. Never copy a provider's free text, addresses or mail body into a goal wake.
-export function goalEventIds(payload: unknown, gmail: boolean) {
+export function goalEventIds(payload: unknown, gmail: boolean, webhookMatch?: NonNullable<Handler["match"]>) {
   const keys = gmail ? ["threadId", "messageId"] : ["id", "issueId", "threadId", "messageId", "channel", "ts", "issue.id", "data.id"];
   return Object.fromEntries(keys.flatMap(key => {
     const value = field(payload, key);
+    // A webhook sender can put arbitrary instructions in an ID. Only forward strings the owner approved.
+    if (webhookMatch && typeof value === "string" && !webhookMatch[key]?.includes(value)) return [];
     return (typeof value === "string" && value.length <= 512) || typeof value === "number" ? [[key, value]] : [];
   }));
 }
 
 /** A signed delivery and the single read after subscription can see the same message under different envelope IDs. */
 export async function claimGoalReply(goalId: string, connectionId: string, messageId: string, tx: Database = db) {
-  const now = new Date(), expiresAt = new Date(now.getTime() + 86_400_000);
-  const key = { keyPrefix: "goal-reply", cacheKey: hash(JSON.stringify([goalId, connectionId, messageId])) };
+  return claimGoalEvent(tx, "goal-reply", [goalId, connectionId, messageId], 86_400_000);
+}
+
+async function claimGoalEvent(tx: Database, keyPrefix: string, identity: string[], ttlMs: number) {
+  const now = new Date(Date.now()), expiresAt = new Date(now.getTime() + ttlMs);
+  const key = { keyPrefix, cacheKey: hash(JSON.stringify(identity)) };
   const [saved] = await tx.insert(chatStateCache).values({ ...key, value: "1", expiresAt }).onConflictDoUpdate({
     target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, now),
   }).returning({ id: chatStateCache.cacheKey });
@@ -511,7 +517,7 @@ export function incomingGmailId(payload: unknown, accountLabel: string | null) {
 }
 
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
-type EventArgs = [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string, payload?: unknown] | [delivery: AppDelivery, bytes: number];
+type EventArgs = [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string, payload?: unknown, webhookDigest?: string] | [delivery: AppDelivery, bytes: number];
 export async function enqueueEvent(...input: EventArgs | [watch: { organizationId: string; sourceId: string; bytes: number; tx: Database }]) {
   const args: EventArgs = input.length === 1 ? [input[0].organizationId, input[0].sourceId, input[0].bytes] : input;
   const admit = async (tx: Database) => {
@@ -595,14 +601,18 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       }).returning({ id: chatStateCache.cacheKey });
       if (!saved.length) return { status: 204, runs: [] } as const;
     }
-    if (gmailId && parent.connectionId) {
-      // Ordinary handlers still get each envelope. Deduplicate only the goal that already saw this message.
+    // Without a delivery ID, identical bytes are only a short-lived hint for each matching goal.
+    // Ordinary handlers still get every delivery, even on a source shared with a goal.
+    const digest = parent.kind === "webhook" && !receipt ? args[6] : undefined;
+    if (digest || (gmailId && parent.connectionId)) {
       const admitted = [];
       for (const target of targets) {
-        if (!target.goal || await claimGoalReply(target.goal, parent.connectionId, gmailId, tx)) admitted.push(target);
+        if (target.goal && digest && !await claimGoalEvent(tx, "goal-webhook", [target.goal, sourceId, digest], 10 * 60_000)) continue;
+        if (target.goal && gmailId && parent.connectionId && !await claimGoalReply(target.goal, parent.connectionId, gmailId, tx)) continue;
+        admitted.push(target);
       }
       targets = admitted;
-      if (!targets.length) return { status: 204, runs: [] } as const;
+      if (!targets.length) return { status: digest ? 202 : 204, runs: [] } as const;
     }
     const window = { value: JSON.stringify([...recent, now]), expiresAt: new Date(now + 60_000) };
     await tx.insert(chatStateCache).values({ ...key, ...window }).onConflictDoUpdate({

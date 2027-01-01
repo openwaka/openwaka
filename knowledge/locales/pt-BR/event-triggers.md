@@ -44,7 +44,7 @@ Se a verificação de acesso falhar, a Setall interrompe o envio e avisa uma vez
 
 Escolha o destino dos resultados. A equipe vê a automação e as instruções. Para usar uma integração, indique o app, a ação e o destinatário. Só é possível usar contas da equipe. Ações que exigem aprovação são ignoradas.
 
-Depois de salvar, abra o link de configuração em particular e revele a credencial. Copie o exemplo em Python 3 com ou sem a chave. Mantenha a chave em segredo. Executar o exemplo dispara a automação e pode gastar créditos. Confira o recebimento e o resultado na automação. Use um novo ID por evento, exceto ao reenviar o mesmo evento.
+Depois de salvar, abra o link de configuração em particular e revele a credencial. Copie o exemplo em Python 3 com ou sem a chave. Mantenha a chave em segredo. Executar o exemplo dispara a automação e pode gastar créditos. Confira o recebimento e o resultado na automação. Use um novo ID por evento, exceto ao reenviar o mesmo evento. As metas ignoram repetições do mesmo ID por 24 horas. Sem ID, só ignoram mensagens idênticas por 10 minutos. Mudar apenas a hora do envio já conta como novo evento.
 
 Se **Metas** também incluir automações, concluir um monitoramento no chat o coloca em pausa. Você pode retomá-lo depois.
 

@@ -13,7 +13,7 @@ Check every change at the cheapest level that can catch its failures. Fakes answ
 | `pnpm docs:security` | Queries the npm registry for production and all dependencies, then regenerates the snapshot and both pages |
 | `pnpm test` | Every package's tests on a disposable database, then the `node --test` suites for `scripts/` |
 | `pnpm e2e [spec…]` | A disposable local stack, a browser and fake external services ([End-to-end tests](#end-to-end-tests)) |
-| `pnpm build` | Production build of `apps/web` |
+| `pnpm build` | Production build of `apps/web`, including the [chat JavaScript budget](../apps/web/lib/chat-bundle.test.ts) of 1100 KiB gzip across the shared runtime and initial route chunks |
 | `node scripts/e2e/whatsapp-eve.mjs` | WhatsApp webhook to the Eve agent with a real model ([WhatsApp and Eve check](#whatsapp-and-eve-check)) |
 
 Use Node 26, pnpm and a local Postgres. The Teams file tests also use the OpenSSL CLI to generate a temporary test certificate. Point `DATABASE_URL` in the root `.env` at it, for example `postgresql://waka:waka@localhost:5432/waka`; the scripts use only its user, password and port. `pnpm dev:all` creates `.env` from `.env.example` ([self-hosting](deploy/self-host-on-vercel.md#run-locally)).

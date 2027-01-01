@@ -7,7 +7,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  createReminder, db, deleteOrganizationDatabaseRecords, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
+  cancelReminder, deleteTaskDiscussions, ObjectFileSystem, createReminder, db, deleteOrganizationDatabaseRecords, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
   startScheduledTurn, tables, transaction, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
@@ -18,6 +18,7 @@ import type { SessionAuthContext } from "eve/context";
 import { jwtVerify } from "jose";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { detachMemberApps } from "../../lib/app-subscriptions";
 import { mergeChannelMember } from "../../lib/auth/channel-member-merge";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { deleteJob, listJobs, searchJobs } from "../../lib/api/jobs-api";
@@ -203,6 +204,96 @@ async function taskFor(owner: Person, { channelId = webThreadId(owner.memberId),
   return createReminder({
     organizationId: orgId, createdByUserId: owner.userId, chatId: chat.id, title: "Stock", instruction: "Check stock.", visibility, contextMode,
     timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000),
+  });
+}
+
+for (const race of ["cancel", "leave", "account", "history", "uncommitted", "reply", "live"] as const) {
+  test("discussion write during " + race, { timeout: 20_000 }, async t => {
+    const directory = await mkdtemp(joinPath(tmpdir(), "discussion-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId, WAKA_LOCAL_BLOB_DIR: directory });
+    const owner = await join(), task = await taskFor(owner);
+    await db.update(tables.reminder).set({ status: "completed" }).where(eq(tables.reminder.id, task.id));
+    const address = "discuss-" + task.id, thread = webThreadId(owner.memberId, address);
+    const earlier = await talk(owner, address, "First", "Ready");
+    const upload = await receiveChatUploadPart({ orgId, userId: owner.userId, uploadId: randomUUID(), part: 0, parts: 1,
+      name: "notes.txt", type: "text/plain", bytes: Buffer.from("Notes") });
+    assert.ok(upload);
+    const files: Post["files"] = [{ type: "file", url: upload.url, filename: upload.filename, mediaType: upload.mediaType }];
+    const stopped = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+    if (race === "history" || race === "reply") {
+      const query = db.$client.query.bind(db.$client) as (...args: unknown[]) => unknown;
+      t.mock.method(db.$client, "query", (...args: unknown[]) => {
+        if (String(args[0]).includes("INSERT INTO chat_state_lists") && Array.isArray(args[1]) &&
+            args[1][1] === "msg-history:" + thread && JSON.parse(args[1][2]).author.isMe === (race === "reply")) {
+          stopped.resolve();
+          return release.promise.then(() => query(...args));
+        }
+        return query(...args);
+      });
+    } else {
+      const get = ObjectFileSystem.prototype.readFileDigest;
+      t.mock.method(ObjectFileSystem.prototype, "readFileDigest", async function (this: ObjectFileSystem, ...args: Parameters<typeof get>) {
+        const result = await get.apply(this, args);
+        if (args[0].endsWith("/notes.txt")) {
+          stopped.resolve();
+          await release.promise;
+        }
+        return result;
+      });
+    }
+    sessionIds.delete(thread);
+    const sending = post(owner, address, "Tomorrow", { files, reschedule: true }).then(async sent => {
+      await sent.turn?.settle("Done");
+      await sent.done;
+      return sent;
+    });
+    await Promise.race([stopped.promise, sending.then(() => assert.fail("send did not reach the barrier"))]);
+    try {
+      if (race === "leave") {
+        await transaction(async tx => {
+          await detachMemberApps(orgId, [{ id: owner.memberId, userId: owner.userId }], tx);
+          await tx.delete(tables.member).where(eq(tables.member.id, owner.memberId));
+        });
+      } else if (race === "account") {
+        const team = await loadKeptMemberCleanupSnapshot(orgId, owner.memberId, owner.userId);
+        await deleteUserDatabaseRecords({ userId: owner.userId, email: "owner@example.test", keptMemberships: [team], waUserIds: [] });
+      } else if (race === "uncommitted") {
+        await transaction(async tx => {
+          await tx.update(tables.reminder).set({ status: "cancelled" }).where(eq(tables.reminder.id, task.id));
+          await deleteTaskDiscussions(tx, orgId, owner.memberId, task.id);
+          release.resolve();
+          // Do not commit until the late writer is actually waiting for this transaction.
+          const until = Date.now() + 3000;
+          while (true) {
+            const waiting = await tx.execute(sql`SELECT 1 FROM pg_locks
+              WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`, "objects");
+            if (waiting.length) break;
+            assert.ok(Date.now() < until, "the upload write must wait for cancellation");
+            await sleep(10);
+          }
+        });
+      } else if (race !== "live") await cancelReminder(task.id, task.visibility);
+    } finally {
+      release.resolve();
+    }
+    const sent = await sending;
+    const keys = await stored(thread);
+    const chats = await db.$count(tables.chat, eq(tables.chat.channelId, thread));
+    if (race === "live") {
+      assert.equal(chats, 1);
+      assert.ok(keys.some(key => key.startsWith("uploads:")));
+      assert.ok(keys.includes("msg-history:" + thread));
+      assert.ok(JSON.stringify(await read(owner, address)).includes("notes.txt"));
+      return;
+    }
+    assert.deepEqual(keys, []);
+    assert.equal(chats, 0);
+    for (const turn of [earlier.turn, ...(sent.turn ? [sent.turn] : [])]) {
+      assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey,
+        "settled:" + turn.sessionId + ":" + turn.delivery.deliveryId)), 0);
+      assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix: "openwaka:session-to-end", cacheKey: turn.sessionId } }));
+    }
   });
 }
 

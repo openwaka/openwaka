@@ -9,7 +9,7 @@ import { createWebAdapter } from "@chat-adapter/web";
 import {
   billingEnabled,
   db,
-  ensureChat,
+  checkTaskDiscussion,
   ensureGoalCheck,
   finishEventRun,
   generateNextStepToken,
@@ -24,7 +24,6 @@ import {
   retireActiveNextStepActions,
   saveNextStepActionSet,
   tables,
-  transaction,
   WEB_HISTORY_LIMIT,
   webThreadId,
   type GoalRow,
@@ -168,11 +167,11 @@ async function saveWebSignInSettled(threadId: string, messageId: string, settled
   const cacheKey = `${WEB_SIGN_IN_SETTLED_PREFIX}${messageId}:${threadId}`;
   const ttl = await webHistoryTtl(threadId);
   const expiresAt = ttl ? new Date(Date.now() + ttl).toISOString() : null;
-  await db.execute(sql`
+  await written(threadId, db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES ('web', ${cacheKey}, ${JSON.stringify(settled)}, ${expiresAt})
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
-  `);
+  `));
 }
 
 const WEB_UPLOADS_PREFIX = "uploads:";
@@ -181,11 +180,11 @@ async function saveWebUploads(threadId: string, messageId: string, uploads: WebU
   const cacheKey = `${WEB_UPLOADS_PREFIX}${messageId}:${threadId}`;
   const ttl = await webHistoryTtl(threadId);
   const expiresAt = ttl ? new Date(Date.now() + ttl).toISOString() : null;
-  await db.execute(sql`
+  await written(threadId, db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES ('web', ${cacheKey}, ${JSON.stringify(uploads)}, ${expiresAt})
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
-  `);
+  `));
 }
 
 /** The files each of the thread's messages carried, by message id. */
@@ -242,6 +241,26 @@ const state = createPostgresState({
   keyPrefix: "web",
 });
 
+// The SDK can also write after the HTTP request has finished. Check at the persistence boundary.
+async function written<T>(threadId: string, write: Promise<T>): Promise<T> {
+  if (!parseWebThreadId(threadId)?.taskId) return write;
+  try {
+    return await write;
+  } finally {
+    await checkTaskDiscussion(threadId);
+  }
+}
+
+const subscribe = state.subscribe.bind(state), acquireLock = state.acquireLock.bind(state), enqueue = state.enqueue.bind(state);
+state.subscribe = thread => written(thread, subscribe(thread));
+state.acquireLock = (thread, ttl) => written(thread, acquireLock(thread, ttl));
+state.enqueue = (thread, entry, size) => written(thread, enqueue(thread, entry, size));
+
+// A late outcome can outlive the receipt that used to identify its thread.
+function settledKey(thread: unknown, receipt: string) {
+  return parseWebThreadId(thread)?.taskId ? `settled:${receipt}:${thread}` : `settled:${receipt}`;
+}
+
 async function openWebGoal(threadId: string) {
   const goal = await webGoal(threadId);
   return goal && ["active", "paused"].includes(goal.status) ? goal : undefined;
@@ -282,7 +301,7 @@ state.appendToList = async (key, value, options) => {
       }
     } else if (!await threadExists(threadId)) return;
   }
-  return appendToList(key, value, { maxLength: WEB_HISTORY_LIMIT, ttlMs: await webHistoryTtl(threadId) });
+  return written(threadId, appendToList(key, value, { maxLength: WEB_HISTORY_LIMIT, ttlMs: await webHistoryTtl(threadId) }));
 };
 
 // The adapter's threadIdFor is synchronous. Resolve once before it persists the inbound message. `deviceId` is the ID of the
@@ -338,8 +357,8 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (!comment && !isGoalWake(session.auth.current)) {
     const { kind, options, allowFreeform } = prompt.request;
     if (kind === "question" && (allowFreeform || !options?.length)) {
-      await state.set(`question:${attrs.webThreadId}`, { interactionId: prompt.interactionId, locale, prompt: prompt.request.prompt,
-        options: options?.map(option => ({ ...option })) } satisfies PendingApprovalRecord, WEB_HISTORY_TTL_MS);
+      await written(attrs.webThreadId, state.set(`question:${attrs.webThreadId}`, { interactionId: prompt.interactionId, locale, prompt: prompt.request.prompt,
+        options: options?.map(option => ({ ...option })) } satisfies PendingApprovalRecord, WEB_HISTORY_TTL_MS));
     } else await state.delete(`question:${attrs.webThreadId}`);
   }
   const inGoal = parseWebThreadId(attrs.webThreadId)?.conversation;
@@ -382,26 +401,27 @@ const bridge = chatSdkChannel({
       // A check that takes in the owner's message keeps its own identity, without the ID of that message.
       if (!messageId && !isGoalWake(ctx.session.auth.current)) return;
       await state.connect();
-      await state.set(`active:${attrs.webThreadId}`, {
+      await written(attrs.webThreadId, state.set(`active:${attrs.webThreadId}`, {
         sessionId: ctx.session.id, turnId: data.turnId,
         receipts: deliveries(ctx.view, { turnId: data.turnId })
           .filter(item => item.status === "consumed")
           .map(item => `${ctx.session.id}:${item.deliveryId}`),
         memberId: typeof attrs.memberId === "string" ? attrs.memberId : undefined,
         messageId, since: Date.now(), shared: Boolean(attrs.webAudience),
-      } satisfies ActiveTurn, RECEIPT_TTL);
+      } satisfies ActiveTurn, RECEIPT_TTL));
       if (!messageId) return;
       // An answer can carry on the turn of the message that asked for it. Follow that message to the answer's delivery.
-      await state.set(`receipt:${attrs.webThreadId}:${messageId}`, `${ctx.session.id}:${data.deliveryId}`, RECEIPT_TTL);
+      await written(attrs.webThreadId, state.set(`receipt:${attrs.webThreadId}:${messageId}`, `${ctx.session.id}:${data.deliveryId}`, RECEIPT_TTL));
     },
     async "delivery.settled"({ data }, ctx) {
       await state.connect();
       const answer = answering(ctx.channel.state);
       const attrs = ctx.session.auth.current?.attributes;
       if (answer && data.outcome === "awaiting-input" && typeof attrs?.webThreadId === "string" && typeof attrs.webMessageId === "string") {
-        await state.set(`receipt:${attrs.webThreadId}:${attrs.webMessageId}`, `${ctx.session.id}:${answer.deliveryId}`, RECEIPT_TTL);
+        await written(attrs.webThreadId, state.set(`receipt:${attrs.webThreadId}:${attrs.webMessageId}`, `${ctx.session.id}:${answer.deliveryId}`, RECEIPT_TTL));
       }
-      await state.set(`settled:${ctx.session.id}:${data.deliveryId}`, data.outcome, RECEIPT_TTL);
+      const thread = typeof attrs?.webThreadId === "string" ? attrs.webThreadId : "";
+      await written(thread, state.set(settledKey(thread, ctx.session.id + ":" + data.deliveryId), data.outcome, RECEIPT_TTL));
       if (data.outcome === "ignored") await reopenPrompt(ctx);
       // state-pg otherwise removes an expired key only when that exact key is read again.
       await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND expires_at <= now()
@@ -423,7 +443,7 @@ const bridge = chatSdkChannel({
         if (!prompt || !about) return;
         await finishScheduledRun(String(attrs.scheduledSegmentId), null);
         await state.connect();
-        await state.set(heldKey(attrs.webThreadId, prompt.interactionId), attrs, GOOGLE_COMMENT_HOLD_MS);
+        await written(attrs.webThreadId, state.set(heldKey(attrs.webThreadId, prompt.interactionId), attrs, GOOGLE_COMMENT_HOLD_MS));
       }
       if (goal && prompt?.request.kind === "budget") return; // The scheduled budget has its own card and answer route.
       if (prompt && prompt.interactionId !== answering(ctx.channel.state)?.interactionId) {
@@ -555,7 +575,7 @@ const bridge = chatSdkChannel({
           await settledChoice(ctx, data.interactionId, data.response?.text);
         const id = scheduled ? scheduledBudgetId(data.interactionId) : data.interactionId;
         const superseded = data.reason === "superseded-by-message" && interaction(ctx.view, data.interactionId)?.request.kind === "approval";
-        await state.set(answeredKey(threadId, id), scheduled || (superseded ? "superseded" : true), await webHistoryTtl(threadId));
+        await written(threadId, state.set(answeredKey(threadId, id), scheduled || (superseded ? "superseded" : true), await webHistoryTtl(threadId)));
         // The turn may have ended with its question.
         await track(ctx.session.auth, "working", "asks");
       }
@@ -710,7 +730,7 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   if (!accepted) return release();
   const { delivery, member, intro, run } = accepted;
   // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
-  await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+  await written(thread.id, state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL));
   // thread.post would append a second copy when the stream finishes.
   await web.stream(thread.id, replyText(delivery, member, intro, run, "room" in accepted ? accepted.room : undefined));
 });
@@ -1079,7 +1099,7 @@ async function yieldToMessage(threadId: string) {
 export async function hasUnread(threadId: string, memberId: string, session = "") {
   await state.connect();
   const sent = await state.get<string>(sentKey(memberId, threadId));
-  return !!sent?.startsWith(session) && !await state.get(`settled:${sent}`) && !(await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent);
+  return !!sent?.startsWith(session) && !await state.get(settledKey(threadId, sent)) && !(await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent);
 }
 
 /** The last message of each person in a goal. One person's can join their running turn while another's still waits. */
@@ -1087,7 +1107,7 @@ const sentKey = (memberId: string, threadId: string) => `sent:${memberId}:${thre
 
 /** True for the one message or click that settles a request. */
 const claimAnswer = async (threadId: string, interactionId: string, by: true | "teams" = true) =>
-  state.setIfNotExists(answeredKey(threadId, interactionId), by, await webHistoryTtl(threadId));
+  written(threadId, state.setIfNotExists(answeredKey(threadId, interactionId), by, await webHistoryTtl(threadId)));
 
 /**
  * What the owner writes while a check of the goal waits is their answer, so the check reads it and replies. Words choose an
@@ -1523,7 +1543,7 @@ const taskOf = ({ orgId, userId, role }: WebMember, id: string) => db.query.remi
 /** Whether the marked turn is still working on this message. A paused turn stays marked, but its messages have settled. */
 async function worksOn(turn: ActiveTurn, threadId: string, messageId: string) {
   const receipt = await state.get<string>(`receipt:${threadId}:${messageId}`);
-  return Boolean(receipt && turn.receipts?.includes(receipt) && !await state.get(`settled:${receipt}`));
+  return Boolean(receipt && turn.receipts?.includes(receipt) && !await state.get(settledKey(threadId, receipt)));
 }
 
 /** The message Waka is working on. A run that died never settles, so its mark stops counting after the page's longest wait. */
@@ -1553,7 +1573,7 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
   for (const id of watching) {
     const receipt = await state.get<string>(`receipt:${threadId}:${id}`);
     if (!receipt) continue;
-    const outcome = await state.get<string>(`settled:${receipt}`);
+    const outcome = await state.get<string>(settledKey(threadId, receipt));
     if (!outcome) pending.push(id);
     // A steered turn writes one reply under the latest message ID. Earlier
     // deliveries still succeeded even though their IDs have no matching reply.
@@ -1725,15 +1745,7 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
     if (meta?.run !== undefined) return Response.json({ error: "not_found" }, { status: 404 });
     // Register the same chat used for charges before the adapter stores any history or upload references.
     // Serialize the first write with cancellation, even on teams that have billing turned off.
-    const registered = await transaction(async tx => {
-      const [live] = await tx.execute(sql`
-        SELECT 1 FROM reminder r JOIN member m ON m."organizationId" = r."organizationId" AND m."userId" = r."createdByUserId"
-        WHERE r.id = ${taskId} AND m.id = ${member.memberId} AND r.status <> 'cancelled' FOR SHARE
-      `, "objects");
-      if (!live) return false;
-      await ensureChat({ organizationId: member.orgId, platform: "web", channelId: threadId, threadRootId: member.memberId, chatType: "p2p" }, tx);
-      return true;
-    });
+    const registered = await checkTaskDiscussion(threadId, member);
     if (!registered) return Response.json({ error: "not_found" }, { status: 404 });
   }
   if (!room && !click) {

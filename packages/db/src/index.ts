@@ -244,6 +244,8 @@ export {
   deleteEmailMemberState,
   deleteJobConversations,
   deleteTaskDiscussions,
+  checkTaskDiscussion,
+  lockDepartingMembers,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,

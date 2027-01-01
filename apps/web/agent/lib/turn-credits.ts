@@ -1,5 +1,5 @@
 import { waitUntil } from "@vercel/functions";
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, aisaHoldPrefix, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditCommitments, readCreditMarkup, readCreditUsd, requireRow, tables, webThreadId } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, aisaHoldPrefix, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, parseWebThreadId, markedUpMicros, readAvailableCredits, readCreditCommitments, readCreditMarkup, readCreditUsd, requireRow, tables, webThreadId } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -413,7 +413,12 @@ async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<type
     const destination = auth.current?.authenticator === "waka-web" && attrs?.webAudience
       ? { platform: "web" as const, channelId: attrs.webParticipant ? webThreadId(scope.memberId) : String(attrs.webThreadId), chatType: "p2p" as const }
       : reminderChatOf(auth.current);
-    if (destination && await threadExists(destination.channelId)) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
+    // Only the web channel may register a discussion. A late charge must never recreate a deleted one.
+    if (destination?.platform === "web" && parseWebThreadId(destination.channelId)?.taskId) {
+      const chat = await db.query.chat.findFirst({ where: { organizationId: scope.orgId, platform: "web",
+        channelId: destination.channelId, threadRootId: scope.memberId }, columns: { id: true } });
+      if (chat) return chat.id;
+    } else if (destination && await threadExists(destination.channelId)) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
   }
   // Never skip a charge because its conversation is gone: bill the organization on an unattributed chat.
   return (await ensureChat({ organizationId: scope.orgId, platform: "web", channelId: UNATTRIBUTED_CHARGE_CHANNEL, chatType: "p2p" })).id;

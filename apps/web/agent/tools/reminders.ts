@@ -502,8 +502,9 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
   const attrs = auth.current?.attributes;
   const destination = reminderChatOf(auth.current);
   if (!scope || !destination || attrs?.scheduledOccurrenceId) throw new Error("A linked member's chat is required to manage reminders.");
-  // A goal conversation is read on its goal's page only and ends with the goal. Other tasks made there report in the main chat.
-  if (scope.memberId && parseWebThreadId(destination.channelId)?.conversation) destination.channelId = webThreadId(scope.memberId);
+  // A side conversation cannot be a task destination. In particular, a late tool must not recreate its deleted chat.
+  const web = parseWebThreadId(destination.channelId);
+  if (scope.memberId && (web?.conversation || web?.taskId)) destination.channelId = webThreadId(scope.memberId);
   if (post) {
     if (destination.platform !== "slack" && destination.platform !== "teams") throw new Error("A Slack or Teams session is required.");
     destination.channelId = post.channelId;

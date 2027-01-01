@@ -1,7 +1,7 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { begin, has, preview, resume, scriptedTurn } from "../slack/flows";
-import { until } from "../slack/observe";
+import { bounded, until } from "../slack/observe";
 import { id } from "../user-cases/fixture";
 import { blobs } from "../user-cases/storage";
 import { telegram } from "../user-cases/telegram";
@@ -52,6 +52,36 @@ export default defineEval<typeof config>({
       const cached = system(f.models.at(-1)!), next = await turn(web, [], "Draft the weekly report");
       f.check(f.models.at(-1)!.includes(preference) && next.open.length === 0, "the next turn knows the new note");
       f.check(system(f.models.at(-1)!) === cached, "a saved note leaves the cached system prompt unchanged");
+
+      // The member and the admin each have a conversation with the same ID.
+      const job = id().replaceAll("-", "").slice(0, 24), chat = await f.web(member, job), theirChat = await f.web(admin.actor, job);
+      for (const one of [chat, theirChat]) await turn(one, [], "Compare the offers", [], { job: { title: "Offers" } });
+      const keep = (conversation: Record<string, unknown>) => ({ toolName: "user_settings", input: { action: "change_conversation", conversation } });
+      const found = async (one: typeof chat, archived: boolean) => {
+        const list = await api(one, "jobs", "GET", undefined, {}, archived ? "?archived=1" : "");
+        return (await list.json() as { mine: { id: string; title: string; state: string; pinnedAt: string | null }[] }).mine.find(item => item.id === job);
+      };
+      // The answer is written a moment after the turn ends. Until then the last message is the person's or a card.
+      const answered = (one: typeof chat) => until("Setall's answer", async () => JSON.stringify((await one.history()).messages.at(-1)).includes("Done."), f.signal);
+      const archived = await direct(chat, keep({ archived: true }), "Archive this conversation");
+      await answered(chat);
+      f.check(archived.status === "completed" && !!await found(chat, true) && !await found(chat, false),
+        "a conversation archived in chat stays archived after Setall's answer");
+      f.check(!!await found(theirChat, false), "a colleague's conversation with the same ID stays in their list");
+      const kept = await direct(chat, keep({ title: "Office chairs", pinned: true }), "Rename and pin this conversation");
+      await answered(chat);
+      const back = await found(chat, false);
+      f.check([kept.output.previousTitle, back?.title, !!back?.pinnedAt], "Setall's next answer brings it back, renamed and pinned", ["Offers", "Office chairs", true]);
+      const main = await direct(web, keep({ archived: true }), "Archive the main chat");
+      f.check(main.status !== "completed" && /main chat/.test(main.text), "the main chat cannot be archived");
+      const { session: both } = await theirChat.park([keep({ archived: true }), settings({ action: "update_org", name: "Paper Kite" })], "Archive this and rename the team");
+      // The conversation is marked as waiting a moment after the card is written.
+      await until("the open card", async () => (await found(theirChat, false))?.state === "asks", f.signal);
+      f.check(!await found(theirChat, true), "a card in the same turn keeps the conversation in the list");
+      await theirChat.send("Deny");
+      await bounded(both.nextTurn(), "Answered card", f.signal);
+      await answered(theirChat);
+      f.check(!!await found(theirChat, true) && (await team()).name === name, "it is archived once the card is answered");
 
       const rename = settings({ action: "update_org", name: "Paper Kite" });
       const unchanged = async () => (await team()).name === name;

@@ -13,7 +13,7 @@ ownerDoc: docs/skills.md
 
 ## What it does
 
-Setall first loads matching skills: procedures that may include scripts and references.
+Setall loads matching skills and any scripts or references.
 
 Built-in skills start enabled.
 
@@ -38,17 +38,19 @@ Built-in skills start enabled.
 
 ## Availability and prerequisites
 
-Research requires Setall's paid web data service. With email connected, the lead finder and influencer skills can draft outreach and send it after confirmation.
+Research uses paid web data. With email, lead and influencer skills can draft outreach and send it after confirmation.
 
-Browse and download ZIPs in Skills. Only admins manage team skills or toggle built-ins here or [in chat](change-settings-in-chat.md). Turning a skill off needs a free file slot.
+Download ZIPs in Skills. Only admins manage team skills or toggle built-ins here or [in chat](change-settings-in-chat.md). Turning a skill off needs a free file slot.
 
 ## How to use it
 
-Choose **Accounts for this skill → Connect** after import or later. Only usable accounts show as connected. Ask admins for ad or social accounts. Unknown names have no link.
+Use **Accounts for this skill → Connect**. Only usable accounts show as connected. Ask admins for ad or social accounts. Unknown names have no link.
 
-In plugin preview, filter by source or search file paths. Plugin skills open their plugin. Admins can teach or upload via **Add skill**. Read counts appear beside recent team skills for admins. Outside preview, see Skill usage.
+In preview, filter by source or path. Open a plugin skill for accounts and services. When ready, try it in a new tab. Its source links back. Drafts appear in **Your submissions**. Admins see **Add skill** and recent reads (otherwise in Skill usage).
 
-In web chat /usage shows team credits. Setall may silently shorten long notes and active team skills overnight, using credits if billing is on.
+In preview, open a team or built-in skill for steps and files. **View source** shows SKILL.md. Copy text or download the ZIP. Admins can edit team files. If someone saved first, copy your edits before reloading. **Try in chat** and built-in examples open unsent drafts in new tabs.
+
+In web chat /usage shows credits. Setall may silently shorten long notes and active team skills overnight, using credits if billed.
 
 **Skills → My preferences** is private. Ask Setall privately to forget a [memory](memory.md). **Edit** opens Profile → Personal context.
 
@@ -58,15 +60,15 @@ Admins manage team skills only in verified internal chats. Automated tasks canno
 
 Admins can preview SKILL.md. Sign in after installing or later on the plugin page. Plugin details list each app once per account type (social or ad). Examples open unsent drafts.
 
-Teach Setall with a screen recording in web chat, a Slack DM or a channel thread mentioning Setall. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Setall to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
+Hide passwords and private data before recording. Share it in web chat, a Slack DM or a thread mentioning Setall. Say “Learn this and save it as a skill.” Review it in private files, then ask Setall to [submit it](skill-submissions.md). Mentioning a weekly routine alone may suggest automation.
 
-Admins edit renamed copies of built-ins. A same-name team skill overrides the built-in.
+Admins can copy built-ins under new names. Active team skills take priority.
 
 Admins can ask “Turn off our weekly-brief team skill.” Specify team or built-in for duplicates.
 
 ## Limits and boundaries
 
-- Only admins change team skills. Others can [submit one](skill-submissions.md) for publication.
+- Members can [submit skills](skill-submissions.md) for approval.
 - Admins review and confirm outside skills. Chat cards flag scripts, replacements, connections, personal data and removed invisible characters. Draft or skill edits require fresh approval. Cancel changes nothing.
 - Web previews list all files. Read source with headers. Binary files and text beyond 2 MB show a notice. Review does not certify safety.
 - Preview a standalone skill and choose **Add to Skills**. Confirm replacements.
@@ -77,5 +79,5 @@ Admins can ask “Turn off our weekly-brief team skill.” Specify team or built
 
 ## Common misconceptions
 
-- "Turning a skill off deletes it." Off only hides it from Setall; its files stay.
-- "Editing a built-in skill changes it for everyone." Built-in skills cannot be edited; copy them first.
+- Turning a skill off hides it from Setall and keeps its files.
+- To edit a built-in skill, copy it first.

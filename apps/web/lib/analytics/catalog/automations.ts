@@ -30,6 +30,7 @@ export const events = {
     rerun: "boolean", destination: ["web", "slack"],
   },
   waka_job_started: { start: ["written", "suggested", "task"] },
+  waka_job_changed: { change: ["rename", "pin", "unpin", "archive", "restore"] },
   waka_chat_list_used: {
     action: ["new", "open", "delete", "search"], target: ["main", "other"], indicator: ["none", "working", "asks", "failed", "unread"],
     group: ["pinned", "recent", "archived"], surface: ["sidebar", "sheet", "header", "search", "keyboard"],

@@ -31,7 +31,7 @@ const spaceName = (space: Space) => t(space === "team" ? "files.team" : "files.p
 /** The entries that one read of an ordinary folder brings at most. */
 const AT_ONCE = 100;
 
-const lostText = (lost: Missing) => t(({ offline: "files.offline", gone: "files.gone", failed: "files.lost", unsaved: "files.unsaved", moved: "files.moved", unrevealed: "files.unrevealed" } as const)[lost]);
+const lostText = (lost: Missing) => t(({ offline: "files.offline", gone: "files.gone", failed: "files.lost", unsaved: "files.unsaved", full: "files.full", moved: "files.moved", unrevealed: "files.unrevealed" } as const)[lost]);
 /** Each system has a name of its own for where its files are. */
 const showText = () => t(platform.os === "macos" ? "files.show_finder" : "files.show_folder");
 

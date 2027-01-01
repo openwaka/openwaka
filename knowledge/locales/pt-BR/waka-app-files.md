@@ -27,7 +27,8 @@ summary: No app da Setall, abra os anexos que você enviou e os arquivos que a S
 
 - Aqui você só pode ver. Para mudar, renomear ou excluir um arquivo, ou salvar um novo, peça à Setall no chat.
 - A página não tem busca e não mostra rascunhos. Peça um rascunho à Setall no seu chat privado.
-- Um arquivo com mais de 8 MB abre no navegador. Uma seta para cima e para a direita indica isso. Talvez você precise entrar na sua conta lá primeiro.
+- O app mostra imagens de até 8 MB. Clique ou toque em uma maior para salvá-la ou compartilhá-la como qualquer outro arquivo.
+- Um arquivo com mais de 64 MB abre no navegador. Uma seta para cima e para a direita indica isso. Talvez você precise entrar na sua conta lá primeiro.
 - Vídeos e documentos não abrem dentro do app. Salve o arquivo no computador e abra-o pela pasta.
 - Os documentos que a Setall publicou não ficam aqui. Eles têm a própria página, **Documentos**.
 

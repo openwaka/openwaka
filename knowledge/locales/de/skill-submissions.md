@@ -22,6 +22,8 @@ Admins entscheiden auf der Karte, die Setall ihnen sendet, in einem direkten Cha
 4. Ein Admin liest den Skill genau so, wie Setall ihn liest, auch die Einstellungen am Anfang der Datei, und wählt **Veröffentlichen** oder **Zurückgeben**. Für die Rückgabe ist ein Grund nötig. Hat das Team schon einen Skill mit diesem Namen, sieht der Admin die Änderungen und kann ihn ersetzen.
 5. Setall teilt Ihnen das Ergebnis privat in der App mit, in der Sie gefragt haben. Haben Sie in einem Slack-Kanal gefragt, steht auch im Thread kurz, dass der Skill veröffentlicht oder zurückgegeben wurde, aber ohne den Grund. Nach einer Rückgabe sagen Sie, was sich ändern soll, und reichen den Skill erneut ein.
 
+Wenn Ihr Team die Plugin-Vorschau nutzt, wählen Sie unter **Skills → Ihre Einreichungen** die Option **Entwurf ansehen**. Bis zur Entscheidung können Sie Ihre eingereichten Textdateien lesen. Unter **Team-Skills** öffnet sich bei gleichem Namen die veröffentlichte Version. Eine neue Einreichung ersetzt den bisherigen Entwurf. Nach Veröffentlichung oder Rückgabe verschwindet er aus der Liste.
+
 ## Grenzen
 
 - Das Team kann einen eingereichten Skill erst nutzen, wenn ein Admin ihn veröffentlicht.

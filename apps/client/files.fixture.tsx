@@ -4,6 +4,7 @@ import { Button } from "nsh/base";
 import { Notes } from "./src/notes";
 import { forgetShared, type Device } from "./src/saving";
 import { forgetSession, loadMe, me, switchTeam, token } from "./src/session";
+import { createUploads, Tray } from "./src/uploads";
 import { createVisit, FilesPage, forgetTold, PicturePage, type OpenPicture } from "./src/workspace-files";
 
 const refuse = (code: string) => Object.assign(new Error(code), { code });
@@ -18,7 +19,7 @@ const brief = (path: string) => path.replace(`${SHARED}/`, "").replace(/^[0-9a-f
  * file reads it later. An earlier version of the app has left `old.pdf` there. After "Hold" the dialog and the disk wait for "Go on", and
  * after "Hold folders" only a new folder does. The member may be in another team by then. "Other team" goes there and back, "Sign in again" ends the session and begins another, and
  * "Start over" is what the app does with the next team. "Stored" names what is on the disk, "Tidy" empties it, and "Away" leaves the files,
- * and comes back to them.
+ * and comes back to them. A file that is dropped goes to the message that the person writes, whose files stand below.
  */
 function Files() {
   token.set("first");
@@ -76,6 +77,7 @@ function Files() {
     }),
   };
   const visit = createVisit(device);
+  const uploads = createUploads();
   async function signInAgain() {
     await forgetSession();
     token.set("second");
@@ -83,7 +85,7 @@ function Files() {
   }
   const Do = (props: { name: string; onPress: () => void }) => <Button accessibilityLabel={props.name} onPress={props.onPress}><Text>{props.name}</Text></Button>;
   return (
-    <View class="flex-1">
+    <View testID="device" class="flex-1" onFileDrop={({ uris }) => void uploads.open(uris)}>
       <If when={!away()}>
         <If when={picture()} else={<FilesPage visit={visit} folder="outputs" back={null} onOpen={() => null} onUp={() => null} onPicture={picture.set} />}>
           {(open) => <PicturePage visit={visit} picture={open()} back={{ label: "Back", onPress: () => picture.set(null) }} />}
@@ -103,6 +105,7 @@ function Files() {
         <Do name="Tidy" onPress={() => disk.clear()} />
         <Do name="Away" onPress={() => away.update((now) => !now)} />
       </View>
+      <Tray uploads={uploads} />
       <Notes />
     </View>
   );

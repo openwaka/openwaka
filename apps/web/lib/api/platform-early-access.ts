@@ -89,11 +89,13 @@ export async function getPlatformEarlyAccess(request: Request, id: string): Prom
   }, earlyAccessSince() !== null);
 }
 
-async function unchanged(id: string, decision: string): Promise<Response> {
+async function unchanged(id: string, decision: string, expectedCreatedAt?: number): Promise<Response> {
   const rows = await db.select(columns).from(table).where(eq(table.id, id));
   const [application] = await serializeApplications(rows);
   if (!application) return platformJson({ error: "not_found" }, 404);
-  if (!application.claimedAt && (decision === "approve" && application.status === "approved" || decision === "decline" && application.status === "declined")) {
+  // A repeated decision is a replay only for the answers it was made on.
+  const sameAnswers = expectedCreatedAt === undefined || Date.parse(application.createdAt) === expectedCreatedAt;
+  if (sameAnswers && !application.claimedAt && (decision === "approve" && application.status === "approved" || decision === "decline" && application.status === "declined")) {
     return platformJson<ReviewPlatformEarlyAccessResponse>({ application, emailSent: false });
   }
   return platformJson<PlatformEarlyAccessConflict>({ error: "conflict", application }, 409);
@@ -104,7 +106,7 @@ export async function reviewPlatformEarlyAccess(request: Request, id: string): P
   const response = await platformRequest(request, async () => {
     const parsed = await parseStrictJsonBody(request, ReviewPlatformEarlyAccessBodySchema);
     if (!parsed.success) return platformJson({ error: "invalid_request" }, 400);
-    const { action: decision, expectedStatus } = parsed.data;
+    const { action: decision, expectedStatus, expectedCreatedAt } = parsed.data;
     action = decision;
     // The conditional update decides once. The lock only prevents simultaneous explicit resends.
     // An interrupted send is never retried automatically; repeating a decision returns the stored result.
@@ -117,11 +119,13 @@ export async function reviewPlatformEarlyAccess(request: Request, id: string): P
         ...(decision !== "decline" ? { tokenHash, approvalEmailSentAt: null } : {}),
       }).where(and(
         eq(table.id, id), eq(table.status, expectedStatus), inArray(table.status, allowed), isNull(table.claimedAt),
+        // Reviewers read milliseconds, and the column can hold microseconds.
+        expectedCreatedAt === undefined ? undefined : sql`floor(extract(epoch FROM ${table.createdAt}) * 1000) = ${expectedCreatedAt}`,
         // A row whose time is up counts as gone, also before the daily cleanup has deleted it.
         decision === "resend" ? gt(table.reviewedAt, new Date(Date.now() - EARLY_ACCESS_UNUSED_RETENTION_DAYS * 86_400_000))
           : sql`${earlyAccessDeletesAt()} > now()`,
       )).returning(columns);
-      if (!row) return unchanged(id, decision);
+      if (!row) return unchanged(id, decision, expectedCreatedAt);
       if (decision !== "resend") captureAggregateEvent("waka_early_access_reviewed", { action: decision });
       let emailSent = false;
       if (decision === "approve" || decision === "resend") {
@@ -135,7 +139,7 @@ export async function reviewPlatformEarlyAccess(request: Request, id: string): P
       }
       return platformJson<ReviewPlatformEarlyAccessResponse>({ application: (await serializeApplications([row]))[0], emailSent });
     }, { timeout: 30_000 });
-    return locked.acquired ? locked.value : unchanged(id, decision);
+    return locked.acquired ? locked.value : unchanged(id, decision, expectedCreatedAt);
   }, earlyAccessSince() !== null);
   console.info(JSON.stringify({ event: "platform.early_access.review", applicationId: id, action, status: response.status, actor: request.headers.get("x-waka-admin-actor") }));
   return response;

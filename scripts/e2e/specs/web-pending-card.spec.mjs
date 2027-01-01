@@ -122,7 +122,8 @@ async function snapshot(t, g, step) {
 
 async function open(t, web, goals) {
   const checks = goals.filter(g => g.check);
-  await t.query(`UPDATE reminder SET "nextRunAt"=date_trunc('minute', now()) WHERE id=ANY($1)`, [checks.map(g => g.id)]);
+  // Warm-up can cross a minute boundary. Each one-off check is due at its original UTC slot.
+  await t.query(`UPDATE reminder SET "nextRunAt"="localStart" WHERE id=ANY($1)`, [checks.map(g => g.id)]);
   await Promise.all([
     fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" }).then(r => t.assert.equal(r.status, 200)),
     ...goals.map(async g => {

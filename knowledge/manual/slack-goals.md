@@ -30,7 +30,7 @@ Web needs no chat app. Teams requires web login and a DM or guest-free room. In 
 
 ## Limits and boundaries
 
-- If a watched Slack message starts a goal, Setall can reply once in-thread, mentioning only the creator. It can’t see or filter message content. Both must be in the channel.
+- Slack watches can’t filter by content. A Slack goal can read the matching reply and reply once in-thread, mentioning only its owner.
 - **Who can see it** on the web shows who can read your entire chat, files and account results. Check before sharing. **Only me** keeps it private while you’re a member. **People I choose** invites up to 20 teammates by email. **Whole team** lets everyone read and admins adjust the limit. Only invitees and you can write.
 - Whoever can open a Slack channel finds its goals under **Goals**, with plan, progress and result. Under **Team**, admins see what waits longest, and of other goals only numbers per person: open goals, credits used and how many wait over a day.
 - While a goal is active, people you chose can write, answer Setall’s questions, attach files and ask for an earlier check. **Change** removes someone, **Only me** everyone. Work underway goes on, except what a removed person just asked for.
@@ -39,7 +39,7 @@ Web needs no chat app. Teams requires web login and a DM or guest-free room. In 
 - If you leave, admins can read your unfinished web goals with the conversation and choose **Take over**. After that or a handover, the new owner approves. Setall uses their accounts, those shared with them while the goal is private, and team accounts. Connect missing ones in **Integrations**. Setall does not remember the old conversation, so attach files again. Whoever was in it can open it (**Earlier conversation** on the new page). A Teams room gets the result only if the new owner is in it.
 - Only the owner can approve, pause, resume, reopen, hand over or stop. In Slack channels, Setall can use permitted team accounts and personal ones the creator approved. A Slack thread can have one unfinished goal, even paused.
 - Checks can send internally and delete recoverable items under your plan or later instructions. Setall [asks](approval-modes.md) before sending outside or to 10 or more people, spending, refunding, publishing, sharing or deleting for good, and when unsure. Tool settings still apply.
-- If the creator leaves or loses channel access, Setall pauses. Others in the channel can ask for the goal again in a new thread. Slack goals have no handover.
+- If you or Setall lose channel access, your Slack goal pauses. Check your DMs or web chat. Once access returns, say “Resume” in the original thread. No Slack handover.
 - A goal you have not approved stays in your browser. Its waiting plan opens from [Activity](activity.md) on any device. **Start over** can be undone. Web goals keep the last 500 messages. They expire 90 days after a goal ends without a new one. Owners can answer older pending cards below updates. Resume a paused goal to answer a check.
 - Reminders and automations from a web goal report in your main web chat. Once others can read it, ask there for these, websites with sign-in, web browsing and new accounts.
 - Work after approval, checks, tools and late charges count. Checks often cost 300+ credits. Checks left are estimates. Work can exceed the cap. Raise it to resume. Your messages are billed separately. At zero credits, active goals pause with one alert. Top up to resume. No billing, no cap.

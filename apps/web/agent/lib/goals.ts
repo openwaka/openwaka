@@ -14,6 +14,8 @@ import { memberLocale } from "./connector-sign-in";
 import { adminsForCredits } from "./credit-notice";
 import { deliverFinalReply, RefusedDelivery, slackRefused } from "./final-reply";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "./slack-markdown";
+import type { SlackGoalLoss } from "./slack-event-access";
+import { tellGoalOwner } from "./slack-run-notice";
 import { requestSlack } from "./slack-webhook";
 import { goalWakeStatus, isGoalWake } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
@@ -200,14 +202,6 @@ const pauseNotice = {
   },
 };
 
-/** After the access notice in a Slack channel, where others may still need the goal. */
-const startAgain = {
-  en: "Anyone else here can ask me in a new thread to start the goal again.",
-  zh: "这里的其他人也可以开一个新话题，让我重新开始这个目标。",
-  "pt-BR": "Qualquer outra pessoa aqui pode me pedir em uma nova thread para começar a meta de novo.",
-  de: "Alle anderen hier können mich in einem neuen Thread bitten, das Ziel neu zu starten.",
-};
-
 export type OpenRequest = { sessionId: string; interactionId: string; request: Pick<InteractionRequest, "kind" | "prompt" | "options"> };
 
 /** A web goal with its owner, while they are in the team. */
@@ -286,11 +280,11 @@ export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "t
   }, undefined, undefined, "rate-limit");
 }
 
-/** Say in the goal's thread why it is paused. */
-export async function postGoalPaused(id: string, reason: keyof typeof pauseNotice) {
+/** A lost Slack destination cannot reliably carry its own notice. */
+export async function postGoalPaused(id: string, reason: keyof typeof pauseNotice, loss?: SlackGoalLoss) {
   try {
     const goal = await db.query.reminder.findFirst({ where: { id }, columns: { organizationId: true, createdByUserId: true, title: true, scheduleVersion: true },
-      with: { chat: { columns: { channelId: true, platform: true } } } });
+      with: { chat: { columns: { channelId: true, platform: true, threadRootId: true } } } });
     if (!goal?.chat) return;
     const { organizationId } = goal;
     const threadId = goal.chat.channelId;
@@ -304,16 +298,23 @@ export async function postGoalPaused(id: string, reason: keyof typeof pauseNotic
       return;
     }
     const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });
-    const text = [notice, ...reason === "access" && !threadId.startsWith("D") ? [startAgain[locale]] : []].join("\n\n");
-    if (connection) await postGoalReply({ app: "slack", organizationId, teamId: connection.slackTeamId, threadId }, text, messageId);
+    if (reason === "access") {
+      const userId = goal.createdByUserId, memberId = goal.chat.threadRootId;
+      if (!userId || !await db.query.member.findFirst({ where: { organizationId, userId, id: memberId }, columns: { id: true } })) return;
+      if (loss || !threadId.startsWith("D")) {
+        await tellGoalOwner({ organizationId, memberId, userId }, goal.title, threadId, messageId, locale, connection?.slackTeamId, loss);
+        return;
+      }
+    }
+    if (connection) await postGoalReply({ app: "slack", organizationId, teamId: connection.slackTeamId, threadId }, notice, messageId);
   } catch {
     console.warn("Goal pause notice delivery failed.");
   }
 }
 
 /** Pause a goal the system cannot continue. Only the pause that takes effect posts the notice. */
-export async function pauseGoalWithNotice(organizationId: string, id: string, reason: "access" | "cap" | "credits", cap?: bigint) {
-  if (await pauseGoal(organizationId, id, { cap, reason: reason === "cap" ? "credits" : reason })) await postGoalPaused(id, reason);
+export async function pauseGoalWithNotice(organizationId: string, id: string, reason: "access" | "cap" | "credits", cap?: bigint, loss?: SlackGoalLoss) {
+  if (await pauseGoal(organizationId, id, { cap, reason: reason === "cap" ? "credits" : reason })) await postGoalPaused(id, reason, loss);
 }
 
 /** Schedule the next check after a wake that chose none, later after each failure in a row. */

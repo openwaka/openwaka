@@ -66,7 +66,7 @@ async function plan(auth: MemberAuth, input: unknown, signal: AbortSignal) {
 
 const replyTool = defineTool({
   availableInSubagents: false,
-  description: "When the approved goal calls for it, reply once in the Slack thread that triggered this check. Supply plain text only. Setall mentions just the goal creator. You know only that a new message arrived, not what it says, so never describe or guess its content.",
+  description: "When the approved goal calls for it, reply once in the Slack thread that triggered this check. Supply plain text only. Setall mentions just the goal creator. The event contains only identifiers. Never guess the message content.",
   inputSchema,
   approval: reviewedApproval("goal-slack-reply-target", async (raw, { session, abortSignal }) => {
     const { actor, target, pin, channel, reply, threadTs } = await plan(session.auth, raw, abortSignal);

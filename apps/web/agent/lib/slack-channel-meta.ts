@@ -83,10 +83,10 @@ export async function readSlackRoom(botToken: string, channelId: string, signal?
       return {
         audience: canvas && audience === "private" ? await canvasAudience(botToken, canvas[1], info.context_team_id, signal) : audience,
         ...(canvas && { canvas: { id: canvas[1], title: canvas[2].slice(0, 200) } }),
-        isMember: info.id === channelId && info.is_member === true && info.is_im !== true,
+        isMember: info.id === channelId && typeof info.is_member === "boolean" ? info.is_member && info.is_im !== true : undefined,
         // Everyone in the workspace can open it. A channel shared with another company can be public too.
         isPublic: info.id === channelId && info.is_channel === true && info.is_private === false,
-        archived: info.is_archived === true,
+        archived: info.id === channelId && info.is_archived === true,
         creator: typeof info.creator === "string" ? info.creator : undefined,
         isGeneral: info.is_general === true,
         isGroupDm: info.is_mpim === true,
@@ -100,8 +100,9 @@ export async function readSlackRoom(botToken: string, channelId: string, signal?
     reason = "request_failed";
   }
   console.warn(`Slack conversation metadata unavailable (${reason})`);
-  // Slack's answer for a private channel that Waka was removed from. Any other failure says nothing about membership.
-  return { audience: "unknown", ...(reason === "channel_not_found" && { isMember: false }) };
+  // A removed private channel can be invisible even to conversations.info.
+  return { audience: "unknown", ...((reason === "channel_not_found" || reason === "not_in_channel") && { isMember: false }),
+    ...(reason === "is_archived" && { archived: true }) };
 }
 
 /**

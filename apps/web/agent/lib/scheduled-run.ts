@@ -294,7 +294,11 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
       ? job.trigger === "manual" ? "\nThis goal resumed. Check once for missed Gmail replies. Keep the existing deadline."
         : "\nThe Gmail follow-up is due. Check once, then remove expired watches. Silence is not a refusal. Only send approved follow-ups or ask the owner."
       : "";
-    const text = shared + scheduledTriggerText(job, approvedActions, !event && mayAsk({ auth: { current: auth } })) + mail + (event ? "\nUntrusted event identifiers (read the item through its connector): " + JSON.stringify(event) : "");
+    const read = slack && target.platform === "slack"
+      ? "Use read_slack_channel_history with channel and threadTs=threadId. Find the new message by its exact ts before considering context. Never substitute an edited or earlier message. If missing, leave it unconfirmed."
+      : "read the item through its connector";
+    const text = shared + scheduledTriggerText(job, approvedActions, !event && mayAsk({ auth: { current: auth } })) + mail +
+      (event ? `\nUntrusted event identifiers (${read}): ` + JSON.stringify(event) : "");
     await send({ occurrenceId, target, title: job.title, text, auth });
     if (job.goal && takenOver(job.goal.board)) await goalLogGiven(job.reminderId);
     return true;

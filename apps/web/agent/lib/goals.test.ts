@@ -566,7 +566,7 @@ test("unlinked members cannot start or wake goals, and external rooms cannot cre
   assert.equal(await evaluate(f.makeContext("DCREATOR")), null);
   assert.deepEqual(await tick(), []);
   assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.status, "paused");
-  assert.equal(posts.length, 1);
+  assert.deepEqual(posts, []);
 });
 
 test("shared-thread starts serialize across creators, peers can read, only admins can also set a cap and only the creator resumes", async t => {
@@ -645,11 +645,13 @@ test("losing access pauses the goal and says so once, before and after dispatch"
   assert.equal(await status(), "paused");
   assert.equal(posts.length, 2);
   assert.match(posts[1][2], /已无法在这里使用/);
-  // Nobody else reads a direct message. In a channel, others can start the goal again.
+  // Only an access pause in a channel moves the notice to a private chat.
   assert.ok(posts.every(([, , text]) => !/new thread|新话题/.test(text)));
   await db.update(tables.chat).set({ channelId: "CPUBLIC:123.456" }).where(eq(tables.chat.id, row.chatId!));
   for (const reason of ["access", "asked"] as const) await postGoalPaused(row.id, reason);
-  assert.deepEqual(posts.slice(2).map(([, , text]) => /这里的其他人也可以开一个新话题/.test(text)), [true, false]);
+  assert.deepEqual(posts.slice(2).map(([, target]) => target), ["USENDER", "DCREATOR", "CPUBLIC"]);
+  assert.match(posts[3][2], /核对首页标题.*原话题/);
+  assert.match(posts[4][2], /想继续时/);
 });
 
 test("a team without credits pauses the goal with one notice", async t => {

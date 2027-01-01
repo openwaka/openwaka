@@ -20,6 +20,7 @@ import { expireScheduledBudgets } from "../lib/scheduled-budget";
 import { dispatchDueReminders } from "../lib/scheduled-run";
 import { runScheduledTaskSummaries, summaryTeamsForTick } from "../lib/task-summaries";
 import { slackThreadTarget } from "../lib/slack-auth";
+import { checkSlackGoalAccess } from "../lib/slack-goal-access";
 import { cleanSlackProgress } from "../lib/slack-progress";
 import { expireAllSlackReviews } from "../lib/slack-external-review";
 import { teamsRun } from "../lib/teams-scheduled";
@@ -47,6 +48,7 @@ export default defineSchedule({
         for (const run of paused ?? []) await noticePausedHandler(run);
         await checkAisaSignIns().catch(() => console.warn("Ad and social sign-in check unavailable"));
         await checkPages(to).catch(() => console.warn("Page check unavailable"));
+        await checkSlackGoalAccess().catch(() => console.warn("Slack goal access sweep unavailable"));
         await cleanSlackProgress().catch(() => console.warn("Slack progress cleanup unavailable"));
         await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));
         await checkWaitingApprovals().catch(() => console.warn("Waiting approval check unavailable"));

@@ -10,12 +10,12 @@ No [app da Setall](waka-app.md) você pode dar outro nome a uma conversa, mantê
 
 ## Disponibilidade e pré-requisitos
 
-- Você precisa do app da Setall. O chat na web não oferece isso.
+- Você precisa do app da Setall. No navegador, use o [chat na web](several-chats.md).
 - Vale para as suas conversas sobre tarefas e para o que você e a Setall disseram sobre a tarefa de um colega. Sua conversa principal com a Setall fica sempre no lugar.
 
 ## Como usar
 
-1. **Abra as opções.** No computador, aponte para uma conversa na lista à esquerda e clique nos três pontos, ou clique nela com o botão direito. No celular, segure a conversa. Nos dois, você também pode abrir a conversa e clicar ou tocar no nome dela no topo.
+1. **Abra as opções.** No computador, aponte para uma conversa na lista à esquerda e clique nos três pontos, ou clique nela com o botão direito. No celular, segure a conversa. Nos dois, você também pode abrir a conversa e clicar ou tocar no nome dela no topo. Ou [peça à Setall](change-settings-in-chat.md), na própria conversa, para renomear, fixar ou arquivar.
 2. **Renomear.** Escreva um nome de até 80 caracteres e escolha **Salvar**.
 3. **Fixar.** Uma conversa fixada vai para **Fixadas**, acima das outras. **Desafixar** a devolve ao lugar.
 4. **Arquivar.** A conversa sai da lista na hora. **Desfazer** a traz de volta enquanto o aviso aparece. Depois ela fica em **Arquivadas**, no fim da lista, onde **Desarquivar** a traz de volta.

@@ -28,7 +28,7 @@ Besides your main chat you can keep other private chats with your team’s Setal
 - **Switch.** Open another chat at any time, also while Setall works. It goes on, and its reply only appears in the chat where you asked.
 - **See what is new.** A spinner means that Setall is working in that chat, an amber dot that it waits for your answer, a blue dot that there is a new reply, a red dot that a reply failed. Chat in the wide sidebar shows the same for your main chat while another one is open. In the narrow sidebar, **Recent** has a dot while a chat in its list has one, except for the chat you have open.
 - **Come back.** Your browser’s Back button, a bookmark or a reload opens the same chat again. Results by email, cards in [Activity](activity.md) and the details of an automation’s run link to the chat where the work happened.
-- **Rename, pin, archive or delete.** Point at the chat and open its **⋯** menu. The open chat also has this menu at the top.
+- **Rename, pin, archive or delete.** Point at the chat and open its **⋯** menu. The open chat also has this menu at the top. Or [ask Setall](change-settings-in-chat.md) in the chat: “Rename this chat to Office chairs.” It can do all of these but delete.
   - **Rename** gives the chat another title. It then stays, and an automation in the chat keeps its own name.
   - **Pin** keeps the chat on top under **Pinned**, the one you pinned last first.
   - **Archive** puts the chat away under **Archived** at the end of the list. **Undo** stands in its place for a few seconds, and Unarchive in the menu brings it back at any time.

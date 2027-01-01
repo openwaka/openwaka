@@ -1,5 +1,6 @@
-import { db, memberPhotoUrl } from "@waka/db";
-import { defineDynamic, defineTool } from "eve/tools";
+import { db, jobOfThread, memberPhotoUrl } from "@waka/db";
+import type { JobChange } from "@waka/protocol/api";
+import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -10,6 +11,7 @@ import { rememberPreference } from "../../lib/api/personal-context";
 import { normalizeMemberPhoto, saveMemberPhoto } from "../../lib/api/member-photo";
 import { AVATAR_INPUT_MAX_BYTES } from "../../lib/avatar-upload";
 import { listDevices, signOutDevice, signOutOtherDevices } from "../../lib/api/devices";
+import { changeJob, getJob } from "../../lib/api/jobs-api";
 import { profilePatch, saveProfile } from "../../lib/api/user-settings";
 import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-in";
@@ -29,7 +31,7 @@ import { resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
 import { workspaceDirectory } from "../lib/workspace";
 
 const inputSchema = z.object({
-  action: z.enum(["get", "update", "remember_context", "remove_signed_in_website", "sign_out_device", "sign_out_other_devices"]),
+  action: z.enum(["get", "update", "remember_context", "remove_signed_in_website", "sign_out_device", "sign_out_other_devices", "change_conversation"]),
   replace: z.string().regex(/^[a-f0-9]{16}$/).optional().describe("Only for remember_context. For an explicit change copy the old line's bracketed reference without brackets. Never pass its text."),
   preference: z.string().trim().min(1).max(1000).optional().describe("Only for remember_context. One new lasting preference from the current sender."),
   name: z.string().trim().min(1).max(100).optional().describe("Display name."),
@@ -42,6 +44,8 @@ const inputSchema = z.object({
   defaultEmailOrg: z.string().trim().min(1).nullable().optional().describe("update only, in a one-to-one chat: a team id from emailTeams in get for incoming email tasks. Null resets to the default."),
   website: z.string().trim().min(1).optional().describe("Only for remove_signed_in_website. A website from signedInWebsites in get."),
   device: z.string().min(1).optional().describe("Only for sign_out_device. An id from signedInDevices in get."),
+  conversation: z.strictObject({ title: z.string().describe("Up to 80 characters."), pinned: z.boolean(), archived: z.boolean() }).partial().optional()
+    .describe("Only for change_conversation. Pass only what changes."),
 }).strict();
 
 export async function account(userId: string) {
@@ -69,6 +73,23 @@ async function signedInDevices(auth: MemberAuth, userId: string) {
     id, device: deviceName(kind), signedInAt,
     ...(current ? { inUseNow: true } : { lastActive: Date.parse(activeAt) > dayAgo ? "in the last 24 hours" : `around ${activeAt.slice(0, 10)}` }),
   }));
+}
+
+export const NOT_A_CONVERSATION = "Only a separate conversation in Setall's web chat can be renamed, pinned or archived, from inside it. This is the main chat, a goal or a chat in another app. Nothing changed.";
+
+/** Rename, pin or archive the web conversation that this message is in. */
+async function changeConversation(session: ToolContext["session"], change: JobChange) {
+  const here = jobOfThread(session.auth.current?.attributes.webThreadId), actor = here && await settingsActor(session.auth);
+  if (!here || here.memberId !== actor?.memberId) throw new Error(NOT_A_CONVERSATION);
+  // Only what they read as the title until now lets them take a new one back.
+  const before = change.title === undefined ? null : await getJob(actor, here.jobId);
+  const changed = await changeJob(actor, here.jobId, change, { sessionId: session.id, turnId: session.turn.id });
+  if (!changed.ok) throw new Error(changed.error === "not_found" ? NOT_A_CONVERSATION : "Pass a title that is not empty, pinned or archived. Nothing changed.");
+  const { title, pinnedAt, archivedAt } = changed.job;
+  return {
+    title, pinned: pinnedAt !== null, archived: archivedAt !== null, ...(before && { previousTitle: before.title }),
+    ...(change.archived && { note: archivedAt ? "It comes back to their list when Setall next writes here." : "A question waits for them here, so it stays in their list until they answer." }),
+  };
 }
 
 async function emailTeamSettings(userId: string) {
@@ -107,17 +128,24 @@ async function current(auth: MemberAuth) {
 export const userSettings = defineTool({
   description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, weekly automation summaries when available, department in this team and default email team (when several of their teams have email). Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context for the sender's own lasting preferences. Use replace when changing one. "
     + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Setall's browser. "
-    + "In a one-to-one chat, get also lists the devices they are signed in to Setall on. sign_out_device signs out one of them, such as a lost phone, and sign_out_other_devices all but the one they use now.",
+    + "In a one-to-one chat, get also lists the devices they are signed in to Setall on. sign_out_device signs out one of them, such as a lost phone, and sign_out_other_devices all but the one they use now. "
+    + "change_conversation renames, pins or archives the web conversation they are writing in, or undoes that (false). It reaches no other chat and deletes nothing.",
   inputSchema,
   availableInSubagents: false,
   async execute(value, ctx) {
-    const { action, preference, replace, defaultModel, website, picture, department, defaultEmailOrg, device, taskSummaries, ...profile } = parseToolInput(inputSchema, value);
+    const { action, preference, replace, defaultModel, website, picture, department, defaultEmailOrg, device, taskSummaries, conversation, ...profile } = parseToolInput(inputSchema, value);
     if (automatedTurn(ctx.session.auth)) throw new Error("Personal settings can only be used when the member asks, in a verified internal chat.");
     if (replace !== undefined && action !== "remember_context") throw new Error("Use remember_context to replace a preference.");
     if (department !== undefined && action !== "update") throw new Error("Use update to change your department.");
     if (defaultEmailOrg !== undefined && action !== "update") throw new Error("Use update to change your default email team.");
     if (taskSummaries !== undefined && action !== "update") throw new Error("Use update to change weekly summaries.");
     if (picture !== undefined && action !== "update") throw new Error("Use update to change your picture.");
+    if (action === "change_conversation") {
+      const others = [preference, defaultModel, website, device, ...Object.values(profile)];
+      if (!conversation || others.some(other => other !== undefined)) throw new Error("Pass only conversation, with what changes.");
+      return changeConversation(ctx.session, conversation);
+    }
+    if (conversation !== undefined) throw new Error("Use change_conversation to rename, pin or archive this conversation.");
     if (action === "remove_signed_in_website") {
       if (!website || preference !== undefined || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one website to remove.");
       const actor = await settingsActor(ctx.session.auth);

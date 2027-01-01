@@ -30,6 +30,12 @@ export const keep = (name: string, value: string | null) =>
 let server = DEFAULT_SERVER;
 /** The name of what belongs to one server. On a computer a package and `nsh run` share the storage, and neither may send or remove what the other has there. */
 export const own = (name: string, of = server) => `${name}:${of}`;
+/** What an older version left for this server and could not get its new name yet. */
+const unnamed = new Set<string>();
+/** Keeps what belongs to this server, or with null keeps it no longer. What an older version left in its place goes too, or it would come back. */
+export async function keepOwn(name: string, value: string | null) {
+  if (await keep(own(name), value) && unnamed.has(name) && await keep(name, null)) unnamed.delete(name);
+}
 /** The first screen has its opening still to play. */
 let fresh = false;
 /** The sign-in that is open in the browser. */
@@ -80,7 +86,9 @@ async function nameServer() {
   const from = (await Storage.getItem("server")) ?? LOCAL;
   for (const name of [SIGN_IN, WRITTEN, LEFT, TOKEN]) {
     const value = await Storage.getItem(name);
-    if (value !== null && (await Storage.getItem(own(name, from)) !== null || await keep(own(name, from), value))) await keep(name, null);
+    if (value === null) continue;
+    const named = (await Storage.getItem(own(name, from)) !== null || await keep(own(name, from), value)) && await keep(name, null);
+    if (!named && from === server) unnamed.add(name);
   }
 }
 
@@ -88,7 +96,7 @@ async function nameServer() {
 async function endLeft() {
   const as = await Storage.getItem(own(LEFT));
   const response = as && await api("/api/auth/sign-out", { method: "POST", body: {}, as }).catch(() => null);
-  if (response && response.status < 500) await keep(own(LEFT), null);
+  if (response && response.status < 500) await keepOwn(LEFT, null);
 }
 
 /**
@@ -245,7 +253,7 @@ export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/meth
  */
 export async function startSignIn(method?: SignInMethod, newTeam = false) {
   pending = { state: secret(), verifier: secret(), method, newTeam };
-  await keep(own(SIGN_IN), JSON.stringify(pending));
+  await keepOwn(SIGN_IN, JSON.stringify(pending));
   await openSignIn();
 }
 
@@ -284,16 +292,16 @@ export async function finishSignIn(code: string) {
   if (token()) return;
   if (!issued) return signInError.set(true);
   pending = null;
-  await keep(own(SIGN_IN), null);
-  await keep(own(TOKEN), issued);
+  await keepOwn(SIGN_IN, null);
+  await keepOwn(TOKEN, issued);
   batch(() => { token.set(issued); signedOut.set(false); });
 }
 
 /** `gone` says that the account has ended, too. The next person on this device must not find what this one wrote. */
 export async function forgetSession(gone = false) {
   batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
-  await keep(own(TOKEN), null);
-  await keep(own(WRITTEN), null);
+  await keepOwn(TOKEN, null);
+  await keepOwn(WRITTEN, null);
 }
 
 /** A path on the Setall server, or another site's address unchanged. */
@@ -316,7 +324,7 @@ export function openLink(link: string) {
 }
 
 export async function signOut() {
-  await keep(own(LEFT), token()!);
+  await keepOwn(LEFT, token()!);
   await forgetSession();
   await endLeft();
 }

@@ -1376,33 +1376,63 @@ test("stays signed in with its draft after an older version that had its server 
   expect(new Set(servers.asked)).toEqual(new Set([`hosted at ${HOSTED}`]));
 });
 
-test("keeps what an older version left until a full disk has room for it under its new name", async () => {
-  const { network } = shared();
-  let full = true;
-  let disk: Record<string, string> = older("local", "Order 20 more");
+/** A disk with a session and a draft of an older version, which is full at first. */
+function fullDisk() {
+  const { servers, network } = shared();
+  const state = { full: true, disk: older("local", "Order 20 more") as Record<string, string> };
   /** Starts the app with what is on the disk. Until the app closes, the system also has what the disk did not take. */
   const start = () => {
-    const kept = new Map(Object.entries(disk));
-    const save = () => { if (full) throw Object.assign(new Error("No space left on device"), { code: "ENOSPC" }); disk = Object.fromEntries(kept); };
+    const kept = new Map(Object.entries(state.disk));
+    const save = () => { if (state.full) throw Object.assign(new Error("No space left on device"), { code: "ENOSPC" }); state.disk = Object.fromEntries(kept); };
     return open("./App.tsx", { ...COMPUTER, network, modules: { nsh: {
       "Storage.getItem": async (name: string) => kept.get(name) ?? null,
       "Storage.setItem": async (name: string, value: string) => { kept.set(name, value); save(); },
       "Storage.removeItem": async (name: string) => { kept.delete(name); save(); },
     } } });
   };
-  const before = disk;
+  return { servers, state, start };
+}
+
+test("keeps what an older version left until a full disk has room for it under its new name", async () => {
+  const { state, start } = fullDisk();
+  const before = state.disk;
   const app = await start();
   await hasDraft(app, "Order 20 more");
-  expect(disk).toEqual(before);
-  full = false;
+  expect(state.disk).toEqual(before);
+  state.full = false;
   await app.type("id:composer", " blankets");
-  await app.waitUntil(() => Boolean(disk[own("written")]?.includes("blankets")));
-  expect(disk.token).toBe("local");
+  await app.waitUntil(() => Boolean(state.disk[own("written")]?.includes("blankets")));
+  expect([state.disk.token, state.disk.written]).toEqual(["local", undefined]);
 
   const later = await start();
-  // The newer words stay.
   await hasDraft(later, "Order 20 more blankets");
-  expect([disk.token, disk.written, disk[own("token")]]).toEqual([undefined, undefined, "local"]);
+  expect([state.disk.token, state.disk[own("token")]]).toEqual([undefined, "local"]);
+});
+
+test("does not bring back an older version's draft or session that the person removed after the disk was full", async () => {
+  const { servers, state, start } = fullDisk();
+  const app = await start();
+  await hasDraft(app, "Order 20 more");
+  state.full = false;
+  await app.clear("id:composer");
+  await app.waitUntil(() => !state.disk.written && !state.disk[own("written")]);
+  const later = await start();
+  await later.waitFor("text:Hi, I'm Setall.");
+  await later.wait(300);
+  expect(later.value("id:composer")).toBe("");
+
+  const other = fullDisk();
+  const leaving = await other.start();
+  await hasDraft(leaving, "Order 20 more");
+  other.state.full = false;
+  await leaving.press("role:button[Your account]");
+  await leaving.press("role:menuitem[Sign out]");
+  await leaving.waitUntil(() => other.servers.ended.length === 1);
+  await leaving.waitUntil(() => !other.state.disk[own("left")]);
+  const next = await other.start();
+  await next.waitFor("text:Welcome to Setall");
+  expect(Object.keys(other.state.disk).filter((name) => /^(token|written|left)/.test(name))).toEqual([]);
+  expect(servers.ended).toEqual([]);
 });
 
 test("takes an older version's session and draft along when the person signs out of that server without a network", async () => {

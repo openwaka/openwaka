@@ -4,7 +4,7 @@ import type { ChatUpload } from "../../../packages/protocol/src/chat-upload-limi
 import { newRecord, takeUp, type Kept, type Unsent, type Unsettled } from "./chat";
 import { putDraft, type Draft, type Drafts } from "./drafts";
 import type { OpenJob } from "./jobs";
-import { me, own, token, WRITTEN } from "./session";
+import { keepOwn, me, own, token, WRITTEN } from "./session";
 import type { Upload } from "./uploads";
 
 const PAUSE_MS = 300;
@@ -59,7 +59,7 @@ export function keepWritten(kept: Kept, drafts: Drafts) {
     if (!token()) return;
     if (Object.keys(now).length) all[mine] = now;
     else delete all[mine];
-    await (Object.keys(all).length ? Storage.setItem(own(WRITTEN), JSON.stringify(all)) : Storage.removeItem(own(WRITTEN)));
+    await keepOwn(WRITTEN, Object.keys(all).length ? JSON.stringify(all) : null);
   }
 
   const org = computed(() => me()?.orgId ?? null);

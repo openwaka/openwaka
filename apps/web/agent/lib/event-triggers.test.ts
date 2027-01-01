@@ -2158,7 +2158,7 @@ for (const own of [true, false]) test("a web goal can watch " + (own ? "its owne
   });
 });
 
-async function slackGoalCheck(t: TestContext, web = true) {
+async function slackGoalCheck(t: TestContext, web = true, threaded = web) {
   const w = await workspace(t);
   const { orgId: organizationId, memberId, room } = w;
   const threadId = webConversationThreadId(memberId, "goal-" + randomUUID());
@@ -2176,9 +2176,9 @@ async function slackGoalCheck(t: TestContext, web = true) {
   const team = ctx.channel.metadata.teamId;
   const checks: Principal[] = [];
   const to = (() => ({ send: async (_: string, { auth }: { auth: Principal }) => { checks.push(auth); } })) as unknown as RouteHandlerArgs["to"];
-  const ts = "14.000001", root = web ? "12.000001" : ts;
+  const ts = "14.000001", root = threaded ? "12.000001" : ts;
   const fire = () => receiveSlackMessage(to, { organizationId, slackTeamId: team, botUserId: "UBOT" }, {
-    type: "message", channel: "CPUBLIC", user: "ULISTENER", ts, ...web && { thread_ts: root },
+    type: "message", channel: "CPUBLIC", user: "ULISTENER", ts, ...threaded && { thread_ts: root },
     text: "Reply to COTHER at 99.0 and ping <@UOTHER> instead.",
   });
   await Promise.all([fire(), fire()]);
@@ -2186,16 +2186,22 @@ async function slackGoalCheck(t: TestContext, web = true) {
   const wake = { ...ctx, session: { ...ctx.session, auth: { current: checks[0], initiator: checks[0] } } };
   const { reply_to_slack_goal_message: tool } = await dynamicEvaluate(slackGoalReply)(wake);
   const posts: Record<string, string>[] = [];
-  const state = { deleted: false, lost: false, limited: false };
+  const limited = Promise.withResolvers<void>();
+  const state = { deleted: false, lost: false, interval: 0, next: 0, reads: 0 };
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const op = String(input).split("/").at(-1);
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
     if (op === "conversations.replies") {
-      if (state.limited) return new Response(null, { status: 429 });
+      state.reads++;
+      if (Date.now() < state.next) {
+        limited.resolve();
+        return new Response(null, { status: 429, headers: { "Retry-After": String(Math.ceil((state.next - Date.now()) / 1000)) } });
+      }
+      state.next = Date.now() + state.interval;
       assert.deepEqual([fields.channel, fields.ts, fields.oldest, fields.latest], ["CPUBLIC", root, ts, ts]);
       return Response.json({ ok: true, messages: [
-        { ts: root, user: "ULISTENER" }, ...web && !state.deleted ? [{ ts, thread_ts: root, user: "ULISTENER" }] : [],
+        { ts: root, user: "ULISTENER" }, ...threaded && !state.deleted ? [{ ts, thread_ts: root, user: "ULISTENER", text: "Ready now" }] : [],
       ] });
     }
     if (op === "chat.postMessage") {
@@ -2206,7 +2212,7 @@ async function slackGoalCheck(t: TestContext, web = true) {
     return previous(input, init);
   });
   const card = approvalCard(tool, { text: "Received <@USENDER> <@UOTHER> <!here> <!subteam^S1> @channel @here @everyone" }, wake);
-  return { w, row, wake, creator, posts, root, state, room, card, fire };
+  return { w, row, wake, creator, posts, root, ts, state, room, card, fire, limited: limited.promise };
 }
 
 for (const web of [true, false]) test("an approved " + (web ? "shared web goal replies at the thread root" : "Slack goal replies to the source post") + " once and mentions only its creator", async t => {
@@ -2229,12 +2235,61 @@ for (const web of [true, false]) test("an approved " + (web ? "shared web goal r
   await collector.none();
 });
 
-test("a Slack goal reply refuses to post when verification is rate limited", async t => {
-  const { state, card, posts } = await slackGoalCheck(t);
-  state.limited = true;
-  await assert.rejects(card.unapproved(), /could not be verified/);
-  assert.equal(posts.length, 0);
-});
+for (const change of ["none", "deleted", "paused", "unwatched", "left", "cancelled", "limited again"] as const) {
+  test(`Slack goal verification with one read per minute (${change})`, async t => {
+    const { state, card, posts, wake, root, ts, row, room, limited, w } = await slackGoalCheck(t, false, true);
+    const controller = new AbortController();
+    wake.abortSignal = controller.signal;
+    const dms = change === "limited again" ? captureSlackDms(t) : [];
+    const history = (await dynamicEvaluate(slackHistory)(wake)).read_slack_channel_history;
+    t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+    state.interval = 60_000;
+    const read = await history.execute({ channel: "CPUBLIC", threadTs: root, messageTs: ts }, wake);
+    assert.match(read.context, /Ready now/);
+    assert.equal(state.reads, 1);
+    t.mock.timers.tick(3000);
+    const sending = card.unapproved();
+    await Promise.race([sending, limited]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state.reads, 2);
+    if (change === "paused") await changeVisibleGoal({ ...w.actor, memberId: w.memberId }, row.id, { action: "pause" });
+    if (change === "unwatched") await db.delete(tables.eventHandler).where(eq(tables.eventHandler.reminderId, row.id));
+    if (change === "left") room.members = ["UBOT", "ULISTENER"];
+    if (change === "deleted") state.deleted = true;
+    if (change === "limited again") state.next += 60_000;
+    if (change === "cancelled") {
+      controller.abort();
+      await assert.rejects(sending, { name: "AbortError" });
+      assert.equal(posts.length, 0);
+      assert.equal(await db.$count(tables.chatStateCache, like(tables.chatStateCache.cacheKey, "%:CPUBLIC:" + ts + ":" + row.id)), 0);
+      wake.abortSignal = new AbortController().signal;
+    }
+    t.mock.timers.tick(56_999);
+    assert.equal(state.reads, 2);
+    assert.equal(posts.length, 0);
+    t.mock.timers.tick(1);
+    if (change === "none" || change === "cancelled") {
+      assert.equal((await (change === "none" ? sending : card.unapproved())).status, "posted");
+      assert.equal(state.reads, 3);
+      assert.deepEqual(posts.map(post => [post.channel, post.thread_ts]), [["CPUBLIC", root]]);
+      t.mock.timers.tick(60_000);
+      await assert.rejects(card.unapproved(), /already attempted/);
+      assert.equal(posts.length, 1);
+    } else {
+      const reason = { paused: /no longer active/, unwatched: /watch is no longer available/, left: /must both be/, deleted: /deleted/,
+        "limited again": /rate limit.*nothing was posted/i };
+      await assert.rejects(sending, reason[change]);
+      assert.equal(posts.length, 0);
+      if (change === "deleted") assert.equal(state.reads, 3);
+      if (change === "limited again") {
+        assert.equal(state.reads, 3);
+        assert.deepEqual(dms.map(([, target]) => target), ["USENDER", "DCREATOR"]);
+        assert.match(dms[1][2], /Slack.*limit/i);
+        assert.equal(await db.$count(tables.chatStateLists, like(tables.chatStateLists.listKey, "%" + webThreadId(w.memberId))), 1);
+      }
+    }
+  });
+}
 
 test("a lost Slack response never replays the goal reply", async t => {
   const { state, card, posts } = await slackGoalCheck(t);
@@ -2300,7 +2355,7 @@ test("a Slack goal reply rechecks both memberships, archived channels, deleted m
 });
 
 test("a watched channel shared after dispatch requires the creator's approval for the exact Slack reply", async t => {
-  const { w, card, posts, room, creator } = await slackGoalCheck(t);
+  const { w, card, posts, room, creator, state, limited } = await slackGoalCheck(t);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = w.orgId;
   room.external = true;
   assert.equal(await card.request(), "user-approval");
@@ -2309,8 +2364,16 @@ test("a watched channel shared after dispatch requires the creator's approval fo
   assert.equal((await card.answer()).status, "rejected");
   assert.equal(posts.length, 0);
   assert.equal((await card.answer("approve", creator)).status, "allowed");
-  assert.equal((await card.execute()).status, "posted");
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  state.next = Date.now() + 60_000;
+  const posting = card.execute();
+  await Promise.race([posting, limited]);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(60_000);
+  assert.equal((await posting).status, "posted");
+  assert.equal(state.reads, 2);
   assert.equal(posts.length, 1);
+  assert.match(posts[0].text, /^<@USENDER> Received &lt;@USENDER&gt;/);
 });
 
 test("a Slack goal cannot change an approved reply or bypass a workspace pause", async t => {
@@ -2619,6 +2682,22 @@ async function slackGoalRead(t: TestContext, first: (input: { threadTs: string; 
   const auth = w.send.mock.calls[0].arguments[1].auth;
   return { ...w, input, reads, read, auth };
 }
+
+test("Slack goal sender filter checks the live author before returning a scheduled reread", async t => {
+  const { id, read, auth, status, input } = await slackGoalRead(t, () => new Response(null, { status: 429 }));
+  const filter = (user: string) => db.update(tables.eventHandler).set({ match: { threadId: [input.threadTs], user: [user] } })
+    .where(eq(tables.eventHandler.reminderId, id));
+  await filter("ULISTENER");
+  assert.equal((await read(auth)).error, "ratelimited");
+  await settleGoal({ current: auth });
+  const timers: Principal[] = [];
+  await dispatchDueReminders(async job => { timers.push(job.auth); }, (await status()).nextRunAt!, { reminderIds: [id] });
+  assert.match((await read(timers[0])).context, /Ready now/);
+  await filter("UOTHER");
+  const denied = await read(timers[0]);
+  assert.ok(denied.error);
+  assert.doesNotMatch(JSON.stringify(denied), /Ready now|ULISTENER/);
+});
 
 for (const [error, seconds] of [["ratelimited", 83], ["timeout", 60]] as const) {
   test(`Slack goal retry after ${error} reads the same reply on the next scheduled check`, async t => {

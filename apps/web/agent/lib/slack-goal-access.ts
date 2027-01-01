@@ -21,8 +21,11 @@ export async function watchesSlackMessage(attrs: Record<string, unknown>, team: 
       AND s."slackTeamId" = ${team} AND s."slackChannelId" = ${channel}
       AND r.id = ${goalId} AND c.id = ${scheduledChatId}`, "objects");
   const fields: Record<string, string> = { channel, threadId, ts };
-  return rows.some(({ match }) => match && Object.keys(match).length &&
-    Object.entries(match).every(([key, choices]) => choices.includes(fields[key])));
+  // Reject unrelated lookups before calling Slack. Only the live message can confirm its author.
+  const matches = rows.filter(({ match }) => match && Object.keys(match).length &&
+    Object.entries(match).every(([key, choices]) => key === "user" || choices.includes(fields[key])));
+  if (!matches.length) return false;
+  return (user: unknown) => matches.some(({ match }) => !match.user || (typeof user === "string" && match.user.includes(user)));
 }
 
 export function checkSlackWatches(org: string, member: string, channel: string, team: string, membershipOnly = false) {

@@ -415,7 +415,7 @@ function retryRead(error: string, delay: unknown) {
 }
 
 async function loadHistory(source: Source, options: HistoryOptions, exact?: {
-  orgId: string; goalId: string; threadTs: string; messageTs: string; signal?: AbortSignal;
+  orgId: string; goalId: string; threadTs: string; messageTs: string; signal?: AbortSignal; acceptsSender?: (user: unknown) => boolean;
 }) {
   let history;
   if (exact) {
@@ -430,6 +430,7 @@ async function loadHistory(source: Source, options: HistoryOptions, exact?: {
         message: retry.message + " Do not postpone the next goal check. Retry these exact identifiers then." };
     }
     if (!result.message) return { error: "The triggering Slack message could not be verified.", message: "Missing or deleted. Leave it unconfirmed." };
+    if (exact.acceptsSender && !exact.acceptsSender(result.message.user)) return { error: "This message is outside the goal’s watch." };
     history = await formatHistoryResult(source, [result.message], options, { hasMoreUpstream: false, newerMessagesUnread: false });
   } else {
     history = await readHistory(source, options);
@@ -554,7 +555,7 @@ export async function readSlackChannelHistory(
           attrs.goalSlackThread === threadTs && attrs.goalSlackTs === messageTs;
       if (!allowed) return { error: "Only the message that triggered this check or a scheduled read within this goal’s watch is allowed." };
       return loadHistory(source, { threadTs, limit: 1, budget: TOOL_BUDGET },
-        { orgId: source.orgId, goalId: attrs.goalId, threadTs, messageTs, signal });
+        { orgId: source.orgId, goalId: attrs.goalId, threadTs, messageTs, signal, acceptsSender: typeof allowed === "function" ? allowed : undefined });
     }
     let note: string | undefined;
     let reactions = false;

@@ -113,9 +113,11 @@ const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
   },
 };
 
+type GoalOwner = { organizationId: string; memberId: string; userId: string };
+
 /** A paused goal has one notice, shared privately with its owner in Slack and web chat. */
 export async function tellGoalOwner(
-  owner: { organizationId: string; memberId: string; userId: string }, title: string, thread: string,
+  owner: GoalOwner, title: string, thread: string,
   messageId: string, locale: Locale, team?: string, loss?: SlackGoalLoss,
 ) {
   const { channelId, threadTs } = slackThreadTarget(thread);
@@ -133,11 +135,25 @@ export async function tellGoalOwner(
   const name = (value: string) => oneLine(value).replace(/[\\`*_~<>[\]]/g, "\\$&");
   const channel = "#" + name(loss?.name ?? room?.channelName ?? loss?.channel ?? channelId);
   const text = label.goal(name(title), label[cause](channel), url);
+  await sendGoalNotice(owner, messageId, text);
+}
+
+export async function tellOwnerReplyLimited(owner: GoalOwner, messageId: string, locale: Locale, url: string) {
+  const text = {
+    en: `Slack rate limits kept me from verifying [this message](${url}). I didn’t post the goal’s reply. Please reply in the thread if needed.`,
+    zh: `Slack 限流，我没能核实[这条消息](${url})，目标的回复没有发出。如有需要，请直接在话题里回复。`,
+    "pt-BR": `O limite de consultas do Slack me impediu de verificar [esta mensagem](${url}). Não enviei a resposta da meta. Se necessário, responda na conversa.`,
+    de: `Wegen des Slack-Anfragelimits konnte ich [diese Nachricht](${url}) nicht prüfen. Ich habe die Antwort für das Ziel nicht gesendet. Bitte antworten Sie bei Bedarf im Thread.`,
+  }[locale];
+  await sendGoalNotice(owner, messageId, text);
+}
+
+async function sendGoalNotice(owner: GoalOwner, messageId: string, text: string) {
   const sent = await Promise.allSettled([
     postMemberDm(owner, text),
     import("../channels/web").then(web => web.appendReply(webThreadId(owner.memberId), messageId, webLiteral(text))),
   ]);
-  if (sent.some(result => result.status === "rejected")) console.warn("Goal pause notice delivery incomplete.");
+  if (sent.some(result => result.status === "rejected")) console.warn("Goal notice delivery incomplete.");
 }
 
 async function causeOf(reason: string, organizationId: string, channelId: string): Promise<Cause> {

@@ -566,7 +566,18 @@ test("unlinked members cannot start or wake goals, and external rooms cannot cre
   assert.equal(await evaluate(f.makeContext("DCREATOR")), null);
   assert.deepEqual(await tick(), []);
   assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.status, "paused");
-  assert.deepEqual(posts, []);
+  assert.equal(posts.length, 0);
+  await db.update(tables.chat).set({ channelId: "CPUBLIC:123.456" }).where(eq(tables.chat.id, row.chatId!));
+  await postGoalPaused(row.id, "access");
+  assert.deepEqual(posts.map(([op, target]) => [op, target]), [["post", "CPUBLIC"]]);
+  assert.match(posts[0][2], /Anyone else here can ask me in a new thread/);
+  const warn = t.mock.method(console, "warn", () => {});
+  const previous = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+    String(input).endsWith("/chat.postMessage") ? Response.json({ ok: false, error: "not_in_channel" }) : previous(input, init));
+  await postGoalPaused(row.id, "access");
+  assert.equal(posts.length, 1, "a refused channel notice must not open a DM");
+  assert.ok(warn.mock.calls.some(call => call.arguments[0] === "Goal pause notice delivery failed."));
 });
 
 test("shared-thread starts serialize across creators, peers can read, only admins can also set a cap and only the creator resumes", async t => {

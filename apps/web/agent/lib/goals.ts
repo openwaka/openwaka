@@ -202,6 +202,14 @@ const pauseNotice = {
   },
 };
 
+/** After the access notice in a Slack channel, where others may still need the goal. */
+const startAgain = {
+  en: "Anyone else here can ask me in a new thread to start the goal again.",
+  zh: "这里的其他人也可以开一个新话题，让我重新开始这个目标。",
+  "pt-BR": "Qualquer outra pessoa aqui pode me pedir em uma nova thread para começar a meta de novo.",
+  de: "Alle anderen hier können mich in einem neuen Thread bitten, das Ziel neu zu starten.",
+};
+
 export type OpenRequest = { sessionId: string; interactionId: string; request: Pick<InteractionRequest, "kind" | "prompt" | "options"> };
 
 /** A web goal with its owner, while they are in the team. */
@@ -291,7 +299,7 @@ export async function postGoalPaused(id: string, reason: keyof typeof pauseNotic
     const locale = goal.createdByUserId ? await goalCardLocale(goal.createdByUserId, goal.title) : "en";
     const messageId = `pause:${id}:${goal.scheduleVersion}`;
     const admins = reason === "credits" ? await adminsForCredits(organizationId, locale) : "";
-    const notice = pauseNotice[reason][locale].replace("{admins}", () => admins);
+    let notice = pauseNotice[reason][locale].replace("{admins}", () => admins);
     if (goal.chat.platform === "web") {
       await postGoalReply({ app: "web", organizationId, threadId }, notice, messageId);
       await notifyWebGoal(id, "paused", reason);
@@ -300,8 +308,11 @@ export async function postGoalPaused(id: string, reason: keyof typeof pauseNotic
     const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });
     if (reason === "access") {
       const userId = goal.createdByUserId, memberId = goal.chat.threadRootId;
-      if (!userId || !await db.query.member.findFirst({ where: { organizationId, userId, id: memberId }, columns: { id: true } })) return;
-      if (loss || !threadId.startsWith("D")) {
+      if (!userId || !await db.query.member.findFirst({ where: { organizationId, userId, id: memberId }, columns: { id: true } })) {
+        if (threadId.startsWith("D")) return;
+        if (!connection) return console.warn("Goal pause notice delivery failed.");
+        notice += "\n\n" + startAgain[locale];
+      } else if (loss || !threadId.startsWith("D")) {
         await tellGoalOwner({ organizationId, memberId, userId }, goal.title, threadId, messageId, locale, connection?.slackTeamId, loss);
         return;
       }

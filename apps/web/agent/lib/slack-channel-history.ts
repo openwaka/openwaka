@@ -7,6 +7,8 @@ import { readImportBytes, SkillImportTooLarge } from "../../lib/api/skill-import
 import { slackHistoryLimits } from "../../lib/slack-config";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { automatedTurn, chatAudience, internalSlackMember, slackReadAccess } from "./chat-audience";
+import { isGoalWake } from "./goal-auth";
+import { readSlackThreadMessage } from "./slack-channel-meta";
 import { MissingScope, requireScopes } from "./slack-channel-manage";
 import { slackMessageLink, slackWorkspaceOrigin } from "./slack-message-links";
 import { parseSlackMessageRef, resolveSlackChannelTarget } from "./slack-post";
@@ -53,6 +55,7 @@ const channel = z.string().trim().min(1).max(120).optional()
   .describe("Joined channel by #name, name, C/G ID or <#C...|name>. Omit for the current channel, or in a DM for the sender's own earlier conversations with Setall in this DM.");
 export const joinedHistoryInput = slackHistoryInput.extend({
   channel,
+  messageTs: z.string().regex(SLACK_TS).optional().describe("Only for a Slack goal check. Read its triggering message by exact ts with threadTs."),
   afterTs: z.string().regex(SLACK_TS).optional()
     .describe("In a DM thread, continue after this ts, the previous newestTs, when newerMessagesUnread is true. Omit beforeTs."),
 });
@@ -404,8 +407,10 @@ export async function readHistory(source: Source, options: HistoryOptions) {
   });
 }
 
-async function loadHistory(source: Source, options: HistoryOptions) {
-  const history = await readHistory(source, options);
+async function loadHistory(source: Source, options: HistoryOptions, exactMessage?: Record<string, unknown>) {
+  const history = exactMessage
+    ? await formatHistoryResult(source, [exactMessage], options, { hasMoreUpstream: false, newerMessagesUnread: false })
+    : await readHistory(source, options);
   if ("error" in history) {
     const seconds = history.retryAfterSeconds ?? 60;
     return { error: history.error, ...(history.error === "ratelimited" && {
@@ -511,13 +516,23 @@ export async function readSlackChannelHistory(
   const parsed = reactionHistoryInput.safeParse(input);
   if (!parsed.success) return { error: "Invalid Slack history parameters." };
   try {
-    const { channel, limit = historyLimits.defaultLimit, beforeTs, afterTs, threadTs } = parsed.data;
+    const { channel, limit = historyLimits.defaultLimit, beforeTs, afterTs, threadTs, messageTs } = parsed.data;
     const target = parseSlackMessageRef(parsed.data.reactionsTs);
     if (!target || (target.messageTs && !includeReactions)) return { error: "Invalid Slack history parameters." };
     const source = await channelSource(current, channel ?? target.channelId, request, signal);
     if ("error" in source) return { ...source };
     if (target.channelId && source.channelId !== target.channelId) return { error: "The Slack link belongs to a different channel." };
     if ((beforeTs && afterTs) || (afterTs && !threadTs) || ((beforeTs || afterTs) && threadTs && !source.direct)) return { error: "Invalid Slack history parameters." };
+    if (messageTs) {
+      const attrs = current?.attributes;
+      if (!threadTs || target.messageTs || !isGoalWake(current) || attrs?.goalSlackTeam !== source.slackTeamId ||
+          attrs.goalSlackChannel !== source.channelId || attrs.goalSlackThread !== threadTs || attrs.goalSlackTs !== messageTs) {
+        return { error: "Only the message that triggered this goal check can be read by messageTs." };
+      }
+      const message = await readSlackThreadMessage(source.botToken, source.channelId, threadTs, messageTs, signal);
+      if (!message) return { error: "The triggering Slack message could not be verified." };
+      return loadHistory(source, { threadTs, limit: 1, budget: TOOL_BUDGET }, message);
+    }
     let note: string | undefined;
     let reactions = false;
     if (includeReactions && source.internal && !automatedTurn({ current }) && !current?.attributes.eventRunId) {

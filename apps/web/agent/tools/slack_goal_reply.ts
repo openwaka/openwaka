@@ -1,6 +1,5 @@
 import { db, tables } from "@waka/db";
 import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
-import { callSlackApi } from "eve/channels/slack";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
@@ -9,11 +8,11 @@ import { isGoalWake } from "../lib/goal-auth";
 import { goalActor } from "../lib/goals";
 import { agentActor } from "../lib/product-events";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
-import { verificationApi, verificationDeadline } from "../lib/slack-channel-meta";
+import { readSlackThreadMessage } from "../lib/slack-channel-meta";
 import { resolveJoinedChannel, slackActor, slackPostPrompt } from "../lib/slack-post";
 import { claimSlackGoalReply } from "../lib/slack-thread-cache";
 import { requestSlack } from "../lib/slack-webhook";
-import { parseToolInput, record, requireMember, type MemberAuth } from "../lib/tool-support";
+import { parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 
 const inputSchema = z.object({ text: z.string().trim().min(1).max(1400) }).strict();
 const timestamp = z.string().regex(/^\d+\.\d+$/);
@@ -80,12 +79,7 @@ const replyTool = defineTool({
     if (target.review && !ctx.approval) throw new Error("The goal creator must approve this reply before posting.");
     if (ctx.approval) (await claimReview("goal-slack-reply-target", actor, ctx))(pin);
     const { id, botToken } = target.connection;
-    // A cached thread can still contain a deleted message. Check the exact child as well as its parent.
-    const result = await callSlackApi({ botToken, operation: "conversations.replies", api: verificationApi(verificationDeadline(ctx.abortSignal)),
-      body: { channel, ts: threadTs, oldest: ts, latest: ts, inclusive: true, limit: 2 } }).catch(() => null);
-    const messages = result?.ok && Array.isArray(result.messages) ? result.messages.map(record) : [];
-    if (!messages.some(m => m?.ts === ts && (m.thread_ts ?? m.ts) === threadTs) ||
-        messages.some(m => m?.subtype === "tombstone" || m?.subtype === "message_deleted")) {
+    if (!await readSlackThreadMessage(botToken, channel, threadTs, ts, ctx.abortSignal)) {
       throw new Error("The source Slack message was deleted or could not be verified. Nothing was posted.");
     }
     // The goal may have been paused while Slack was answering.

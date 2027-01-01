@@ -67,6 +67,15 @@ export function verificationApi(signal?: AbortSignal): SlackTransportOptions | u
   } };
 }
 
+/** A thread page or cached copy can omit a new reply or retain a deleted one. */
+export async function readSlackThreadMessage(botToken: string, channel: string, threadTs: string, ts: string, signal?: AbortSignal) {
+  const result = await callSlackApi({ botToken, operation: "conversations.replies", api: verificationApi(verificationDeadline(signal)),
+    body: { channel, ts: threadTs, oldest: ts, latest: ts, inclusive: true, limit: 2 } }).catch(() => null);
+  const messages = result?.ok && Array.isArray(result.messages) ? result.messages.map(record) : [];
+  if (messages.some(m => m?.subtype === "tombstone" || m?.subtype === "message_deleted")) return;
+  return messages.find(m => m?.ts === ts && (m.thread_ts ?? m.ts) === threadTs);
+}
+
 export type CanvasComment = { id: string; title: string };
 
 export async function readSlackRoom(botToken: string, channelId: string, signal?: AbortSignal): Promise<{ audience: SlackAudience; peer?: string; channelName?: string; isMember?: boolean; isPublic?: boolean; archived?: boolean; creator?: string; isGeneral?: boolean; isGroupDm?: boolean; canvas?: CanvasComment }> {

@@ -12,6 +12,7 @@ import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags"
 import { goalAccountsNotice, goalCap, goalCapNote, goalCardCopy, goalSharedNotice } from "@waka/protocol/goal-plan";
 import { webReplyPrefix } from "@waka/protocol/web-chat";
 import { RefusedDelivery, SlackRateLimited } from "../lib/final-reply";
+import { clearDeniedSlackWatches } from "../lib/slack-event-access";
 import { hasSlackReview } from "../lib/slack-external-review";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
@@ -273,6 +274,7 @@ export const goal = defineTool({
     }
     const changed = await changeGoal(actor, current.id,
       input.action === "check" ? { action: "check", at: new Date(input.at) } : input, syncSubscription);
+    if (input.action === "resume") await clearDeniedSlackWatches(current.id);
     if (input.action === "finish") {
       // Keep the reply tied to the owner's message, leaving the ordinary reply ID free for files.
       const attrs = ctx.session.auth.current!.attributes;

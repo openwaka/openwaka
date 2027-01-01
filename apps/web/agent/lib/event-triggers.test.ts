@@ -27,6 +27,7 @@ import { scheduledReply } from "@waka/protocol/web-chat";
 import { changeGoalForMember } from "../../lib/api/goals-api";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import goals from "../tools/goal";
+import { historyLimits } from "./slack-channel-history";
 import slackHistory from "../tools/slack_channel_history";
 import slackGoalReply from "../tools/slack_goal_reply";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
@@ -2377,15 +2378,28 @@ test("a public watch sweep pauses only the goal in the channel the owner left", 
   assert.equal(await web(), 1);
 });
 
-test("a goal watching a private channel from elsewhere pauses when its owner leaves", async t => {
-  const { add, room, status, fire, web } = await watchedGoal(t);
-  const other = await add("1700000000.000002", "CPRIVATE");
+for (const action of ["chat", "resume", "reopen"] as const) test(`a private watch wakes immediately after ${action} restores the goal`, async t => {
+  const { add, room, status, fire, web, send, actor, makeContext } = await watchedGoal(t);
+  const other = await add("123.456", "CPRIVATE");
   const posts = captureSlackDms(t);
   room.members = ["UBOT", "ULISTENER"];
-  await fire({ channel: "CPRIVATE" });
+  const reply = (ts: string) => fire({ channel: "CPRIVATE", thread_ts: "123.456", ts });
+  await reply("1700000001.000002");
   assert.equal((await status(other.id)).status, "paused");
   assert.deepEqual(posts.map(([, target]) => target), ["USENDER", "DCREATOR"]);
   assert.equal(await web(), 1);
+  room.members.push("USENDER");
+  if (action === "chat") {
+    const ctx = makeContext("CPUBLIC");
+    const { goal } = await dynamicEvaluate(goals)(ctx);
+    await goal.execute({ action: "resume" }, ctx);
+  } else {
+    assert.deepEqual(await changeGoalForMember({ ...actor, role: "member" }, other.id, { action }), { ok: true });
+  }
+  assert.equal((await status(other.id)).status, "active");
+  await reply("1700000002.000003");
+  await reply("1700000002.000003");
+  assert.equal(send.mock.callCount(), 1);
 });
 
 test("20 messages outside a watched thread share one Slack membership lookup within five minutes", async t => {
@@ -2407,7 +2421,7 @@ test("20 messages outside a watched thread share one Slack membership lookup wit
 });
 
 for (const reason of ["removed", "archived", "left"] as const) test(`a watched Slack goal pauses once when ${reason}, even a month before its next check`, async t => {
-  const { room, owner, id, status, fire, send, web, reads, expireAccess, sweep } = await watchedGoal(t);
+  const { room, owner, id, status, fire, send, web, reads, sweep } = await watchedGoal(t);
   const posts = captureSlackDms(t);
   assert.ok((await status()).nextRunAt! > inDays(29));
   await fire({ bot_id: "BOTHER", user: "UOTHER" });
@@ -2420,7 +2434,7 @@ for (const reason of ["removed", "archived", "left"] as const) test(`a watched S
   else await fire();
   assert.partialDeepStrictEqual(await status(), { status: "paused", nextRunAt: null, board: { pausedFor: "access" } });
   await fire();
-  await sweep();
+  if (reason !== "left") await sweep();
   assert.equal(send.mock.callCount(), 0);
   assert.deepEqual(posts.map(([op, target]) => [op, target]), [["open", "USENDER"], ["post", "DCREATOR"]]);
   assert.match(posts[1][2], /Orders.*#partners.*Resume.*https:\/\/workspace.slack.com\/archives\/CPUBLIC\/p1700000000000001/);
@@ -2429,9 +2443,10 @@ for (const reason of ["removed", "archived", "left"] as const) test(`a watched S
   if (reason === "left") {
     room.members.push("USENDER");
     await changeGoal(owner, id, { action: "resume" });
+    await fire({ ts: "1700000002.000003" });
+    assert.equal(send.mock.callCount(), 1);
     room.members.pop();
-    await expireAccess();
-    await fire();
+    await sweep();
     assert.equal((await status()).status, "paused");
     assert.deepEqual(posts.map(([, target]) => target), ["USENDER", "DCREATOR", "USENDER", "DCREATOR"]);
     assert.equal(await web(), 2);
@@ -2512,7 +2527,7 @@ test("a Slack goal notice survives a refused DM in the owner's private web chat"
   assert.equal(await web(), 1);
 });
 
-test("a Slack goal reads the triggering reply alongside an edited earlier reply", async t => {
+test("a Slack goal reads the triggering reply beyond the first page without substituting an edit", async t => {
   const w = await workspace(t);
   w.room.members.push("USENDER");
   const ctx = w.makeContext("CPUBLIC");
@@ -2525,26 +2540,37 @@ test("a Slack goal reads the triggering reply alongside an edited earlier reply"
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     if (!String(input).endsWith("/conversations.replies")) return previous(input, init);
-    assert.equal(new URLSearchParams(String(init?.body)).get("ts"), threadId);
-    return Response.json({ ok: true, messages: [
+    const params = new URLSearchParams(String(init?.body));
+    assert.equal(params.get("ts"), threadId);
+    const messages = [
       { ts: threadId, user: "USENDER", text: "When did it ship?" },
       { ts: "1700000001.000002", user: "ULISTENER", thread_ts: threadId, edited: { ts: "1700000003.000004" }, text: "Shipped" },
+      ...Array.from({ length: historyLimits.maxLimit }, (_, i) => ({
+        ts: `1700000001.${100000 + i}`, user: "ULISTENER", thread_ts: threadId, text: "Still waiting",
+      })),
       { ts, user: "ULISTENER", thread_ts: threadId, text: "Shipped at 16:41" },
-    ] });
+    ];
+    const exact = params.get("oldest") === ts && params.get("latest") === ts && params.get("inclusive") === "true";
+    return Response.json({ ok: true, messages: exact ? [messages[0], messages.at(-1)] : messages.slice(0, Number(params.get("limit"))) });
   });
-  let prompt = "", history = "";
+  let prompt = "", history = "", exact = "", rejected = "";
   const to = ((_: unknown, metadata: object) => ({ send: async (text: string, { auth }: { auth: Principal }) => {
     prompt = text;
     const wake = { ...ctx, channel: { metadata }, session: { ...ctx.session, auth: { current: auth, initiator: auth } } };
     const tool = (await dynamicEvaluate(slackHistory)(wake)).read_slack_channel_history;
     history = (await tool.execute({ channel, threadTs: threadId }, wake)).context;
+    exact = (await tool.execute({ channel, threadTs: threadId, messageTs: ts }, wake)).context;
+    rejected = (await tool.execute({ channel, threadTs: threadId, messageTs: "1700000001.000002" }, wake)).error;
   } })) as unknown as RouteHandlerArgs["to"];
   await receiveSlackMessage(to, { organizationId: w.orgId, slackTeamId: actor.teamId!, botUserId: "UBOT" },
     { type: "message", channel, thread_ts: threadId, user: "ULISTENER", ts, text: "Shipped at 16:41" });
   assert.match(history, /1700000001\.000002.*Shipped/);
-  assert.match(history, /1700000002\.000003.*Shipped at 16:41/);
+  assert.doesNotMatch(history, /16:41/);
+  assert.match(exact, /1700000002\.000003.*Shipped at 16:41/);
+  assert.doesNotMatch(exact, /When did it ship/);
+  assert.match(rejected, /Only the message/);
   assert.doesNotMatch(prompt, /Shipped at/);
-  assert.match(prompt, /read_slack_channel_history.*threadTs=threadId.*exact ts/);
+  assert.match(prompt, /read_slack_channel_history.*threadTs=threadId.*messageTs=ts/);
   assert.ok(prompt.includes(`"ts":"${ts}"`));
 });
 

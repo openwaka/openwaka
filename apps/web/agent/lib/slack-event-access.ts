@@ -27,6 +27,16 @@ function slackAccessCacheKey(organizationId: string, teamId: string, memberId: s
   return `${organizationId}:${teamId}:${memberId}:${channelId}`;
 }
 
+/** Recheck the restored goal's channels on the next message. Leave allows and sweep times alone. */
+export async function clearDeniedSlackWatches(goalId: string) {
+  await db.execute(sql`
+    DELETE FROM chat_state_cache c USING event_source s, event_handler h
+    WHERE h."reminderId" = ${goalId} AND h."sourceId" = s.id AND s.kind = 'slack_channel'
+      AND c.key_prefix = ${SLACK_EVENT_ACCESS_CACHE_PREFIX} AND c.value = ${JSON.stringify({ ok: false })}
+      AND c.cache_key = concat_ws(':', s."organizationId", s."slackTeamId", s."ownerMemberId", s."slackChannelId")
+  `).catch(() => console.warn("Could not clear cached Slack access after resuming a goal."));
+}
+
 async function readCachedSlackAccess(cacheKey: string): Promise<CachedSlackSourceAccess | null> {
   const rows = await db.execute<{ value: string }>(sql`
     SELECT value FROM chat_state_cache
@@ -111,15 +121,18 @@ export async function readableSlackSource(
     if (!slackUnanswered(signal)) await options?.onLoss?.({ channel: id, name: room.channelName, cause }, room.audience);
   };
   if (room.archived || room.isMember === false) {
+    // A resume can arrive while the notice is being sent. Never write the denial after it.
+    await finish(null);
     await lost(room.archived ? "archived" : "absent");
-    return finish(null);
+    return null;
   }
   if (!room.isMember || room.isGroupDm || (room.audience !== "public" && room.audience !== "private")) return finish(null);
   const members = await slackChannelMembers(botToken, id, signal);
   if (!members || slackUnanswered(signal)) return finish(null);
   if (!members.has(owner.slackUserId)) {
+    if (room.audience === "private") await finish(null);
     await lost("left");
-    if (room.audience === "private") return finish(null);
+    if (room.audience === "private") return null;
   }
   if (options?.membershipOnly) return null;
   // Use the same snapshot for the audience check. Listeners can read public channels without joining.

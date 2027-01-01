@@ -44,6 +44,8 @@ Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 
 **Mensagens.** Peça avisos de aprovações no chat original. Exclua a automação para parar os avisos sem interromper o site.
 
+**Acompanhe um formulário.** “Conte os pedidos novos assim que chegarem e confira de novo ao meio-dia.” Quem criou o site ou administra a equipe pode usar uma [meta](slack-goals.md) cuja conversa e resultado só essa pessoa vê. A meta pode consultar os dados de todos os clientes e encontrar envios sem aviso. Metas compartilhadas não podem consultar esses dados. Sites antigos continuam enviando avisos. Atualize o formulário e publique o site de novo para incluir os IDs do formulário e do registro.
+
 **Restaure uma versão anterior.** Abra o site na página "Documentos", escolha uma versão em **Histórico de versões** e depois **Restaurar esta versão**. Você também pode pedir à Setall. Só o site em si volta atrás. Os dados guardados ficam como estão agora. Isso leva até dois minutos.
 
 **Exclua o site.** A exclusão remove o site, todas as versões e todos os dados que as pessoas registraram. É definitiva.

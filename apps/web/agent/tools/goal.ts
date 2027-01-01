@@ -17,7 +17,7 @@ import { clearDeniedSlackWatches } from "../lib/slack-event-access";
 import { hasSlackReview } from "../lib/slack-external-review";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
-import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
+import { goalWatches, planWatch, stopWatch, watchInput, watchMatchError } from "../lib/goal-events";
 import { askInTeams, channelNotice, goalAccounts, goalActor, goalCardLocale, goalRoom, goalUrl, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { dispatchDueReminders } from "../lib/scheduled-run";
@@ -64,7 +64,7 @@ function parseAction(raw: unknown) {
     throw new Error("Provide at as an ISO 8601 date and time with a time zone (Z or an offset).");
   }
   if (parsed.error.issues.some(issue => issue.path[0] === "match")) {
-    throw new Error("Watch requires match with an array of exact values per field. Ask the owner for a real sample if unsure. To create a webhook, retry watch with webhook and match. No separate automation is needed.");
+    throw new Error(watchMatchError);
   }
   throw new Error("Invalid tool arguments. Check the input schema.");
 }

@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 export type LiveDataResult<T = Record<string, unknown>> = {
   rows: T[];
@@ -12,15 +12,25 @@ export type LiveDataResult<T = Record<string, unknown>> = {
 
 const LIVE_DATA_RETRY_MS = 60_000;
 
-/** Tells Waka something happened in the Site. Waka posts it to the team's chat. Never throws. */
-export async function notifyWaka(event: { type: string; summary: string; link?: string }) {
+type SiteNotice = { type: string; summary: string; link?: string } &
+  ({ formId: string; data: { id: string } } | { formId?: never; data?: never });
+
+const validId = (id: unknown) => typeof id === "string" && /^[A-Za-z0-9_.:/#@+=-]{1,128}$/.test(id);
+
+/** Call after commit. Form notifications require both IDs. A missing or invalid ID sends nothing. */
+export async function notifyWaka(event: SiteNotice) {
   const url = process.env.WAKA_EVENT_URL, secret = process.env.WAKA_EVENT_SECRET;
   if (!url || !secret) return false;
-  const body = JSON.stringify(event);
   try {
+    const { type, summary, link, formId } = event;
+    const id = event.data?.id;
+    const form = "formId" in event || "data" in event;
+    if (form && (!validId(formId) || !validId(id))) return false;
+    const eventId = form ? createHash("sha256").update(JSON.stringify([formId, id])).digest("hex") : crypto.randomUUID();
+    const body = JSON.stringify({ type, summary, link, ...(form && { formId, data: { id } }) });
     const response = await fetch(url, {
       method: "POST", body, signal: AbortSignal.timeout(8000),
-      headers: { "content-type": "application/json", "x-waka-event-id": crypto.randomUUID(), "x-waka-signature": "sha256=" + createHmac("sha256", secret).update(body).digest("hex") },
+      headers: { "content-type": "application/json", "x-waka-event-id": eventId, "x-waka-signature": "sha256=" + createHmac("sha256", secret).update(body).digest("hex") },
     });
     if (!response.ok) console.error("Setall event failed", response.status);
     return response.ok;

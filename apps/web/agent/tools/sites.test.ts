@@ -414,6 +414,20 @@ test("renaming a Site uses one Update Site card, redirects manage_doc rename, an
   assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Client lounge");
 });
 
+test("Site forms never send a partial notification for a failed or invalid submission", async t => {
+  const source = Buffer.from(siteSkill.files["starter/lib/waka.ts"]!).toString().replace('import "server-only";', "");
+  const { notifyWaka } = await import("data:text/javascript," + encodeURIComponent(stripTypeScriptTypes(source)));
+  t.mock.property(process, "env", { ...process.env, WAKA_EVENT_URL: "https://example.test", WAKA_EVENT_SECRET: "test" });
+  const calls = t.mock.method(globalThis, "fetch", async () => new Response(null));
+  const event = { type: "submitted", summary: "Received" };
+  for (const bad of [undefined, "", "has spaces", "x".repeat(129), "ok\n", 42]) {
+    assert.equal(await notifyWaka({ ...event, formId: "orders", data: { id: bad } }), false);
+    assert.equal(await notifyWaka({ ...event, formId: bad, data: { id: "42" } }), false);
+  }
+  assert.equal(calls.mock.callCount(), 0);
+  assert.equal(await notifyWaka({ ...event, formId: "A_.:/#@+=-", data: { id: "x".repeat(128) } }), true);
+});
+
 test("the packaged notification and liveData helper sign requests and handle preview mode", async t => {
   const dir = await mkdtemp(join(tmpdir(), "waka-helper-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -426,10 +440,12 @@ test("the packaged notification and liveData helper sign requests and handle pre
   const env: NodeJS.ProcessEnv = { ...process.env, WAKA_EVENT_URL: "https://example.test/webhook", WAKA_EVENT_SECRET: secret };
   t.mock.property(process, "env", env);
   let body: unknown;
+  const deliveries: string[] = [];
   let liveFetchCount = 0;
   let fetchBehavior: "ok" | "stopped" | "error" | "throw" = "ok";
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.endsWith("/webhook")) {
+      deliveries.push(new Headers(init.headers).get("x-waka-event-id")!);
       body = await authenticatedPayload(new Request(url, init), "hmac_sha256", secret);
       return new Response(null);
     }
@@ -453,6 +469,15 @@ test("the packaged notification and liveData helper sign requests and handle pre
   });
   assert.equal(await notifyWaka(event), true);
   assert.equal(body, JSON.stringify(event));
+
+  const submission = { ...event, formId: "review", data: { id: "R-8" } };
+  assert.equal(await notifyWaka(submission), true);
+  assert.equal(body, JSON.stringify(submission));
+  assert.equal(await notifyWaka({ ...submission, summary: "Reformatted" }), true);
+  assert.equal(deliveries[1], deliveries[2]);
+  await notifyWaka({ ...submission, formId: "other" });
+  await notifyWaka({ ...submission, data: { id: "R-9" } });
+  assert.equal(new Set(deliveries).size, 4);
 
   // Preview mode returns preview: true without hitting WAKA_DATA_URL.
   env.WAKA_SITE_PREVIEW = "1";

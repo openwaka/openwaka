@@ -1930,7 +1930,8 @@ test("searches the docs on the server and reads on where the list ends", async (
   expect(app.count("role:button[Show more]")).toBe(0);
   await app.type("id:doc-search", "plan");
   await app.waitFor("id:docs >> text:Week 51 sales", { state: "gone" });
-  expect(app.count("id:docs >> text:Q3 plan")).toBe(1);
+  // Android gets the letters one at a time. A slow one lets the page look for "pl" first, which finds nothing here.
+  await app.waitFor("id:docs >> text:Q3 plan");
   await app.type("id:doc-search", "zz");
   await app.waitFor("text:No matching docs");
   expect(asked.slice(0, 3)).toEqual([":0", ":0", ":50"]);

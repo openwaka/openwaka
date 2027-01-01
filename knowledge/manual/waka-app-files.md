@@ -34,7 +34,8 @@ ownerDoc: docs/channels.md
 
 - You can only read here. To change, rename or delete a file, or to save a new one, ask Setall in chat.
 - The page has no search, and it does not list drafts. Ask Setall in your private chat for a draft.
-- A file over 8 MB opens in your browser instead. An arrow to the upper right marks it. You may have to sign in there first.
+- The app shows pictures of up to 8 MB. Press a larger one to save or share it like any other file.
+- A file over 64 MB opens in your browser instead. An arrow to the upper right marks it. You may have to sign in there first.
 - Videos and documents do not open inside the app. Save one on your computer and open it from its folder.
 - Docs that Setall published are not here. They have their own page, **Docs**.
 

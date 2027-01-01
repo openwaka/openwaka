@@ -99,13 +99,17 @@ test("private task discussion uses the creator's thread, edits in place and asks
       const send = async (text, approve = false, target = text.includes("每天") ? scheduled : past) => {
         const read = async () => (await (await history(owner, new URL(page.url()).searchParams.get("chat"))).json()).messages;
         const offset = (await read()).length;
+        const version = approve ? (await task(target)).scheduleVersion : 0;
+        const moved = async () => (await task(target)).scheduleVersion > version;
         await input.fill("#e2e discuss " + text);
         await input.press("Enter");
         if (approve) {
           const button = panel.getByRole("button", { name: /^(批准|允许|Approve|同意)$/ });
-          await waitFor(async () => await button.count() || (await task(target)).scheduleVersion > 0,
+          await waitFor(async () => await button.count() || await moved(),
             { timeout: 60000, message: "task updated or awaiting approval" });
           if (await button.count()) await press(button.last());
+          // The approval card is already an assistant message, so wait for the approved edit itself.
+          await waitFor(moved, { timeout: 60000, message: "approved edit saved" });
         }
         await panel.locator(".is-assistant").last().waitFor({ timeout: 60000 });
         await waitFor(async () => {

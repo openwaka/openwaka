@@ -191,6 +191,7 @@ test("web goal sharing starts a clean conversation and revokes a live reader", a
     t.assert.ok(requests.some(r => r.prompt.some(m => m.role === "tool" && JSON.stringify(m).includes(secret))));
     t.assert.match(JSON.stringify(requests), /PRIVATE-INPUT/);
     t.assert.match(JSON.stringify(requests), /PRIVATE-OUTPUT/);
+    await post(reader, "SHARED-LONG-" + "长".repeat(3000));
     await post(reader, "Please resend the file from the earlier conversation");
     const report = (await make("report")).replaceAll("\\&", "&").replaceAll("&amp;", "&");
     const inputs = JSON.stringify(requests.slice(firstShared));
@@ -234,6 +235,17 @@ test("web goal sharing starts a clean conversation and revokes a live reader", a
     const copies = count();
     await post(owner, "Second private message");
     t.assert.equal(count(), copies, "history stays in the session without being appended again");
+    const limited = "Setall 只带入了最近的部分对话。更早的消息可在讨论中查看。";
+    const lost = "较早的对话文字已无法找回，历次交付的文件仍可在产出中查看。";
+    const notice = async (name, expected, other) => {
+      await capture(page, name, expected);
+      t.assert.equal(await page.getByText(other).count(), 0);
+      await page.goto(goalPage);
+      await page.getByRole("dialog").getByText(expected, { exact: true }).waitFor();
+      t.assert.equal(await page.getByText(other).count(), 0);
+      await t.screenshot(page, name + "-detail", { caption: expected });
+    };
+    await notice("history-partial", limited, lost);
     // A narrow tab can be backgrounded while the server is completing the request.
     await page.setViewportSize({ width: 390, height: 844 });
     const attempt = await page.evaluate(async ({ path, memberIds }) => {
@@ -270,24 +282,30 @@ test("web goal sharing starts a clean conversation and revokes a live reader", a
     const found = requests.slice(recovered).flatMap(r => r.prompt).some(m => m.role === "tool" && JSON.stringify(m).includes(archive));
     t.assert.ok(found, "the private goal lookup returns the old URL after eviction");
     for (const r of requests.slice(recovered)) {
-      t.assert.equal(r.prompt.filter(m => JSON.stringify(m).includes("Earlier history omitted")).length, 1);
+      const recaps = r.prompt.filter(m => JSON.stringify(m).includes("Earlier history omitted"));
+      t.assert.equal(recaps.length, 2);
+      for (const mark of ["READER-MARKER", "RECENT-PERIOD-MARK"]) {
+        t.assert.equal(recaps.filter(m => JSON.stringify(m).includes(mark)).length, 1);
+      }
     }
     recoverFile = archive;
     await post(owner, "#e2e recover the archive");
     t.assert.ok(requests.at(-1).prompt.some(m => m.role === "tool" && JSON.stringify(m).includes("archive contents")));
-    await page.goto(goalPage);
-    await page.getByText(/Setall 只带入了最近的部分对话/).waitFor();
+    await notice("history-lost", lost, limited);
     for (const file of [archive, report]) {
       const link = page.getByRole("link", { name: new URL(file).pathname.split("/").at(-1) });
       t.assert.equal(await link.getAttribute("href"), file);
       t.assert.equal((await http(owner, file)).status, 200);
     }
-    await t.screenshot(page, "older-files", { caption: "Partial context and earlier files after more than 500 messages." });
+
     await change({ action: "visibility", visibility: "org" });
     await capture(page, "owner-team", "从这里开始，全团队都能看到");
     t.assert.equal((await history(second)).messages.length, 1);
     t.assert.equal((await http(second, archive)).status, 404);
-    t.assert.doesNotMatch(JSON.stringify(await (await http(second, path)).json()), /archive.txt|report.txt/);
+    t.assert.doesNotMatch(JSON.stringify(await (await http(second, path)).json()), /archive.txt|report.txt|historyLost|partialHistory/);
+    await peer.goto(web.url + "/goals?chat=" + id);
+    await peer.getByText(progress, { exact: true }).first().waitFor();
+    for (const text of [lost, limited]) t.assert.equal(await peer.getByText(text).count(), 0);
     const thirdPeriod = requests.length;
     await post(owner, "Current team plan");
     t.assert.doesNotMatch(JSON.stringify(requests.slice(thirdPeriod)), /READER-MARKER|RECENT-PERIOD-MARK|archive contents|report contents|PRIVATE-/);

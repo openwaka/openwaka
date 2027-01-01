@@ -12,6 +12,12 @@ import { dateLabel, soon, waited } from "@/lib/goal-days";
 import type { GoalDetail, GoalState, GoalSummary, GoalWatch } from "@/lib/goals";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
+export function GoalHistoryNotice({ goal }: { goal: GoalDetail }) {
+  const { t } = useLocale();
+  if (!goal.mine || (!goal.historyLost && !goal.partialHistory)) return null;
+  return <p role="status" className="text-sm text-muted-foreground">{t(goal.historyLost ? "goalsHistoryLost" : "goalsHistoryPartial")}</p>;
+}
+
 /** The server lists retained deliveries independently of the messages still visible in chat. */
 export function GoalDeliveryLinks({ goal }: { goal: Pick<GoalDetail, "deliveries" | "result"> }) {
   return goal.deliveries?.filter(file => !goal.result?.includes(file.url)).map(file => (

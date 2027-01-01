@@ -2095,3 +2095,70 @@ test("private goal continuation bounds oversized history and keeps every period'
   assert.doesNotMatch(JSON.stringify(detail), /EARLY|partialHistory/);
   assert.doesNotMatch(JSON.stringify(await f.get()), /NEW-MARK|EARLY/);
 });
+
+test("a long shared message needs a shorter recap without losing the original text", async t => {
+  const f = await delayedShare(t);
+  await f.people(f.joined);
+  await f.web.postWebGoalReply(f.threadId, "long", "begin" + "好".repeat(4000) + "end", (await f.read())!.shareId);
+  await f.people();
+  await f.post("Continue");
+  const { deliver } = Reflect.get(f.web.channel, "adapter");
+  await deliver(f.inbox.at(-1), { state: {}, session: { id: f.sessionId } });
+  const detail = (await f.read())!;
+  assert.equal(detail.partialHistory, true);
+  assert.equal(detail.historyLost, undefined);
+  assert.match(JSON.stringify(await f.get()), /begin好+end/);
+  await checkHistoryNotice(detail, "partial");
+});
+
+async function checkHistoryNotice(goal: NonNullable<Awaited<ReturnType<typeof getGoalForMember>>>, expected: "partial" | "lost" | "none") {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { GoalHistoryNotice } = await import("../../components/goal-parts");
+  const { LocaleProvider, DICTIONARY } = await import("../../lib/i18n");
+  assert.match(DICTIONARY.zh.goalsHistoryPartial, /更早的消息可在讨论中查看/);
+  for (const locale of LOCALES) {
+    const markup = renderToStaticMarkup(createElement(LocaleProvider, { initialLocale: locale, children: createElement(GoalHistoryNotice, { goal }) }));
+    assert.equal(markup.includes(DICTIONARY[locale].goalsHistoryLost), expected === "lost");
+    assert.equal(markup.includes(DICTIONARY[locale].goalsHistoryPartial), expected === "partial");
+  }
+}
+
+for (const replay of [false, true]) test(`a full mixed goal history warns only after a real eviction (replay: ${replay})`, async t => {
+  const f = await delayedShare(t);
+  const key = "msg-history:" + f.threadId;
+  const count = () => db.$count(tables.chatStateLists, eq(tables.chatStateLists.listKey, key));
+  await f.web.postWebGoalReply(f.threadId, "first", "earliest private text");
+  await db.execute(sql`INSERT INTO chat_state_lists (key_prefix,list_key,value)
+    SELECT key_prefix,list_key,CASE WHEN n=1 AND ${replay} THEN value ELSE
+      jsonb_set(value::jsonb,'{id}',to_jsonb('private-' || n::text))::text END
+    FROM chat_state_lists, generate_series(1,498) n WHERE key_prefix='web' AND list_key=${key}`);
+  await f.people(f.joined);
+  const period = (await f.read())!.shareId!;
+  const append = (id: string) => f.web.postWebGoalReply(f.threadId, id, id, period);
+  await append("shared");
+  await append("shared");
+  assert.equal(await count(), 500);
+  assert.equal((await f.read())!.historyLost, undefined);
+  await append("next");
+  assert.equal(await count(), 500);
+  assert.equal((await f.read())!.historyLost, replay ? undefined : true);
+  await Promise.all([append("a"), append("b"), append("c")]);
+  assert.equal(await count(), 500);
+  assert.equal((await f.read())!.historyLost, true);
+  assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, "goal-history-lost:" + f.threadId)), 1);
+  const guest = await getGoalForMember({ organizationId: f.orgId, userId: f.guest, role: "member" }, f.row.id);
+  assert.ok(guest);
+  assert.equal(guest.historyLost, undefined);
+  await checkHistoryNotice(guest, "none");
+  await f.people();
+  await f.post("Continue");
+  const { deliver } = Reflect.get(f.web.channel, "adapter");
+  const result = await deliver(f.inbox.at(-1), { state: {}, session: { id: f.sessionId } });
+  assert.match(String(result.context), /shared/);
+  const detail = (await f.read())!;
+  assert.equal(detail.partialHistory, undefined);
+  assert.equal(detail.historyLost, true);
+  await checkHistoryNotice(detail, "lost");
+  await checkHistoryNotice({ ...detail, partialHistory: true }, "lost");
+});

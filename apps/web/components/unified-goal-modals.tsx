@@ -29,7 +29,7 @@ import { cn } from "cn";
 
 import { EventDestination, appNames, canDeliver, deliveryFields, eventRoot, useEventChoices, type Selection } from "@/components/event-form-fields";
 import { GoalCapDialog, GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
-import { GoalChecksLeft, GoalDeliveryLinks, goalEnded, visibleGoalLogLines } from "@/components/goal-parts";
+import { GoalChecksLeft, GoalDeliveryLinks, GoalHistoryNotice, goalEnded, visibleGoalLogLines } from "@/components/goal-parts";
 import { WATCH_GOAL } from "@/hooks/use-goals";
 import { useNow } from "@/hooks/use-now";
 import { Markdown } from "@/components/markdown";
@@ -457,7 +457,7 @@ export function GoalDetailModal({
         {/* Scrollable body (D1 order: progress, waiting prompt, deliverables, automations, activity) */}
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6">
           <GoalShareStatus goal={goal} refresh={reload} onRetry={() => setSubDialog("visibility")} />
-          {goal.partialHistory && <p role="status" className="text-sm text-muted-foreground">{t("goalsHistoryPartial")}</p>}
+          <GoalHistoryNotice goal={goal} />
           {/* Progress */}
           {goal.steps.total > 0 || goal.progress ? (
             <div className="space-y-2">

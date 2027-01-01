@@ -14,6 +14,7 @@ import {
   useGoalStartingPoll,
   useNewGoalDraft,
 } from "@/components/goal-conversation";
+import { GoalHistoryNotice } from "@/components/goal-parts";
 import { GoalCapDialog } from "@/components/goal-dialogs";
 import { PageLoadError } from "@/components/page-header";
 import { SideChatShell, useSideChatSplit } from "@/components/side-chat-shell";
@@ -287,8 +288,8 @@ export function GoalSideChat({
       backLabel={t("unifiedGoalsSideChatBack")}
       ariaLabel={t("unifiedGoalsSideChatRegion")}
     >
-      {goal?.partialHistory && !sameGoalModalOpen && <div role="status" className="flex items-center gap-2 px-4 py-2 text-sm text-muted-foreground">
-        <span>{t("goalsHistoryPartial")}</span>
+      {goal?.mine && (goal.historyLost || goal.partialHistory) && !sameGoalModalOpen && <div className="flex items-center gap-2 px-4 py-2">
+        <GoalHistoryNotice goal={goal} />
         <Button size="sm" variant="outline" onClick={() => onOpenGoalModal(goal.id)}>{t("unifiedGoalsDeliverables")}</Button>
       </div>}
       {goal?.pendingShare && !sameGoalModalOpen && <GoalShareStatus goal={goal} refresh={reload} onRetry={() => onOpenGoalModal(goal.id)} />}

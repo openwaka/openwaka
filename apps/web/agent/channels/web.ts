@@ -47,7 +47,7 @@ import { jobTitle } from "../../lib/job-title";
 import { markJobOpened, readJob, startJob, threadExists, webTask, trackJob, trackReply, type JobRecord, type JobTurn } from "../../lib/jobs";
 import { appleKey, pushMessage } from "../../lib/push";
 import { continueRun } from "../lib/continued-run";
-import { installGoalHistory } from "../lib/goal-history";
+import { appendGoalHistory, installGoalHistory } from "../lib/goal-history";
 import { installReminderHistory, recentReminderContext } from "../lib/recent-reminders";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
@@ -62,7 +62,7 @@ import { isNextStepEnabled } from "../../lib/api/team-settings";
 import { authBaseURL } from "../../lib/auth/origin";
 import { currentLink } from "../../lib/previous-hosts";
 import { resolveSession } from "../../lib/auth/session-user";
-import { isNativeClientEnabled } from "../../lib/feature-flags";
+import { isNativeClientEnabled, isUnifiedGoalsEnabled } from "../../lib/feature-flags";
 import { chatFileLink } from "@waka/protocol/chat-media";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
@@ -316,7 +316,12 @@ state.appendToList = async (key, value, options) => {
       }
     } else if (!await threadExists(threadId)) return;
   }
-  return written(threadId, appendToList(key, value, { maxLength: WEB_HISTORY_LIMIT, ttlMs: await webHistoryTtl(threadId) }));
+  const goal = parseWebThreadId(threadId)?.conversation ? await webGoal(threadId) : undefined;
+  if (goal && (goal.board?.shareId || await isUnifiedGoalsEnabled(goal.organizationId))) {
+    return appendGoalHistory(goal.id, threadId, value, WEB_HISTORY_TTL_MS);
+  }
+  const ttlMs = goal && ["active", "paused"].includes(goal.status) ? undefined : WEB_HISTORY_TTL_MS;
+  return written(threadId, appendToList(key, value, { maxLength: WEB_HISTORY_LIMIT, ttlMs }));
 };
 
 // The adapter's threadIdFor is synchronous. Resolve once before it persists the inbound message. `deviceId` is the ID of the

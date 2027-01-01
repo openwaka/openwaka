@@ -51,9 +51,9 @@ type Edit = { baseText: string; etag: string | null; draft: string };
 export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file: { path: string; size: number }; shadowing?: boolean }) {
   const { t, locale } = useLocale();
   const { orgId, pluginPreview } = useWorkbenchOrg();
-  const { isAdmin, confirmLeave, teamOverview } = useSkillsWorkspace();
+  const { isAdmin, confirmLeave, skillOverview } = useSkillsWorkspace();
   const invalidateSkills = useInvalidateSkills();
-  const overview = teamOverview && file.path === SKILL_FILE;
+  const overview = skillOverview && file.path === SKILL_FILE;
   const [source, setSource] = React.useState<{ path: string; edit: boolean } | null>(null);
   const path = source?.path ?? file.path;
   const isSkillFile = path === SKILL_FILE;

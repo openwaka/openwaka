@@ -48,7 +48,7 @@ Use **Accounts for this skill → Connect**. Only usable accounts show as connec
 
 In preview, filter by source or path. Open a plugin skill for accounts and services. When ready, try it in a new tab. Its source links back. Drafts appear in **Your submissions**. Admins see **Add skill** and recent reads (otherwise in Skill usage).
 
-Open a team skill for steps and files. In preview, **View source** shows SKILL.md. Pick a file to copy its text or download the whole ZIP. Admins can edit text. If someone else saved first, copy your changes before reloading. **Try in chat** opens an unsent command in a new tab.
+In preview, open a team or built-in skill for steps and files. **View source** shows SKILL.md. Copy text or download the ZIP. Admins can edit team files. If someone saved first, copy your edits before reloading. **Try in chat** and built-in examples open unsent drafts in new tabs.
 
 In web chat /usage shows credits. Setall may silently shorten long notes and active team skills overnight, using credits if billed.
 
@@ -62,7 +62,7 @@ Admins can preview SKILL.md. Sign in after installing or later on the plugin pag
 
 Hide passwords and private data before recording. Share it in web chat, a Slack DM or a thread mentioning Setall. Say “Learn this and save it as a skill.” Review it in private files, then ask Setall to [submit it](skill-submissions.md). Mentioning a weekly routine alone may suggest automation.
 
-Admins edit renamed copies of built-ins. A same-name team skill overrides the built-in.
+Admins can copy built-ins under new names. Active team skills take priority.
 
 Admins can ask “Turn off our weekly-brief team skill.” Specify team or built-in for duplicates.
 

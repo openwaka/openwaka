@@ -33,7 +33,7 @@ export function SkillDetailView({ rawName }: { rawName: string }) {
 function TeamSkillView({ name, requestedFile }: { name: string; requestedFile?: string | null }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
-  const { teamOverview, isAdmin } = useSkillsWorkspace();
+  const { skillOverview, isAdmin } = useSkillsWorkspace();
   const { state, reload } = useSkillDetail(name);
   const { state: list } = useSkillsList();
 
@@ -75,6 +75,6 @@ function TeamSkillView({ name, requestedFile }: { name: string; requestedFile?: 
   const file = skill.files.find((entry) => entry.path === path) ?? { path, size: 0 };
   const shadowing = list.status === "ready" && list.data.managed.some((entry) => entry.name === name && entry.shadowed);
   // The overview and the direct link to SKILL.md share a file but have different editors.
-  const key = JSON.stringify([orgId, skill.name, path, teamOverview, isAdmin]);
+  const key = JSON.stringify([orgId, skill.name, path, skillOverview, isAdmin]);
   return <SkillFile shadowing={shadowing} key={key} skill={skill} file={file} />;
 }

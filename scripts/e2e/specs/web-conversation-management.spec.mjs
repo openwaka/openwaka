@@ -440,3 +440,66 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await web?.stop();
   }
 }, { timeout: 240_000 });
+
+const CHAIRS = "Compare office chairs for the new studio", MORE = "Add one with armrests";
+const TELLS = { "Rename this chat to Office chairs": { title: "Office chairs" }, "Pin this chat": { pinned: true }, "Archive this chat": { archived: true } };
+const TOLD = {
+  [CHAIRS]: ["", "The Alder costs $219 and the Birch $249. Both ship within a week."],
+  "Rename this chat to Office chairs": ["", "This chat is now called Office chairs."],
+  "Pin this chat": ["", "It is pinned."],
+  "Archive this chat": ["", "It is in your archive now."],
+  [MORE]: ["", "The Birch also comes with armrests, for $30 more."],
+};
+const keeps = (said) => {
+  const [, conversation] = Object.entries(TELLS).find(([words]) => said.includes(words)) ?? [];
+  return conversation ? { name: "user_settings", input: { action: "change_conversation", conversation } } : null;
+};
+
+test("web chat: a member asks Setall to rename, pin and archive the open conversation", async (t) => {
+  const mia = await t.user("Mia Costa"), team = await t.team(mia, "Harbor");
+  const gateway = await startGateway(TOLD, keeps);
+  let web;
+  try {
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
+    web = await t.stack.startWeb("web-conversation-asked", { ...stackEnv, ...gateway.env }, { cleanEnv: true });
+    const id = "a".repeat(32), page = await visitorPage(t, mia, { viewport: { width: 1440, height: 900 }, appearance: "sidebar=wide" });
+    const begun = await fetch(`${web.url}/eve/v1/web`, { method: "POST", headers: { cookie: mia.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ id, messages: [{ id: "m-chairs", role: "user", parts: [{ type: "text", text: CHAIRS }], metadata: { job: {} } }] }) });
+    t.assert.equal(begun.status, 200, await begun.text());
+    await page.goto(`${web.url}/chat?job=${id}`);
+    await page.getByText(TOLD[CHAIRS][1]).waitFor({ timeout: 90_000 });
+    const nav = page.getByRole("navigation", { name: "Navigation", exact: true }), group = (name) => nav.getByRole("list", { name, exact: true }).locator("a[data-chat]");
+    const box = page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Setall" });
+    const say = async (text) => {
+      await box.fill(text);
+      await box.press("Enter");
+      await page.getByText(TOLD[text][1]).waitFor({ timeout: 90_000 });
+    };
+    // Nothing here reloads the page: what Setall changed shows once it has answered.
+    const shows = (name, title) => t.waitFor(async () => (await group(name).allInnerTexts()).join() === title, { message: `${title} under ${name}` });
+    await shows("Recent", CHAIRS);
+    await say("Rename this chat to Office chairs");
+    await shows("Recent", "Office chairs");
+    await page.locator("main header").getByText("Office chairs", { exact: true }).waitFor();
+    await say("Pin this chat");
+    await shows("Pinned", "Office chairs");
+    // The answer that confirms it leaves it archived, and the conversation stays open.
+    await say("Archive this chat");
+    await nav.getByRole("button", { name: "Archived", exact: true }).waitFor();
+    await shows("Archived", "Office chairs");
+    t.assert.equal(await group("Pinned").count() + await group("Recent").count(), 0);
+    t.assert.equal(new URL(page.url()).search, `?job=${id}`);
+    await t.screenshot(page, "asked", { caption: "Renamed and archived by asking: the title, the list and the answer agree, and the chat stays open." });
+    await say(MORE);
+    await shows("Pinned", "Office chairs");
+
+    const events = () => t.posthog.events.filter(({ event, distinct_id }) => event === "waka_job_changed" && distinct_id === mia.userId).map(({ properties }) => [properties.change, properties.source, properties.org_id]);
+    await t.waitFor(() => events().length === 3, { message: "the changes to be counted", timeout: 20_000 });
+    t.assert.deepEqual(events().sort(), [["archive", "agent", team.id], ["pin", "agent", team.id], ["rename", "agent", team.id]]);
+    t.assert.doesNotMatch(JSON.stringify(t.posthog.events), /office chairs|armrests/i);
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await gateway.stop();
+    await web?.stop();
+  }
+}, { timeout: 240_000 });

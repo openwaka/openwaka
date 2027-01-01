@@ -171,14 +171,17 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
       {children}
       <SkillUploadDialog open={uploading} onOpenChange={setUploading} />
       <AlertDialog open={pending !== null} onOpenChange={(open) => (open ? undefined : settle(false))}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          className={teamOverview ? "w-[calc(100%-2rem)] data-[size=default]:sm:max-w-[480px]" : undefined}
+          finalFocus={() => document.getElementById("skill-editor") ?? true}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{t("skillsDiscardTitle")}</AlertDialogTitle>
             <AlertDialogDescription>{t("skillsDiscardBody")}</AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("skillsKeepEditing")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => settle(true)}>{t("skillsDiscard")}</AlertDialogAction>
+          <AlertDialogFooter className={teamOverview ? "flex-col sm:flex-row-reverse sm:justify-start" : undefined}>
+            <AlertDialogCancel variant={teamOverview ? "default" : "outline"}>{t("skillsKeepEditing")}</AlertDialogCancel>
+            <AlertDialogAction variant={teamOverview ? "destructive" : "default"} onClick={() => settle(true)}>{t("skillsDiscard")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

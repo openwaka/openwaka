@@ -28,7 +28,7 @@ type CreatorChange = { action: "pause" | "complete" | "stop" | "resume" } | { ac
 type GoalChange = CreatorChange
   | { action: "check"; at: Date; gmail?: boolean }
   | { action: "mailProgress"; text: string }
-  | { action: "update"; plan: Board["plan"]; progress: string; waitingFor?: string }
+  | { action: "update"; plan?: Board["plan"]; progress: string; waitingFor?: string; at?: Date }
   | { action: "finish"; result: string; plan?: Board["plan"] };
 
 /**
@@ -606,10 +606,14 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       return save({ capMicros, ...(resume && { status: "active", board, ...slot() }) });
     }
     if (row.status !== "active" && !finishingCheck) throw new Error("Resume the goal first.");
-    if (change.action === "check") {
-      const board: Board = { ...row.board!, gmailCheck: change.gmail ? true : undefined };
-      return save({ ...slot(change.at), ...(finishingCheck && { nextRunAt: null }), board });
-    }
+    const schedule = (at: Date, currentBoard: Board, gmail = false) => {
+      const next = slot(at);
+      const scheduled = finishingCheck ? row.localStart : row.nextRunAt;
+      if (change.action === "update" && next.nextRunAt.getTime() === scheduled?.getTime()) return save({ board: currentBoard });
+      const board: Board = { ...currentBoard, gmailCheck: gmail ? true : undefined };
+      return save({ ...next, ...(finishingCheck && { nextRunAt: null }), board });
+    };
+    if (change.action === "check") return schedule(change.at, row.board!, change.gmail);
     if (change.action === "mailProgress") {
       const previous = row.board!;
       return save({ board: { ...previous, progress: change.text, log: appendLog(previous, change.text) } });
@@ -617,13 +621,13 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
     if (change.action === "update") {
       const previous: Board = row.board!;
       const board: Board = {
-        pausedFor: previous.pausedFor, finishCurrentCheck: previous.finishCurrentCheck, plan: change.plan, progress: change.progress, gmailCheck: previous.gmailCheck, waitingFor: change.waitingFor, approval: previous.approval,
+        pausedFor: previous.pausedFor, finishCurrentCheck: previous.finishCurrentCheck, plan: change.plan ?? previous.plan, progress: change.progress, gmailCheck: previous.gmailCheck, waitingFor: change.waitingFor, approval: previous.approval,
         waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
         log: appendLog(previous, change.progress), postTo: previous.postTo, takenOver: previous.takenOver, takenFrom: previous.takenFrom,
       };
       // A check can put an open question in other words. Nobody answered it then.
       if (change.waitingFor !== previous.waitingFor && !(thread?.wakeId && change.waitingFor)) await settleGoalQuestion(tx, row, "answered");
-      return save({ board });
+      return change.at ? schedule(change.at, board) : save({ board });
     }
     throw new Error("Unknown goal action.");
   });

@@ -295,7 +295,7 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
         : "\nThe Gmail follow-up is due. Check once, then remove expired watches. Silence is not a refusal. Only send approved follow-ups or ask the owner."
       : "";
     const read = slack && target.platform === "slack"
-      ? "First use read_slack_channel_history with channel, threadTs=threadId and messageTs=ts to read the exact new message. Omit messageTs for thread context. Never substitute an earlier message. If the new message is unavailable, leave it unconfirmed."
+      ? "First use read_slack_channel_history with channel, threadTs=threadId and messageTs=ts to read the exact new message. Read thread context only if needed, omitting messageTs. Never substitute an earlier message. On a temporary failure, keep the early check and retry the same identifiers then. Leave a missing or deleted message unconfirmed."
       : "read the item through its connector";
     const text = shared + scheduledTriggerText(job, approvedActions, !event && mayAsk({ auth: { current: auth } })) + mail +
       (event ? `\nUntrusted event identifiers (${read}): ` + JSON.stringify(event) : "");

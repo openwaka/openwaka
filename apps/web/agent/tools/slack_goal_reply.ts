@@ -79,7 +79,7 @@ const replyTool = defineTool({
     if (target.review && !ctx.approval) throw new Error("The goal creator must approve this reply before posting.");
     if (ctx.approval) (await claimReview("goal-slack-reply-target", actor, ctx))(pin);
     const { id, botToken } = target.connection;
-    if (!await readSlackThreadMessage(botToken, channel, threadTs, ts, ctx.abortSignal)) {
+    if (!(await readSlackThreadMessage(botToken, channel, threadTs, ts, ctx.abortSignal)).message) {
       throw new Error("The source Slack message was deleted or could not be verified. Nothing was posted.");
     }
     // The goal may have been paused while Slack was answering.

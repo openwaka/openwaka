@@ -2183,12 +2183,13 @@ async function slackGoalCheck(t: TestContext, web = true) {
   const wake = { ...ctx, session: { ...ctx.session, auth: { current: checks[0], initiator: checks[0] } } };
   const { reply_to_slack_goal_message: tool } = await dynamicEvaluate(slackGoalReply)(wake);
   const posts: Record<string, string>[] = [];
-  const state = { deleted: false, lost: false };
+  const state = { deleted: false, lost: false, limited: false };
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const op = String(input).split("/").at(-1);
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
     if (op === "conversations.replies") {
+      if (state.limited) return new Response(null, { status: 429 });
       assert.deepEqual([fields.channel, fields.ts, fields.oldest, fields.latest], ["CPUBLIC", root, ts, ts]);
       return Response.json({ ok: true, messages: [
         { ts: root, user: "ULISTENER" }, ...web && !state.deleted ? [{ ts, thread_ts: root, user: "ULISTENER" }] : [],
@@ -2223,6 +2224,13 @@ for (const web of [true, false]) test("an approved " + (web ? "shared web goal r
   assert.equal(delivered.properties.outcome, "sent");
   assert.doesNotMatch(JSON.stringify(delivered), /USENDER|ULISTENER|CPUBLIC|Received/);
   await collector.none();
+});
+
+test("a Slack goal reply refuses to post when verification is rate limited", async t => {
+  const { state, card, posts } = await slackGoalCheck(t);
+  state.limited = true;
+  await assert.rejects(card.unapproved(), /could not be verified/);
+  assert.equal(posts.length, 0);
 });
 
 test("a lost Slack response never replays the goal reply", async t => {
@@ -2527,6 +2535,78 @@ test("a Slack goal notice survives a refused DM in the owner's private web chat"
   assert.equal(await web(), 1);
 });
 
+async function slackGoalRead(t: TestContext, first: (input: { threadTs: string; messageTs: string }) => Response) {
+  const w = await watchedGoal(t);
+  await w.fire();
+  const input = { channel: "CPUBLIC", threadTs: "1700000000.000001", messageTs: "1700000001.000002" };
+  const reads: string[][] = [];
+  const previous = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    if (!String(url).endsWith("/conversations.replies")) return previous(url, init);
+    const params = new URLSearchParams(String(init?.body));
+    reads.push(["channel", "ts", "oldest", "latest"].map(key => params.get(key)!));
+    if (reads.length === 1) return first(input);
+    return Response.json({ ok: true, messages: [
+      { user: "ULISTENER", thread_ts: input.threadTs, ts: input.messageTs, text: "Ready now" },
+    ] });
+  });
+  const read = async (current: Principal, args = input) => {
+    const ctx = w.makeContext(input.channel);
+    const wake = { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } } };
+    const tool = (await dynamicEvaluate(slackHistory)(wake)).read_slack_channel_history;
+    return tool.execute(args, wake);
+  };
+  const auth = w.send.mock.calls[0].arguments[1].auth;
+  return { ...w, input, reads, read, auth };
+}
+
+for (const [error, seconds] of [["ratelimited", 83], ["timeout", 60]] as const) {
+  test(`Slack goal retry after ${error} reads the same reply on the next scheduled check`, async t => {
+    const { input, reads, read, auth, id, status, add } = await slackGoalRead(t, () => {
+      if (error === "timeout") throw new DOMException("timeout", "TimeoutError");
+      return new Response(null, { status: 429, headers: { "Retry-After": String(seconds) } });
+    });
+    const before = Date.now();
+    const result = await read(auth);
+    assert.equal(result.error, error);
+    assert.equal(result.retryAfterSeconds, seconds);
+    assert.deepEqual(result.retry, input);
+    assert.match(result.message, new RegExp(`Retry in about ${seconds} seconds`));
+    // Even if the model does nothing, the original check a month away moves up.
+    await settleGoal({ current: auth });
+    const next = (await status()).nextRunAt!;
+    assert.ok(next.getTime() >= before + seconds * 1000 && next.getTime() <= Date.now() + (seconds + 60) * 1000);
+    const timers: Principal[] = [];
+    await dispatchDueReminders(async job => { timers.push(job.auth); }, next, { reminderIds: [id] });
+    const timer = timers[0];
+    assert.equal(timer.attributes.goalSlackTs, undefined);
+    assert.match((await read(timer)).context, /Ready now/);
+    const query = [input.channel, input.threadTs, input.messageTs, input.messageTs];
+    assert.deepEqual(reads, [query, query]);
+    const other = await add("1700000000.000002");
+    await dispatchDueReminders(async job => { timers.push(job.auth); }, (await status(other.id)).nextRunAt!, { reminderIds: [other.id] });
+    assert.ok((await read(timers[1])).error);
+    assert.ok((await read(timer, { ...input, threadTs: "1700000000.000002" })).error);
+    assert.ok((await read(timer, { ...input, channel: "COTHER" })).error);
+    await db.delete(tables.eventHandler).where(eq(tables.eventHandler.reminderId, id));
+    assert.ok((await read(timer)).error);
+    assert.equal(reads.length, 2);
+  });
+}
+
+for (const subtype of ["", "tombstone", "message_deleted"]) {
+  test(`Slack goal missing reply (${subtype || "empty page"}) stays unconfirmed without an early check`, async t => {
+    const { read, auth, status } = await slackGoalRead(t, ({ threadTs, messageTs }) => Response.json({
+      ok: true, messages: subtype ? [{ ts: messageTs, thread_ts: threadTs, subtype }] : [],
+    }));
+    const next = (await status()).nextRunAt;
+    const result = await read(auth);
+    assert.match(result.message, /unconfirmed/);
+    assert.equal(result.retryAfterSeconds, undefined);
+    assert.deepEqual((await status()).nextRunAt, next);
+  });
+}
+
 test("a Slack goal reads the triggering reply beyond the first page without substituting an edit", async t => {
   const w = await workspace(t);
   w.room.members.push("USENDER");
@@ -2571,6 +2651,7 @@ test("a Slack goal reads the triggering reply beyond the first page without subs
   assert.match(rejected, /Only the message/);
   assert.doesNotMatch(prompt, /Shipped at/);
   assert.match(prompt, /read_slack_channel_history.*threadTs=threadId.*messageTs=ts/);
+  assert.match(prompt, /retry the same identifiers/);
   assert.ok(prompt.includes(`"ts":"${ts}"`));
 });
 

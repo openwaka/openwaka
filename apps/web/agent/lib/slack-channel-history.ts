@@ -1,4 +1,5 @@
 import { win32 } from "node:path";
+import { scheduleGoalCheck } from "@waka/db";
 import type { callSlackApi, SlackApiResponse } from "eve/channels/slack";
 import type { SandboxSession } from "eve/sandbox";
 import { z } from "zod";
@@ -8,6 +9,7 @@ import { slackHistoryLimits } from "../../lib/slack-config";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { automatedTurn, chatAudience, internalSlackMember, slackReadAccess } from "./chat-audience";
 import { isGoalWake } from "./goal-auth";
+import { watchesSlackMessage } from "./slack-goal-access";
 import { readSlackThreadMessage } from "./slack-channel-meta";
 import { MissingScope, requireScopes } from "./slack-channel-manage";
 import { slackMessageLink, slackWorkspaceOrigin } from "./slack-message-links";
@@ -55,7 +57,7 @@ const channel = z.string().trim().min(1).max(120).optional()
   .describe("Joined channel by #name, name, C/G ID or <#C...|name>. Omit for the current channel, or in a DM for the sender's own earlier conversations with Setall in this DM.");
 export const joinedHistoryInput = slackHistoryInput.extend({
   channel,
-  messageTs: z.string().regex(SLACK_TS).optional().describe("Only for a Slack goal check. Read its triggering message by exact ts with threadTs."),
+  messageTs: z.string().regex(SLACK_TS).optional().describe("Slack goal checks only. Read the triggering message or retry it on a later check with the same threadTs and ts."),
   afterTs: z.string().regex(SLACK_TS).optional()
     .describe("In a DM thread, continue after this ts, the previous newestTs, when newerMessagesUnread is true. Omit beforeTs."),
 });
@@ -379,9 +381,7 @@ export async function readHistory(source: Source, options: HistoryOptions) {
         return fallback;
       }
     }
-    const retryAfterSeconds = typeof response?.retryAfterSeconds === "number" && Number.isSafeInteger(response.retryAfterSeconds) &&
-      response.retryAfterSeconds > 0 ? response.retryAfterSeconds : undefined;
-    return { error, retryAfterSeconds };
+    return { error, retryAfterSeconds: response?.retryAfterSeconds };
   }
 
   const fetched: unknown[] = [...response.messages];
@@ -407,16 +407,35 @@ export async function readHistory(source: Source, options: HistoryOptions) {
   });
 }
 
-async function loadHistory(source: Source, options: HistoryOptions, exactMessage?: Record<string, unknown>) {
-  const history = exactMessage
-    ? await formatHistoryResult(source, [exactMessage], options, { hasMoreUpstream: false, newerMessagesUnread: false })
-    : await readHistory(source, options);
+function retryRead(error: string, delay: unknown) {
+  const retryAfterSeconds = typeof delay === "number" && Number.isSafeInteger(delay) && delay > 0 ? delay : 60;
+  const reason = error === "ratelimited" ? "Slack temporarily limited this read." : "Slack did not answer this read in time.";
+  return { retryAfterSeconds, message: `${reason} Retry in about ${retryAfterSeconds} seconds. ` +
+    "The message may still be in Slack. Do not search personal accounts for it." };
+}
+
+async function loadHistory(source: Source, options: HistoryOptions, exact?: {
+  orgId: string; goalId: string; threadTs: string; messageTs: string; signal?: AbortSignal;
+}) {
+  let history;
+  if (exact) {
+    const { orgId, goalId, threadTs, messageTs, signal } = exact;
+    const result = await readSlackThreadMessage(source.botToken, source.channelId, threadTs, messageTs, signal);
+    if (result.error === "unavailable") return { error: "Slack refused this read. Check access before continuing." };
+    if (result.error) {
+      const retry = retryRead(result.error, result.retryAfterSeconds);
+      // Keep an earlier or already queued check, even if the model never calls goal.check.
+      await scheduleGoalCheck(orgId, goalId, new Date(Date.now() + retry.retryAfterSeconds * 1000), true, true);
+      return { error: result.error, retryAfterSeconds: retry.retryAfterSeconds, retry: { channel: source.channelId, threadTs, messageTs },
+        message: retry.message + " Do not postpone the next goal check. Retry these exact identifiers then." };
+    }
+    if (!result.message) return { error: "The triggering Slack message could not be verified.", message: "Missing or deleted. Leave it unconfirmed." };
+    history = await formatHistoryResult(source, [result.message], options, { hasMoreUpstream: false, newerMessagesUnread: false });
+  } else {
+    history = await readHistory(source, options);
+  }
   if ("error" in history) {
-    const seconds = history.retryAfterSeconds ?? 60;
-    return { error: history.error, ...(history.error === "ratelimited" && {
-      message: `Slack temporarily limited this read. Retry in about ${seconds} seconds or tell the user. ` +
-        "The message may still be in Slack. Do not search personal accounts for it.",
-    }) };
+    return { error: history.error, ...(history.error === "ratelimited" && { message: retryRead(history.error, history.retryAfterSeconds).message }) };
   }
   const { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note } = history;
   return { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note };
@@ -525,13 +544,17 @@ export async function readSlackChannelHistory(
     if ((beforeTs && afterTs) || (afterTs && !threadTs) || ((beforeTs || afterTs) && threadTs && !source.direct)) return { error: "Invalid Slack history parameters." };
     if (messageTs) {
       const attrs = current?.attributes;
-      if (!threadTs || target.messageTs || !isGoalWake(current) || attrs?.goalSlackTeam !== source.slackTeamId ||
-          attrs.goalSlackChannel !== source.channelId || attrs.goalSlackThread !== threadTs || attrs.goalSlackTs !== messageTs) {
-        return { error: "Only the message that triggered this goal check can be read by messageTs." };
+      if (!threadTs || target.messageTs || !isGoalWake(current) || typeof attrs?.goalId !== "string" ||
+          attrs.scheduledReminderId !== attrs.goalId || attrs.orgId !== source.orgId || !source.orgId) {
+        return { error: "Only a goal check can read a watched Slack message by messageTs." };
       }
-      const message = await readSlackThreadMessage(source.botToken, source.channelId, threadTs, messageTs, signal);
-      if (!message) return { error: "The triggering Slack message could not be verified." };
-      return loadHistory(source, { threadTs, limit: 1, budget: TOOL_BUDGET }, message);
+      const allowed = attrs.scheduledTrigger === "schedule"
+        ? await watchesSlackMessage(attrs, source.slackTeamId, source.channelId, threadTs, messageTs)
+        : attrs.scheduledTrigger === "manual" && attrs.goalSlackTeam === source.slackTeamId && attrs.goalSlackChannel === source.channelId &&
+          attrs.goalSlackThread === threadTs && attrs.goalSlackTs === messageTs;
+      if (!allowed) return { error: "Only the message that triggered this check or a scheduled read within this goal’s watch is allowed." };
+      return loadHistory(source, { threadTs, limit: 1, budget: TOOL_BUDGET },
+        { orgId: source.orgId, goalId: attrs.goalId, threadTs, messageTs, signal });
     }
     let note: string | undefined;
     let reactions = false;

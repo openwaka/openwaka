@@ -13,6 +13,18 @@ const watches = sql`
     AND s."slackEventTypes" @> '["message"]' AND s."slackChannelId" IS NOT NULL AND s."slackTeamId" IS NOT NULL
     AND s."ownerMemberId" = c."threadRootId" AND c.platform = 'slack'`;
 
+/** A later timer has no event credentials. Recheck the current goal and its approved watch. */
+export async function watchesSlackMessage(attrs: Record<string, unknown>, team: string, channel: string, threadId: string, ts: string) {
+  const { goalId, orgId, memberId, scheduledChatId } = attrs;
+  const rows = await db.execute<{ match: Record<string, (string | number | boolean)[]> }>(sql`
+    SELECT h.match ${watches} AND s."organizationId" = ${orgId} AND s."ownerMemberId" = ${memberId}
+      AND s."slackTeamId" = ${team} AND s."slackChannelId" = ${channel}
+      AND r.id = ${goalId} AND c.id = ${scheduledChatId}`, "objects");
+  const fields: Record<string, string> = { channel, threadId, ts };
+  return rows.some(({ match }) => match && Object.keys(match).length &&
+    Object.entries(match).every(([key, choices]) => choices.includes(fields[key])));
+}
+
 export function checkSlackWatches(org: string, member: string, channel: string, team: string, membershipOnly = false) {
   return readableSlackSource(org, member, channel, team, { useCache: !membershipOnly, membershipOnly, async onLoss(loss, audience) {
     // Public channels require owner membership only for goals running in that channel.

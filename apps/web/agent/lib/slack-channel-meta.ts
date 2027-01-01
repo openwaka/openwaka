@@ -1,5 +1,6 @@
-import { callSlackApi, type SlackTransportOptions } from "eve/channels/slack";
+import { callSlackApi, type SlackApiResponse, type SlackTransportOptions } from "eve/channels/slack";
 
+import { slackRateLimitResponse } from "./slack-webhook";
 import { record } from "./tool-support";
 
 export type SlackAudience = "direct" | "public" | "private" | "group" | "external" | "unknown";
@@ -60,20 +61,27 @@ export function verificationApi(signal?: AbortSignal): SlackTransportOptions | u
       .catch(error => { markUnanswered(signal); throw error; });
     const error = response.ok ? record(await response.clone().json().catch(() => ({ error: "internal_error" })))?.error : "service_unavailable";
     if (typeof error === "string" && RETRYABLE_ERRORS.has(error)) markUnanswered(signal, error === "ratelimited" || response.status === 429);
-    // Eve otherwise sleeps for Retry-After, beyond the lifetime of this check.
-    if (response.status !== 429) return response;
-    await response.body?.cancel();
-    return Response.json({ ok: false, error: "ratelimited" });
+    return response.status === 429 ? slackRateLimitResponse(response) : response;
   } };
 }
 
 /** A thread page or cached copy can omit a new reply or retain a deleted one. */
 export async function readSlackThreadMessage(botToken: string, channel: string, threadTs: string, ts: string, signal?: AbortSignal) {
-  const result = await callSlackApi({ botToken, operation: "conversations.replies", api: verificationApi(verificationDeadline(signal)),
-    body: { channel, ts: threadTs, oldest: ts, latest: ts, inclusive: true, limit: 2 } }).catch(() => null);
-  const messages = result?.ok && Array.isArray(result.messages) ? result.messages.map(record) : [];
-  if (messages.some(m => m?.subtype === "tombstone" || m?.subtype === "message_deleted")) return;
-  return messages.find(m => m?.ts === ts && (m.thread_ts ?? m.ts) === threadTs);
+  const deadline = verificationDeadline(signal);
+  const result: SlackApiResponse = await callSlackApi({ botToken, operation: "conversations.replies", api: verificationApi(deadline),
+    body: { channel, ts: threadTs, oldest: ts, latest: ts, inclusive: true, limit: 2 } })
+    .catch(error => ({ ok: false, error: deadline.aborted || error?.name === "TimeoutError" ? "request_timeout" : "service_unavailable" }));
+  if (!result.ok) {
+    if (result.error === "ratelimited") return { error: "ratelimited", retryAfterSeconds: result.retryAfterSeconds };
+    if (result.error === "request_timeout") return { error: "timeout" };
+    if (slackUnanswered(deadline)) return { error: "request_failed" };
+    if (result.error === "thread_not_found" || result.error === "message_not_found") return { message: undefined };
+    return { error: "unavailable" };
+  }
+  if (!Array.isArray(result.messages)) return { error: "request_failed" };
+  const messages = result.messages.map(record);
+  if (messages.some(m => m?.subtype === "tombstone" || m?.subtype === "message_deleted")) return { message: undefined };
+  return { message: messages.find(m => m?.ts === ts && (m.thread_ts ?? m.ts) === threadTs) };
 }
 
 export type CanvasComment = { id: string; title: string };

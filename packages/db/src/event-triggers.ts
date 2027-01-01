@@ -477,13 +477,20 @@ function field(payload: unknown, path: string) {
   return value;
 }
 
-function matches(match: Handler["match"], payload: unknown) {
-  return match && Object.keys(match).length && Object.entries(match).every(([key, choices]) =>
-    choices.some(choice => choice === field(payload, key)));
+function matchedFields(match: Handler["match"], payload: unknown) {
+  if (!match || !Object.keys(match).length) return;
+  const fields: Record<string, string | number | boolean> = Object.create(null);
+  for (const [key, choices] of Object.entries(match)) {
+    const value = field(payload, key);
+    const found = choices.find(choice => choice === value);
+    if (found === undefined) return;
+    fields[key] = found;
+  }
+  return fields;
 }
 
 // Only these fixed paths can appear in the omission notice. All values remain untrusted.
-export function goalEventIds(payload: unknown, gmail: boolean, webhookMatch?: NonNullable<Handler["match"]>) {
+export function goalEventIds(payload: unknown, gmail: boolean, webhookMatch?: Record<string, unknown>) {
   const keys = gmail ? ["threadId", "messageId"] : ["id", "issueId", "threadId", "messageId", "channel", "ts", "issue.id", "data.id"];
   const ids: Record<string, string | number> = {};
   const omitted: string[] = [];
@@ -492,9 +499,10 @@ export function goalEventIds(payload: unknown, gmail: boolean, webhookMatch?: No
     if (typeof value === "number") ids[key] = value;
     if (typeof value !== "string") continue;
     // Limit free text exposure. Even a compact ID can contain instructions.
-    const allowed = !webhookMatch || /^[A-Za-z0-9_.:/#@+=-]{1,128}$/.test(value) || webhookMatch[key]?.includes(value);
+    const allowed = !webhookMatch || /^[A-Za-z0-9_.:/#@+=-]{1,128}$/.test(value) || webhookMatch[key] === value;
     if (allowed && value.length <= 512) ids[key] = value;
-    else if (webhookMatch) omitted.push(key);
+    // Longer approved values are already visible on the matched fields line.
+    else if (webhookMatch && !allowed) omitted.push(key);
   }
   return { ids, omitted };
 }
@@ -569,7 +577,7 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       handlerId ? eq(handler.id, handlerId) : undefined,
     ));
     const hadTargets = targets.length > 0;
-    targets = targets.filter(t => !t.goal || (t.status === "active" && (delivery?.triggerId !== "gmail.on_message_received" || !!gmailId) && matches(t.match, payload)));
+    targets = targets.filter(t => !t.goal || (t.status === "active" && (delivery?.triggerId !== "gmail.on_message_received" || !!gmailId) && matchedFields(t.match, payload)));
     if (delivery && !targets.length) return { status: 204, runs: [] } as const;
     if (hadTargets && !targets.length) return { status: 202, runs: [] } as const;
     const channelReceipt = !delivery && receipt && targets.some(t => t.goal || t.delivery === "chat");
@@ -721,7 +729,7 @@ export async function expireEventRuns(sync?: SubscriptionAction) {
   return paused;
 }
 
-export async function startEventRun(id: string, sync?: SubscriptionAction) {
+export async function startEventRun(id: string, sync?: SubscriptionAction, payload?: unknown) {
   return transaction(async tx => {
     const [job] = await tx.update(run).set({ status: "running", startedAt: new Date() }).where(and(
       eq(run.id, id), eq(run.status, "queued"),
@@ -730,7 +738,10 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     const { organizationId } = job;
     const item = await tx.query.eventHandler.findFirst({ where: { organizationId, id: job.handlerId } });
     const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { kind: true, status: true, ownerMemberId: true, connectionId: true, appTriggerId: true } });
-    if (!item || item.status !== "active" || parent?.status !== "active") {
+    // The owner may have replaced the watch since admission. Recheck before creating a billable turn.
+    const webhookGoal = item?.reminderId && parent?.kind === "webhook";
+    const matched = webhookGoal ? matchedFields(item.match, payload) : undefined;
+    if (!item || item.status !== "active" || parent?.status !== "active" || (webhookGoal && !matched)) {
       // Nothing ran, so keep the handler's failure count and last run.
       await tx.update(run).set({ status: "skipped", finishedAt: new Date() }).where(eq(run.id, id));
       return;
@@ -796,7 +807,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
         target, ...(gmailReply ? { gmailReply } : { goal: { capMicros: row.capMicros, board: row.board } }),
       };
       await tx.update(message).set({ parts: scheduledTriggerParts(scheduled) }).where(eq(message.id, started.turnId));
-      return { ...started, chat: { id: chatId, threadId }, scheduled };
+      return { ...started, chat: { id: chatId, threadId }, scheduled, matched };
     }
     // Keep a receipt for private app and Teams deliveries, including scripts that may wait for a WhatsApp reply.
     if (item.deliveryChannel === "chat" && item.targetChatId) {

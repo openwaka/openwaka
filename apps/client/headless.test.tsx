@@ -9,9 +9,12 @@ import config from "./nsh.json";
 
 // Headless only: the platforms' test hosts take no links and cannot leave the app.
 const SERVER = "http://localhost:3000";
+const HOSTED = "https://setall.com";
 /** What a package says of itself. Under `nsh test` the app is a development build. */
 const PACKAGED = { nsh: { appInfo: { id: config.id, name: config.name, version: config.version, build: config.build, development: false } } };
 const TOKEN = "session.signature";
+/** The name of what the device keeps for one server. Without it, as in `storage: { token }`, an entry is of a version before that. */
+const own = (name: string, server = SERVER) => `${name}:${server}`;
 const METHODS = `GET ${SERVER}/api/auth/native-app/methods`;
 const CONTEXT = `GET ${SERVER}/api/me/context?user&goals&activity`;
 const hello = (text = "Hi, I'm Setall.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } satisfies ChatHistory });
@@ -57,11 +60,10 @@ test("signs in the way the person picks, with the link that answers its own requ
   expect(exchanged[0]!.code).toBe("issued");
   const digest = createHash("sha256").update(exchanged[0]!.verifier).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   expect(page.searchParams.get("challenge")).toBe(digest);
-  expect(app.storage().token).toBe(TOKEN);
+  expect(app.storage()[own("token")]).toBe(TOKEN);
 });
 
 test("signs in to the hosted Setall from a package, to the local web app in development, and to a stored server before either", async () => {
-  const HOSTED = "https://setall.com";
   for (const [platform, modules, stored, server] of [
     ["macos", null, null, SERVER],
     ["macos", PACKAGED, null, HOSTED],
@@ -99,7 +101,7 @@ test("names the device it signs in on, for the person's list of signed-in device
     // A computer leaves the choice to the browser.
     await app.press(`role:button[${name === "Mac" || name === "Windows" ? "Continue in your browser" : "Continue with Email"}]`);
     await app.openWithUrl(`waka://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
-    await app.waitUntil(() => app.storage().token === TOKEN);
+    await app.waitUntil(() => app.storage()[own("token")] === TOKEN);
     expect(agents).toEqual([`Waka (${name})`]);
   }
 });
@@ -258,7 +260,7 @@ test("signs in with a link that starts the app again, once", async () => {
   await app.waitFor("text:Hi, I'm Setall.");
   expect(exchanged.length).toBe(1);
 
-  const { token: _, ...signedOut } = app.storage();
+  const { [own("token")]: _, ...signedOut } = app.storage();
   const later = await open("./App.tsx", { network, urlScheme, storage: signedOut });
   await later.waitFor("text:Couldn't sign in. Try again.");
   expect(exchanged.length).toBe(1);
@@ -271,7 +273,7 @@ test("keeps a member without a team signed in, and goes on once a colleague's li
     network: { [CONTEXT]: () => context(team), [`GET ${SERVER}/eve/v1/web`]: () => team ? hello() : { status: 401 } },
   });
   await app.waitFor("text:Hi Ann, where does your team chat?");
-  expect(app.storage().token).toBe(TOKEN);
+  expect(app.storage()[own("token")]).toBe(TOKEN);
   await app.setLifecycle("background");
   team = { id: "org", name: "Green Foods" };
   await app.setLifecycle("active");
@@ -1217,7 +1219,7 @@ test("is still the app that people installed as Waka, and takes its links under 
     const app = await open("./App.tsx", { platform: "macos", network });
     await app.press("role:button[Continue in your browser]");
     await app.openWithUrl(`${scheme}://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
-    await app.waitUntil(() => app.storage().token === TOKEN);
+    await app.waitUntil(() => app.storage()[own("token")] === TOKEN);
     expect(exchanged.map(({ code }) => code)).toEqual(["issued"]);
   }
 });
@@ -1246,12 +1248,202 @@ test("signs out without a network, and has the server end the session as soon as
   down = true;
   await app.setNetworkState({ kind: "none" });
   await app.press("text:Sign out");
-  await app.waitUntil(() => !app.storage().token);
+  await app.waitUntil(() => !app.storage()[own("token")]);
   expect(ended).toEqual([]);
   down = false;
   await app.setNetworkState({ kind: "wifi" });
-  await app.waitUntil(() => !app.storage().left);
+  await app.waitUntil(() => !app.storage()[own("left")]);
   expect(ended).toEqual([`Bearer ${TOKEN}`]);
+});
+
+/**
+ * A computer with a package and the development build of `nsh run`, which share one storage. Their servers have a team with the same ID,
+ * know one session each and answer 401 to every other. `asked` has each session that a server was asked about, and `ended` those it ended.
+ */
+function shared() {
+  const servers = { down: false, asked: [] as string[], ended: [] as string[] };
+  type Request = { headers: Record<string, string> };
+  const routes = (server: string, session: string) => {
+    const known = (answer: object) => ({ headers: { authorization } }: Request) => {
+      if (servers.down) return { error: "offline" };
+      if (authorization) servers.asked.push(`${authorization.slice(7)} at ${server}`);
+      return authorization === `Bearer ${session}` ? answer : { status: 401 };
+    };
+    return {
+      [`POST ${server}/api/auth/native-app/session`]: { headers: { "set-auth-token": session }, body: { ok: true } },
+      [`POST ${server}/api/auth/sign-out`]: ({ headers }: Request) => {
+        if (servers.down) return { error: "offline" };
+        servers.ended.push(`${headers.authorization!.slice(7)} at ${server}`);
+        return { body: { success: true } };
+      },
+      [`GET ${server}/api/me/context?user&goals&activity`]: known(context({ id: "org", name: "Green Foods" })),
+      [`GET ${server}/eve/v1/web`]: known(hello()),
+    };
+  };
+  const network = { ...routes(HOSTED, "hosted"), ...routes(SERVER, "local") };
+  const start = (build: "package" | "nsh run", storage: Record<string, string>) => open("./App.tsx", { ...COMPUTER, modules: build === "package" ? PACKAGED : null, storage, network });
+  return { servers, network, start };
+}
+async function signIn(app: App) {
+  await app.press("role:button[Continue in your browser]");
+  await app.waitUntil(() => app.openedUrls().length === 1);
+  await app.openWithUrl(`waka://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
+  await app.waitFor("text:Hi, I'm Setall.");
+}
+/** Writes something that is not sent, until the device has it. */
+async function write(app: App, words: string) {
+  await app.type("id:composer", words);
+  await app.waitUntil(() => Object.values(app.storage()).some((entry) => entry.includes(words)));
+}
+const hasDraft = (app: App, words: string) => app.waitUntil(() => app.count("id:composer") === 1 && app.value("id:composer") === words);
+/** What a version left that did not name the server of an entry. */
+const older = (token: string, words: string) => ({ opened: "1", token, written: JSON.stringify({ org: { chat: { draft: { text: words, files: [] }, unsent: [], unsettled: [] } } }) });
+
+test("keeps the session and the draft of a package while the development build beside it finds neither", async () => {
+  const { servers, start } = shared();
+  const first = await start("package", {});
+  await signIn(first);
+  await write(first, "Order 20 more");
+
+  const local = await start("nsh run", first.storage());
+  await local.waitFor("role:button[Continue in your browser]");
+  expect(local.count("text:Order 20 more")).toBe(0);
+
+  const later = await start("package", local.storage());
+  await later.waitFor("text:Hi, I'm Setall.");
+  await hasDraft(later, "Order 20 more");
+  expect(servers.asked.filter((asked) => asked !== `hosted at ${HOSTED}`)).toEqual([]);
+});
+
+test("removes on signing out what belongs to that server, and nothing of the other one", async () => {
+  const { servers, start } = shared();
+  const first = await start("package", {});
+  await signIn(first);
+  await write(first, "For the hosted one");
+  const local = await start("nsh run", first.storage());
+  await signIn(local);
+  expect(local.value("id:composer")).toBe("");
+  await write(local, "For the local one");
+
+  const later = await start("package", local.storage());
+  await hasDraft(later, "For the hosted one");
+  await later.press("role:button[Your account]");
+  await later.press("role:menuitem[Sign out]");
+  await later.waitUntil(() => servers.ended.length === 1);
+  await later.waitUntil(() => !later.storage()[own("left", HOSTED)]);
+  expect(servers.ended).toEqual([`hosted at ${HOSTED}`]);
+  expect(Object.keys(later.storage()).filter((name) => name.endsWith(HOSTED))).toEqual([own("settled", HOSTED)]);
+
+  const again = await start("nsh run", later.storage());
+  await hasDraft(again, "For the local one");
+});
+
+test("leaves the session and the draft of an older version for the server that knows them, and tries them on another one only once", async () => {
+  const { servers, start } = shared();
+  const left = older("local", "Order 20 more");
+  const upgraded = await start("package", left);
+  await upgraded.waitFor("role:button[Continue in your browser]");
+  expect(upgraded.storage()).toMatchObject(left);
+  expect(new Set(servers.asked.splice(0))).toEqual(new Set([`local at ${HOSTED}`]));
+  const again = await start("package", upgraded.storage());
+  await again.waitFor("text:Welcome to Setall");
+  await again.wait(300);
+  expect(servers.asked).toEqual([]);
+
+  // The next person neither sees them nor takes them along.
+  await signIn(again);
+  expect(again.value("id:composer")).toBe("");
+  await again.press("role:button[Your account]");
+  await again.press("role:menuitem[Sign out]");
+  await again.waitFor("text:You're signed out");
+  await again.waitUntil(() => servers.ended.length === 1);
+
+  const local = await start("nsh run", again.storage());
+  await hasDraft(local, "Order 20 more");
+  expect(servers.ended).toEqual([`hosted at ${HOSTED}`]);
+  const { token, written } = local.storage();
+  expect([token, written, local.storage()[own("token")]]).toEqual([undefined, undefined, "local"]);
+});
+
+test("stays signed in with its draft when an older version becomes a package, also when that starts without a network", async () => {
+  const { servers, start } = shared();
+  const left = older("hosted", "Order 20 more");
+  servers.down = true;
+  const offline = await start("package", left);
+  await offline.wait(500);
+  expect(offline.count("role:button[Continue in your browser]")).toBe(0);
+  expect(offline.storage()).toMatchObject(left);
+
+  servers.down = false;
+  const app = await start("package", offline.storage());
+  await hasDraft(app, "Order 20 more");
+  expect([app.storage().token, app.storage().written]).toEqual([undefined, undefined]);
+  await write(app, " blankets");
+  const local = await start("nsh run", app.storage());
+  await local.waitFor("text:Welcome to Setall");
+  const later = await start("package", local.storage());
+  await hasDraft(later, "Order 20 more blankets");
+  expect(new Set(servers.asked)).toEqual(new Set([`hosted at ${HOSTED}`]));
+});
+
+test("keeps what an older version left until a full disk has room for it under its new name", async () => {
+  const { network } = shared();
+  let full = true;
+  let disk: Record<string, string> = older("hosted", "Order 20 more");
+  /** Starts the app with what is on the disk. Until the app closes, the system also has what the disk did not take. */
+  const start = () => {
+    const kept = new Map(Object.entries(disk));
+    const save = () => { if (full) throw Object.assign(new Error("No space left on device"), { code: "ENOSPC" }); disk = Object.fromEntries(kept); };
+    return open("./App.tsx", { ...COMPUTER, network, modules: { nsh: {
+      ...PACKAGED.nsh,
+      "Storage.getItem": async (name: string) => kept.get(name) ?? null,
+      "Storage.setItem": async (name: string, value: string) => { kept.set(name, value); save(); },
+      "Storage.removeItem": async (name: string) => { kept.delete(name); save(); },
+    } } });
+  };
+  const before = disk;
+  const app = await start();
+  await hasDraft(app, "Order 20 more");
+  expect(disk).toEqual(before);
+  full = false;
+  await app.type("id:composer", " blankets");
+  await app.waitUntil(() => Boolean(disk[own("written", HOSTED)]?.includes("blankets")));
+  expect(disk.token).toBe("hosted");
+
+  const later = await start();
+  // The newer words stay.
+  await hasDraft(later, "Order 20 more blankets");
+  expect([disk.token, disk.written, disk[own("token", HOSTED)]]).toEqual([undefined, undefined, "hosted"]);
+});
+
+test("takes an older version's session along when the person signs out before a server has answered to it", async () => {
+  const { servers, start } = shared();
+  servers.down = true;
+  const app = await start("package", older("hosted", "For my eyes only"));
+  await app.press("role:button[Your account]");
+  await app.press("role:menuitem[Sign out]");
+  await app.waitFor("role:button[Continue in your browser]");
+  await app.waitUntil(() => !app.storage().token && !app.storage().written);
+  servers.down = false;
+  const later = await start("package", app.storage());
+  await later.waitFor("text:Welcome to Setall");
+  await later.waitUntil(() => servers.ended.length === 1);
+  expect([servers.ended, servers.asked]).toEqual([[`hosted at ${HOSTED}`], []]);
+});
+
+test("has only the server that knows it end a session that was left in an older version", async () => {
+  const { servers, start } = shared();
+  const app = await start("package", { opened: "1", left: "local" });
+  await app.waitUntil(() => Boolean(app.storage()[own("settled", HOSTED)]));
+  const again = await start("package", app.storage());
+  await again.waitFor("text:Welcome to Setall");
+  await again.wait(300);
+  expect([servers.asked, servers.ended, again.storage().left]).toEqual([[`local at ${HOSTED}`], [], "local"]);
+
+  const local = await start("nsh run", again.storage());
+  await local.waitUntil(() => servers.ended.length === 1);
+  await local.waitUntil(() => !local.storage()[own("left")]);
+  expect([servers.ended, local.storage().left]).toEqual([[`local at ${SERVER}`], undefined]);
 });
 
 test("signs in and out on a device whose disk is full", async () => {
@@ -1282,7 +1474,7 @@ test("signs in and out on a device whose disk is full", async () => {
   await app.press("role:menuitem[Sign out]");
   await app.waitFor("role:button[Continue in your browser]");
   await app.waitUntil(() => ended.length === 1);
-  expect([ended, kept.has("token")]).toEqual([[`Bearer ${TOKEN}`], false]);
+  expect([ended, kept.has(own("token"))]).toEqual([[`Bearer ${TOKEN}`], false]);
 });
 
 test("offers to restart once a new version is there", async () => {

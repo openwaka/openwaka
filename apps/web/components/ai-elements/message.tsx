@@ -6,7 +6,7 @@ import { isSameOriginUrl } from "@waka/protocol/web-chat";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
+import type { DiagramPlugin } from "@streamdown/mermaid";
 import { ChatMedia } from "@/components/chat-media";
 import { CommunityUrl } from "@/components/community-url";
 import { ChatCode, ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, ChatLink, ChatTable, mailtoAddress, useReplyLabels } from "@/components/chat-reply-parts";
@@ -17,6 +17,22 @@ import { createContext, memo, useContext, useMemo, type ComponentProps, type Rea
 import { defaultComponents, Streamdown } from "streamdown";
 
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
+
+// Streamdown already waits for render() and offers the source on failure, including a failed import.
+const mermaid: DiagramPlugin = {
+  name: "mermaid",
+  type: "diagram",
+  language: "mermaid",
+  getMermaid(config) {
+    return {
+      initialize(next) { config = next; },
+      async render(id, source) {
+        const { mermaid } = await import("@streamdown/mermaid");
+        return mermaid.getMermaid(config).render(id, source);
+      },
+    };
+  },
+};
 
 const streamdownPlugins = { cjk, code, math, mermaid };
 const mermaidOptions = { light: { config: { theme: "default" } }, dark: { config: { theme: "dark" } } } as const;

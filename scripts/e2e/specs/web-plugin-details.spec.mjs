@@ -46,7 +46,31 @@ test("plugin details: declared skills, private and team accounts and a separate 
     await owner.getByText("Store orders", { exact: true }).waitFor({ timeout: 60_000 });
     await owner.getByText("Private inbox", { exact: true }).waitFor();
     await owner.getByRole("link", { name: "inbox-review" }).waitFor();
+    const alerts = owner.getByRole("region", { name: "Let Setall watch Gmail for you" });
+    const ordinary = owner.getByRole("region", { name: "Try in chat" });
+    await alerts.getByText("Edit in a new chat. Send the request to set up the alert.").waitFor();
+    t.assert.equal(await alerts.getByRole("link").count(), 3);
+    t.assert.equal(await ordinary.getByRole("link").count(), 2);
+    t.assert.ok((await alerts.boundingBox()).y < (await ordinary.boundingBox()).y);
+    const first = alerts.getByRole("link").first();
+    const complaint = "Notify me when a customer complaint arrives in Gmail.";
+    t.assert.equal(await first.innerText(), complaint);
+    const destination = new URL(await first.getAttribute("href"), web.url);
+    t.assert.equal(destination.pathname, "/chat");
+    t.assert.deepEqual([...destination.searchParams], [["prompt", complaint], ["org", team.id]]);
     await t.screenshot(owner, "two-accounts", { caption: "The administrator's personal and team inboxes appear separately. The related skill names the service, not a specific account." });
+    const [alertChat] = await Promise.all([owner.context().waitForEvent("page"), first.click()]);
+    const request = alertChat.locator("textarea").first();
+    await t.waitFor(async () => await request.inputValue() === complaint, { message: "complaint draft", timeout: 60_000 });
+    await alertChat.getByRole("button", { name: "Send", exact: true }).waitFor();
+    t.assert.equal(await alertChat.locator(".is-user").count(), 0);
+    await t.screenshot(alertChat, "complaint-draft", { fullPage: false, caption: "The alert opens in a new chat without choosing an inbox or starting an automation." });
+    await request.fill("Edited alert");
+    await alertChat.close();
+    t.assert.deepEqual(await t.query('SELECT id FROM message WHERE "organizationId" = $1 AND parts::text LIKE $2', [team.id, "%" + complaint + "%"]), []);
+    t.assert.deepEqual(await t.query('SELECT id FROM event_source WHERE "organizationId" = $1', [team.id]), []);
+    t.assert.deepEqual(await t.query('SELECT id FROM reminder WHERE "organizationId" = $1', [team.id]), []);
+
     const page = await visitorPage(t, member, { viewport: { width: 390, height: 844 } });
     const original = await page.context().newPage();
     await original.goto(web.url + "/chat");
@@ -94,9 +118,9 @@ test("plugin details: declared skills, private and team accounts and a separate 
     await t.waitFor(() => t.posthog.events.some(e => e.event === "waka_catalog_item_opened" && e.properties.org_id === team.id &&
       e.properties.catalog === "plugins" && e.properties.entry_point === "browse"), { message: "open related plugin" });
     const clicks = () => t.posthog.events.filter(e => e.event === "waka_plugin_link_clicked" && e.properties.org_id === team.id);
-    await t.waitFor(() => clicks().length > 0, { message: "draft link intent" });
-    t.assert.deepEqual(clicks().map(e => e.properties.destination), ["chat_example"]);
-    t.assert.doesNotMatch(JSON.stringify(clicks()), /Which customer emails|Private inbox|Store orders/i);
+    await t.waitFor(() => clicks().length >= 2, { message: "both draft link intents" });
+    t.assert.deepEqual(clicks().map(e => e.properties.destination), ["chat_example", "chat_example"]);
+    t.assert.doesNotMatch(JSON.stringify(clicks()), /customer complaint|Which customer emails|Private inbox|Store orders/i);
     t.assert.deepEqual([...page.errors, ...owner.errors], []);
   } finally {
     remove();

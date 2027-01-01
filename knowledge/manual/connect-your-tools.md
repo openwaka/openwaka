@@ -25,14 +25,14 @@ Any member can connect a private or team account and share a private one later. 
 
 Choose **Connect** on a [skill](skills.md). Admins can **Reconnect** expired social accounts, choosing one if several match.
 
-Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
+Choosing a service online opens a draft after sign-in. Access needs approval.
 
-1. Search Integrations by name or category. Sort by popularity or name. Connected lists your services. Preview teams see **Plugins** and **Added**. Admins install plugins. Members can email a request or **Copy link** without sending it. If nothing is found, check the public GitHub folder or ZIP contents. For API or MCP, use **Add plugin**.
-2. Choose **Add account**, pick private or team access and name the account.
-3. Approve access in the service window (use the link if blocked), paste an API key or enter the requested credentials.
-4. Ask Setall in web chat, for example “Check yesterday’s orders.” After connecting Gmail or Notion, pick an event to [watch for](event-triggers.md), edit the draft and send it. Chat may offer this once.
+1. Search Integrations by name or category. Sort by popularity or name. Connected lists your services. Preview teams see **Plugins** and **Added**. Admins install. Members can email a request or just **Copy link**. No results? Check the public GitHub folder or ZIP contents. For API or MCP, use **Add plugin**.
+2. Choose **Add account**, pick private or team access and name it.
+3. Approve in the popup (use the link if blocked), paste an API key or enter credentials.
+4. Ask in web chat, e.g. “Check yesterday’s orders.” After connecting Gmail or Notion, choose an event to [watch](event-triggers.md), edit and send. Chat may offer this once.
 
-In preview, apps list skills that use them. Social and ad accounts are separate. Pick an account when asked. Examples open in a new tab to edit and send.
+In preview, apps list related skills. Social and ad accounts stay separate. Choose an account if asked. Examples open drafts in new tabs. Where supported, Gmail lists alerts like customer complaints separately. No inbox is selected. Edit and send to request setup.
 
 If the service rejects your credentials and explains why, only you see the reason.
 

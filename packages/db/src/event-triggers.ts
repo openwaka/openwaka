@@ -731,14 +731,22 @@ export async function expireEventRuns(sync?: SubscriptionAction) {
 
 export async function startEventRun(id: string, sync?: SubscriptionAction, payload?: unknown) {
   return transaction(async tx => {
+    // Lock webhook goals before claiming the run. Stop and handover lock the reminder
+    // first, then delete the handler and its runs by cascade.
+    await tx.select({ id: reminder.id }).from(run)
+      .innerJoin(source, eq(source.id, run.sourceId))
+      .innerJoin(handler, eq(handler.id, run.handlerId))
+      .innerJoin(reminder, eq(reminder.id, handler.reminderId))
+      .where(and(eq(run.id, id), eq(run.status, "queued"), eq(source.kind, "webhook")))
+      .for("update", { of: reminder });
     const [job] = await tx.update(run).set({ status: "running", startedAt: new Date() }).where(and(
       eq(run.id, id), eq(run.status, "queued"),
     )).returning();
     if (!job) return;
     const { organizationId } = job;
+    // Read the watch in a fresh statement after any concurrent replacement commits.
     const item = await tx.query.eventHandler.findFirst({ where: { organizationId, id: job.handlerId } });
     const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { kind: true, status: true, ownerMemberId: true, connectionId: true, appTriggerId: true } });
-    // The owner may have replaced the watch since admission. Recheck before creating a billable turn.
     const webhookGoal = item?.reminderId && parent?.kind === "webhook";
     const matched = webhookGoal ? matchedFields(item.match, payload) : undefined;
     if (!item || item.status !== "active" || parent?.status !== "active" || (webhookGoal && !matched)) {

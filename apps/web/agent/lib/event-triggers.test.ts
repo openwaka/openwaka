@@ -3064,6 +3064,57 @@ test("a queued webhook that no longer matches the approved watch skips the goal 
   assert.equal(await db.$count(tables.reminderOccurrence, eq(tables.reminderOccurrence.reminderId, watch.reminderId!)), 0);
 });
 
+for (const edit of ["replace A with B", "keep A and require shipment", "pause", "delete"] as const) {
+  test(`queued webhook waits for a concurrent watch edit: ${edit}`, async t => {
+    const { w, sourceId, body } = await orderWebhook(t, { "data.id": ["A-7"] });
+    const watch = await db.query.eventHandler.findFirst({ where: { sourceId } });
+    assert.ok(watch?.reminderId);
+    const id = watch.reminderId;
+    const { runs } = await enqueueEvent(w.orgId, sourceId, body.length, undefined, "shipment", JSON.parse(body));
+    assert.equal(runs.length, 1);
+    const prompts: string[] = [];
+    const to = () => ({ send: async (text: string) => { prompts.push(text); } });
+    const keep = edit === "keep A and require shipment";
+    let dispatch: Promise<void> | undefined;
+    try {
+      await transaction(async tx => {
+        const match = { "data.id": edit === "replace A with B" ? ["B-8"] : ["B-8", "A-7"], type: ["shipped"] };
+        await createEventTrigger(w.actor, { sourceId }, { ...instruction, goal: { id, match } }, undefined, tx);
+        dispatch = dispatchEvents(to as unknown as RouteHandlerArgs["to"], runs, body);
+        // Hold the edit open until the dispatch connection is blocked by this transaction.
+        const until = Date.now() + 3000;
+        while (true) {
+          const waiting = await tx.execute(sql`SELECT 1 FROM pg_locks
+            WHERE relation = 'reminder'::regclass AND mode = 'RowShareLock' AND granted
+              AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`, "objects");
+          if (waiting.length) break;
+          assert.ok(Date.now() < until, "dispatch must wait for the reminder lock");
+          await timers.setTimeout(10);
+        }
+        if (edit === "pause") await tx.update(tables.eventHandler).set({ status: "paused" }).where(eq(tables.eventHandler.id, watch.id));
+        if (edit === "delete") {
+          // Stop and handover cascade to the run. Dispatch must not already hold that row.
+          await tx.select().from(tables.eventHandlerRun).where(eq(tables.eventHandlerRun.id, runs[0].id)).for("update", { noWait: true });
+          await tx.delete(tables.eventHandler).where(eq(tables.eventHandler.id, watch.id));
+        }
+      });
+    } finally {
+      await dispatch;
+    }
+    const run = await db.query.eventHandlerRun.findFirst({ where: { id: runs[0].id } });
+    assert.equal(run?.status, edit === "delete" ? undefined : keep ? "completed" : "skipped");
+    assert.equal(Boolean(run?.turnMessageId), keep);
+    assert.equal(await db.$count(tables.reminderOccurrence, eq(tables.reminderOccurrence.reminderId, id)), keep ? 1 : 0);
+    assert.equal(await db.$count(tables.message, eq(tables.message.organizationId, w.orgId)), keep ? 2 : 0);
+    assert.equal(prompts.length, keep ? 1 : 0);
+    if (keep) {
+      const line = prompts[0].split("\n").find(line => line.startsWith("Untrusted matched fields"));
+      assert.ok(line);
+      assert.deepEqual(JSON.parse(line.slice(line.indexOf("{"))), { "data.id": "A-7", type: "shipped" });
+    }
+  });
+}
+
 test("a type-only webhook goal receives invoice IDs as untrusted data and omits free text and oversized IDs", async t => {
   const { fire, prompts } = await orderWebhook(t, { type: ["invoice.paid"] });
   const boundary = "_.:/#@+=-".padEnd(128, "x");

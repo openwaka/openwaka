@@ -167,6 +167,7 @@ test("goal cards use the language of the goal, like their buttons, over the acco
     prompts.push(card.prompt());
     await card.answer("deny");
   }
+  assert.match(prompts.at(-1)!, /X-Waka-Event-Id/);
   for (const prompt of prompts) {
     assert.match(prompt.split("\n")[0], /[\u3400-\u9fff]/);
     assert.equal(inferApprovalLocale(prompt, "en"), "zh");

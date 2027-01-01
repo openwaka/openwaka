@@ -10,7 +10,7 @@ Nur Admins können [Team-Skills](skills.md) hinzufügen. Wenn Sie kein Admin sin
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle Mitglieder können einen Skill in einem Chat mit Setall einreichen, den nur das Team lesen kann. Admins müssen nichts einreichen. Setall fügt den Skill für sie hinzu, sobald sie zustimmen. Verweist Setall Sie an einen Admin, statt den Skill einzureichen, bietet Ihre Installation die Funktion noch nicht an.
+Wenn Ihr Team Einreichungen zulässt, können Sie Setall in einem teaminternen Chat sagen, was an einem Team-Skill geändert werden soll. Nach der Veröffentlichung durch einen Admin kann das ganze Team die neue Version nutzen. Sind Einreichungen deaktiviert, wenden Sie sich an einen Admin. Admins können Skills nach Bestätigung direkt hinzufügen.
 
 Admins entscheiden auf der Karte, die Setall ihnen sendet, in einem direkten Chat mit Setall oder auf der Seite „Skills“ unter **Wartet auf Veröffentlichung**. In internen Kanälen kann Setall Namen, Status und Links eingereichter Skills auflisten, ohne Entwurfsinhalte oder Rückgabegründe zu zeigen.
 
@@ -21,6 +21,8 @@ Admins entscheiden auf der Karte, die Setall ihnen sendet, in einem direkten Cha
 3. Jeder Admin erhält eine Karte im Web-Chat und zusätzlich in Slack oder Teams, sofern Setall ihn dort erreicht. Wen Setall dort nicht erreicht, der bekommt eine E-Mail.
 4. Ein Admin liest den Skill genau so, wie Setall ihn liest, auch die Einstellungen am Anfang der Datei, und wählt **Veröffentlichen** oder **Zurückgeben**. Für die Rückgabe ist ein Grund nötig. Hat das Team schon einen Skill mit diesem Namen, sieht der Admin die Änderungen und kann ihn ersetzen.
 5. Setall teilt Ihnen das Ergebnis privat in der App mit, in der Sie gefragt haben. Haben Sie in einem Slack-Kanal gefragt, steht auch im Thread kurz, dass der Skill veröffentlicht oder zurückgegeben wurde, aber ohne den Grund. Nach einer Rückgabe sagen Sie, was sich ändern soll, und reichen den Skill erneut ein.
+
+Wenn Ihr Team die Plugin-Vorschau nutzt, wählen Sie unter **Skills → Ihre Einreichungen** die Option **Entwurf ansehen**. Bis zur Entscheidung können Sie Ihre eingereichten Textdateien lesen. Unter **Team-Skills** öffnet sich bei gleichem Namen die veröffentlichte Version. Eine neue Einreichung ersetzt den bisherigen Entwurf. Nach Veröffentlichung oder Rückgabe verschwindet er aus der Liste.
 
 ## Grenzen
 

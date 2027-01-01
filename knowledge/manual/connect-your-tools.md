@@ -27,7 +27,7 @@ Choose **Connect** on a [skill](skills.md). Admins can **Reconnect** expired soc
 
 Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 
-1. Search Integrations by name or category. Sort by popularity or name. Connected lists your services. Preview teams see **Plugins** and **Added**. Admins install plugins. Members can email a request or **Copy link** without sending it.
+1. Search Integrations by name or category. Sort by popularity or name. Connected lists your services. Preview teams see **Plugins** and **Added**. Admins install plugins. Members can email a request or **Copy link** without sending it. If nothing is found, check the public GitHub folder or ZIP contents. For API or MCP, use **Add plugin**.
 2. Choose **Add account**, pick private or team access and name the account.
 3. Approve access in the service window (use the link if blocked), paste an API key or enter the requested credentials.
 4. Ask Setall in web chat, for example “Check yesterday’s orders.” After connecting Gmail or Notion, pick an event to [watch for](event-triggers.md), edit the draft and send it. Chat may offer this once.

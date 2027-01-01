@@ -19,7 +19,7 @@ import { createPull } from "./pull";
 import { asSchedule, asWhen, EVERY_DAY, TimeInput, WhenPanel, WherePanel, type When } from "./schedule";
 import { Logo } from "./services";
 import { api, get, language, myTeam, openLink, teamPath, webPage, whileOpen } from "./session";
-import { Blank, Card, Chip, dense, divided, Face, Filters, FOCUS_IN, Icon, IconButton, onOpening, Page, pageWidth, Panel, RIPPLE, SearchField, TAGGED_ROW, TextButton, Trouble, wide, type Back } from "./ui";
+import { Blank, Card, Chip, dense, divided, Face, Filters, FOCUS, FOCUS_IN, Icon, IconButton, onOpening, Page, pageWidth, Panel, RIPPLE, SearchField, TAGGED_ROW, TextButton, Trouble, wide, type Back } from "./ui";
 import { PickDialog } from "./updates";
 
 const REFRESH_MS = 30_000;
@@ -393,7 +393,7 @@ export function TasksPage(props: {
         <Icon name="plus" size={16} class="tint-primary-foreground" /><If when={fits()}>{t("tasks.new")}</If>
       </Button>
       <If when={!roomy()}>
-        <ButtonMenu button={<Button focusable={false} testID="more-tasks" variant="outline" iconOnly icon="ellipsis" accessibilityLabel={t("tasks.more")} />}>
+        <ButtonMenu button={<Button testID="more-tasks" variant="outline" iconOnly icon="ellipsis" class={FOCUS} accessibilityLabel={t("tasks.more")} />}>
           <DropdownMenuItem onSelect={templates}>{t("tasks.templates")}</DropdownMenuItem>
         </ButtonMenu>
       </If>

@@ -187,8 +187,17 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
               {Object.entries(methods).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
             </select>
           </label>
-          {method === "registered" && <p className="text-muted-foreground">{t("pluginRedirect")}<br />
-            <code className="select-all text-foreground">{service.redirectUrl}</code></p>}
+          {method === "registered" && <div className="grid min-w-0 gap-1 text-muted-foreground">
+            {domain === "mcp.box.com" ? <>
+              <p>{t("pluginBoxSetup")}</p>
+              <p>{t("pluginBoxRedirect")}</p>
+              <a href="https://developer.box.com/guides/box-mcp/setup" target="_blank" rel="noopener noreferrer"
+                className="inline-flex w-fit items-center gap-1 text-foreground underline underline-offset-4">
+                {t("pluginBoxGuide")}<ArrowUpRight className="size-4 shrink-0" aria-hidden />
+              </a>
+            </> : <p>{t("pluginRedirect")}</p>}
+            <code className="select-all text-foreground">{service.redirectUrl}</code>
+          </div>}
           {field && <label className="grid gap-1">{method === "registered" ? "Client ID" : t("mcpHeaderName")}
             <Input autoComplete="off" value={identifier} placeholder={method === "header" ? "X-API-Key" : undefined}
               onChange={e => setIdentifier(e.target.value)} /></label>}

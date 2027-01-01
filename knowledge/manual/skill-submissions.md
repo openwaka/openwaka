@@ -17,7 +17,7 @@ Only admins can add [team skills](skills.md). If you are not an admin, Setall ca
 
 ## Availability and prerequisites
 
-Any member can submit a skill from a chat with Setall that only the team can read. Admins do not need to submit. Setall adds the skill for them once they agree. If Setall sends you to an admin instead of submitting, your installation does not offer this yet.
+When your team accepts submissions, ask Setall in a team-only chat to suggest a change to a team skill. Everyone can use the update once an admin publishes it. If submissions are off, contact an admin. Admins can add a skill directly after confirming.
 
 Admins decide on the card Setall sends them, in a direct chat with Setall, or on the Skills page under **Waiting to publish**. In internal channels, Setall can list submitted skill names, status and Skills page links without showing draft contents or return reasons.
 
@@ -28,6 +28,8 @@ Admins decide on the card Setall sends them, in a direct chat with Setall, or on
 3. Every admin gets a card in web chat, and in Slack or Teams where Setall can reach them. An admin Setall cannot reach there gets an email.
 4. An admin reads the skill exactly as Setall will read it, including the settings at the top of the file, and chooses **Publish** or **Return**. A return needs a reason. If the team already has a skill with that name, the admin sees what would change and can replace it.
 5. Setall tells you the result privately, in the app you asked from. If you asked in a Slack channel, the thread also gets a short note that the skill was published or returned, without the reason. After a return, say what to change and submit it again.
+
+If your team uses the plugin preview, open **Skills → Your submissions** and choose **View draft**. You can read the text files you submitted while they await a decision. If the team already has a skill with the same name, opening it under **Team skills** shows the published version. A new submission replaces the previous draft. Published and returned drafts leave the list.
 
 ## Limits and boundaries
 

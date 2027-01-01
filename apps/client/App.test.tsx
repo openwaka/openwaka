@@ -91,6 +91,18 @@ async function openHome(network: object, storage: Record<string, string> = { "we
     // The first route that matches answers, so a test's own come before the team's.
     network: { ...network, ...Object.fromEntries(Object.entries(TEAM).filter(([route]) => !(route in network))) } as Network,
   });
+  // nsh knows what a page has a moment before an iPhone shows it, and until then a press fails. Such a press is made again. And when the
+  // page over it begins to slide away, iOS 27 has the home page further left for a moment: a press measured then lands beside its target.
+  const press = app.press.bind(app);
+  app.press = async (target) => {
+    await app.waitUntil(() => (app.layout("id:ask")?.x ?? 0) >= 0);
+    for (const end = Date.now() + 5000; ;) {
+      try { return await press(target); } catch (error) {
+        if (Date.now() > end || !String(error).includes("no native view")) throw error;
+        await app.wait(50);
+      }
+    }
+  };
   await app.waitFor("welcomed:org" in storage ? "id:ask" : "id:updates");
   return app;
 }
@@ -107,10 +119,22 @@ const hello = () => waka([assistant("hello", "Hi, I'm Setall.")]);
 
 /** A wide window, as a computer's, has the sidebar in place of a phone's home page. */
 const wide = (app: App) => app.count("id:sidebar") > 0;
+
+/**
+ * Presses, and presses again if that did not show what it leads to at once. A panel of an iPhone that closed under a question of the system still
+ * takes the presses for up to a quarter of a second after the question has left the screen. Nothing on the screen tells when that ends.
+ */
+async function pressFor(app: App, target: string, shown: string) {
+  for (let tries = 1; ; tries++) {
+    await app.press(target);
+    try { return await app.waitFor(shown, { timeout: 2000 }); } catch (error) { if (tries === 3) throw error; }
+  }
+}
+
 /** Opens the options of the open job again after a choice, which closes them. They cover its bar until they are gone: a menu on a computer, a sheet on a phone. */
 async function optionsAgain(app: App) {
   for (const part of ["role:menuitem", "role:button[Close]", "role:button[Delete]"]) await app.waitFor(part, { state: "gone" });
-  await app.press("id:bar");
+  await pressFor(app, "id:bar", wide(app) ? "role:menuitem" : "role:button[Close]");
 }
 
 /** Waits until the list says this about a conversation. A row of the sidebar says it to a screen reader, and shows a dot at most. */
@@ -195,8 +219,7 @@ async function attach(app: App) {
  * for 2 s at most, and then taps only once: on a slow machine the question stays on the screen.
  */
 function answer(app: App, label: string) {
-  // nsh waits for a promise here. Its types say so from 0.11 on.
-  app.onDialog((() => new Promise((done) => setTimeout(() => done(label), 3000))) as unknown as () => string);
+  app.onDialog(() => new Promise((done) => setTimeout(() => done(label), 3000)));
 }
 
 /** Presses what asks first, and answers the question: a computer has it in a dialog of the app. */
@@ -793,7 +816,7 @@ test("changes the days of a job, pauses it, and says when the server refuses", a
   await saveTime(app, "18:00");
   await timeClosed(app);
   await app.waitFor("id:schedule >> text:Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
-  await app.press("id:bar");
+  await optionsAgain(app);
   await app.press("text:Pause");
   await app.waitUntil(() => asked.length === 2);
   await app.waitFor("id:schedule >> text:Paused: Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
@@ -862,7 +885,7 @@ test("deletes a job with its task after asking, and offers one that needs no too
   if (wide(app)) await app.waitFor("id:chat");
   await app.waitFor("text:Compare 2 competitors");
   // On a computer the conversation beside the list offers it too.
-  await app.press("text:Compare 2 competitors >> nth=0");
+  await pressFor(app, "text:Compare 2 competitors >> nth=0", wide(app) ? "id:chat" : "id:job");
   // A computer begins with it in the member's own chat, and a phone in a conversation of its own.
   await app.waitFor("text:ok");
   if (wide(app)) return;
@@ -884,8 +907,7 @@ test("deletes what an admin said about a teammate's job before the job itself", 
     },
   });
   for (const [said, option, about] of [[1, "Delete conversation", "The job itself stays."], [0, "Delete", "It stops running"]] as const) {
-    await app.press("id:job-stock");
-    await app.waitFor("id:schedule");
+    await pressFor(app, "id:job-stock", "id:schedule");
     expect(app.count("text:12 blankets are left.")).toBe(said);
     await app.press("id:bar");
     if (wide(app)) {
@@ -1921,7 +1943,8 @@ test("searches the docs on the server and reads on where the list ends", async (
   expect(app.count("role:button[Show more]")).toBe(0);
   await app.type("id:doc-search", "plan");
   await app.waitFor("id:docs >> text:Week 51 sales", { state: "gone" });
-  expect(app.count("id:docs >> text:Q3 plan")).toBe(1);
+  // Android gets the letters one at a time. A slow one lets the page look for "pl" first, which finds nothing here.
+  await app.waitFor("id:docs >> text:Q3 plan");
   await app.type("id:doc-search", "zz");
   await app.waitFor("text:No matching docs");
   expect(asked.slice(0, 3)).toEqual([":0", ":0", ":50"]);
@@ -2000,7 +2023,10 @@ test("deletes the account with the code from the email, and not with a wrong one
     },
   });
   await app.press(wide(app) ? "role:button[Settings]" : "role:button[Your account]");
-  if (wide(app)) await app.press("id:settings-account");
+  if (wide(app)) {
+    await app.waitFor("id:settings-account");
+    await app.press("id:settings-account");
+  }
   await app.press(wide(app) ? "role:button[Delete account]" : "text:Delete account");
   await app.waitFor("text:These teams go with it: Green Foods");
   await app.press("role:button[Email me a code]");

@@ -992,8 +992,22 @@ describe("previewing plugin packages", () => {
       id: saved.plugin.id, name: "inventory", enabled: true, source: "github", update: {}, installedAt: saved.plugin.installedAt,
       privacyPolicyUrl: "https://publisher.example.org/privacy#rights", termsOfServiceUrl: "https://publisher.example.org/terms",
       unsupported: { local: 0, hooks: true, other: 0, ignored: 0 },
-      skills: [{ name: "count", description: "Count items." }], connections: [],
+      skills: [{ name: "count", description: "Count items.", command: "inventory--count" }], connections: [],
     }]);
+    const indexKey = orgId + "/meta/plugins.json";
+    const index = (await blobs.objects().get(indexKey))!;
+    try {
+      for (const state of [{ enabled: false }, { servicesPending: true }]) {
+        await blobs.objects().put(indexKey, Buffer.from(JSON.stringify([{ ...saved.plugin, ...state }])));
+        assert.equal((await (await catalog()).json()).plugins[0].skills[0].command, undefined);
+      }
+      await blobs.objects().put(indexKey, Buffer.from(JSON.stringify([{ ...saved.plugin, removing: true }])));
+      assert.deepEqual((await (await catalog()).json()).plugins, []);
+      asUser(carol);
+      assert.equal((await (await catalog()).json()).plugins[0].skills[0].command, undefined);
+    } finally {
+      await blobs.objects().put(indexKey, index.bytes);
+    }
     asUser(null);
     assert.equal((await catalog()).status, 401);
     asUser(stranger);

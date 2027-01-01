@@ -23,7 +23,7 @@ import { useLocale } from "@/lib/i18n";
 import { SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
 import { isGalleryManagedSkill, skillCommandText, skillTitle } from "@/lib/skill-showcase";
 import { filterSkillTree, resolveSkillFile } from "@/lib/skills-model";
-import { skillHref, skillNameFromPath, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
+import { skillHref, skillNameFromPath, skillFileHref, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
 
 /**
  * What the shell shows on the Skills pages in place of the main navigation, or beside a narrow sidebar: the title (in place of
@@ -209,7 +209,7 @@ function SkillTree({
   const { t } = useLocale();
   const workspace = useSkillsWorkspace();
   const openFile = useOpenSkillFile();
-  const { orgId } = useWorkbenchOrg();
+  const { orgId, pluginPreview } = useWorkbenchOrg();
   const off = React.useMemo(() => new Set(skills.filter((skill) => skill.enabled === false).map((skill) => skill.name)), [skills]);
   // A skill the person opened or closed by hand; every other skill is open while it is the current one or a search is on.
   const [toggled, setToggled] = React.useState<Record<string, boolean>>({});
@@ -349,7 +349,7 @@ function SkillTree({
                     return (
                       <li key={path} role="none">
                         <Link
-                          href={skillHref(entry.name, path, managed)}
+                          href={pluginPreview ? skillFileHref(entry.name, path, managed) : skillHref(entry.name, path, managed)}
                           role="treeitem"
                           aria-level={2}
                           aria-selected={selected}

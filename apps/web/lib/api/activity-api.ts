@@ -6,6 +6,7 @@ import { SLACK_VERIFICATION_MS } from "../../agent/lib/slack-channel-meta";
 import { teamsChannelRooms } from "../../agent/lib/teams-rooms";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { ACTIVITY_SOURCES, type ActivityChange, type ActivityChannel, type ActivityFeed, type ActivityItem, type ActivityPage, type ActivitySource } from "../activity";
+import { isUnifiedGoalsEnabled } from "../feature-flags";
 import { runPath } from "../run-link";
 import { telegramBotUsername } from "../telegram-bot";
 import { approvalChannel, listWaitingApprovals, type WaitingApproval } from "../waiting-approvals";
@@ -51,19 +52,77 @@ const questionItem = (goal: Pick<GoalRow, "id" | "title">, question: string) =>
 const runItem = ({ id, taskId, title, status, taskOutcome, reason }: Omit<RunProblem, "at" | "direct">, sentTo: string | null) =>
   ({ id, kind: "run", source: "task", title, url: null, href: runPath(taskId, id), room: null, question: null, run: { status, taskOutcome: taskOutcome ?? null, reason, sentTo } }) as const;
 
+const GOAL_PATH_RE = /^\/goals\/([^/?#]+)$/;
+
+function unifiedGoalChatHref(goalId: string) {
+  return `/goals?chat=${encodeURIComponent(goalId)}&focus=waiting`;
+}
+
 /** What waits for this member and nobody else, also not for an admin. */
 export async function getActivity(actor: OrgActor): Promise<ActivityFeed> {
   const { organizationId } = actor, problems = listRunProblems(actor);
+  const unified = await isUnifiedGoalsEnabled(organizationId);
   const [cards, questions, runs, handled, slack, teams, openRequests] = await Promise.all([
-    listWaitingApprovals(organizationId, actor.userId), listGoalQuestions(actor), problems, handledSources(actor, problems),
+    listWaitingApprovals(organizationId, actor.userId), listGoalQuestions(actor, { unified }), problems, handledSources(actor, problems),
     db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     countOpenReceivedDocRequests(actor),
   ]);
   const chats = await chatUrls(cards.map((card) => card.channel));
+
+  // When unified-goals is on, web-initiated goal approval cards open in the right-side goal chat,
+  // while Teams-initiated goals keep their `/goals/{id}` link so no existing capability is lost.
+  let webGoalIds: Set<string> | null = null;
+  if (unified) {
+    const candidateIds = cards.flatMap((card) => {
+      if (card.channel !== "web" || !card.url) return [];
+      const match = GOAL_PATH_RE.exec(card.url);
+      return match?.[1] ? [match[1]] : [];
+    });
+    if (candidateIds.length) {
+      const rows = await db.query.reminder.findMany({
+        where: { organizationId, id: { in: [...new Set(candidateIds)] } },
+        columns: { id: true, board: true },
+      });
+      webGoalIds = new Set(
+        rows
+          .filter((row) => {
+            const board = row.board as GoalRow["board"];
+            return !(board?.postTo && readTeamsDestination(board.postTo));
+          })
+          .map((row) => row.id),
+      );
+    }
+  }
+
   const open: Omit<ActivityItem, "unread" | "outcome">[] = [
-    ...cards.map((card) => ({ id: approvalItemId(card.sessionId, card.interactionId), at: card.at, direct: card.direct, ...approvalItem(card, chats) })),
-    ...questions.map(({ goal, direct, room }) => ({ id: questionItemId(goal), at: goal.board?.waitingSince ?? null, direct, room, ...questionItem(goal, goal.board!.waitingFor!) })),
+    ...cards.map((card) => {
+      const mapped = approvalItem(card, chats);
+      if (unified && webGoalIds && card.channel === "web" && mapped.href) {
+        const match = GOAL_PATH_RE.exec(mapped.href);
+        if (match?.[1] && webGoalIds.has(match[1])) {
+          return {
+            id: approvalItemId(card.sessionId, card.interactionId),
+            at: card.at,
+            direct: card.direct,
+            ...mapped,
+            href: unifiedGoalChatHref(match[1]),
+          };
+        }
+      }
+      return { id: approvalItemId(card.sessionId, card.interactionId), at: card.at, direct: card.direct, ...mapped };
+    }),
+    ...questions.map(({ goal, direct, room, origin, slackUrl }) => {
+      const base = questionItem(goal, goal.board!.waitingFor!);
+      const routed = !unified
+        ? base
+        : origin === "slack" && slackUrl
+          ? { ...base, url: slackUrl, href: null }
+          : origin === "web"
+            ? { ...base, url: null, href: unifiedGoalChatHref(goal.id) }
+            : base;
+      return { id: questionItemId(goal), at: goal.board?.waitingSince ?? null, direct, room, ...routed };
+    }),
     ...runs.filter(({ id }) => !cards.some(({ run }) => run === id)).map((run) => ({ at: run.at, direct: run.direct, ...runItem(run, null) })),
   ];
   const kept = await keptItems(actor, open.map(({ id }) => id));

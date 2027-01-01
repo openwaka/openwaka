@@ -20,10 +20,12 @@ import { POST as search } from "../../app/api/orgs/[orgId]/jobs/search/route";
 import { POST as createTask } from "../../app/api/orgs/[orgId]/reminders/route";
 import { GET as readTask } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/route";
 import { GET as readGoal } from "../../app/api/orgs/[orgId]/goals/[goalId]/route";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { searchMessages } from "../job-search";
 import { linkJobTask, markJobOpened, readJob, startJob, trackJob, trackReply } from "../jobs";
 import { workspaceBlobStore } from "./blob-runtime";
+import { changeJob } from "./jobs-api";
 
 after(async () => {
   setSessionResolverForTests();
@@ -496,6 +498,22 @@ test("a member renames, pins and archives their own conversation, and nobody els
   assert.equal((await w.change(ana, job, { pinned: true })).status, 404);
 });
 
+test("each thing a member changes about a conversation is counted once, without its title", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben"), job = await w.job(ana, "Offers"), events = captureProductEvents(t);
+  await w.change(ana, job, { title: "Chairs", pinned: true, archived: true });
+  await w.change(ana, job, { pinned: false, archived: false });
+  const sent: Awaited<ReturnType<typeof events.next>>[] = [];
+  while (sent.length < 5) sent.push(await events.next());
+  assert.deepEqual(sent.map((event) => [event.event, event.distinct_id, ownProperties(event)]), ["rename", "pin", "archive", "unpin", "restore"]
+    .map((change) => ["waka_job_changed", ana.userId, { source: "web", product: "waka", org_id: w.orgId, change }]));
+  // Refused requests, someone else's conversation, and one that comes back by itself.
+  await w.change(ana, job, { title: " " });
+  await w.change(ben, job, { pinned: true });
+  await w.change(ana, newId(), { archived: true });
+  await trackReply(webThreadId(ana.memberId, job), new Date());
+  await events.none();
+});
+
 test("the member's title stays, whatever happens in the conversation or to its task", async (t) => {
   await loadWebChannel();
   const { appendReply } = await import("../../agent/channels/web");
@@ -597,6 +615,29 @@ test("an archived conversation leaves the list until Setall writes there, and ne
   assert.deepEqual([await places(shared.id), (await w.list(ben)).mine.map(({ id }) => id)], [["archived"], [shared.id]]);
   await w.change(ana, shared.id, { archived: false });
   assert.deepEqual(await places(shared.id), ["team"]);
+});
+
+test("only the turn that archived a conversation may write there and leave it archived", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), job = await w.job(ana, "Offers"), threadId = webThreadId(ana.memberId, job);
+  const actor = { organizationId: w.orgId, userId: ana.userId, role: "member" }, turn = { sessionId: "one", turnId: "turn_3" };
+  const archive = async (said?: typeof turn) => { const changed = await changeJob(actor, job, { archived: true }, said); assert.ok(changed.ok && changed.job.archivedAt); };
+  const writes = async (said?: typeof turn) => {
+    await new Promise((done) => setTimeout(done, 5));
+    await trackReply(threadId, new Date(), said);
+    return (await w.list(ana, "?archived=1")).mine.length === 1;
+  };
+  await archive(turn);
+  assert.deepEqual([await writes(turn), await writes(turn)], [true, true], "each part of the answer");
+  assert.deepEqual([await writes(), await writes(turn)], [false, false], "it does not go back after something else was written");
+  // Eve counts the turns of each session from the start.
+  for (const other of [{ sessionId: "two", turnId: "turn_3" }, { sessionId: "one", turnId: "turn_4" }]) {
+    await archive(turn);
+    assert.equal(await writes(other), false, JSON.stringify(other));
+  }
+  // The page archives it while an answer is on its way.
+  await archive(turn);
+  await archive();
+  assert.equal(await writes(turn), false);
 });
 
 test("search finds a member's own conversations by title and by what their pages show", async (t) => {

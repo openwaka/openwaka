@@ -436,6 +436,11 @@ export async function fetchOrgSkill(orgId: string, name: string) {
   return getJson(`/api/orgs/${orgId}/skills/${encodeURIComponent(name)}`);
 }
 
+export function fetchMySkillSubmissions(orgId: string, id?: string, signal?: AbortSignal) {
+  const query = id ? "?id=" + encodeURIComponent(id) : "";
+  return send(`/api/orgs/${orgId}/skill-submissions/mine${query}`, { method: "GET", signal });
+}
+
 export function fetchSkillSubmissions(orgId: string) {
   return getJson(`/api/orgs/${orgId}/skill-submissions`);
 }

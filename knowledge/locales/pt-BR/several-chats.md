@@ -21,7 +21,7 @@ Além do chat principal, você pode manter outros chats privados com a Setall da
 - **Trocar.** Abra outro chat quando quiser, mesmo enquanto a Setall trabalha. Ela continua, e a resposta só aparece no chat em que você perguntou.
 - **Ver o que há de novo.** Um círculo girando indica que a Setall está trabalhando naquele chat, um ponto amarelo que ela espera a sua resposta um ponto azul que há uma resposta nova e um ponto vermelho que uma resposta falhou. Na barra lateral larga, "Chat" mostra o mesmo para o chat principal enquanto outro está aberto. Na estreita, "Recentes" tem um ponto enquanto algum chat da lista tiver um, sem contar o que está aberto.
 - **Voltar.** O botão Voltar do navegador, um favorito ou recarregar a página abre o mesmo chat. E-mails de resultado, cards em [Atividade](activity.md) e os detalhes de uma execução levam ao chat em que o trabalho aconteceu.
-- **Renomear, fixar, arquivar ou excluir.** Passe o mouse sobre o chat e abra o menu **⋯**. O chat aberto também tem esse menu no topo.
+- **Renomear, fixar, arquivar ou excluir.** Passe o mouse sobre o chat e abra o menu **⋯**. O chat aberto também tem esse menu no topo. Ou [peça à Setall](change-settings-in-chat.md) no próprio chat: “Renomeie este chat para Cadeiras do escritório.” Ela faz tudo isso, menos excluir.
   - "Renomear" dá outro título ao chat. Ele não muda mais sozinho, e uma automação do chat mantém o próprio nome.
   - "Fixar" mantém o chat no topo, em "Fixados", com o último fixado primeiro.
   - "Arquivar" guarda o chat em "Arquivados", no fim da lista. "Desfazer" fica no lugar dele por alguns segundos, e "Desarquivar", no menu, traz o chat de volta quando quiser.

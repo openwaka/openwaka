@@ -14,7 +14,7 @@ Nutzen Sie eine Direktnachricht oder einen von Setall als intern bestätigten Ka
 
 ## Verwendung
 
-- „Frag mich nach Stadt, Reisedaten und Budget.“ Nur Sie können dieses Formular öffnen. Sobald Sie es einmal abgeschickt haben, fährt Setall mit Ihren Angaben fort.
+- „Frag mich nach Stadt, Reisedaten und Budget.“ Nur Sie können dieses Formular öffnen. Sobald Sie es einmal abgeschickt haben, fährt Setall mit Ihren Angaben fort. Wartet Setall im Thread noch auf Sie, etwa auf eine Freigabe, bleiben Ihre Antworten dort stehen. Erledigen Sie zuerst diesen Schritt und erwähnen Sie dann @Setall, um fortzufahren.
 - „Sammle hier die Mittagessenbestellungen des Teams.“ Alle im Team können das Formular öffnen und abschicken. Die Schaltfläche bleibt verfügbar. Bitten Sie Setall anschließend im Thread, die Bestellungen zusammenzuzählen.
 
 ## Grenzen

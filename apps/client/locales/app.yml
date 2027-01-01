@@ -5316,6 +5316,12 @@ files.unsaved:
   pt-BR: "Não foi possível salvar ali. Escolha outro lugar."
   de: "Dort konnte nicht gespeichert werden. Wählen Sie einen anderen Ort."
 
+files.full:
+  en: "No room left on this device. Free up some space first."
+  zh: "设备空间不够，先腾出一些再试。"
+  pt-BR: "Não há espaço neste aparelho. Libere um pouco antes."
+  de: "Kein Platz mehr auf diesem Gerät. Schaffen Sie erst etwas Platz."
+
 files.unshown:
   en: "This picture can't be shown here. Download it to open it."
   zh: "这张图片在这里打不开，可以下载后再看。"

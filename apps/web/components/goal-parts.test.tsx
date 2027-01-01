@@ -61,6 +61,17 @@ test("reopened goals omit every finish log entry already shown as a :result mess
     visibleGoalLogLines(finishedLog, [], "All 10 interviews booked").map((e) => e.text),
     ["Sent invites"],
   );
+
+  // Completed goal whose result contains a Markdown table: omits the raw table log copy while keeping normal progress.
+  const tableResult = "汇总完成：\n\n| 店名 | 状态 |\n| --- | --- |\n| 山谷咖啡 | 已签约 |";
+  const tableFinishedLog = [
+    { at: "2026-12-30T10:00:00.000Z", text: tableResult },
+    { at: "2026-12-30T09:00:00.000Z", text: "核对了门店签约进度" },
+  ];
+  assert.deepEqual(
+    visibleGoalLogLines(tableFinishedLog, [], tableResult).map((e) => e.text),
+    ["核对了门店签约进度"],
+  );
 });
 
 test("goalCapped is false when pausedFor is owner or access, true for credits or legacy missing pausedFor", () => {

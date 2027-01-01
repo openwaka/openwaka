@@ -23,6 +23,7 @@ import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../
 import { deleteJob, listJobs, searchJobs } from "../../lib/api/jobs-api";
 import { receiveChatUploadPart } from "../../lib/api/chat-upload";
 import { conversationState, keepJob, linkJobTask, readJob, startJob } from "../../lib/jobs";
+import { userSettings } from "../tools/user_settings";
 import { resendResult } from "./resend-result";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
@@ -623,6 +624,64 @@ test("the record follows the turn, and a failure to write it never breaks one", 
   broken.mock.restore();
   assert.ok(warn.mock.callCount() > 0);
   assert.deepEqual((texts(await read(ana, job)) as string[]).slice(-2), ["Once more", "Sent once more."]);
+});
+
+test("an archive the member asks for in the conversation outlasts the answer, and ends when Setall writes again", async (t) => {
+  t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "" });
+  const [ana, ben] = [await join(), await join()], job = newId();
+  // Ben has a conversation with the same ID.
+  for (const who of [ana, ben]) await talk(who, job, "Compare offers", "Compared.", { job: { title: "Offers" } });
+  const ask = async (text: string, conversation?: { archived?: boolean; pinned?: boolean }) => {
+    const { turn } = await post(ana, job, text), auth = turn!.auth;
+    const ctx = { callId: randomUUID(), session: { id: turn!.sessionId, auth: { current: auth, initiator: auth }, turn: { id: turn!.turnId, sequence: 1 } } };
+    const result = conversation && await userSettings.execute({ action: "change_conversation", conversation }, ctx as unknown as Parameters<typeof userSettings.execute>[1]);
+    return { ...turn!, result: result as { archived: boolean; pinned: boolean; note?: string } | undefined };
+  };
+  const isArchived = async (who = ana) => (await listJobs(who, { archived: true })).mine.some(({ id }) => id === job);
+
+  const first = await ask("Archive this", { archived: true });
+  assert.deepEqual([first.result?.archived, await isArchived()], [true, true]);
+  await first.settle("Archived.");
+  assert.deepEqual([await isArchived(), await isArchived(ben), await stateOf(ana, job)], [true, false, "ready"]);
+  assert.equal((texts(await read(ana, job)) as string[]).at(-1), "Archived.");
+  assert.equal(await isArchived(), true, "reading it changes nothing");
+  await (await ask("What was the best one?")).settle("The second.");
+  assert.equal(await isArchived(), false, "the next answer");
+
+  // A result of a task, in the conversation's own session or in one of its own.
+  const channelId = webThreadId(ana.memberId, job);
+  for (const contextMode of ["conversation", "task"] as const) {
+    await (await ask("Archive this", { archived: true })).settle("Archived.");
+    const due = await run((await taskFor(ana, { channelId, contextMode })).id);
+    assert.equal(await isArchived(), true, "a run that has said nothing yet");
+    await due.settle("Stock is low.");
+    assert.equal(await isArchived(), false, contextMode);
+  }
+
+  // A run that reports before the answer is there. The answer does not hide what it said.
+  const slow = await ask("Archive this", { archived: true });
+  await (await run((await taskFor(ana, { channelId, contextMode: "task" })).id)).settle("Stock is lower.");
+  await slow.settle("Archived.");
+  assert.equal(await isArchived(), false);
+
+  // One message can ask for more. A card of the same turn stays in sight until it is answered.
+  const both = await ask("Archive this and send the offer", { archived: true });
+  const answered = await both.ask("Send the offer to Rui?");
+  assert.equal(await isArchived(), false);
+  await answered();
+  await both.settle("Sent.");
+  assert.equal(await isArchived(), true);
+
+  await (await ask("Take it out of the archive", { archived: false })).settle("Done.");
+  assert.equal(await isArchived(), false);
+  const undone = await ask("Archive this", { archived: true });
+  assert.equal(await keepJob(ana.memberId, job, { archived: false }), true, "on the page, before Setall has answered");
+  await undone.settle("Archived.");
+  assert.equal(await isArchived(), false);
+
+  const failed = await ask("Archive this and compare them again", { archived: true });
+  await failed.settle(null);
+  assert.deepEqual([await isArchived(), await stateOf(ana, job)], [false, "failed"], "a failure is not hidden");
 });
 
 test("a scheduled run lands in the job that gets its results and counts there", async (t) => {

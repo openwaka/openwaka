@@ -1,27 +1,39 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import sharp from "sharp";
-import { db, tables } from "@waka/db";
-import { dropTestUsers, makeTestUser } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { db, isJobId, jobPrefix, tables, webThreadId } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { readJob, startJob } from "../../lib/jobs";
 import userSettings from "../tools/user_settings";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
-import { memberAuth } from "./whatsapp-auth";
+import { memberAuth, MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const evaluate = dynamicEvaluate(userSettings);
 after(() => db.$client.end());
 
-function webChat(f: Awaited<ReturnType<typeof slackWorkspace>>) {
+function webChat(f: Awaited<ReturnType<typeof slackWorkspace>>, webThreadId?: string, app: (typeof MEMBER_AUTHENTICATORS)[number] = "waka-web") {
   const ctx = f.makeContext("CROOM");
-  ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", f);
+  ctx.session.auth.current = ctx.session.auth.initiator = memberAuth(app, f, webThreadId ? { webThreadId } : {});
   return ctx;
+}
+
+/** A teammate's membership, and what both keep about their conversations is gone after the test. */
+async function colleague(t: TestContext, f: Awaited<ReturnType<typeof slackWorkspace>>) {
+  const userId = await makeTestUser(), memberId = `m-${f.orgId}-${userId}`;
+  await makeTestMember(f.orgId, userId);
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, [f.memberId, memberId].map(jobPrefix)));
+    await dropTestUsers([userId]);
+  });
+  return { memberId };
 }
 
 test("a member reads and changes only their own settings, without an approval", async t => {
@@ -244,6 +256,84 @@ test("chat-app members without a console account cannot use the settings tool, a
   await assert.rejects(tool.execute({ action: "get" }, chat), /no Setall console account/);
   await assert.rejects(tool.execute({ action: "remember_context", preference: "Be brief." }, chat), /a Setall account/);
   assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))?.name, "Member");
+});
+
+test("a member renames, pins and archives the web conversation they are in, and takes it back", async t => {
+  const f = await slackWorkspace(t), other = await colleague(t, f), job = randomUUID().replaceAll("-", "").slice(0, 24);
+  const events = captureProductEvents(t);
+  // Their colleague's conversation has the same ID, as two about one task do.
+  for (const { memberId } of [f, other]) await startJob(memberId, job, { title: "Compare offers", service: null, taskId: null });
+  const ctx = webChat(f, webThreadId(f.memberId, job)), { user_settings: tool } = await evaluate(ctx);
+  const change = (conversation: object) => tool.execute({ action: "change_conversation", conversation }, ctx);
+  const counted = async (...changes: string[]) => {
+    const sent: Awaited<ReturnType<typeof events.next>>[] = [];
+    while (sent.length < changes.length) sent.push(await events.next());
+    assert.deepEqual(sent.map(event => [event.event, event.distinct_id, ownProperties(event)]),
+      changes.map(change => ["waka_job_changed", f.userId, { source: "agent", product: "waka", org_id: f.orgId, change }]));
+    await events.none();
+  };
+  const kept = { title: "Compare offers", pinned: false, archived: false };
+
+  assert.deepEqual(await change({ title: " Office\n chairs " }), { ...kept, title: "Office chairs", previousTitle: "Compare offers" });
+  await counted("rename");
+  assert.deepEqual(await change({ title: "Compare offers" }), { ...kept, previousTitle: "Office chairs" }, "the old title is there to go back to");
+  const long = await change({ title: "chair ".repeat(20) });
+  assert.deepEqual([Array.from(long.title as string).length <= 80, long.title.endsWith("…")], [true, true]);
+  await change({ title: "Compare offers" });
+  await counted("rename", "rename", "rename");
+
+  assert.deepEqual(await change({ pinned: true }), { ...kept, pinned: true });
+  const archived = await change({ archived: true });
+  assert.deepEqual(archived, { ...kept, pinned: true, archived: true, note: archived.note });
+  assert.match(archived.note, /comes back/);
+  assert.deepEqual(await change({ archived: false }), { ...kept, pinned: true });
+  assert.deepEqual(await change({ pinned: false }), kept);
+  await counted("pin", "archive", "restore", "unpin");
+  assert.deepEqual(await change({ title: "Chairs", pinned: true, archived: true }), { title: "Chairs", pinned: true, archived: true, previousTitle: "Compare offers", note: archived.note });
+  await counted("rename", "pin", "archive");
+
+  await db.update(tables.chatStateCache).set({ value: sql`(${tables.chatStateCache.value}::jsonb || '{"state":"asks"}')::text` }).where(eq(tables.chatStateCache.keyPrefix, jobPrefix(f.memberId)));
+  const asked = await change({ archived: true });
+  assert.deepEqual([asked.archived, /until they answer/.test(asked.note)], [false, true], "a question of a scheduled run stays in sight");
+  await counted("archive");
+
+  const before = await readJob(f.memberId, job);
+  for (const [input, reason] of [
+    [{ action: "change_conversation" }, /Pass only conversation/],
+    [{ action: "change_conversation", conversation: {} }, /Nothing changed/],
+    [{ action: "change_conversation", conversation: { title: " \n " } }, /not empty/],
+    [{ action: "change_conversation", conversation: { pinned: true }, name: "Chairs" }, /Pass only conversation/],
+    [{ action: "change_conversation", conversation: { pinned: true, id: job } }, /./],
+    [{ action: "update", name: "Ada", conversation: { pinned: false } }, /Use change_conversation/],
+  ] as const) await assert.rejects(async () => tool.execute(input, ctx), reason, JSON.stringify(input));
+  assert.deepEqual(await readJob(f.memberId, job), before);
+  assert.deepEqual(await readJob(other.memberId, job).then(record => record && Object.keys(record).sort()), ["at", "service", "state", "taskId", "title"], "nobody else's");
+  await events.none();
+});
+
+test("only a web conversation of the member's own can be renamed, pinned or archived in chat", async t => {
+  const f = await slackWorkspace(t), other = await colleague(t, f), [job, task] = [randomUUID(), randomUUID()].map(id => id.replaceAll("-", "").slice(0, 24));
+  assert.ok(isJobId(job) && isJobId(task));
+  for (const { memberId } of [f, other]) await startJob(memberId, job!, { title: "Offers", service: null, taskId: null });
+  const records = async () => [await readJob(f.memberId, job!), await readJob(other.memberId, job!)], before = await records();
+  const input = { action: "change_conversation", conversation: { title: "Mine", pinned: true, archived: true } };
+  const { user_settings: tool } = await evaluate(webChat(f));
+  for (const [name, ctx] of [
+    ["the main chat", webChat(f, webThreadId(f.memberId))],
+    ["a goal", webChat(f, webThreadId(f.memberId, "goal-" + job))],
+    ["a task without a conversation", webChat(f, webThreadId(f.memberId, task))],
+    ["someone else's", webChat(f, webThreadId(other.memberId, job))],
+    ["a Slack channel", f.makeContext("CROOM")],
+    ...MEMBER_AUTHENTICATORS.filter(app => !["waka-web", "waka-slack", "waka-teams"].includes(app)).map(app => [app, webChat(f, undefined, app)] as const),
+  ] as const) await assert.rejects(tool.execute(input, ctx), /Only a separate conversation in Setall's web chat .*Nothing changed/, name);
+
+  const { ctx: run } = await scheduledToolsContext(f, "web", "personal");
+  Object.assign(run.session.auth.current.attributes, { webThreadId: webThreadId(f.memberId, job) });
+  assert.equal(await evaluate(run), null, "a scheduled run is not offered it");
+  await assert.rejects(tool.execute(input, run), /only be used when the member asks/);
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  await assert.rejects(tool.execute(input, webChat(f, webThreadId(f.memberId, job))), /verified internal chat/);
+  assert.deepEqual(await records(), before);
 });
 
 test("default email team is readable and changeable only in a private chat when multiple teams have email", async t => {

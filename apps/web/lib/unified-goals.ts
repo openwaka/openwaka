@@ -3,7 +3,7 @@ import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
 
 import { reasonParts } from "@/lib/channel-view";
 import { sourceState, type EventItem } from "@/lib/event-view-model";
-import { dateLabel, dayKey, plain } from "@/lib/goal-days";
+import { dateLabel, dayKey, headline, plain } from "@/lib/goal-days";
 import type { GoalDetail, GoalSummary } from "@/lib/goals";
 import type { Locale } from "@/lib/locale";
 import { isChannelProblem, isFailing, latestRunProblem } from "@/lib/reminder-view-model";
@@ -851,3 +851,147 @@ export const EVENT_RUN_LABELS = {
   failed: "remindersRunStatusFailed",
   skipped: "eventNothingToSend",
 } as const;
+
+/**
+ * Only web-initiated goals open in the right-side chat panel.
+ * Goals initiated in Slack (`app === "slack"`) or Teams (`source.app === "teams"`) stay in their originating thread.
+ */
+export function isWebOriginatedGoal(
+  goal: Pick<GoalSummary, "app" | "source"> | null | undefined,
+): boolean {
+  if (!goal) return false;
+  return goal.app === "web" && !goal.source;
+}
+
+/**
+ * Resolve where a legacy `/goals/{id}` URL redirects when `unified-goals` is enabled, preserving existing query
+ * parameters (e.g. `?org=`, attribution/locale params) and hash:
+ * - Handover-replaced goal -> replacement `/goals/{replacedBy}`
+ * - Web-initiated goal -> `/goals?goal={id}&chat={id}` (plus `&focus=waiting` when waiting)
+ * - Slack goal with a direct Slack link -> `/goals?goal={id}` (modal shows "Discuss in Slack" / "Open in Slack")
+ * - Non-web goal without a direct external link (e.g. Teams, or Slack without permalink) -> `null` (stay on `/goals/{id}` so no existing capability becomes a dead end)
+ */
+export function resolveGoalLegacyRedirect(
+  goal: Pick<GoalDetail, "id" | "app" | "source" | "state" | "replacedBy" | "slackUrl">,
+  search?: string | URLSearchParams | null,
+  hash = "",
+): string | null {
+  const params = new URLSearchParams(search ? (typeof search === "string" ? search : search.toString()) : "");
+  const suffix = hash && !hash.startsWith("#") ? `#${hash}` : hash;
+  if (goal.replacedBy && goal.replacedBy !== goal.id) {
+    const query = params.toString();
+    return `/goals/${encodeURIComponent(goal.replacedBy)}${query ? `?${query}` : ""}${suffix}`;
+  }
+  if (isWebOriginatedGoal(goal)) {
+    params.set("goal", goal.id);
+    params.set("chat", goal.id);
+    if (!params.has("focus") && goal.state === "waiting") params.set("focus", "waiting");
+    return `/goals?${params.toString()}${suffix}`;
+  }
+  if (goal.app === "slack" && Boolean(goal.slackUrl)) {
+    params.set("goal", goal.id);
+    params.delete("chat");
+    params.delete("focus");
+    return `/goals?${params.toString()}${suffix}`;
+  }
+  return null;
+}
+
+/**
+ * Match a goal's `waitingFor` text against assistant messages within the current wait window.
+ * Shared between the conversation renderer (to decide whether `waitingFor` was unsaid and needs a synthetic
+ * assistant message) and waiting-message highlighting (to scroll to and highlight the exact prompt).
+ */
+export function matchWaitingAssistantMessage(input: {
+  messages: readonly { id: string; role: string; text: string; at: number }[];
+  waitingFor: string;
+  waitingSince: string | null | undefined;
+  locale: Locale;
+}): { askedIn: number; unsaid: boolean; matchedId: string | null } {
+  const asked = input.waitingFor;
+  if (!asked) return { askedIn: -1, unsaid: false, matchedId: null };
+  const waitingSinceMs = Date.parse(input.waitingSince ?? "");
+  // A goal can ask the same again every week, so only what was said in this wait counts. The two are saved seconds apart.
+  const inWait = (msg?: { role: string; at: number }) =>
+    Boolean(msg && msg.role === "assistant" && (Number.isNaN(waitingSinceMs) || msg.at >= waitingSinceMs - 60_000));
+  const target = headline(asked, input.locale);
+  let askedIn = -1;
+  if (target) {
+    for (let i = input.messages.length - 1; i >= 0; i -= 1) {
+      const msg = input.messages[i]!;
+      if (inWait(msg) && plain(msg.text).includes(target)) {
+        askedIn = i;
+        break;
+      }
+    }
+  }
+  // Waka seldom asks in the words it saved. Any question in its last message stands for them.
+  let lastAssistant: { id: string; role: string; text: string; at: number } | undefined;
+  for (let i = input.messages.length - 1; i >= 0; i -= 1) {
+    if (input.messages[i]!.role === "assistant") {
+      lastAssistant = input.messages[i];
+      break;
+    }
+  }
+  const lastInWaitQuestion = inWait(lastAssistant) && /？|\?(?!\S*[\w=])/.test(plain(lastAssistant!.text));
+  const unsaid = askedIn < 0 && !lastInWaitQuestion;
+  const matchedId =
+    askedIn >= 0
+      ? input.messages[askedIn]!.id
+      : lastInWaitQuestion
+        ? lastAssistant!.id
+        : inWait(lastAssistant)
+          ? lastAssistant!.id
+          : null;
+  return { askedIn, unsaid, matchedId };
+}
+
+/**
+ * Identify the exact message ID in a goal's conversation that corresponds to its current waiting prompt/question.
+ * Used identically whether entering from the Goal Detail Modal, the list waiting hint, Activity, or a legacy link (E14).
+ */
+export function findWaitingMessageId(input: {
+  messages: readonly { id: string; role: string; text: string; at: number }[];
+  goal: Pick<GoalDetail, "state" | "waitingFor" | "waitingSince"> | null;
+  openPromptIndex: number;
+  locale: Locale;
+}): string | null {
+  if (!input.goal) return null;
+  if (input.goal.state !== "waiting" && input.openPromptIndex < 0) return null;
+  if (input.openPromptIndex >= 0) {
+    return input.messages[input.openPromptIndex]?.id ?? null;
+  }
+  const matched = matchWaitingAssistantMessage({
+    messages: input.messages,
+    waitingFor: input.goal.waitingFor ?? "",
+    waitingSince: input.goal.waitingSince,
+    locale: input.locale,
+  });
+  if (matched.askedIn >= 0) return input.messages[matched.askedIn]!.id;
+  for (let i = input.messages.length - 1; i >= 0; i -= 1) {
+    if (input.messages[i]!.id === "goal") return "goal";
+  }
+  return matched.matchedId;
+}
+
+/**
+ * Check whether any higher overlay (nested modal, sibling AlertDialog/Dialog in side chat, dropdown menu,
+ * select, popover, sheet, or skill autocomplete listbox) is currently open besides `ownPopup`.
+ * Pass `ignoreSideChatUnderlay: true` from the fullscreen side chat so a Goal Detail Modal sitting underneath
+ * it does not block Esc inside the side chat, while true overlays above the side chat still close first.
+ */
+export function hasHigherOverlay(
+  ownPopup: HTMLElement | null,
+  options?: { ignoreSideChatUnderlay?: boolean },
+): boolean {
+  if (typeof document === "undefined") return false;
+  const overlays = document.querySelectorAll(
+    '[data-slot="dialog-content"][data-open], [data-slot="alert-dialog-content"][data-open], [data-slot="dropdown-menu-content"][data-open], [data-slot="select-content"][data-open], [data-slot="popover-content"][data-open], [data-slot="sheet-content"][data-open], #skill-suggestions',
+  );
+  for (const el of overlays) {
+    if (ownPopup && (el === ownPopup || ownPopup.contains(el))) continue;
+    if (options?.ignoreSideChatUnderlay && el.getAttribute("data-side-chat-underlay") === "true") continue;
+    return true;
+  }
+  return false;
+}

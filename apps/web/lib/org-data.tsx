@@ -26,6 +26,7 @@ import {
   reminderDetailUrl,
   reminderRoomUrl,
   fetchOrgSetup,
+  fetchMySkillSubmissions,
   fetchOrgSkill,
   fetchOrgSkillCommands,
   fetchSkillSubmission,
@@ -140,7 +141,9 @@ export const orgResources = {
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   /** The slash commands of web chat. */
   skillCommands: (orgId: string) => api(`${base(orgId)}/skill-commands`, () => fetchOrgSkillCommands(orgId)),
-  /** Members' drafts waiting for an admin. Admins only. */
+  /** Pending copies submitted by the current member. */
+  mySkillSubmissions: (orgId: string) => api(`${base(orgId)}/skill-submissions/mine`, () => fetchMySkillSubmissions(orgId)),
+  /** The entire review queue. Admins only. */
   skillSubmissions: (orgId: string) => api(`${base(orgId)}/skill-submissions`, () => fetchSkillSubmissions(orgId)),
   skillSubmission: (orgId: string, id: string) => api(`${base(orgId)}/skill-submissions/${encodeURIComponent(id)}`, () => fetchSkillSubmission(orgId, id)),
   skill: (orgId: string, name: string) => api(`${base(orgId)}/skills/${encodeURIComponent(name)}`, () => fetchOrgSkill(orgId, name)),
@@ -237,10 +240,10 @@ export function usePlaceJob() {
 function useRefreshOrgKey() {
   const { mutate } = useSWRConfig();
   return React.useCallback(
-    (key: string) => {
+    (key: string, clear = false) => {
       inflight.delete(key);
       bumpInvalidations();
-      return mutate(key);
+      return clear ? mutate(key, undefined, { revalidate: true }) : mutate(key);
     },
     [mutate],
   );
@@ -264,15 +267,18 @@ export function useInvalidateReminder() {
   );
 }
 
-/**
- * After a skill was saved or imported: reloads the skills list and, with `name`, that skill's page. Only those two keys are
- * refreshed, not the pages of the other skills. Call it as `invalidateSkills(orgId, name)`.
- */
+/** Refresh the team list once and only the affected details, even after several publications. */
 export function useInvalidateSkills() {
   const refresh = useRefreshOrgKey();
   return React.useCallback(
-    (orgId: string, name?: string) =>
-      Promise.all([refresh(orgResources.skills(orgId).key), ...(name ? [refresh(orgResources.skill(orgId, name).key)] : [])]),
+    (orgId: string, name?: string | string[], options?: { clearDetail: boolean }) => {
+      const names = typeof name === "string" ? [name] : name ?? [];
+      return Promise.all([
+        refresh(orgResources.skills(orgId).key),
+        // Without a mounted detail view, a normal refetch leaves the previous text in the cache.
+        ...names.map(n => refresh(orgResources.skill(orgId, n).key, options?.clearDetail)),
+      ]);
+    },
     [refresh],
   );
 }

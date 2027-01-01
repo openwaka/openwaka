@@ -253,6 +253,8 @@ test("reading a plugin skill records only the location, position band and respon
   const fields = { text: "content", filename: "SKILL.md", name: "stock", directory: "store", fingerprint: "sample" };
   const click = { catalog: "skills", entry_point: "plugin_preview", rank_band: "first" };
   assert.deepEqual(productProperties("waka_catalog_item_opened", { ...click, ...fields }), click);
+  const draft = { ...click, entry_point: "skill_draft" };
+  assert.deepEqual(productProperties("waka_catalog_item_opened", { ...draft, ...fields, submission_id: "private" }), draft);
   const response = { source_kind: "zip", outcome: "skill" };
   assert.deepEqual(productProperties("waka_plugin_preview_finished", { ...response, ...fields }), response);
 });

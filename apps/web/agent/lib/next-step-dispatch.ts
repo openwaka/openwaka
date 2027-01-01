@@ -60,7 +60,7 @@ function buildScheduleDispatchMessage(action: NextStepScheduleAction): string {
   ].join("\n").trim();
 }
 
-function cleanButtonAuth(record: StoredNextStepActionSet, action: NextStepAction): SessionAuthContext {
+function cleanButtonAuth(record: StoredNextStepActionSet, action: NextStepAction, issuer?: string): SessionAuthContext {
   const attrs = Object.fromEntries(
     Object.entries(record.auth.attributes).filter((entry): entry is [string, string] => !isOneMessageAttr(entry[0]) && typeof entry[1] === "string"),
   );
@@ -68,6 +68,7 @@ function cleanButtonAuth(record: StoredNextStepActionSet, action: NextStepAction
     authenticator: record.auth.authenticator,
     principalId: record.auth.principalId,
     principalType: record.auth.principalType as SessionAuthContext["principalType"],
+    ...(issuer && { issuer }),
     attributes: {
       ...attrs,
       ...(action.kind === "schedule" ? {
@@ -150,6 +151,8 @@ export async function dispatchNextStepClick(params: {
   token: string;
   actionIndex: number;
   client?: "web" | "app";
+  /** Who clicked, where a chat binds its members by issuer. Verified for this click, never read from the stored set. */
+  issuer?: string;
   attachSession: AttachSessionFn;
   onSessionGone?: (ctx: { record: StoredNextStepActionSet; action: NextStepAction; message: string; auth: SessionAuthContext; idempotencyKey: string }) => Promise<boolean>;
   afterSend?: (record: StoredNextStepActionSet, action: NextStepAction, delivery: DispatchedDelivery) => Promise<void>;
@@ -158,7 +161,7 @@ export async function dispatchNextStepClick(params: {
   if (!claimed) return { status: "already_handled" };
 
   const { record, action, claimId } = claimed;
-  const auth = cleanButtonAuth(record, action);
+  const auth = cleanButtonAuth(record, action, params.issuer);
   const message = buildNextStepDispatchMessage(action);
   const idempotencyKey = `next-step-action:${record.token}`;
 

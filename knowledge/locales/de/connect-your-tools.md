@@ -23,7 +23,7 @@ Wenn der [Skill](skills.md) den Dienst nennt, können Sie auch in den Skill-Deta
 
 Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldung zu einem Entwurf im Webchat. Bearbeiten oder verwerfen Sie ihn. Zugriff müssen Sie gesondert erlauben.
 
-Teams mit Vorschau sehen **Plugins** statt **Integrationen**. Unter **Hinzugefügt** finden Sie installierte Plugins, sichtbare Konten und Hinweise zu Verbindungen. Unter **Weitere Plugins** zeigt ein Klick auf die Karte Tools und Skills. Admins können das Plugin installieren. Mitglieder können darum bitten. Suchen Sie nach Name oder Dienst. Leeren Sie das Suchfeld, um wieder alle zu sehen.
+Teams mit Vorschau sehen **Plugins** statt **Integrationen**. Unter **Hinzugefügt** finden Sie installierte Plugins, sichtbare Konten und Hinweise zu Verbindungen. Unter **Weitere Plugins** zeigt ein Klick auf die Karte Tools und Skills. Admins können das Plugin installieren. Mitglieder können darum bitten. Suchen Sie nach Name oder Dienst. Leeren Sie das Suchfeld, um wieder alle zu sehen. Wird nichts gefunden, prüfen Sie den öffentlichen GitHub-Ordner oder den Inhalt der ZIP-Datei. Für API oder MCP wählen Sie „Plugin hinzufügen“.
 
 Sie können die Installation per E-Mail anfragen oder nur den Link zum Plugin kopieren. Beim Kopieren wird keine Nachricht gesendet. Die App-Seite zeigt Skills, die diese App nennen, ohne ein Konto festzulegen. Social-Media- und Werbekonten sind getrennt. Beispiele öffnen einen Entwurf in einem neuen Tab. Sie entscheiden, wann Sie ihn senden.
 

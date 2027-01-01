@@ -6,6 +6,7 @@ import { Copy, Download, Power } from "lucide-react";
 import { toast } from "sonner";
 import useSWR from "swr";
 
+import { ManagedSkillOverview } from "@/components/managed-skill-overview";
 import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { SkillAccounts } from "@/components/skill-accounts";
 import { SkillPlaybookBanner } from "@/components/skill-playbook-banner";
@@ -37,7 +38,8 @@ export function ManagedSkillView({ name, requestedFile }: { name: string; reques
 
 function ManagedReader({ orgId, skill, path }: { orgId: string; skill: ManagedEntry; path: string }) {
   const { t, locale } = useLocale();
-  const { isAdmin } = useSkillsWorkspace();
+  const { isAdmin, skillOverview } = useSkillsWorkspace();
+  const { pluginPreview } = useWorkbenchOrg();
   const router = useRouter();
   const invalidate = useInvalidateSkills();
   const [copyOpen, setCopyOpen] = React.useState(false);
@@ -45,7 +47,8 @@ function ManagedReader({ orgId, skill, path }: { orgId: string; skill: ManagedEn
   const [busy, setBusy] = React.useState(false);
   const [copyError, setCopyError] = React.useState<string | null>(null);
   const url = managedSkillUrl(orgId, skill.name);
-  const manifest = path === SKILL_FILE;
+  const source = pluginPreview && !skillOverview && path === SKILL_FILE;
+  const manifest = path === SKILL_FILE && !source;
   const fileUrl = url + "?" + new URLSearchParams({ file: path });
   const file = useSWR(manifest ? null : fileUrl, fetchSkillFile);
   const detail = useSWR(manifest ? url : null, async (key: string) => {
@@ -84,7 +87,46 @@ function ManagedReader({ orgId, skill, path }: { orgId: string; skill: ManagedEn
     setBusy(false);
   }
 
-  const error = detail.error?.message || file.data?.error;
+  function openCopy() {
+    setTarget("");
+    setCopyError(null);
+    setCopyOpen(true);
+  }
+
+  const copyDialog = (
+    <Dialog open={copyOpen} onOpenChange={(next) => { if (!busy) setCopyOpen(next); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("skillsManagedCopy")}</DialogTitle>
+          <DialogDescription>{t("skillsManagedCopyHelp")}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={copy} className="space-y-4">
+          <label className="block space-y-2 text-sm">
+            <span>{t("skillsCopyName")}</span>
+            <Input value={target} required maxLength={64} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder={skill.name + "-team"} onChange={(event) => setTarget(event.target.value)} />
+          </label>
+          {copyError ? <p role="alert" className="text-sm text-destructive">{copyError}</p> : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setCopyOpen(false)}>{t("cancel")}</Button>
+            <Button type="submit" disabled={busy || !target || target === skill.name}>{t("skillsManagedCopy")}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+
+  const error = detail.error?.message || file.data?.error || file.error?.message;
+  if (skillOverview) {
+    if (error) return <PageLoadError error={error} onRetry={() => void detail.mutate()} />;
+    if (!detail.data) return <Skeleton className="m-6 h-24" />;
+    return (
+      <>
+        <ManagedSkillOverview skill={skill} detail={detail.data} orgId={orgId} busy={busy}
+          onCopy={openCopy} onToggle={() => void toggle(!skill.enabled)} />
+        {copyDialog}
+      </>
+    );
+  }
   return (
     <div className="flex min-h-svh min-w-0 flex-col bg-card">
       <header className="flex min-h-[60px] flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2 md:px-8">
@@ -98,11 +140,7 @@ function ManagedReader({ orgId, skill, path }: { orgId: string; skill: ManagedEn
               <Button variant="outline" size="sm" disabled={busy} onClick={() => void toggle(!skill.enabled)}>
                 <Power />{t(skill.enabled ? "skillsTurnOff" : "skillsTurnOn")}
               </Button>
-              <Button variant="outline" size="sm" onClick={() => {
-                setTarget("");
-                setCopyError(null);
-                setCopyOpen(true);
-              }}><Copy />{t("skillsManagedCopy")}</Button>
+              <Button variant="outline" size="sm" onClick={openCopy}><Copy />{t("skillsManagedCopy")}</Button>
             </>
           ) : null}
         </div>
@@ -125,32 +163,14 @@ function ManagedReader({ orgId, skill, path }: { orgId: string; skill: ManagedEn
             <MarkdownArticle source={detail.data.instructions} />
           </>
         ) : file.data?.text != null ? (
-          isMarkdownPath(path) ? <MarkdownArticle source={file.data.text} /> : <CodeViewer path={path} text={file.data.text} />
+          !source && isMarkdownPath(path) ? <MarkdownArticle source={file.data.text} /> : <CodeViewer path={path} text={file.data.text} />
         ) : file.data ? (
           <a className={buttonVariants({ variant: "outline", className: "m-6 self-start" })} href={fileUrl} download={path.split("/").pop()}>
             <Download />{t("skillsFileDownload")}
           </a>
         ) : <Skeleton className="m-6 h-24" />}
 
-      <Dialog open={copyOpen} onOpenChange={(next) => { if (!busy) setCopyOpen(next); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("skillsManagedCopy")}</DialogTitle>
-            <DialogDescription>{t("skillsManagedCopyHelp")}</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={copy} className="space-y-4">
-            <label className="block space-y-2 text-sm">
-              <span>{t("skillsCopyName")}</span>
-              <Input value={target} required maxLength={64} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder={skill.name + "-team"} onChange={(event) => setTarget(event.target.value)} />
-            </label>
-            {copyError ? <p role="alert" className="text-sm text-destructive">{copyError}</p> : null}
-            <DialogFooter>
-              <Button type="button" variant="outline" disabled={busy} onClick={() => setCopyOpen(false)}>{t("cancel")}</Button>
-              <Button type="submit" disabled={busy || !target || target === skill.name}>{t("skillsManagedCopy")}</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {copyDialog}
     </div>
   );
 }

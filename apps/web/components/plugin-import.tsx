@@ -209,7 +209,13 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
             }} />
             <Button variant="outline" onClick={() => input.current?.click()} disabled={busy}>{t("skillsChooseZip")}</Button>
           </div>
-        </> : result.kind !== "plugins" ? <p>{t("pluginNone")}</p> : <>
+        </> : result.kind !== "plugins" ? <div className="space-y-2 text-sm">
+          <p className="font-medium">{t("pluginNone")}</p>
+          {!listed && <>
+            <p>{t(result.zip ? "pluginEmptyZip" : "pluginEmptyGitHub")}</p>
+            <p className="text-muted-foreground">{t("pluginEmptyCustom", { menu: t("pluginDirectoryAdd"), mcp: t("customServer") })}</p>
+          </>}
+        </div> : <>
           <p className="flex gap-2 rounded-xl bg-muted p-3 text-2sm"><Info className="mt-0.5 size-4 shrink-0" />{t("pluginNotice")}</p>
           {result.github && result.branch !== undefined && <p className="text-2sm text-muted-foreground">
             {result.branch ? t("pluginBranch", { name: result.branch }) : t(listed ? "pluginListPinned" : "pluginPinned")}
@@ -229,9 +235,12 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
                 <PluginSummary item={item} />
                 {done && <span className="ml-auto text-2sm">{t("pluginComplete")}</span>}
               </label>
-              {multiple && <p className="text-2sm text-muted-foreground">{[item.directory, ...item.connections.map(c => c.domain)].filter(Boolean).join(" · ")}</p>}
+              {multiple && <p className="wrap-anywhere text-2sm text-muted-foreground">{[item.directory, ...item.connections.map(c => c.domain)].filter(Boolean).join(" · ")}</p>}
               <Warnings item={item} />
-              {multiple ? <details><summary className="cursor-pointer text-primary">{t("pluginInspect")}</summary>{contents}</details> : contents}
+              {multiple ? <>
+                <details className="peer"><summary className="cursor-pointer text-primary">{t("pluginInspect")}</summary>{contents}</details>
+                {item.connections.length > 0 && <p className="text-2sm text-muted-foreground peer-open:hidden">{t("pluginNoLogin")}</p>}
+              </> : contents}
             </section>;
           })}
           {result.next !== undefined && <Button variant="outline" disabled={busy} onClick={() => preview(result, result.next)}>{t("pluginMore")}</Button>}

@@ -82,7 +82,7 @@ test("private task discussion uses the creator's thread, edits in place and asks
         await t.screenshot(page, width + "-" + name, { caption, fullPage: false });
         if (process.env.WAKA_PROOF_DIR) await page.screenshot({ path: join(process.env.WAKA_PROOF_DIR, width + "-" + name + ".png") });
       };
-      const row = id => page.locator('[data-goal-row-key="' + (id === past ? "once" : "schedule") + ":" + id + '"]');
+      const row = id => page.locator('[data-goal-row-key$=":' + id + '"]');
       const li = id => row(id).locator("xpath=ancestor::li[1]");
       const panel = page.locator('[data-slot="goals-side-chat"]'), modal = page.locator('[data-slot="dialog-content"][data-open]');
       const input = panel.locator('textarea[name="message"]');
@@ -255,6 +255,20 @@ test("private task discussion uses the creator's thread, edits in place and asks
       t.assert.deepEqual((await task(past)).updatedAt, updated);
       t.assert.equal((await task(past)).scheduleVersion, 1);
       t.assert.equal((await task(past)).chatId, delivery);
+      await close();
+
+      // The fake decision model returns a positive verdict only for the question followed by the direct answer.
+      const personal = await seed("取包裹", true);
+      await t.query("UPDATE reminder SET visibility='personal' WHERE id=$1", [personal]);
+      await page.reload();
+      await press(page.getByRole("button", { name: /^已完成 1$/ }));
+      await press(li(personal).getByRole("checkbox"));
+      await question.waitFor();
+      await send(future);
+      t.assert.equal((await modelLog()).split('"directAnswer":true').length - 1, 1);
+      t.assert.equal((await task(personal)).status, "active");
+      t.assert.equal((await task(personal)).scheduleVersion, 1);
+      await proof("direct", "A direct reply with a future time passes the ordinary personal reminder check.");
       await close();
     }
     const messages = async id => JSON.stringify((await (await history(owner, id)).json()).messages);

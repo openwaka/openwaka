@@ -131,9 +131,9 @@ const ended: string[] = [];
 const cancelled: [string, string][] = [];
 const eve = {
   from: (address: string) => ({
-    async send(message: unknown, options: { auth: SessionAuthContext; context?: unknown }) {
+    async send(message: unknown, options: { auth: SessionAuthContext; context?: unknown; metadata?: unknown }) {
       const { auth } = options;
-      const turn = startTurn(address, auth, { message, context: options.context });
+      const turn = startTurn(address, auth, { message, context: options.context, ...(options.metadata !== undefined && { metadata: options.metadata }) });
       await turn.begin();
       arrivals.get(String(auth.attributes.webMessageId))!(turn);
       return turn.delivery;
@@ -152,12 +152,12 @@ function call(who: Person, method: "GET" | "POST" | "DELETE", query: Record<stri
   return (route.handler as (request: Request, args: unknown) => Promise<Response>)(request, eve);
 }
 
-type Post = { reschedule?: unknown; messageId?: string; job?: NewJob; files?: { type: "file"; url: string; mediaType: string; filename: string }[] };
+type Post = { metadata?: Record<string, unknown>; reschedule?: unknown; messageId?: string; job?: NewJob; files?: { type: "file"; url: string; mediaType: string; filename: string }[] };
 /** Send a message. `turn` is null when Waka did not take it as one, and `done` ends with the streamed answer. */
-async function post(who: Person, id: unknown, text: string, { messageId = randomUUID(), job, files = [], reschedule }: Post = {}) {
+async function post(who: Person, id: unknown, text: string, { messageId = randomUUID(), job, files = [], reschedule, metadata }: Post = {}) {
   const arrival = Promise.withResolvers<Turn>();
   arrivals.set(messageId, arrival.resolve);
-  const response = await call(who, "POST", {}, { id, messages: [{ id: messageId, role: "user", parts: [{ type: "text", text }, ...files], ...((job || reschedule !== undefined) && { metadata: { job, reschedule } }) }] });
+  const response = await call(who, "POST", {}, { id, messages: [{ id: messageId, role: "user", parts: [{ type: "text", text }, ...files], ...((job || reschedule !== undefined || metadata) && { metadata: { ...metadata, job, reschedule } }) }] });
   const done = response.text();
   const turn = response.ok ? await Promise.race([arrival.promise, done.then(() => null)]) : null;
   return { status: response.status, messageId, turn, done };
@@ -213,10 +213,10 @@ test("a rescheduling question is saved once before the creator's answer and reac
   const task = await taskFor(owner);
   const address = "discuss-" + task.id;
   const question = "要再提醒一次吗？告诉我时间就行。";
-  const marked = { reschedule: true };
+  const marked = { reschedule: true, metadata: { webReminderTask: task.id, webReminderQuestion: "Forged text" } };
   const checkAbsent = async (id: string, options: Post) => {
     const { turn } = await talk(owner, id, "Checking", "Done", options);
-    assert.ok(!JSON.stringify(turn.input).includes(question));
+    assert.doesNotMatch(JSON.stringify(turn.input), /Forged text|再提醒一次/);
     assert.deepEqual(texts(await read(owner, id)), ["Checking", "Done"]);
   };
   await checkAbsent("chat", marked);
@@ -229,6 +229,7 @@ test("a rescheduling question is saved once before the creator's answer and reac
   const context = JSON.stringify(sent.turn.input);
   assert.ok(context.includes(question), context);
   assert.match(context, /decline/);
+  assert.deepEqual((sent.turn.input as { metadata?: unknown }).metadata, { webReminderTask: task.id, webReminderQuestion: question });
   const history = await read(owner, address) as ChatHistory;
   assert.deepEqual(texts(history), ["Checking", "Done", "Question", "Answer", question, "好的", "几点？"]);
   assert.deepEqual(history.messages.slice(-3).map(m => m.role), ["assistant", "user", "assistant"]);

@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { cancelReminder, changeGoal, CHARGE_ROW_ID_PREFIX, createEventTrigger, createReminder, db, startGoal, tables, webConversationThreadId, webThreadId } from "@waka/db";
 import type { DynamicContext } from "eve/tools";
 import { z } from "zod";
+import { scriptedDecisions } from "./decision-fixture";
 import { approvalCard } from "./approval-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -206,6 +207,62 @@ test("completing a listener pauses it and resuming still checks the approved des
     await card.execute();
     assert.equal((await read()).item.status, "active");
   });
+});
+
+test("the reminder answer check sees the server question only for this personal task and turn", async t => {
+  const f = await slackWorkspace(t);
+  const { memberId, orgId, userId } = f;
+  process.env.WAKA_FLAG_UNIFIED_GOALS = orgId;
+  const delivery = await seedWebConversation(orgId, memberId);
+  const add = async (visibility: "personal" | "org") => {
+    const row = await createReminder({ organizationId: orgId, createdByUserId: userId, chatId: delivery.id, visibility, title: "Package",
+      instruction: "Pick up the package", timeZone: "UTC", schedule: { kind: "once", at: "2020-01-01T09:00" } });
+    await db.update(tables.reminder).set({ status: "completed" }).where(eq(tables.reminder.id, row.id));
+    return row.id;
+  };
+  const id = await add("personal"), other = await add("personal"), team = await add("org");
+  const question = "Want another reminder? Just tell me when.";
+  const mark = { webReminderTask: id, webReminderQuestion: question };
+  const { say, model, states } = scriptedDecisions(t, userId);
+  const when = new Date(Date.now() + 172800000).toISOString().slice(0, 10) + "T10:00";
+  const now = new Date();
+  const check = async (target: string, metadata?: typeof mark, main = false, turnId = "answer") => {
+    const ctx = f.makeContext("DDM");
+    ctx.now = now;
+    const turn = { id: turnId, metadata };
+    const current = memberAuth("waka-web", f, { webThreadId: webThreadId(memberId, main ? undefined : "discuss-" + target) });
+    const context = { ...ctx, turn, session: { ...ctx.session, turn, auth: { current, initiator: current } } };
+    const tools = await reminderTools(context as unknown as DynamicContext);
+    const at = turnId === "next" ? when.replace("T10:00", "T11:00") : when;
+    const card = approvalCard(tools!.update_scheduled_task, { id: target, schedule: { kind: "once", at } }, context);
+    const before = states.length;
+    const result = await card.request();
+    assert.equal(states.length, before + 1, "every schedule change still goes through the check");
+    return { result, card, state: states.at(-1)! };
+  };
+  say("后天上午 10 点", userId, "answer");
+  model.asked = 0;
+  const plain = await check(id);
+  const marked = await check(id, mark);
+  assert.equal(marked.result, "user-approval", "a negative decision still asks");
+  assert.ok(marked.state.includes("Setall: " + question + "\nPerson: 后天上午 10 点"), marked.state);
+  assert.equal(marked.state.replace("Setall: " + question + "\n", ""), plain.state);
+  for (const result of [await check(id, mark, true), await check(other, mark), await check(id, { ...mark, webReminderQuestion: "Not a server question" })]) {
+    assert.doesNotMatch(result.state, /Want another reminder|Not a server question/);
+  }
+  const shared = await check(team, { ...mark, webReminderTask: team });
+  assert.equal(shared.result, "user-approval");
+  assert.ok(!shared.state.includes(question));
+  model.asked = 1;
+  const approved = await check(id, mark);
+  assert.equal(approved.result, "approved");
+  const checked = states.length;
+  assert.equal((await approved.card.unapproved()).ok, true);
+  assert.equal(states.length, checked, "the execution reuses the decision");
+  say("Change it again", userId, "next");
+  const next = await check(id, undefined, false, "next");
+  assert.ok(next.state.includes("Change it again"));
+  assert.ok(!next.state.includes(question));
 });
 
 test("web task discussions bind reads, edits and cleanup to one reminder and one current member", async t => {

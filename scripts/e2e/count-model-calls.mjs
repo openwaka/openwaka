@@ -20,6 +20,16 @@ if (log && original) {
         providerAliases: {},
       });
     }
+    if (fake && gateway && process.env.WAKA_MODEL === "local/discussion" && url.endsWith("/decision-model")) {
+      const { stateParts, questions } = JSON.parse(init.body);
+      const state = stateParts[0].text;
+      const directAnswer = state.includes('"task":"取包裹"') && state.includes("Setall: 要再提醒一次吗？告诉我时间就行。\nPerson: #e2e discuss ");
+      appendFileSync(log, JSON.stringify({ directAnswer }) + "\n");
+      return Response.json({
+        answers: Object.fromEntries(Object.keys(questions).map(key => [key, { type: "boolean", probability: key === "asked" && directAnswer ? 1 : 0 }])),
+        usage: { inputTokens: 965, outputTokens: 56 }, providerMetadata: { gateway: { cost: "0.00004053" } },
+      });
+    }
     if (fake && gateway && !model) return new Response("Unexpected AI Gateway endpoint", { status: 404 });
     const response = fake && model ? fakeModelResponse(JSON.parse(init.body)) : await original(input, init);
     if (model) {

@@ -7,8 +7,10 @@ import { checkPages } from "./page-check";
 import { keepEventRunLive } from "./scheduled-budget";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
+import timers from "node:timers/promises";
 import {
   eveMemoryObjectKey, loadOrgDeletionSnapshot, loadKeptMemberCleanupSnapshot, webhookMemoryKeys,
   cancelReminder, editReminder, changeGoal, changeVisibleGoal, pollDueReminders, setGoalApproval, startScheduledTurn, setConnectionToolPolicy, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
@@ -2186,7 +2188,6 @@ async function slackGoalCheck(t: TestContext, web = true, threaded = web) {
   const wake = { ...ctx, session: { ...ctx.session, auth: { current: checks[0], initiator: checks[0] } } };
   const { reply_to_slack_goal_message: tool } = await dynamicEvaluate(slackGoalReply)(wake);
   const posts: Record<string, string>[] = [];
-  const limited = Promise.withResolvers<void>();
   const state = { deleted: false, lost: false, interval: 0, next: 0, reads: 0 };
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -2195,7 +2196,6 @@ async function slackGoalCheck(t: TestContext, web = true, threaded = web) {
     if (op === "conversations.replies") {
       state.reads++;
       if (Date.now() < state.next) {
-        limited.resolve();
         return new Response(null, { status: 429, headers: { "Retry-After": String(Math.ceil((state.next - Date.now()) / 1000)) } });
       }
       state.next = Date.now() + state.interval;
@@ -2212,7 +2212,7 @@ async function slackGoalCheck(t: TestContext, web = true, threaded = web) {
     return previous(input, init);
   });
   const card = approvalCard(tool, { text: "Received <@USENDER> <@UOTHER> <!here> <!subteam^S1> @channel @here @everyone" }, wake);
-  return { w, row, wake, creator, posts, root, ts, state, room, card, fire, limited: limited.promise };
+  return { w, row, wake, creator, posts, root, ts, state, room, card, fire };
 }
 
 for (const web of [true, false]) test("an approved " + (web ? "shared web goal replies at the thread root" : "Slack goal replies to the source post") + " once and mentions only its creator", async t => {
@@ -2235,22 +2235,41 @@ for (const web of [true, false]) test("an approved " + (web ? "shared web goal r
   await collector.none();
 });
 
+// Keep global timers real so pg can cancel idle timeouts when it checks out a connection.
+function mockSlackRetry(t: TestContext) {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const started = Promise.withResolvers<number>();
+  const clock = new EventTarget();
+  let due = Infinity;
+  t.mock.method(timers, "setTimeout", async (ms: number, _value: unknown, { signal }: { signal: AbortSignal }) => {
+    due = Date.now() + ms;
+    started.resolve(ms);
+    await once(clock, "elapsed", { signal });
+  });
+  return {
+    started: started.promise,
+    tick(ms: number) {
+      t.mock.timers.tick(ms);
+      if (Date.now() >= due) clock.dispatchEvent(new Event("elapsed"));
+    },
+  };
+}
+
 for (const change of ["none", "deleted", "paused", "unwatched", "left", "cancelled", "limited again"] as const) {
   test(`Slack goal verification with one read per minute (${change})`, async t => {
-    const { state, card, posts, wake, root, ts, row, room, limited, w } = await slackGoalCheck(t, false, true);
+    const { state, card, posts, wake, root, ts, row, room, w } = await slackGoalCheck(t, false, true);
     const controller = new AbortController();
     wake.abortSignal = controller.signal;
     const dms = change === "limited again" ? captureSlackDms(t) : [];
     const history = (await dynamicEvaluate(slackHistory)(wake)).read_slack_channel_history;
-    t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+    const retry = mockSlackRetry(t);
     state.interval = 60_000;
     const read = await history.execute({ channel: "CPUBLIC", threadTs: root, messageTs: ts }, wake);
     assert.match(read.context, /Ready now/);
     assert.equal(state.reads, 1);
-    t.mock.timers.tick(3000);
+    retry.tick(3000);
     const sending = card.unapproved();
-    await Promise.race([sending, limited]);
-    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(await Promise.race([sending, retry.started]), 57_000);
     assert.equal(state.reads, 2);
     if (change === "paused") await changeVisibleGoal({ ...w.actor, memberId: w.memberId }, row.id, { action: "pause" });
     if (change === "unwatched") await db.delete(tables.eventHandler).where(eq(tables.eventHandler.reminderId, row.id));
@@ -2264,15 +2283,15 @@ for (const change of ["none", "deleted", "paused", "unwatched", "left", "cancell
       assert.equal(await db.$count(tables.chatStateCache, like(tables.chatStateCache.cacheKey, "%:CPUBLIC:" + ts + ":" + row.id)), 0);
       wake.abortSignal = new AbortController().signal;
     }
-    t.mock.timers.tick(56_999);
+    retry.tick(56_999);
     assert.equal(state.reads, 2);
     assert.equal(posts.length, 0);
-    t.mock.timers.tick(1);
+    retry.tick(1);
     if (change === "none" || change === "cancelled") {
       assert.equal((await (change === "none" ? sending : card.unapproved())).status, "posted");
       assert.equal(state.reads, 3);
       assert.deepEqual(posts.map(post => [post.channel, post.thread_ts]), [["CPUBLIC", root]]);
-      t.mock.timers.tick(60_000);
+      retry.tick(60_000);
       await assert.rejects(card.unapproved(), /already attempted/);
       assert.equal(posts.length, 1);
     } else {
@@ -2355,7 +2374,7 @@ test("a Slack goal reply rechecks both memberships, archived channels, deleted m
 });
 
 test("a watched channel shared after dispatch requires the creator's approval for the exact Slack reply", async t => {
-  const { w, card, posts, room, creator, state, limited } = await slackGoalCheck(t);
+  const { w, card, posts, room, creator, state } = await slackGoalCheck(t);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = w.orgId;
   room.external = true;
   assert.equal(await card.request(), "user-approval");
@@ -2364,12 +2383,14 @@ test("a watched channel shared after dispatch requires the creator's approval fo
   assert.equal((await card.answer()).status, "rejected");
   assert.equal(posts.length, 0);
   assert.equal((await card.answer("approve", creator)).status, "allowed");
-  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  const retry = mockSlackRetry(t);
   state.next = Date.now() + 60_000;
   const posting = card.execute();
-  await Promise.race([posting, limited]);
-  await new Promise(resolve => setImmediate(resolve));
-  t.mock.timers.tick(60_000);
+  assert.equal(await Promise.race([posting, retry.started]), 60_000);
+  retry.tick(59_999);
+  assert.equal(state.reads, 1);
+  assert.equal(posts.length, 0);
+  retry.tick(1);
   assert.equal((await posting).status, "posted");
   assert.equal(state.reads, 2);
   assert.equal(posts.length, 1);

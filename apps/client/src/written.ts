@@ -4,7 +4,7 @@ import type { ChatUpload } from "../../../packages/protocol/src/chat-upload-limi
 import { newRecord, takeUp, type Kept, type Unsent, type Unsettled } from "./chat";
 import { putDraft, type Draft, type Drafts } from "./drafts";
 import type { OpenJob } from "./jobs";
-import { me, token, WRITTEN } from "./session";
+import { keepOwn, me, own, token, WRITTEN } from "./session";
 import type { Upload } from "./uploads";
 
 const PAUSE_MS = 300;
@@ -17,7 +17,7 @@ type Place = { job?: OpenJob; draft?: { text: string; files: File[] }; unsent: K
 type Teams = Record<string, Record<string, Place>>;
 
 let teams: Promise<Teams> | null = null;
-const readTeams = () => teams ??= Storage.getItem(WRITTEN).then((text) => JSON.parse(text ?? "{}") as Teams).catch((): Teams => ({}));
+const readTeams = () => teams ??= Storage.getItem(own(WRITTEN)).then((text) => JSON.parse(text ?? "{}") as Teams).catch((): Teams => ({}));
 
 const changes = signal(0);
 /** Says that something was written, sent or thrown away. */
@@ -59,7 +59,7 @@ export function keepWritten(kept: Kept, drafts: Drafts) {
     if (!token()) return;
     if (Object.keys(now).length) all[mine] = now;
     else delete all[mine];
-    await (Object.keys(all).length ? Storage.setItem(WRITTEN, JSON.stringify(all)) : Storage.removeItem(WRITTEN));
+    await keepOwn(WRITTEN, Object.keys(all).length ? JSON.stringify(all) : null);
   }
 
   const org = computed(() => me()?.orgId ?? null);

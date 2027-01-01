@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, starterClaimHashes, tables } from "@waka/db";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { getPlatformEarlyAccess, listPlatformEarlyAccess, reviewPlatformEarlyAccess } from "./platform-early-access";
 import { GetPlatformEarlyAccessResponseSchema, ListPlatformEarlyAccessResponseSchema, ReviewPlatformEarlyAccessResponseSchema } from "../contracts/platform";
 import { earlyAccessWelcome } from "../early-access-welcome";
@@ -23,6 +23,13 @@ async function application() {
     chatApps: ["Slack"], tools: ["Notion"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct",
   }).returning();
   return row;
+}
+/** The applicant sends the form again with other answers. */
+function resubmit(row: Awaited<ReturnType<typeof application>>, company: string) {
+  return submitEarlyAccessApplication(new Request("http://localhost/api/early-access/apply", { method: "POST", body: JSON.stringify({
+    email: row.email, company, role: row.role, companySize: row.companySize, companyKind: row.companyKind,
+    chatApps: row.chatApps, tools: row.tools, firstTask: row.firstTask, locale: row.locale, sourcePage: row.sourcePage,
+  }) }));
 }
 
 test("platform applications require configuration and token; decisions serialize and mail failures remain recoverable", async t => {
@@ -174,6 +181,119 @@ test("an application whose 90 days are over cannot be reviewed before the cleanu
     assert.equal((await reviewPlatformEarlyAccess(request({ action, expectedStatus: status }), row.id)).status, 200);
     assert.equal(sent, action === "approve" ? 1 : 0);
     sent = 0;
+  }
+});
+
+test("a decision that names the submission it was made on never applies to another one", async t => {
+  t.mock.property(process, "env", { ...process.env, NODE_ENV: "test", VERCEL_ENV: "", WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_PLATFORM_API_TOKEN: token,
+    BETTER_AUTH_URL: "http://localhost:3000", RESEND_API_KEY: "local-test-only", RESEND_EMAIL_DOMAIN: "example.test" });
+  let sent = 0;
+  t.mock.method(globalThis, "fetch", async () => { sent++; return Response.json({}); });
+  const table = tables.earlyAccessApplication;
+  const stored = (id: string) => db.query.earlyAccessApplication.findFirst({ where: { id } });
+  const read = async (id: string) => GetPlatformEarlyAccessResponseSchema.parse(await (await getPlatformEarlyAccess(request(), id)).json()).application;
+  const review = (id: string, action: string, expectedStatus: string, expectedCreatedAt?: unknown) =>
+    reviewPlatformEarlyAccess(request({ action, expectedStatus, expectedCreatedAt }), id);
+
+  const row = await application();
+  // The column holds microseconds here, and the API shows milliseconds.
+  await db.update(table).set({ createdAt: sql`date_trunc('milliseconds', now()) + interval '999 microseconds'` }).where(eq(table.id, row.id));
+  const first = (await read(row.id)).createdAt;
+  const untouched = await stored(row.id);
+  for (const malformed of ["", "yesterday", "2030-01-01", "2030-02-30T00:00:00.000Z", first.replace("Z", "+00:00"), Date.parse(first), null]) {
+    const response = await review(row.id, "approve", "pending", malformed);
+    assert.equal(response.status, 400, String(malformed));
+    assert.deepEqual(await response.json(), { error: "invalid_request" });
+  }
+  // A valid date that Postgres itself cannot read is only another submission.
+  assert.equal((await review(row.id, "approve", "pending", "0000-01-01T00:00:00.000Z")).status, 409);
+  assert.deepEqual(await stored(row.id), untouched);
+
+  assert.equal((await resubmit(row, "Changed")).status, 200);
+  const changed = await read(row.id);
+  assert.deepEqual([changed.id, changed.company], [row.id, "Changed"]);
+  const pending = await stored(row.id);
+  for (const action of ["approve", "decline"]) {
+    const response = await review(row.id, action, "pending", first);
+    assert.equal(response.status, 409, action);
+    assert.deepEqual(await response.json(), { error: "conflict", application: changed });
+    assert.deepEqual(await stored(row.id), pending);
+  }
+  assert.equal(sent, 0);
+
+  // Repeating a decision is a replay for the answers it was made on, or without the field. It is a conflict for others.
+  const approved = ReviewPlatformEarlyAccessResponseSchema.parse(await (await review(row.id, "approve", "pending", changed.createdAt)).json());
+  assert.deepEqual([approved.application.status, approved.application.company, approved.application.createdAt, approved.emailSent], ["approved", "Changed", changed.createdAt, true]);
+  for (const same of [changed.createdAt, undefined]) {
+    const response = await review(row.id, "approve", "pending", same);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { application: approved.application, emailSent: false });
+  }
+  const conflict = await review(row.id, "approve", "pending", first);
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(await conflict.json(), { error: "conflict", application: approved.application });
+  assert.equal(sent, 1);
+
+  // A refused resend keeps the link that was sent.
+  const link = (await stored(row.id))?.tokenHash;
+  assert.equal((await review(row.id, "resend", "approved", first)).status, 409);
+  assert.deepEqual([(await stored(row.id))?.tokenHash, sent], [link, 1]);
+  const resent = await review(row.id, "resend", "approved", changed.createdAt);
+  assert.equal(resent.status, 200);
+  assert.equal((await resent.json()).emailSent, true);
+  assert.notEqual((await stored(row.id))?.tokenHash, link);
+  assert.equal(sent, 2);
+
+  const second = await application();
+  const { createdAt } = await read(second.id);
+  for (let i = 0; i < 2; i++) assert.equal((await review(second.id, "decline", "pending", createdAt)).status, 200);
+  assert.equal((await review(second.id, "decline", "pending", first)).status, 409);
+  assert.equal((await review(second.id, "approve", "declined", first)).status, 409);
+  assert.equal((await stored(second.id))?.status, "declined");
+  assert.equal(sent, 2);
+  assert.equal((await review(second.id, "approve", "declined", createdAt)).status, 200);
+  assert.equal(sent, 3);
+});
+
+test("a decision and a new submission that wait for the same row: the first one wins", async t => {
+  t.mock.property(process, "env", { ...process.env, NODE_ENV: "test", VERCEL_ENV: "", WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_PLATFORM_API_TOKEN: token,
+    BETTER_AUTH_URL: "http://localhost:3000", RESEND_API_KEY: "local-test-only", RESEND_EMAIL_DOMAIN: "example.test" });
+  let sent = 0;
+  t.mock.method(globalThis, "fetch", async () => { sent++; return Response.json({}); });
+  for (const winner of ["submission", "decision"]) {
+    const row = await application();
+    const { createdAt } = GetPlatformEarlyAccessResponseSchema.parse(await (await getPlatformEarlyAccess(request(), row.id)).json()).application;
+    const submit = () => resubmit(row, "Changed");
+    const decide = () => reviewPlatformEarlyAccess(request({ action: "approve", expectedStatus: "pending", expectedCreatedAt: createdAt }), row.id);
+    const running = await db.transaction(async tx => {
+      const { rows: [{ holder }] } = await tx.execute<{ holder: number }>(sql`SELECT pg_backend_pid() AS holder FROM early_access_application WHERE id = ${row.id} FOR UPDATE`);
+      /** Both have read what they need and wait in Postgres, in this order, until the row is released. */
+      const waiting = async (count: number) => {
+        for (const end = performance.now() + 5_000; performance.now() < end;) {
+          const { rows } = await db.execute<{ pid: number }>(sql`WITH RECURSIVE queue(pid) AS (SELECT ${holder}::int UNION
+            SELECT a.pid FROM pg_stat_activity a JOIN queue ON queue.pid = ANY(pg_blocking_pids(a.pid))) SELECT pid FROM queue`);
+          if (rows.length > count) return;
+        }
+        assert.fail(`${count} statements should wait for the row`);
+      };
+      const queue = winner === "submission" ? [submit, decide] : [decide, submit];
+      const first = queue[0]();
+      await waiting(1);
+      const second = queue[1]();
+      await waiting(2);
+      return winner === "submission" ? { submission: first, decision: second } : { submission: second, decision: first };
+    });
+    assert.equal((await running.submission).status, 200);
+    const decision = await running.decision;
+    const saved = await db.query.earlyAccessApplication.findFirst({ where: { id: row.id } });
+    if (winner === "submission") {
+      assert.equal(decision.status, 409);
+      assert.equal((await decision.json()).application.company, "Changed");
+      assert.deepEqual([saved?.status, saved?.company, saved?.tokenHash, sent], ["pending", "Changed", null, 0]);
+    } else {
+      assert.equal(decision.status, 200);
+      assert.deepEqual([saved?.status, saved?.company, saved?.createdAt.toISOString(), sent], ["approved", "Test company", createdAt, 1]);
+    }
   }
 });
 

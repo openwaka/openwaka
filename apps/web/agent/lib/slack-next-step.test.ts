@@ -4,6 +4,7 @@ import { after, test, type TestContext } from "node:test";
 import { db, generateNextStepToken, readNextStepActionSet, saveNextStepActionSet, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 import type { ChannelSendOptions } from "eve/channels";
+import { SessionNotActiveError } from "eve/sessions";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
@@ -12,7 +13,7 @@ import { slackWorkspace } from "./slack-room-fixture";
 
 after(() => db.$client.end());
 
-async function buttons(t: TestContext) {
+async function buttons(t: TestContext, channelId = "CPUBLIC") {
   const bobId = randomUUID();
   const email = bobId + "@example.test";
   const { orgId, userId, memberId, room, makeContext } = await slackWorkspace(t, { UOTHER: email });
@@ -20,7 +21,7 @@ async function buttons(t: TestContext) {
   await makeTestMember(orgId, bobId);
   t.after(() => dropTestUsers([bobId]));
   room.members = ["USENDER", "UOTHER", "UBOT"];
-  const channelId = "CPUBLIC", threadTs = "123.456", messageTs = "123.789";
+  const threadTs = "123.456", messageTs = "123.789";
   const current = makeContext(channelId).session.auth.current;
   const teamId = String(Reflect.get(current.attributes, "slackTeamId"));
   const connection = await slackConnectionForTeam(teamId, true);
@@ -54,13 +55,20 @@ async function buttons(t: TestContext) {
     return original(input, init);
   });
   const stats = captureProductEvents(t);
-  let fail = false;
+  let fail = false, gone = false;
+  const direct = channelId.startsWith("D");
   const waiting = new Set<string>(), asked: string[] = [];
   const click = (sender: string, i = 0, ts = messageTs) => handleSlackNextStepAction({
     actionValue: JSON.stringify({ t: token, i }), userId: sender, teamId, channelId, messageTs: ts,
     responseUrl: "https://hooks.slack.com/actions/" + teamId + "/1/test", connection,
     args: {
-      attachSession() { throw new Error("Must not reuse the requester's session"); },
+      attachSession: (session: string) => ({
+        send: async (text: string, options: ChannelSendOptions<Record<string, unknown>>) => {
+          if (gone) throw new SessionNotActiveError();
+          events.push({ address: session, text, options });
+          return {};
+        },
+      }),
       from: (address: string) => ({
         send: async (text: string, options: ChannelSendOptions<Record<string, unknown>>) => {
           if (fail) throw new Error("temporarily unavailable");
@@ -71,12 +79,12 @@ async function buttons(t: TestContext) {
     } as never,
     waitsFor: async (address, auth) => {
       asked.push(address);
-      assert.ok(auth.issuer?.startsWith("slack:" + connection.id + ":"), "the principal of the thread, which Eve compares");
+      assert.equal(auth.issuer?.startsWith("slack:" + connection.id + ":"), direct ? undefined : true, "the principal of the thread, which Eve compares");
       return waiting.has(String(Reflect.get(auth.attributes, "slackUserId")));
     },
   });
   return { click, waiting, asked, posts, notices, events, stats, userId, bobId, room, connection, memberId, orgId, token,
-    fail: (value: boolean) => { fail = value; } };
+    fail: (value: boolean) => { fail = value; }, end: () => { gone = true; } };
 }
 
 test("Slack colleagues can independently use the existing buttons as new questions, never as decisions or commands", async t => {
@@ -137,4 +145,26 @@ test("a click is not sent while the thread waits for the person who clicked, and
   await b.click("USENDER");
   assert.deepEqual(b.events.map(event => event.options.auth?.principalId), [b.bobId, b.userId], "the first click used nothing up");
   assert.equal(b.notices.length, 1);
+});
+
+test("a schedule button and a group DM's button run as the person who clicked, so that person can answer their cards", async t => {
+  for (const [channel, index, ended] of [["CPUBLIC", 2, false], ["CPUBLIC", 2, true], ["GGROUP", 0, false], ["GGROUP", 2, false], ["DDM", 2, false]] as const) await t.test(`${channel} ${index}${ended ? " ended" : ""}`, async t => {
+    const b = await buttons(t, channel);
+    if (ended) b.end();
+    b.waiting.add("USENDER");
+    await b.click("USENDER", index);
+    assert.equal(b.events.length, 0, "Eve would withdraw the open request");
+    assert.match(b.notices.join(" "), /still waiting for you in this thread/);
+    assert.equal((await readNextStepActionSet(b.orgId, b.memberId, b.token))?.status, "open", "the button is not used up");
+    b.waiting.clear();
+    await b.click("UOTHER", index);
+    assert.equal(b.events.length, 0, "a colleague can't use it");
+    await b.click("USENDER", index);
+    assert.equal(b.events.length, 1);
+    const [{ address, options }] = b.events;
+    assert.equal(address, ended ? JSON.stringify([channel + ":123.456", "team", b.connection.id]) : "old");
+    // The same as for a message this person types there (slackMemberAuth). A DM has one person and no issuer.
+    assert.equal(options.auth?.issuer, channel === "DDM" ? undefined : `slack:${b.connection.id}:${b.memberId}:USENDER`);
+    assert.equal(options.auth?.principalId, b.userId);
+  });
 });

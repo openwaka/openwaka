@@ -47,7 +47,7 @@ function AppAction({ orgId, service, track }: { orgId: string; service: string; 
   );
 }
 
-export function SkillAccounts({ providers, plugin }: { providers: string[]; plugin?: boolean }) {
+export function SkillAccounts({ providers, plugin, inset = plugin }: { providers: string[]; plugin?: boolean; inset?: boolean }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [connecting, setConnecting] = React.useState<(SkillPlatform & { reconnect?: ServiceAccount }) | null>(null);
@@ -69,9 +69,9 @@ export function SkillAccounts({ providers, plugin }: { providers: string[]; plug
   };
   const title = t(plugin ? "pluginSkillAccounts" : "skillAccountsTitle");
   return (
-    <section className={plugin ? undefined : "px-4 pt-4 md:px-8"}>
+    <section className={inset ? undefined : "px-4 pt-4 md:px-8"}>
       {/* The same column as the banner above it. */}
-      <div className={plugin ? undefined : "mx-auto max-w-[780px]"}>
+      <div className={inset ? undefined : "mx-auto max-w-[780px]"}>
         <h2 className="mb-2 text-sm font-medium">{title}</h2>
         <ul aria-label={title} className="divide-y divide-border rounded-lg border border-border text-sm">
           {rows.map(({ provider, target }, index) => {

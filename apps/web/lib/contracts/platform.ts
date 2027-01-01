@@ -166,6 +166,8 @@ export const GetPlatformEarlyAccessResponseSchema = z.object({ application: Plat
 export type GetPlatformEarlyAccessResponse = z.infer<typeof GetPlatformEarlyAccessResponseSchema>;
 export const ReviewPlatformEarlyAccessBodySchema = z.object({
   action: z.enum(["approve", "decline", "resend"]), expectedStatus: EarlyAccessStatusSchema,
+  /** The `createdAt` the reviewer last read. Every accepted submission changes it, so a decision never applies to unseen answers. */
+  expectedCreatedAt: timestamp.transform(value => Date.parse(value)).optional(),
 }).strict();
 export const ReviewPlatformEarlyAccessResponseSchema = z.object({
   application: PlatformEarlyAccessApplicationSchema, emailSent: z.boolean(),

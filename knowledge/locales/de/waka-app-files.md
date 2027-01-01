@@ -27,7 +27,8 @@ summary: In der Setall-App gesendete Anhänge und fertige Dateien von Setall öf
 
 - Hier können Sie nur lesen. Um eine Datei zu ändern, umzubenennen oder zu löschen oder eine neue zu speichern, bitten Sie Setall im Chat.
 - Die Seite hat keine Suche und zeigt keine Entwürfe. Nach einem Entwurf fragen Sie Setall in Ihrem privaten Chat.
-- Eine Datei über 8 MB öffnet sich stattdessen im Browser. Ein Pfeil nach rechts oben kennzeichnet sie. Eventuell müssen Sie sich dort erst anmelden.
+- Die App zeigt Bilder bis 8 MB. Klicken oder tippen Sie auf ein größeres, um es wie jede andere Datei zu speichern oder zu teilen.
+- Eine Datei über 64 MB öffnet sich stattdessen im Browser. Ein Pfeil nach rechts oben kennzeichnet sie. Eventuell müssen Sie sich dort erst anmelden.
 - Videos und Dokumente öffnen sich nicht in der App. Speichern Sie sie am Computer und öffnen Sie sie aus ihrem Ordner.
 - Docs, die Setall veröffentlicht hat, stehen nicht hier. Sie haben eine eigene Seite, **Docs**.
 

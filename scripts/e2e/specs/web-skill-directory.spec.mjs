@@ -97,6 +97,12 @@ test("skills preview: browse each source and open a matching file, a draft or a 
     await teamMatch.click();
     await page.waitForURL(home + "/" + same + "?file=" + encodeURIComponent(path));
     await page.getByRole("heading", { name: "Team data" }).waitFor();
+    await page.goto(home + "/" + same);
+    await page.getByText("A team skill has the same name. Setall uses the team version.").waitFor();
+    await page.getByText("Use our store checklist.", { exact: true }).waitFor();
+    t.assert.equal(await page.getByRole("tree").count(), 0);
+    const trial = page.getByRole("link", { name: "Try in chat" });
+    t.assert.equal(new URL(await trial.getAttribute("href"), home).searchParams.get("prompt"), "/" + same + " ");
     await page.goto(home);
     await provided.getByText("Team active", { exact: true }).waitFor();
     await search.fill("aisa-data.md");
@@ -112,8 +118,10 @@ test("skills preview: browse each source and open a matching file, a draft or a 
     const pluginLink = phone.getByRole("link", { name: /store-tools/ });
     await pluginLink.waitFor();
     t.assert.equal(await phone.getByText("Team active").count(), 0);
-    await t.screenshot(phone, "plugin-filter", { caption: "A member narrows the list to installed plugins and opens the plugin that supplied the skill." });
+    await t.screenshot(phone, "plugin-filter", { caption: "A member narrows the list to installed plugins and opens a skill from its plugin." });
     await pluginLink.click();
+    await phone.waitForURL(web.url + "/skills/" + same + "?source=plugin&installation=" + plugin);
+    await phone.getByRole("link", { name: "store-tools", exact: true }).click();
     await phone.waitForURL(web.url + "/connector?plugin=" + plugin);
     await phone.getByRole("heading", { name: "store-tools" }).waitFor();
     await phone.goto(home);

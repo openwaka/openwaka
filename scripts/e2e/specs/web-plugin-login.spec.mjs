@@ -247,7 +247,8 @@ test("plugin login: consent, tool approval, sharing and a separate token on mobi
     await page.waitForURL(url => url.pathname === "/chat", { timeout: 60_000 });
     const composer = page.locator("textarea").first();
     await t.waitFor(async () => (await composer.inputValue()) === draft, { message: "question is editable", timeout: 60_000 });
-    t.assert.equal(new URL(page.url()).searchParams.has("prompt"), false);
+    // The composer reads the draft during render. The chat page removes the query parameter after mount.
+    await page.waitForURL(url => url.pathname === "/chat" && !url.searchParams.has("prompt"), { timeout: 10_000 });
     await page.locator(".is-assistant").filter({ hasText: "Hi Ada" }).waitFor({ timeout: 60_000 });
     t.assert.equal(await page.locator(".is-user").count(), 0);
     await button(page, "Send").waitFor({ timeout: 60_000 });

@@ -1,6 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type { ChatHistory, DocList, JobList, MemberContext, WorkspaceEntry, WorkspaceListing } from "../../packages/protocol/src/api";
+import config from "./nsh.json";
 
 // Headless only: the platforms' test hosts have no share sheet or save dialog that a test can answer.
 const SERVER = "https://waka.test";
@@ -70,6 +71,8 @@ async function made(app: App) {
 }
 const rows = (app: App) => app.texts("id:files >> role:button");
 
+/** The most that NSH writes into a file. */
+const MOST = 64 * 1024 * 1024;
 /** The files on a device that a test can use (files.fixture.tsx). The app starts signed out and with the server of a developer there. */
 const LOCAL = "http://localhost:3000";
 async function device(of: typeof PHONE | typeof COMPUTER | typeof SLIM | typeof WINDOWS, folder: () => Answer, answer: Network[keyof Network], language = "en") {
@@ -412,8 +415,8 @@ test("hands on two files of the same name, each with what is in it, however late
 test("leaves nothing on a phone of a file that it could not hand on", async () => {
   const app = await device(PHONE, () => listing([file("full.pdf")]), { body: "pdf" });
   await app.press("id:file-row >> role:button");
-  await app.waitFor("id:lost");
-  expect(await stored(app)).toBe("stored old.pdf");
+  await app.waitFor("id:lost >> text:No room left on this device. Free up some space first.");
+  expect([app.count("role:button[Try again full.pdf]"), await stored(app)]).toEqual([1, "stored old.pdf"]);
 });
 
 test("stops for whoever leaves the page of a phone, and begins anew when they are back", async () => {
@@ -522,21 +525,58 @@ test("finishes a download for whoever has only left the page, and not once they 
 });
 
 test("leaves a file that this device cannot take to the browser, and says so before", async () => {
-  const large = await start(COMPUTER, folders({ "team/outputs": listing([file("poster.png", 9 * 1024 * 1024), file("shop.png", 8 * 1024 * 1024)]) }));
+  const large = await start(COMPUTER, folders({ "team/outputs": listing([file("poster.png", 65 * 1024 * 1024), file("shop.png", 8 * 1024 * 1024)]) }));
   await made(large);
   await large.waitFor("id:file-row");
-  await large.press("role:button[poster.png 9 MB Dec 20, 2026]");
+  await large.press("role:button[poster.png 65 MB Dec 20, 2026]");
   await large.waitUntil(() => large.openedUrls().length === 1);
   expect([new URL(large.openedUrls()[0]!).searchParams.get("path"), large.count("id:picture"), large.requests().filter(({ url }) => url.includes("/download")).length]).toEqual(["workspace/outputs/poster.png", 0, 0]);
   await large.press("role:button[shop.png 8 MB Dec 20, 2026]");
   await large.waitFor("id:picture");
 
-  const app = await start(COMPUTER, folders({ "team/outputs": listing([file("a film.mp4", 9 * 1024 * 1024), file("sales.csv")]) }));
+  const app = await start(COMPUTER, folders({ "team/outputs": listing([file("a film.mp4", MOST + 1), file("sales.csv")]) }));
   await made(app);
   await app.waitFor("id:file-row");
-  await app.press("role:button[a film.mp4 9 MB Dec 20, 2026]");
+  await app.press("role:button[a film.mp4 64 MB Dec 20, 2026]");
   const opened = new URL(app.openedUrls()[0]!);
   expect([opened.pathname, opened.searchParams.get("space"), opened.searchParams.get("path")]).toEqual(["/api/orgs/org/workspace-files/download", "team", "workspace/outputs/a film.mp4"]);
+});
+
+test("saves the largest file that NSH writes, and a picture that is too large to show", async () => {
+  // The disk of the fixture takes any size. NSH 0.12 is the first that writes 64 MB, and nsh-extra has its number.
+  const [major, minor] = config.dependencies["nsh-extra"].version.match(/\d+/g)!.map(Number);
+  expect(major! > 0 || minor! >= 12).toBe(true);
+  const app = await device(COMPUTER, () => listing([file("desk film.mp4", MOST), file("desk poster.png", 9 * 1024 * 1024)]), { body: "a" });
+  for (const at of [0, 1]) {
+    await app.press(`id:file-row >> nth=${at} >> role:button`);
+    await app.waitFor(`id:file-row >> nth=${at} >> text:Saved`);
+  }
+  expect([app.count("id:picture"), app.openedUrls().length]).toEqual([0, 0]);
+});
+
+test("leaves a file to the browser that has grown too large since the list was read", async () => {
+  const app = await device(COMPUTER, () => listing([file("desk film.mp4", 1024)]), { body: "a".repeat(MOST + 1) });
+  await app.press("id:file-row >> role:button");
+  await app.waitUntil(() => app.openedUrls().length === 1, { timeout: 20_000 });
+  expect([new URL(app.openedUrls()[0]!).searchParams.get("path"), app.count("id:lost"), app.count("text:Downloading…"), await stored(app)]).toEqual(["workspace/outputs/desk film.mp4", 0, 0, "stored nothing"]);
+});
+
+test("reads an attachment only once a file is written, because NSH would refuse to hold both", async () => {
+  let come = () => {};
+  const came = new Promise<void>((resolve) => { come = resolve; });
+  const app = await device(COMPUTER, () => listing([file("desk film.mp4", MOST)]), async () => { await came; return { body: "film" }; });
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("text:Downloading…");
+  await app.press("role:button[Hold]");
+  come();
+  await app.wait(300);
+  await app.dropFiles("id:device", [new URL("./nsh.json", import.meta.url).href]);
+  await app.wait(300);
+  expect(app.count("text:nsh.json")).toBe(0);
+  await app.press("role:button[Go on]");
+  await app.waitFor("text:nsh.json");
+  await app.waitFor("text:Saved");
+  expect([app.count("text:Can't be read. Try the paperclip."), app.count("id:lost")]).toEqual([0, 0]);
 });
 
 test("shows a picture as large as the page, and comes back to the same place in the folder", async () => {

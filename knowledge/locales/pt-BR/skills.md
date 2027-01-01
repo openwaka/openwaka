@@ -39,7 +39,11 @@ Todos podem ver e baixar habilidades em ZIP. Só admins gerenciam as da equipe e
 
 Abra a habilidade, mesmo logo após a importação. Em **Contas para esta habilidade**, selecione **Conectar** agora ou depois. Só as contas que você pode usar aparecem como conectadas. Peça a um administrador para conectar contas de anúncios ou redes sociais. Serviços desconhecidos aparecem sem link.
 
-Na prévia de plugins, filtre por origem ou pesquise o caminho de um arquivo para abri-lo. Uma habilidade de plugin abre o plugin correspondente. Em **Adicionar habilidade**, admins podem ensinar ou enviar uma habilidade. As leituras aparecem ao lado das habilidades da equipe lidas recentemente ou, sem a prévia, em **Uso de habilidades**. A contagem não indica execuções bem-sucedidas.
+Na prévia de plugins, filtre por origem ou pesquise o caminho de um arquivo para abri-lo. Abra uma habilidade de plugin para ver a descrição, as contas e os serviços. O nome do plugin leva à página dele. Quando o plugin e os serviços estiverem prontos, teste o comando em outra aba. Você decide se quer enviá-lo. Em **Seus envios**, você pode [ler seus rascunhos pendentes](skill-submissions.md). Em **Adicionar habilidade**, admins podem ensinar ou enviar uma habilidade. As leituras aparecem ao lado das habilidades da equipe lidas recentemente ou, sem a prévia, em **Uso de habilidades**. A contagem não indica execuções bem-sucedidas.
+
+Na prévia, abra uma habilidade integrada para ver exemplos e passos. Cada exemplo abre um rascunho em outra aba. Em **Mais ações**, veja o arquivo original ou baixe o pacote. Admins também podem desativar a habilidade ou copiá-la para a equipe. Uma habilidade ativa da equipe com o mesmo nome tem prioridade.
+
+Na prévia, abra uma habilidade da equipe para ver as contas necessárias, os passos e os arquivos. Em **Mais ações → Ver arquivo original**, escolha um arquivo para copiar o texto ou baixe o pacote completo. Administradores podem editar o texto. Se outra pessoa salvar primeiro, copie suas alterações antes de recarregar o arquivo. **Testar no chat** abre o comando em outra aba e mantém seu rascunho anterior. Você decide quando enviar. Habilidades desativadas não podem ser testadas.
 
 No chat web, /usage consulta os créditos da equipe. Edite suas notas em Perfil → Contexto pessoal. À noite, a Setall pode resumir textos longos do perfil e de habilidades ativas da equipe sem enviar mensagens. Isso consome créditos se a cobrança estiver ativa.
 

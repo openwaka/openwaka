@@ -19,13 +19,15 @@ Jedes Mitglied kann ein privates Konto oder eines für das ganze Team verbinden 
 
 ## Verwendung
 
+Während Social-Media- und Werbekonten geladen werden, können Sie weiter in den Apps und eigenen Integrationen stöbern. Fehlt eine Liste, wählen Sie **Erneut versuchen**.
+
 Wenn der [Skill](skills.md) den Dienst nennt, können Sie auch in den Skill-Details **Verbinden** wählen. Ist die Anmeldung für ein Social-Media-Konto abgelaufen, können Admins **Erneut verbinden** wählen. Bei mehreren abgelaufenen Konten wählen sie zuerst eines aus.
 
 Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldung zu einem Entwurf im Webchat. Bearbeiten oder verwerfen Sie ihn. Zugriff müssen Sie gesondert erlauben.
 
-Teams mit Vorschau sehen **Plugins** statt **Integrationen**. Unter **Hinzugefügt** finden Sie installierte Plugins, sichtbare Konten und Hinweise zu Verbindungen. Unter **Weitere Plugins** zeigt ein Klick auf die Karte Tools und Skills. Admins können das Plugin installieren. Mitglieder können darum bitten. Suchen Sie nach Name oder Dienst. Leeren Sie das Suchfeld, um wieder alle zu sehen.
+Teams mit Vorschau sehen **Plugins** statt **Integrationen**. Unter **Hinzugefügt** finden Sie installierte Plugins, sichtbare Konten und Hinweise zu Verbindungen. Unter **Weitere Plugins** zeigt ein Klick auf die Karte Tools und Skills. Admins können das Plugin installieren. Mitglieder können darum bitten. Suchen Sie nach Name oder Dienst. Leeren Sie das Suchfeld, um wieder alle zu sehen. Wird nichts gefunden, prüfen Sie den öffentlichen GitHub-Ordner oder den Inhalt der ZIP-Datei. Für API oder MCP wählen Sie „Plugin hinzufügen“.
 
-Sie können die Installation per E-Mail anfragen oder nur den Link zum Plugin kopieren. Beim Kopieren wird keine Nachricht gesendet. Die App-Seite zeigt Skills, die diese App nennen, ohne ein Konto festzulegen. Social-Media- und Werbekonten sind getrennt. Beispiele öffnen einen Entwurf in einem neuen Tab. Sie entscheiden, wann Sie ihn senden.
+Sie können die Installation per E-Mail anfragen oder nur den Link zum Plugin kopieren. Beim Kopieren wird keine Nachricht gesendet. Die App-Seite zeigt Skills, die diese App nennen, ohne ein Konto festzulegen. Social-Media- und Werbekonten sind getrennt. Beispiele öffnen einen Entwurf in einem neuen Tab. Sie entscheiden, wann Sie ihn senden. Wenn die App Ereignisse unterstützt, stehen Vorschläge für Benachrichtigungen wie Kundenbeschwerden auf der Gmail-Seite in einem eigenen Abschnitt. Ein Klick öffnet einen Entwurf in einem neuen Tab, ohne ein Postfach auszuwählen. Bearbeiten und senden Sie die Anfrage, um die Einrichtung zu starten.
 
 1. Unter Integrationen in der Konsole suchen oder nach Kategorie filtern. Bei Beliebt stehen die meistgenutzten Dienste zuerst; Sortieren nach Namen geht auch. Weiterscrollen zeigt mehr. Genutzte Dienste stehen unter Verbunden.
 2. Dienst öffnen, Konto hinzufügen, Namen vergeben und Zugriff wählen (privat oder fürs Team).

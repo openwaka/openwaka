@@ -515,3 +515,135 @@ test("plugins: review uninstall, keep independent connections and open related w
     await web.stop();
   }
 }, { timeout: 180_000 });
+
+test("installation guidance: check a source and read service notices before opening a choice", async t => {
+  const admin = await t.user("Dana"), team = await t.team(admin, "North shop");
+  const web = await t.stack.startWeb("install-guidance", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    const page = await visitorPage(t, admin, { viewport: { width: 390, height: 844 } });
+    const dialog = page.getByRole("dialog");
+    const open = async () => {
+      await page.goto(web.url + "/connector");
+      await button(page, "Add plugin").click({ timeout: 60_000 });
+      await menu(page).click();
+    };
+    const github = async (repo, files) => {
+      t.github.revision(repo, "HEAD", commit, files);
+      await dialog.getByRole("textbox").fill("https://github.com/" + repo);
+      await button(dialog, "Preview").click();
+    };
+    const fits = async () => t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const empty = { "README.md": "Instructions only." };
+    await open();
+    await github("store/empty", empty);
+    await dialog.getByText(/GitHub repository is public/).waitFor();
+    await dialog.getByText(/API or MCP server under Add plugin/).waitFor();
+    t.assert.equal(await button(dialog, "Install").count(), 0);
+    await fits();
+    await t.screenshot(page, "github", { fullPage: false, caption: "Check the public GitHub folder. An API or server address has its own menu item." });
+    await button(dialog, "Back").click();
+    await upload(dialog, empty);
+    await dialog.getByText(/Check the ZIP/).waitFor();
+    t.assert.equal(await dialog.getByText(/GitHub repository/).count(), 0);
+    await t.screenshot(page, "zip", { fullPage: false, caption: "A ZIP with no matching files has different advice." });
+    await button(dialog, "Back").click();
+    await upload(dialog, catalog("inventory"));
+    const notice = dialog.getByText(/New services are off for external channels/);
+    await notice.waitFor();
+    await dialog.getByText("catalog.example.test", { exact: true }).waitFor();
+    await fits();
+    await t.screenshot(page, "service", { fullPage: false, caption: "Check the service domain and what a call sends before installing." });
+    await button(dialog, "Back").click();
+    const simple = catalog("guide"), shipping = catalog("warehouse");
+    shipping[".mcp.json"] = JSON.stringify({ mcpServers: {
+      inventory: { type: "http", url: "https://catalog.example.test/mcp" },
+      orders: { type: "http", url: "https://orders.example.test/mcp" },
+    } });
+    delete simple[".mcp.json"];
+    const files = {};
+    for (const [folder, item] of [["guide", simple], ["warehouse", shipping]]) {
+      for (const [path, data] of Object.entries(item)) files[folder + "/" + path] = data;
+    }
+    await github("store/collection", files);
+    const row = name => dialog.locator("section").filter({ has: page.getByRole("checkbox", { name }) });
+    const guide = row("guide"), warehouse = row("warehouse");
+    const domains = warehouse.getByText(/warehouse · catalog.example.test · orders.example.test/);
+    await domains.waitFor();
+    t.assert.equal(await warehouse.locator("details[open]").count(), 0);
+    t.assert.equal(await guide.getByText(/listed domain/).count(), 0);
+    t.assert.equal(await notice.filter({ visible: true }).count(), 1);
+    const panel = dialog.locator("div[aria-busy]");
+    await panel.hover();
+    await page.mouse.wheel(0, 1000);
+    await t.waitFor(() => panel.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop <= 1), { message: "end of the review" });
+    const bounds = await panel.boundingBox();
+    for (const line of [domains, notice.filter({ visible: true })]) {
+      const box = await line.boundingBox();
+      t.assert.ok(box.y >= bounds.y && box.y + box.height <= bounds.y + bounds.height);
+    }
+    await fits();
+    await t.screenshot(page, "choices", { fullPage: false, caption: "Only the plugin with a service displays the notice, even while collapsed." });
+    await warehouse.locator("summary").click();
+    t.assert.equal(await notice.filter({ visible: true }).count(), 1);
+    t.assert.equal(await button(dialog, "Install selected").isDisabled(), true);
+    t.assert.deepEqual(page.errors, []);
+    await page.close();
+  } finally {
+    await web.stop();
+  }
+}, { timeout: 180_000 });
+
+test("plugin registration: use the Box guide only for its registered app", async t => {
+  const admin = await t.user("Team Admin"), team = await t.team(admin, "Documents");
+  const web = await t.stack.startWeb("plugin-registration", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    const page = await t.page(admin);
+    const requests = [];
+    page.on("request", req => {
+      if (req.url().includes("/services/") && req.method() === "POST") requests.push(req.url());
+    });
+    const files = catalog("documents");
+    files[".mcp.json"] = JSON.stringify({ mcpServers: {
+      Files: { type: "http", url: "https://mcp.box.com" },
+      Box: { type: "http", url: "https://mcp.box.com.example.test/mcp" },
+    } });
+    await page.goto(web.url + "/connector");
+    await button(page, "Add plugin").click({ timeout: 60_000 });
+    await menu(page).click();
+    await upload(page.getByRole("dialog"), files);
+    await button(page.getByRole("dialog"), "Install").click();
+    const setup = page.getByRole("dialog", { name: "Installation complete" });
+    const signIn = domain => button(setup.getByRole("listitem").filter({ has: page.getByText(domain, { exact: true }) }), "Sign in now").click();
+    await signIn("mcp.box.com");
+    const dialog = page.getByRole("dialog", { name: "Files", exact: true });
+    const method = dialog.getByRole("combobox");
+    const guide = page.getByRole("link", { name: "Box setup guide" });
+    await method.waitFor();
+    t.assert.equal(await guide.count(), 0);
+    await method.selectOption("registered");
+    await dialog.getByText(web.url + "/api/mcp-oauth/callback").waitFor();
+    await dialog.getByLabel("Client ID", { exact: true }).waitFor();
+    await dialog.getByLabel("Client Secret", { exact: true }).waitFor();
+    t.assert.equal(await button(dialog, "Sign in now").isDisabled(), true);
+    await dialog.getByText(/Add Integration Credentials/).waitFor();
+    await dialog.getByText(/expand the new entry/).waitFor();
+    t.assert.equal(await guide.getAttribute("href"), "https://developer.box.com/guides/box-mcp/setup");
+    await t.screenshot(page, "box-guide", { fullPage: false, caption: "Register the app in Box, then use the callback address and both fields here." });
+    await page.setViewportSize({ width: 390, height: 844 });
+    t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await t.screenshot(page, "phone-guide", { fullPage: false, caption: "The same steps are available on a phone." });
+    await method.selectOption("oauth");
+    t.assert.equal(await guide.count(), 0);
+    t.assert.equal(await dialog.getByText(/Add Integration Credentials/).count(), 0);
+    await t.screenshot(page, "browser-login", { fullPage: false, caption: "Switching to browser sign-in hides the registration steps." });
+    await button(dialog, "Cancel").click();
+    await signIn("mcp.box.com.example.test");
+    const other = page.getByRole("dialog", { name: "Box", exact: true });
+    await other.getByRole("combobox").selectOption("registered");
+    await other.getByText("Register this redirect URL with the service.").waitFor();
+    t.assert.equal(await guide.count(), 0);
+    t.assert.equal(await other.getByText(/Add Integration Credentials/).count(), 0);
+    await t.screenshot(page, "other-service", { fullPage: false, caption: "A different domain gets general help even when the service is named Box." });
+    t.assert.deepEqual(requests, []);
+  } finally { await web.stop(); }
+});

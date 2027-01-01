@@ -21,11 +21,22 @@ export function PluginExamples({ orgId, service, watch }: { orgId: string; servi
     ? [t("pluginTryRates"), t("pluginTryTracking"), t("pluginTryAddress")]
     : service === "gmail" ? [t("pluginGmailReply"), t("pluginGmailDraft")]
     : service ? [] : [t("pluginTrySkills"), t("pluginTryPlan")];
-  if (service && watch) examples.push(...appEventExamples(service, locale).slice(0, 2));
+  const events = service && watch ? appEventExamples(service, locale).slice(0, 2) : [];
+  if (service !== "gmail") examples.push(...events);
   if (!examples.length) return null;
-  return <section className="space-y-2 text-sm" aria-label={t("pluginTryChat")}>
-    <h2 className="font-semibold">{t("pluginTryChat")}</h2>
-    <p className="text-2sm text-muted-foreground">{t("pluginDraftTab")}</p>
+  return <>
+    {service === "gmail" && watch && <ExampleList orgId={orgId} title={t("connectorWatchTitle", { name: "Gmail" })}
+      note={t("pluginWatchDraft")} examples={[t("pluginGmailComplaint"), ...events]} />}
+    <ExampleList orgId={orgId} title={t("pluginTryChat")} note={t("pluginDraftTab")} examples={examples} />
+  </>;
+}
+
+function ExampleList({ orgId, title, note, examples }: {
+  orgId: string; title: string; note: string; examples: string[];
+}) {
+  return <section className="space-y-2 text-sm" aria-label={title}>
+    <h2 className="font-semibold">{title}</h2>
+    <p className="text-2sm text-muted-foreground">{note}</p>
     <div className="divide-y overflow-hidden rounded-xl border bg-card">
       {examples.map(example => <a key={example} href={withOrg("/chat?prompt=" + encodeURIComponent(example), orgId)}
         target="_blank" rel="noopener noreferrer"

@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { ManagedSkillView } from "@/components/managed-skill-view";
+import { PluginSkillOverview } from "@/components/plugin-skill-overview";
 import { PageLoadError } from "@/components/page-header";
 import { SkillFile } from "@/components/skill-file";
 import { SkillSubmissionView } from "@/components/skill-submission";
+import { useSkillsWorkspace } from "@/components/skills-workspace";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useLocale } from "@/lib/i18n";
 import { resolveSkillFile } from "@/lib/skills-model";
 import { decodeSkillName, useSkillDetail, useSkillsList } from "@/lib/use-skills";
@@ -19,6 +22,9 @@ export function SkillDetailView({ rawName }: { rawName: string }) {
   const searchParams = useSearchParams();
   const submission = searchParams?.get("submission");
   if (submission) return <SkillSubmissionView key={submission} id={submission} name={name} />;
+  if (searchParams?.get("source") === "plugin") {
+    return <PluginSkillOverview name={name} installation={searchParams.get("installation")} />;
+  }
   return searchParams?.get("source") === "managed"
     ? <ManagedSkillView key={name} name={name} requestedFile={searchParams.get("file")} />
     : <TeamSkillView name={name} requestedFile={searchParams?.get("file")} />;
@@ -26,6 +32,8 @@ export function SkillDetailView({ rawName }: { rawName: string }) {
 
 function TeamSkillView({ name, requestedFile }: { name: string; requestedFile?: string | null }) {
   const { t } = useLocale();
+  const { orgId } = useWorkbenchOrg();
+  const { skillOverview, isAdmin } = useSkillsWorkspace();
   const { state, reload } = useSkillDetail(name);
   const { state: list } = useSkillsList();
 
@@ -66,5 +74,7 @@ function TeamSkillView({ name, requestedFile }: { name: string; requestedFile?: 
   );
   const file = skill.files.find((entry) => entry.path === path) ?? { path, size: 0 };
   const shadowing = list.status === "ready" && list.data.managed.some((entry) => entry.name === name && entry.shadowed);
-  return <SkillFile shadowing={shadowing} key={`${skill.name}\n${path}`} skill={skill} file={file} />;
+  // The overview and the direct link to SKILL.md share a file but have different editors.
+  const key = JSON.stringify([orgId, skill.name, path, skillOverview, isAdmin]);
+  return <SkillFile shadowing={shadowing} key={key} skill={skill} file={file} />;
 }

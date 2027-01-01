@@ -1,7 +1,7 @@
 ---
 id: change-settings-in-chat
 title: Change settings in chat
-summary: Ask Setall to change your name, language or model. Admins can also change team settings, skills, custom integrations and invitations. See what stays in the console.
+summary: Ask Setall to change your name, language or model, or to rename, pin or archive a chat. Admins can change team settings, skills, custom integrations and invitations. See what stays in the console.
 category: workspace
 visibility: public
 status: shipped
@@ -28,13 +28,13 @@ Also see [connected accounts](connected-accounts.md), [Docs](online-docs.md), [a
 
 ## Availability and prerequisites
 
-Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In an internal Teams room, everyone can read the approval card, but only you can answer. This is unavailable in Slack Connect channels, chats with guests, unverified chats and automations.
+Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In an internal Teams room, everyone can read the approval card. This is unavailable in Slack Connect channels, chats with guests, unverified chats and automations.
 
 Personal settings need a console account. Slack-only or Teams-only names come from that app.
 
 ## How to use it
 
-In one-to-one chat: “Set my department to Finance” or “Clear my department.” Self-only, for this team, immediate, no access or sharing changes.
+In one-to-one chat: “Set my department to Finance” or “Clear my department.” Only yours, in this team. Access stays the same.
 
 Attach or remove your Setall picture; [Profile limits](console-overview.md) apply.
 
@@ -42,18 +42,19 @@ Attach or remove your Setall picture; [Profile limits](console-overview.md) appl
 
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”
-- “Rename our team to North Wind and answer in Portuguese.” Setall changes both. When it [asks first](approval-modes.md), the card shows both values. For a new default model, it also counts the members affected.
+- In one of your [other web chats](several-chats.md): “Rename this chat to Office chairs”, “Pin it” or “Archive it.” Say “Unpin it” or “Take it out of the archive” to undo. An archived chat returns when Setall next writes there. Your main chat and goals stay as they are. Setall cannot delete chats.
+- “Rename our team to North Wind and answer in Portuguese.” Setall changes both. When it [asks first](approval-modes.md), the card shows both values and how many members a new model affects.
 - “Call yourself Momo” or “Use this picture for our team.” Attach the picture. “Use your normal name again” restores the default.
 - “Turn off the Ad library skill for the team.”
-- “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” These belong to [System routines and cover](proactive-updates.md).
+- “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” See [System routines and cover](proactive-updates.md).
 - “Does our Orders MCP server still work?” Setall tests the connection and lists its tools.
 - “Stop using the Order desk API in external channels.”
 - “Use Claude Haiku in this channel.” Elsewhere, name the Slack channel.
 - “Can people outside our team ask Setall in #partners?” or “Let them ask there.” Check the channel and approve. “Pause Setall in all external Slack channels” affects the whole workspace.
-- “Invite ana@example.com and leo@example.com.” Setall asks first if anyone is outside your company or you invite 10 or more. The limit is 20 at a time.
+- “Invite ana@example.com and leo@example.com.” Setall asks first for anyone outside your company or 10 or more people. The limit is 20.
 - “Who hasn’t accepted our invitation?” or “Revoke the invitation for leo@example.com.”
-- “Only let ana@example.com use Setall in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams; a Teams channel lists only its own team.
-- “Ask our admins for more credits.” The request names the admins who will get the email. You can send one every 10 minutes.
+- “Only let ana@example.com use Setall in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams.
+- “Ask our admins for more credits.” It names who gets the email. You can ask every 10 minutes.
 
 If settings change after the card appears, ask again.
 
@@ -71,10 +72,10 @@ These stay in the web console:
 - Deleting your account or team.
 - The [console's appearance](console-overview.md), set in each browser.
 
-Setall never shows an API's or server's address or keys in chat. Without email configured, admins copy invite links from Members, and credit requests are unavailable.
+Setall never shows the address or keys of an API or server. Without email configured, admins copy invite links from Members, and credit requests are unavailable.
 
 ## Common misconceptions
 
 - “Anyone in the channel can approve my change.” Only the person who asked can.
-- “Changing my language changes the team's.” Your language and the team's reply language are separate settings.
+- “Changing my language changes the team's.” The team's reply language is a separate setting.
 - “Setall can make someone an admin if I approve.” It only invites members. An admin changes roles on Members.

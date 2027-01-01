@@ -21,7 +21,7 @@ Use a DM or a verified internal channel or group DM. Only full workspace members
 
 ## How to use it
 
-- “Ask me for the city, dates and budget for my trip.” Only you can open this form. Submit once and Setall continues with your answers.
+- “Ask me for the city, dates and budget for my trip.” Only you can open this form. Submit once and Setall continues with your answers. If Setall is still waiting for you in the thread, for example for an approval, your answers stay there. Finish that step, then mention @Setall to continue.
 - “Collect everyone's lunch orders here.” Each teammate can open the form and submit. The button stays available. When ready, ask Setall in the thread to total the orders.
 
 ## Limits and boundaries

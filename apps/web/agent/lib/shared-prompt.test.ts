@@ -262,6 +262,7 @@ test("the web introduction has the same system prompt and tools as the first mes
     ["user_settings", "user_settings", { action: "update", name: "Changed" }],
     ["user_settings", "user_settings", { action: "remember_context", preference: "Prefer bullets." }],
     ["user_settings", "user_settings", { action: "remove_signed_in_website", website: "example.com" }],
+    ["user_settings", "user_settings", { action: "change_conversation", conversation: { archived: true } }],
     ["usage_balance", "usage_balance", {}],
     ["sites", "publish_site", { path: "site", title: "Portal" }],
     ["sites", "site_preview", { action: "discard", docId }],

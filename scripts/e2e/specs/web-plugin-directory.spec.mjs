@@ -24,7 +24,8 @@ test("plugin directory: added accounts and custom connections, no results and fi
       }));
       await route.fulfill({ json: { runtime: "ready", canManage: true, categories: [{ id: "productivity", displayName: "Productivity", count: 2 }], services } });
     });
-    await page.route("**/api/orgs/*/integrations", async route => {
+    await page.route("**/api/orgs/*/integrations?part=services", route => route.fulfill({ json: { accounts: [], unavailable: [] } }));
+    await page.route(/\/api\/orgs\/[^/]+\/integrations(\?part=local)?$/, async route => {
       const accounts = [{ source: "aisa_data", targetId: "aisa", label: "AIsa", status: "active" }];
       if (configured) for (const source of ["custom_api", "mcp"]) accounts.push({ source, label: "Inventory", targetId: "stock", status: "disabled", scope: "team" });
       await route.fulfill({ json: { accounts, unavailable: [], canManage: true, pluginPreview: true } });
@@ -55,7 +56,7 @@ test("plugin directory: added accounts and custom connections, no results and fi
     t.assert.ok(await fits(page));
     await t.screenshot(page, "directory", { caption: "Two distinct connections named Inventory and all three Gmail account scopes remain visible. The built-in service needs no sign-in." });
     for (const kind of ["mcp", "api"]) {
-      await page.locator('a[href="/connector/' + kind + '/stock"]').click();
+      await page.getByRole("region", { name: /^Added/ }).locator('a[href="/connector/' + kind + '/stock"]').click();
       await page.getByRole("heading", { name: /Inventory/ }).first().waitFor();
       await page.locator('nav a[href="/connector?tab=mcp"]').click();
       await page.locator('a[href="/connector/' + kind + '/stock"]').waitFor();

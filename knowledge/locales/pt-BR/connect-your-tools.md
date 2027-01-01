@@ -19,13 +19,15 @@ Qualquer membro pode conectar uma conta privada ou uma para toda a equipe, e com
 
 ## Como usar
 
+Você pode explorar os apps e as integrações personalizadas enquanto as contas de redes sociais e anúncios carregam. Se uma lista falhar, selecione **Tentar novamente**.
+
 Se a [habilidade](skills.md) listar o serviço, você também pode selecionar **Conectar** nos detalhes dela. Se o acesso a uma conta de rede social expirar, o administrador pode selecionar **Reconectar**. Se houver várias contas com acesso expirado, escolha uma delas primeiro.
 
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
 
-Na prévia, a equipe vê **Plugins** em vez de **Integrações**. **Adicionados** mostra os plugins instalados, as contas disponíveis para você e as conexões que precisam de atenção. Em **Mais plugins**, abra um cartão para ver ferramentas e habilidades. Um administrador pode instalar. Os outros membros podem pedir a instalação. Busque pelo nome ou serviço e limpe a busca para ver tudo de novo.
+Na prévia, a equipe vê **Plugins** em vez de **Integrações**. **Adicionados** mostra os plugins instalados, as contas disponíveis para você e as conexões que precisam de atenção. Em **Mais plugins**, abra um cartão para ver ferramentas e habilidades. Um administrador pode instalar. Os outros membros podem pedir a instalação. Busque pelo nome ou serviço e limpe a busca para ver tudo de novo. Se nada aparecer, confira a pasta pública no GitHub ou o conteúdo do ZIP. Para API ou MCP, escolha **Adicionar plugin**.
 
-Você pode enviar um pedido de instalação por e-mail ou copiar o link do plugin sem enviar nada. A página do app mostra as habilidades que indicam esse app, sem definir uma conta específica. Contas de redes sociais e de anúncios são distintas. Cada exemplo abre um rascunho em outra aba para você editar e enviar.
+Você pode enviar um pedido de instalação por e-mail ou copiar o link do plugin sem enviar nada. A página do app mostra as habilidades que indicam esse app, sem definir uma conta específica. Contas de redes sociais e de anúncios são distintas. Cada exemplo abre um rascunho em outra aba para você editar e enviar. Quando há suporte a eventos, a página do Gmail separa os alertas, como reclamações de clientes, dos outros exemplos. Escolha um alerta para abrir um rascunho em uma nova aba, sem selecionar uma caixa de entrada. Edite e envie o pedido para iniciar a configuração.
 
 1. Em Integrações no console, busque por nome ou filtre por categoria. Populares mostra primeiro os serviços mais usados; também dá para ordenar por nome. Role a página para ver mais. Serviços em uso ficam em Conectados.
 2. Abra o serviço, escolha Adicionar conta, dê um nome e escolha acesso privado ou para a equipe.

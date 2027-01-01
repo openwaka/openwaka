@@ -17,12 +17,12 @@ In [the Setall app](waka-app.md) you can give a chat another name, keep it at th
 
 ## Availability and prerequisites
 
-- You need the Setall app. Web chat does not offer this.
+- You need the Setall app. In the browser, use [web chat](several-chats.md).
 - It works for your own chats about jobs, and for what you and Setall said about a colleague’s job. Your main chat with Setall always stays in its place.
 
 ## How to use it
 
-1. **Open the choices.** On a computer, point at a chat in the list on the left and press its three dots, or right-click it. On a phone, hold it. On both, you can also open it and press its name at the top.
+1. **Open the choices.** On a computer, point at a chat in the list on the left and press its three dots, or right-click it. On a phone, hold it. On both, you can also open it and press its name at the top. Or [ask Setall](change-settings-in-chat.md) in the chat to rename, pin or archive it.
 2. **Rename.** Write a name of up to 80 characters and choose **Save**.
 3. **Pin.** A pinned chat moves to **Pinned**, over the others. **Unpin** puts it back.
 4. **Archive.** The chat leaves the list at once. **Undo** brings it back while the note about it shows. Later you find it under **Archived**, at the end of the list, where **Unarchive** brings it back.

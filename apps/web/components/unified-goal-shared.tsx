@@ -110,6 +110,8 @@ export function useWaitingText() {
           return t("unifiedGoalsWaitDelivery");
         case "run_failed":
           return t("unifiedGoalsWaitRunFailed");
+        case "run_unconfirmed":
+          return t("unifiedGoalsWaitRunUnconfirmed");
         case "event_failures":
           return t("unifiedGoalsWaitEventFailures");
         case "reconnected":

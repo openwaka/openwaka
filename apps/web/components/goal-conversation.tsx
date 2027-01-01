@@ -4,9 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { History, Play, X } from "lucide-react";
+import { toast } from "sonner";
 import type { UIMessage } from "ai";
 
-import { authorOf, ChatLine, textOf, type ChatParts } from "@/components/chat-view";
+import { authorOf, ChatLine, historyUrl, textOf, type ChatParts } from "@/components/chat-view";
 import { GoalCapForm } from "@/components/goal-dialogs";
 import { GoalLink, goalCapped, goalEnded, goalRests, visibleGoalLogLines } from "@/components/goal-parts";
 import { Markdown } from "@/components/markdown";
@@ -15,19 +16,132 @@ import { Button } from "@/components/ui/button";
 import { useGoals } from "@/hooks/use-goals";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { useNow } from "@/hooks/use-now";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
 import { between, dateLabel, dayKey, headline, plain } from "@/lib/goal-days";
+import { endGoalDraft, goalDraft, keepDraft, startOver } from "@/lib/goal-draft";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { findWaitingMessageId, matchWaitingAssistantMessage } from "@/lib/unified-goals";
 import { webBatchCard } from "@waka/protocol/batch-selection";
+import { planAnswer } from "@waka/protocol/goal-plan";
 import { asksEveryone, parseApprovalCardContent, webReplyPrefix, type ChatPromptParts, type ResolvedMessagePrompt } from "@waka/protocol/web-chat";
 
 /** What a card or question asks, in one line. */
 function promptTitle({ kind, body }: ChatPromptParts, locale: Locale) {
   const batch = webBatchCard(body);
   return batch ? plain(batch.heading) : kind === "choice" ? headline(body.replace(/\\$/gm, ""), locale) : parseApprovalCardContent(body).heading;
+}
+
+/**
+ * Shared draft-conversation lifecycle for creating a new goal (used by both the full-page `/goals/new` view
+ * and the right-side new-goal chat). Keeps draft persistence, Start Over + Undo deletion, cross-tab detection,
+ * and analytics strictly in one place.
+ */
+export function useNewGoalDraft({
+  orgId,
+  linked,
+  onClearLinked,
+  onStarted,
+}: {
+  orgId: string;
+  linked: string | null;
+  /** Called when a linked `?talk=` draft is discarded so the URL stops pointing to it. */
+  onClearLinked?: () => void;
+  /** Called once when the draft conversation produces a started `goalId`. */
+  onStarted: (goalId: string, conversation: string) => void;
+}) {
+  const { t } = useLocale();
+  const [conversation, setConversation] = React.useState(() => linked ?? goalDraft(orgId));
+  const [startedGoalId, setStartedGoalId] = React.useState<string | null>(null);
+  const [prevLinked, setPrevLinked] = React.useState(linked);
+  const openedConversationRef = React.useRef<string | null>(null);
+
+  // The open draft follows the address while nothing has started: a `?talk=` link opens that draft, and without one
+  // it is this browser's own, the same one a reload opens.
+  if (prevLinked !== linked) {
+    setPrevLinked(linked);
+    if (!startedGoalId) setConversation(linked ?? goalDraft(orgId));
+  }
+
+  const again = () => {
+    if (linked) onClearLinked?.();
+    setConversation(startOver(orgId));
+  };
+
+  /** Reset draft state when re-entering new-goal mode after a previous goal started in the same mounted panel. */
+  const reset = (nextLinked: string | null = null) => {
+    setStartedGoalId(null);
+    setPrevLinked(nextLinked);
+    setConversation(nextLinked ?? goalDraft(orgId));
+  };
+
+  const startAgain = () => {
+    const dropped = conversation;
+    let undone = false;
+    again();
+    // Nobody finds the dropped talk again, so nothing goes on waiting there.
+    const drop = () => {
+      if (undone) return;
+      void fetch(historyUrl(dropped), { method: "DELETE" }).catch(() => undefined);
+    };
+    toast(t("goalsStartedOver"), {
+      action: {
+        label: t("skillsUndo"),
+        onClick: () => {
+          undone = true;
+          keepDraft(orgId, dropped);
+          openedConversationRef.current = null;
+          setConversation(dropped);
+        },
+      },
+      onAutoClose: drop,
+      onDismiss: drop,
+    });
+  };
+
+  const onHistory = (history: { goalId?: string }, messages: number) => {
+    const first = openedConversationRef.current !== conversation;
+    openedConversationRef.current = conversation;
+    // The goal started in another tab or as this page was left, so a new goal is another talk. A link leads to the goal instead.
+    if (first && history.goalId && conversation !== linked) return again();
+    if (first && !history.goalId) trackProductEvent("waka_goal_draft_opened", { org_id: orgId, resumed: messages > 0 });
+    if (!history.goalId || startedGoalId) return;
+    endGoalDraft(orgId, conversation);
+    setStartedGoalId(history.goalId);
+    onStarted(history.goalId, conversation);
+  };
+
+  return { conversation, startedGoalId, startAgain, reset, onHistory };
+}
+
+/**
+ * While an approved goal plan is still starting, poll `refresh` every 1.5s so the UI detects
+ * the newly created `goalId` before the streaming reply ends. Shared by `GoalPane` and `GoalSideChatPane`.
+ */
+export function useGoalStartingPoll({
+  goal,
+  prompts,
+  working,
+  refresh,
+}: {
+  goal: GoalDetail | null;
+  prompts: readonly (ResolvedMessagePrompt | null)[];
+  working: boolean;
+  refresh: () => Promise<unknown>;
+}): boolean {
+  const refreshEvent = React.useEffectEvent(refresh);
+  const plans = prompts.filter((item) => item?.prompt.goal);
+  const starting = !goal && plans.length > 0 && Boolean(planAnswer(plans.at(-1)!)?.approved);
+  React.useEffect(() => {
+    if (!starting || !working) return;
+    const timer = window.setInterval(() => {
+      void refreshEvent();
+    }, 1_500);
+    return () => window.clearInterval(timer);
+  }, [starting, working]);
+  return starting;
 }
 
 /** Shared mutation helper for goal changes across full-page and side-chat goal views. */
@@ -185,7 +299,7 @@ export function useGoalConversation({
   const asked = goal?.state === "waiting" && openPrompt < 0 ? goal.waitingFor ?? "" : "";
   const sentAt = (message: UIMessage) => Date.parse((message.metadata as { at?: string } | undefined)?.at ?? "") || now;
   const matchedWait = matchWaitingAssistantMessage({
-    messages: messages.map((message) => ({ id: message.id, role: message.role, text: textOf(message), at: sentAt(message) })),
+    messages: messages.map((message, index) => ({ id: message.id, role: message.role, text: textOf(message), at: sentAt(message), plan: Boolean(chat?.prompts[index]?.prompt.goal) })),
     waitingFor: asked,
     waitingSince: goal?.waitingSince,
     locale,
@@ -244,7 +358,7 @@ export function useGoalConversation({
 
   const shownOpenPrompt = openPrompt >= 0 ? shown.findIndex((entry) => entry.message.id === messages[openPrompt]?.id) : -1;
   const waitingMessageId = findWaitingMessageId({
-    messages: shown.map(({ message, at }) => ({ id: message.id, role: message.role, text: textOf(message), at })),
+    messages: shown.map(({ message, prompt, at }) => ({ id: message.id, role: message.role, text: textOf(message), at, plan: Boolean(prompt?.prompt.goal) })),
     goal,
     openPromptIndex: shownOpenPrompt,
     locale,

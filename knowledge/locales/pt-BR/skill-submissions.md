@@ -10,7 +10,7 @@ Só admins podem adicionar [habilidades da equipe](skills.md). Se você não é 
 
 ## Disponibilidade e pré-requisitos
 
-Qualquer membro pode enviar uma habilidade em um chat com a Setall que só a equipe consegue ler. Admins não precisam enviar. A Setall adiciona a habilidade para eles depois que concordam. Se a Setall disser para você procurar um admin em vez de enviar, sua instalação ainda não oferece o recurso.
+Se a equipe aceitar sugestões, diga ao Setall em uma conversa interna o que quer mudar em uma habilidade da equipe. Quando um admin publicar a nova versão, a equipe toda poderá usá-la. Se o envio de sugestões estiver desativado, fale com um admin. Admins podem adicionar habilidades diretamente após a confirmação.
 
 Os admins decidem no cartão que a Setall envia, em um chat direto com a Setall ou na página Habilidades, em **Aguardando publicação**. Em canais internos, a Setall pode listar nomes, status e links das habilidades enviadas sem mostrar o conteúdo do rascunho nem motivos de devolução.
 
@@ -21,6 +21,8 @@ Os admins decidem no cartão que a Setall envia, em um chat direto com a Setall 
 3. Cada admin recebe um cartão no chat na web e também no Slack ou no Teams, onde a Setall conseguir falar com ele. Quem a Setall não consegue contatar por lá recebe um e-mail.
 4. Um admin lê a habilidade exatamente como a Setall vai lê-la, incluindo as configurações no início do arquivo, e escolhe **Publicar** ou **Devolver**. Para devolver, é preciso dar um motivo. Se a equipe já tem uma habilidade com esse nome, o admin vê o que mudaria e pode substituí-la.
 5. A Setall informa o resultado em particular, no app em que você fez o pedido. Se você pediu em um canal do Slack, a conversa original também recebe um aviso curto de que a habilidade foi publicada ou devolvida, sem o motivo. Se for devolvida, diga o que mudar e envie de novo.
+
+Se a equipe usa a prévia de plugins, abra **Habilidades → Seus envios** e selecione **Ver rascunho**. Você pode ler os arquivos de texto que enviou enquanto aguarda a decisão. Se já houver uma habilidade com o mesmo nome, abra a versão publicada em **Habilidades da equipe**. Um novo envio substitui o rascunho anterior. Após a publicação ou devolução, ele sai da lista.
 
 ## Limites
 

@@ -10,7 +10,7 @@
     "dev": "next dev",
     "prebuild": "node scripts/build-managed-skills.mjs && node scripts/build-product-manual.mjs && node scripts/build-docs-locales.mjs && node scripts/build-docs-runtime.mjs && node scripts/build-docs-theme.mjs && node scripts/build-docs-worker.mjs",
     "build": "next build",
-    "postbuild": "node scripts/check-doc-pdf-trace.mjs && tsx --test lib/chat-bundle.test.ts",
+    "postbuild": "node scripts/check-doc-pdf-trace.mjs",
     "start": "next start",
     "evals": "eve eval",
     "evals:list": "pnpm -w run evals:list",

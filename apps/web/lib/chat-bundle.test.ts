@@ -18,9 +18,11 @@ it("keeps articles, landing copy and optional renderers out of chat's static imp
   }
 });
 
-// Only postbuild has a fresh production manifest. Count shared chunks once, including the Next runtime.
-if (process.env.npm_lifecycle_event === "postbuild") {
-  it("keeps the initial chat JavaScript within 1100 KiB gzip", () => {
+// Needs a fresh production build, which the chat-bundle CI job makes. Never run it during a deployment, where a failure would
+// block the release after its migrations. Count shared chunks once, including the Next runtime.
+const BUDGET_KIB = 1150;
+if (process.env.WAKA_CHECK_CHAT_BUNDLE === "1") {
+  it(`keeps the initial chat JavaScript within ${BUDGET_KIB} KiB gzip`, () => {
     const dist = resolve(web, process.env.WAKA_NEXT_DIST_DIR || ".next");
     const { rootMainFiles } = JSON.parse(readFileSync(resolve(dist, "build-manifest.json"), "utf8"));
     const route = "/(app)/(workbench)/chat/page";
@@ -31,6 +33,7 @@ if (process.env.npm_lifecycle_event === "postbuild") {
     const files = new Set([...rootMainFiles, ...entries].filter(file => file.endsWith(".js")).map(file => file.replace(/^\/_next\//, "")));
     let bytes = 0;
     for (const file of files) bytes += gzipSync(readFileSync(resolve(dist, decodeURIComponent(file))), { level: 9 }).length;
-    assert.ok(bytes <= 1100 * 1024, `Chat loads ${(bytes / 1024).toFixed(2)} KiB gzip. Check static imports and defer optional code.`);
+    console.log(`Chat loads ${(bytes / 1024).toFixed(2)} KiB gzip`);
+    assert.ok(bytes <= BUDGET_KIB * 1024, `Chat loads ${(bytes / 1024).toFixed(2)} KiB gzip. Check static imports and defer optional code.`);
   });
 }

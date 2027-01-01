@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { settleWaitingApproval } from "@waka/db";
+import { parseWebThreadId, settleWaitingApproval } from "@waka/db";
 import type { CommittedLine } from "eve/channels";
 import type { SessionAuthContext } from "eve/context";
 import type { CallRequestedData, DeliveryAdmittedData, InteractionOpened, InteractionOpenedData } from "eve/events";
@@ -92,7 +92,7 @@ function nextCard({ wakaPendingApprovals: pending = {}, wakaPromptOrder: order =
 }
 
 function specialChoice(attrs: SessionAuthContext["attributes"]) {
-  return ["alwaysApprove", "budgetInteraction", "budgetMicros", "batchInteraction"].some(key => key in attrs);
+  return !!parseWebThreadId(attrs.webThreadId)?.taskId || ["alwaysApprove", "budgetInteraction", "budgetMicros", "batchInteraction"].some(key => key in attrs);
 }
 
 function addressed(payload: Payload) {

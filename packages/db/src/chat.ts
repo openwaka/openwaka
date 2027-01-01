@@ -41,19 +41,23 @@ export function privateChatPrefix(memberId: string) {
   return `private-chat:${memberId}`;
 }
 
+// A job can have the same ID as a reminder. Never use that job as its private discussion.
+const taskDiscussion = /^discuss-([A-Za-z0-9_-]{1,64})$/;
+
 const goalConversation = /^goal-[A-Za-z0-9_-]{24,64}$/;
 
 /** The adapter supplies a fresh, arbitrary ID for ordinary web chats. */
 export function webConversationThreadId(memberId: string, conversation: unknown) {
-  return webThreadId(memberId, isJobId(conversation) || (typeof conversation === "string" && goalConversation.test(conversation)) ? conversation : undefined);
+  return webThreadId(memberId, isJobId(conversation) || (typeof conversation === "string" && (goalConversation.test(conversation) || taskDiscussion.test(conversation))) ? conversation : undefined);
 }
 
-/** Whose web conversation this is. `conversation` names a goal's, `jobId` a job's, and the main chat has neither. */
+/** Whose web conversation this is. `conversation` names a goal's, `jobId` a job's, and `taskId` a private task discussion. All are absent or null in the main chat. */
 export function parseWebThreadId(threadId: unknown) {
   const match = typeof threadId === "string" && /^web:([^:]+):([^:]+)$/.exec(threadId);
   if (!match || webConversationThreadId(match[1], match[2]) !== threadId) return null;
   const [, memberId, id] = match;
-  return { memberId, conversation: goalConversation.test(id) ? id : null, ...(isJobId(id) && { jobId: id }) };
+  const taskId = taskDiscussion.exec(id)?.[1];
+  return { memberId, ...(taskId && { taskId }), conversation: goalConversation.test(id) ? id : null, ...(isJobId(id) && { jobId: id }) };
 }
 
 /** Web channelId of the team chat that holds charge rows whose own conversation no longer exists. */

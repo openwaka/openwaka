@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { type NextRequest, NextResponse } from "next/server";
-import { browserHash, challengeCookie, deployedSso, privateHeaders, sessionCookie, sessionSeconds, sitePath } from "@/lib/site-sso";
+import { browserHash, challengeCookie, deployedSso, siteHost, privateHeaders, sessionCookie, sessionSeconds, sitePath } from "@/lib/site-sso";
 
 const cookie = { httpOnly: true, secure: true, path: "/" };
 const fallback = () => new NextResponse(null, { status: 303, headers: { ...privateHeaders, Location: "/sign-in" } });
@@ -13,7 +13,7 @@ export function HEAD() {
 // A copied callback URL cannot sign someone into the sender's account. The browser
 // must also return this host-only cookie on the cross-site form POST.
 export function GET(request: NextRequest) {
-  const host = request.headers.get("host");
+  const host = siteHost(request.headers);
   const sso = deployedSso(host);
   if (!sso || !process.env.WAKA_SSO_URL) return fallback();
   const url = new URL(process.env.WAKA_SSO_URL);
@@ -28,7 +28,7 @@ export function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const sso = deployedSso(request.headers.get("host"));
+    const sso = deployedSso(siteHost(request.headers));
     if (!sso) return fallback();
     const value = (await request.formData()).get("ticket");
     if (typeof value !== "string") return fallback();

@@ -19,6 +19,8 @@ Ein Dienst kann mehrere Konten haben, zum Beispiel zwei Shops. Jedes hat einen N
 
 ## Verfügbarkeit und Voraussetzungen
 
+Wenn Sie zurückkehren, zeigt **Verbunden** (in der Vorschau **Hinzugefügt**) bis zum Abschluss der Aktualisierung die bisherigen Konten und die Gesamtzahl. Bei unvollständigen Listen der Social-Media- oder Werbekonten entfällt die Gesamtzahl.
+
 Unter **Integrationen** zählen **Alle** und **Verbunden** aktive Konten pro Dienst und Typ. Öffnen Sie den Dienst für Status und Herkunft. Gruppensummen enthalten auch **Verbindet neu…** und **Anmeldung abgelaufen**.
 
 Verwaltete Teamkonten werden mit einer der ersten drei Optionen Ihre eigenen und verlieren externen Zugriff. Bei externen Berechtigungen können nur Admins im Chat oder unter **Zugriff** die Option **In externen Kanälen erlauben** ein- oder ausschalten (Standard aus, Kennzeichen **External**).

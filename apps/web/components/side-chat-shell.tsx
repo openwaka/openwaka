@@ -74,6 +74,7 @@ export function SideChatShell({
   subtitle,
   onTitleClick,
   titleButtonLabel,
+  headerAction,
   onClose,
   closeLabel,
   backLabel,
@@ -84,6 +85,7 @@ export function SideChatShell({
   subtitle?: React.ReactNode;
   onTitleClick?: () => void;
   titleButtonLabel?: string;
+  headerAction?: React.ReactNode;
   onClose: () => void;
   closeLabel: string;
   backLabel: string;
@@ -229,6 +231,8 @@ export function SideChatShell({
             <div className="min-w-0">{titleContent}</div>
           )}
         </div>
+
+        {headerAction ? <div className="shrink-0">{headerAction}</div> : null}
 
         {split ? (
           <Button

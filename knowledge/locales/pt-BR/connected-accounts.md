@@ -19,6 +19,8 @@ Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nom
 
 ## Disponibilidade e pré-requisitos
 
+Ao voltar, você vê as contas e o total anteriores em **Conectadas** (**Adicionados** na prévia) até a atualização terminar. Se a lista de contas de redes sociais ou de anúncios estiver incompleta, o total fica oculto.
+
 Em **Integrações**, **Todas** e **Conectadas** contam contas ativas por serviço e tipo. Abra o serviço para ver o status e quem adicionou ou compartilhou cada conta. Totais por grupo incluem **Reconectando** e **Sessão expirada**.
 
 Ao mudar uma conta da equipe que gerencia para uma das três primeiras opções, ela vira sua e perde acesso externo. Com permissões externas, só admins podem ativar ou desativar **Permitir em canais externos** pelo chat ou em **Acesso** (padrão desligado, selo **External**).

@@ -31,7 +31,7 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
   t.after(() => { process.env = original; });
   let name = "";
   const calls = {
-    liveChecks: [] as string[], trustedOrigins: [] as string[],
+    aliases: [] as string[], liveChecks: [] as string[], trustedOrigins: [] as string[],
     projects: true, builds: 0, previewBuilds: 0, fail: false, previewFail: false, removalError: false, authConfigFail: false,
     liveDeployment: "" as string, rollbacks: [] as string[], authAppNames: [] as { branch: "production" | "preview"; name: string }[],
     lastDeployTitle: "" as string, lastPreviewTitle: "" as string,
@@ -102,7 +102,11 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
         auth_provider: "better_auth", domains: [{ domain }], providers: [],
       });
     }
-    if (pathname.includes("/domains/")) return Response.json({ projectId: "project", name: pathname.split("/").pop(), verified: true });
+    if (pathname.includes("/domains/")) {
+      const alias = pathname.split("/").pop()!;
+      calls.aliases.push(alias);
+      return Response.json({ projectId: "project", name: alias, verified: true });
+    }
     if (pathname.endsWith("/env")) {
       const env = JSON.parse(String(init?.body)) as { key: string; type: string; value: string; target?: string[] }[];
       assert.ok(env.every(v => v.type === "sensitive"));

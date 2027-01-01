@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Setall links to your **Site**, like a client portal. Open it from Docs. Only the site shows connected data. Each site has its own URL. Updates keep old links and data.
+Setall links to your **Site**, like a client portal. Open it from Docs. Only the site shows connected data. Setall gives each site an address automatically. Updates keep old links and data.
 
 Setall uses the site’s language for sign-in and keeps your choice on updates. It follows the browser on request, when the language is unclear or unsupported, or when a restored version has no language set. English is the fallback.
 

@@ -1,6 +1,6 @@
 import { detachMemberApps } from "./app-subscriptions";
 import {
-  webhookTargets, collectScopedMemoryKeys, db, deleteConnections, deleteNextStepActionsForSlackOrg, deleteObjectKeys, deletePrefixObjects, GOAL_PLAN_PREFIX, GOAL_START_PREFIX, keepChargeRows, SLACK_INVITATION_PREFIX, SLACK_PURGE_PREFIX, tables, transaction,
+  webhookTargets, collectScopedMemoryKeys, db, deleteConnections, deleteNextStepActionsForSlackOrg, deleteObjectKeys, deletePrefixObjects, GOAL_PLAN_PREFIX, GOAL_START_PREFIX, keepChargeRows, lockDepartingMembers, SLACK_INVITATION_PREFIX, SLACK_PURGE_PREFIX, tables, transaction,
   withDeletionLock, type BlobStore, type Database, type SlackPurgeJob,
 } from "@waka/db";
 import { and, asc, eq, inArray, isNotNull, like, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -130,6 +130,7 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
   const { activityItem, chat, chatStateCache, eventSource, member, reminder, reminderToolConsent, slackAutoJoinBlock, slackChannelPolicy, user } = tables;
   const members = await placeholderMembers(tx, job);
   const memberIds = members.map(row => row.id);
+  await lockDepartingMembers(tx, memberIds);
   const userIds = members.map(row => row.userId);
 
   await tx.delete(eventSource).where(and(

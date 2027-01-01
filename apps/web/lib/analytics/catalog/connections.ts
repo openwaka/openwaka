@@ -46,6 +46,7 @@ export const events = {
   waka_slack_relay_finished: { choice: ["thread", "private"], outcome: ["sent", "refused", "unconfirmed"] },
   waka_channel_member_joined: { channel: ["slack", "teams"], account_kind: ["placeholder", "account"] },
   waka_channel_welcome_sent: { channel: [...channel, "teams"], trigger: ["link", "bot_joined", "dm_opened", "install", "first_dm"], outcome: ["success", "failed"] },
+  waka_catalog_accounts_loaded: { retry: "boolean", missing: ["none", "social", "ads", "both"] },
   waka_catalog_search_finished: { catalog: ["connectors", "skills", "custom"], category: searchCategories, filter_kind: ["query", "category", "query_category"], result_band: ["zero", "one", "two_to_ten", "more_than_ten"] },
   waka_catalog_item_opened: { catalog: ["connectors", "skills", "custom_mcp", "custom_api", "plugins"], entry_point: ["browse", "search", "connected", "skill_detail", "plugin_preview", "skill_draft"], rank_band: ["first", "two_to_five", "later"] },
 } as const;

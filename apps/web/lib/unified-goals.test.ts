@@ -11,6 +11,7 @@ import {
   extractGoalDocLinks,
   filterTeamGoals,
   findWaitingMessageId,
+  matchWaitingAssistantMessage,
   groupGoalActivityByDay,
   isDeliveryFailureReason,
   isMissingSelectedRun,
@@ -20,12 +21,25 @@ import {
   resolveCreditsPauseKind,
   resolveGoalLegacyRedirect,
   resolveModalReturnRowKeys,
+  resolveNewGoalLegacyRedirect,
   resolveRecurringTaskModalState,
   resolveTaskPauseState,
   resolveTeamBalanceState,
+  taskDiscussion,
   teamOwners,
   wasOnceReminded,
 } from "./unified-goals";
+
+it("only offers private discussions for the creator's live web tasks", () => {
+  const task = makeReminder({ id: "scheduled", mine: true, channel: "web", visibility: "org" });
+  assert.equal(taskDiscussion(task), "discuss-scheduled");
+  assert.equal(taskDiscussion({ ...task, status: "completed" }), taskDiscussion(task));
+  assert.equal(taskDiscussion({ ...task, mine: false }), null);
+  assert.equal(taskDiscussion({ ...task, status: "cancelled" }), null);
+  for (const channel of ["slack", "teams", "telegram", "whatsapp", "imessage"] as const) {
+    assert.equal(taskDiscussion({ ...task, channel }), null);
+  }
+});
 
 function makeGoal(overrides: Partial<GoalSummary> = {}): GoalSummary {
   return {
@@ -241,6 +255,29 @@ describe("buildUnifiedGoals", () => {
     }
     assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceAwaitingReply }, now).waiting?.kind, "delivery");
     assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceRunning }, now).waiting, null);
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceRunning }, now).sending, true);
+
+    // A run has no outcome while it works. After half an hour its result needs a look, but time alone never makes it a failure.
+    const ranFor = (minutes: number, run: Partial<ReminderItem["simulationHistory"][number]> = {}) => {
+      const state = resolveTaskPauseState({ kind: "reminder", reminder: makeReminder({
+        ...onceMessageGone,
+        simulationHistory: [{ ...onceMessageGone.simulationHistory[0]!, runAt: new Date(now.getTime() - minutes * 60_000).toISOString(), ...run }],
+      }) }, now);
+      assert.deepEqual([state.inProgress, state.canResume, state.canReopen], [true, false, false], "never restarts by itself");
+      if (minutes >= 30) assert.equal(state.sending, false);
+      return state.waiting?.kind ?? null;
+    };
+    const second = 1 / 60;
+    assert.deepEqual([1, 30 - second, 30, 30 + second, 24 * 60].map((minutes) => ranFor(minutes)),
+      [null, null, "run_unconfirmed", "run_unconfirmed", "run_unconfirmed"]);
+    // A run that pauses for more work keeps going past the half hour. One that waits for the recipient or was refused says so.
+    assert.equal(ranFor(31, { status: "awaiting_continuation" }), null);
+    assert.equal(ranFor(30, { status: "running" }), "run_unconfirmed");
+    assert.equal(ranFor(31, { status: "awaiting_reply", reason: "whatsapp_awaiting_reply" }), "delivery");
+    assert.equal(ranFor(1, { status: "failed", reason: "model_failed" }), "run_failed");
+    assert.equal(ranFor(1, { status: "missed" }), "run_failed");
+    assert.equal(ranFor(1, { status: "completed", durationMs: 1000, reason: "approval_required" }), "run_failed");
+    assert.equal(ranFor(1, { reason: "slack_delivery_unknown" }), "delivery");
 
     // 4. Cleared failed one-off (cancelled after failure) -> Completed, never "Reminded"
     const onceClearedFailed = makeReminder({ ...onceFailedOld, id: "once_cleared", status: "cancelled" });
@@ -517,6 +554,23 @@ describe("extractGoalDocLinks", () => {
       { docId: "doc_1", title: "Interview Schedule", href: "/p/doc_1" },
       { docId: "doc_3", title: "doc_3", href: "/p/doc_3" },
     ]);
+  });
+});
+
+describe("goals that wait for a person", () => {
+  it("keep waiting for the answer or approval however long it takes", () => {
+    for (const minutes of [29, 31, 24 * 60]) {
+      const now = new Date("2027-01-05T12:00:00.000Z");
+      const waitingSince = new Date(now.getTime() - minutes * 60_000).toISOString();
+      const { mine } = buildUnifiedGoals({
+        goals: [
+          makeGoal({ id: "asks", state: "waiting", waitingFor: "Which city?", waitingSince }),
+          makeGoal({ id: "approves", state: "waiting", waitingFor: "Publish it?", approval: true, waitingSince }),
+        ],
+        reminders: [], events: [], now,
+      });
+      assert.deepEqual(Object.fromEntries(mine.active.map((item) => [item.id, item.waiting?.kind])), { asks: "answer", approves: "approval" });
+    }
   });
 });
 
@@ -1201,6 +1255,32 @@ describe("findWaitingMessageId", () => {
       "m2",
     );
 
+    // An approved plan can name the question in a step. The message that asks it wins, and without one it is unsaid.
+    const plan = { id: "plan", role: "assistant", text: "Interview outline. Ask which customers to interview", at: baseAt - 20_000, plan: true };
+    const asking = { waitingFor: "which customers to interview", waitingSince: "2026-12-31T10:00:00.000Z", locale: "en" as const };
+    assert.equal(
+      findWaitingMessageId({
+        messages: [plan, { id: "asks", role: "assistant", text: "Started. Which kind of customers should I interview?", at: baseAt + 5_000 }],
+        goal: { state: "waiting", ...asking }, openPromptIndex: -1, locale: "en",
+      }),
+      "asks",
+    );
+    assert.equal(matchWaitingAssistantMessage({ messages: [plan], ...asking }).unsaid, true);
+
+    // The same question, asked and answered seconds before this wait, is not the one that waits now.
+    const earlier = [
+      { id: "old", role: "assistant", text: "Which customers to interview?", at: baseAt - 40_000 },
+      { id: "answer", role: "user", text: "Paying ones", at: baseAt - 20_000 },
+    ];
+    assert.equal(
+      findWaitingMessageId({
+        messages: [...earlier, { id: "new", role: "assistant", text: "Which of them should I start with?", at: baseAt - 2_000 }],
+        goal: { state: "waiting", ...asking }, openPromptIndex: -1, locale: "en",
+      }),
+      "new",
+    );
+    assert.equal(matchWaitingAssistantMessage({ messages: earlier, ...asking }).unsaid, true);
+
     // Synthetic "goal" message fallback when unsaid
     assert.equal(
       findWaitingMessageId({
@@ -1222,5 +1302,41 @@ describe("findWaitingMessageId", () => {
       }),
       null,
     );
+  });
+});
+
+describe("resolveNewGoalLegacyRedirect and pinnedGoalId", () => {
+  it("redirects legacy /goals/new and /goals/new?talk= links while preserving other query params and hash", () => {
+    assert.equal(resolveNewGoalLegacyRedirect("", ""), "/goals?chat=new");
+    const validTalk = "goal-abcdefghijklmnopqrstuvwxyz1234";
+    assert.equal(
+      resolveNewGoalLegacyRedirect(`?talk=${validTalk}&from=activity&org=acme`, "#plan"),
+      `/goals?talk=${validTalk}&from=activity&org=acme&chat=new#plan`,
+    );
+    assert.equal(
+      resolveNewGoalLegacyRedirect("?talk=not-valid&from=email&goal=old", ""),
+      "/goals?from=email&chat=new",
+    );
+  });
+
+  it("pins a newly created goal to row 1 of mine.active even when waiting goals exist (L8)", () => {
+    const waitingGoal = makeGoal({
+      id: "g-wait",
+      title: "Waiting goal",
+      state: "waiting",
+      waitingFor: "Confirm time",
+      waitingSince: "2026-12-28T00:00:00.000Z",
+      createdAt: "2026-12-28T00:00:00.000Z",
+    });
+    const freshGoal = makeGoal({
+      id: "g-new",
+      title: "Fresh goal",
+      state: "active",
+      createdAt: "2026-12-31T00:00:00.000Z",
+    });
+    const normal = buildUnifiedGoals({ goals: [waitingGoal, freshGoal], reminders: [], events: [] });
+    assert.equal(normal.mine.active[0]?.id, "g-wait");
+    const pinned = buildUnifiedGoals({ goals: [waitingGoal, freshGoal], reminders: [], events: [], pinnedGoalId: "g-new" });
+    assert.equal(pinned.mine.active[0]?.id, "g-new");
   });
 });

@@ -264,6 +264,20 @@ export function LiveWorkbenchProvider({
     });
   };
 
+  // A stale checkbox may already refer to a delivered reminder. Wait for the locked result
+  // before changing the row or offering Undo.
+  const completeOnce = async (id: string, viaCancel: boolean): Promise<ActionResult> => {
+    let alreadyCompleted = false;
+    const result = await sync(async () => {
+      const res = viaCancel ? await deleteOrgReminder(orgId!, id, true)
+        : await updateOrgReminder(orgId!, id, { status: "paused" }, true);
+      void invalidateReminder(orgId!, id);
+      if (res.status !== 200) throw new Error(errorCode(res.body, res.status));
+      alreadyCompleted = (res.body.reminder as { status?: string } | undefined)?.status === "completed";
+    });
+    return result.ok ? { ok: true, alreadyCompleted } : result;
+  };
+
   const cancelReminder = (id: string): Promise<ActionResult> => {
     setState((prev) => ({
       ...prev,
@@ -326,6 +340,7 @@ export function LiveWorkbenchProvider({
         addReminder,
         updateReminder,
         toggleReminderStatus,
+        completeOnce,
         cancelReminder,
         runReminderNow,
         updateWebBot: () => {},

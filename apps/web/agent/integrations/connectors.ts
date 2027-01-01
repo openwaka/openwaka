@@ -962,7 +962,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (claim !== "held") return claim ? { type: "denied" as const, reason: WAIT_FOR_ANSWER } : null;
     const target: ActionPin = { grant: connectorGrant(account), connectionId: account.id, actionId: id, rawId: input.actionId, canAlwaysApprove: false, asked: ask.pin(language, card) };
     try {
-      await rememberConnectorTarget("connector-action-target", memberScope(session.auth)!.orgId, session.auth.current!.principalId, JSON.stringify([session.id, callId]), JSON.stringify(target));
+      await rememberConnectorTarget("connector-action-target", memberScope(session.auth)!.orgId, session.auth.current!.principalId, JSON.stringify([session.id, callId]), JSON.stringify(target), session);
     } catch (error) {
       await ask.release();
       throw error;
@@ -1379,7 +1379,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             const target: ActionPin = { grant: connectorGrant(account), connectionId: account.id,
               actionId: canonicalId(action, input.actionId), rawId: input.actionId, canAlwaysApprove };
             await rememberConnectorTarget("connector-action-target", orgId, session.auth.current!.principalId,
-              JSON.stringify([session.id, callId]), pinFor(prompt, JSON.stringify(target)));
+              JSON.stringify([session.id, callId]), pinFor(prompt, JSON.stringify(target)), session);
             approvalPrompts.set(callId, prompt);
             return decision;
           } catch (error) {
@@ -1546,7 +1546,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
               sharedBy: account.sharedBy, direct: audience === "direct" && !ctx.session.parent,
             }, ctx.session.auth.current?.authenticator, actions);
             approvalPrompts.set(ctx.callId, prompt);
-            await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), pinFor(prompt, connectorFingerprint(input, account)));
+            await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), pinFor(prompt, connectorFingerprint(input, account)), ctx.session);
             return decision;
           } catch (error) {
             return deniedApproval(error, ctx.session.auth);
@@ -1732,7 +1732,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
               const locale = await approvalLocale(input.language, ctx.session.auth);
               const prompt = permissionPrompt(input, changes, locale, ctx.session.auth.current!.authenticator);
               await rememberConnectorTarget("connector-permissions-target", actor.organizationId, actor.userId,
-                JSON.stringify([ctx.session.id, ctx.callId]), pin);
+                JSON.stringify([ctx.session.id, ctx.callId]), pin, ctx.session);
               approvalPrompts.set(ctx.callId, prompt);
               return "user-approval";
             } catch (error) {
@@ -1905,7 +1905,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
                 input.language ? Promise.resolve(input.language) : memberLocale(resolved.actor.userId),
               ]);
               if (callId) {
-                await rememberConnectorTarget("connector-disconnect-target", resolved.actor.organizationId, resolved.actor.userId, JSON.stringify([session.id, callId]), connectorGrant(resolved.target));
+                await rememberConnectorTarget("connector-disconnect-target", resolved.actor.organizationId, resolved.actor.userId, JSON.stringify([session.id, callId]), connectorGrant(resolved.target), session);
               }
               disconnectPreviews.set(disconnectPreviewKey(input), {
                 displayName,

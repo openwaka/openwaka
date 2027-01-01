@@ -54,8 +54,8 @@ export function optionalReviewResponse(change: ReviewedChange, needsPin: (toolIn
 }
 
 /** Pin what a card of a tool with its own approval policy promises. */
-export function pinReview(change: ReviewedChange, { organizationId, userId }: Requester, session: { id: string }, callId: string, pin: string) {
-  return rememberConnectorTarget(change, organizationId, userId, callKey(session, callId), pin);
+export function pinReview(change: ReviewedChange, { organizationId, userId }: Requester, session: ReviewContext["session"], callId: string, pin: string) {
+  return rememberConnectorTarget(change, organizationId, userId, callKey(session, callId), pin, session);
 }
 
 /** Approval for a change planned by `review`. Null means this call needs none. A plan that throws is denied with its reason. */
@@ -75,7 +75,7 @@ export function reviewedApproval(
         if (decision !== "user-approval") return decision;
         const { actor, pin, prompt, check } = reviewed;
         const target = [change, actor.organizationId, actor.userId, callKey(session, callId)] as const;
-        await rememberConnectorTarget(...target, pin);
+        await rememberConnectorTarget(...target, pin, session);
         const checked = check ? await checkOwnTool({ session, callId, abortSignal }, check) : {};
         if (checked === "approved") {
           await approveConnectorTarget(...target);

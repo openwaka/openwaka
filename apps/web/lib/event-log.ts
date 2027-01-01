@@ -65,6 +65,8 @@ export function eventAttributes(name: EventName, attributes: EventAttributes): R
     if (!httpReason && typeof org_id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(org_id)) fields.org_id = org_id;
     if (name === "upstream.failed") {
       if (provider === "oomol" || provider === "aisa" || provider === "plaid") fields.provider = provider;
+      const source = attributes.source;
+      if (provider === "aisa" && (source === "social" || source === "ads" || source === "profile")) fields.source = source;
       const status = attributes.http_status;
       if (typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599) fields.http_status = status;
       const code = upstreamErrorCode(attributes.code);

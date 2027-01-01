@@ -22,11 +22,13 @@ Your team owns each connection. Access:
 
 The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.
 
-Your team can have several accounts per service, each with a unique name (1–40 characters).
+Each service can have several accounts with unique names (1–40 characters).
 
 ## Availability and prerequisites
 
-Under **Integrations**, **All** and **Connected** count active accounts per service by type. Open a service for status and who added or shared each account. Group totals include **Reconnecting** and **Sign-in expired**.
+On return, the last total stays visible during refresh. Incomplete lists hide it.
+
+**All** and **Connected** count active accounts by service and type. Open one for status and who added or shared it. Group totals include **Reconnecting** and **Sign-in expired**.
 
 You can switch a team account you manage back to one of the first three. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can switch **Allow in external channels** on or off in chat or on the team account's **Access** tab. It starts off. Such accounts show an **External** badge.
 
@@ -37,7 +39,7 @@ You can switch a team account you manage back to one of the first three. It beco
 - If Gmail might replace a requested sender with the mailbox address, Setall names that address and asks you to choose before approval. You can confirm a verified alias.
 - You and team admins manage **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Setall to add them in direct chat. For **Whole team**, confirm with **Share with whole team**.
 - An account shared with you shows whose it is. You can read its tool permissions. **Remove from my list**, or asking in direct chat, ends access given by name.
-- Direct chats support all types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Setall prefers a matching team account otherwise. If only your account matches, Setall uses it. Enabled [Slack Connect](channel-slack.md) rooms allow only **External** team accounts. Unverified rooms have no access.
+- Direct chats support all types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Otherwise Setall prefers a matching team account, then your own. Enabled [Slack Connect](channel-slack.md) rooms allow only **External** team accounts. Unverified rooms have no access.
 - In Integrations, rename, reconnect or disconnect an account. In chat, rename up to 20 per service, or disconnect one and approve. Manage personal accounts and their permissions in direct chats. Renaming keeps access. Disconnecting removes the account and its [site](sites.md) data.
 
 Check the name in Integrations. Reconnect accounts you manage there or in chat. For others, Setall names who can and links there. One expired account keeps its name and access unless you ask for another. Choose if several expired. Sign in within an hour. Setall finishes work it can do before offering to connect a missing account. [Old chat connections](old-chat-connections.md) cannot be renewed or added back. Chat apps cannot restore them.

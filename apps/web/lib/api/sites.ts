@@ -4,7 +4,7 @@ import { createEventTrigger, deleteDoc, docDataFingerprint, docDataSources, open
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import { and, eq, like, lt } from "drizzle-orm";
 import { z } from "zod";
-import { siteSsoSecret } from "./site-open";
+import { siteSsoSecret } from "./site-sso-secret";
 import { appBaseURL, authBaseURL } from "../auth/origin";
 import { inboundUrl } from "../event-links";
 import { captureProductEvent } from "../analytics/product-server";

@@ -4,6 +4,7 @@ import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
 import { reasonParts } from "@/lib/channel-view";
 import { sourceState, type EventItem } from "@/lib/event-view-model";
 import { dateLabel, dayKey, headline, plain } from "@/lib/goal-days";
+import { isGoalConversation } from "@/lib/goal-draft";
 import type { GoalDetail, GoalSummary } from "@/lib/goals";
 import type { Locale } from "@/lib/locale";
 import { isChannelProblem, isFailing, latestRunProblem } from "@/lib/reminder-view-model";
@@ -20,6 +21,7 @@ type WaitingReasonKind =
   | "team_credits_ready"
   | "delivery"
   | "run_failed"
+  | "run_unconfirmed"
   | "event_failures"
   | "delivery_failed"
   | "creator_left"
@@ -123,6 +125,7 @@ type TaskPauseResolution = {
   waiting: WaitingHint | null;
   canResume: boolean;
   canComplete: boolean;
+  sending?: boolean;
   /** True when marking complete must cancel the reminder (failed completed one-off) instead of pausing, with no Undo. */
   completeViaCancel?: boolean;
   canReopen: boolean;
@@ -140,14 +143,23 @@ export function onceIsUpcoming(
 }
 
 /** The scheduled run of a one-time reminder, if recorded. */
-export function onceScheduledRun(
-  reminder: Pick<ReminderItem, "simulationHistory">,
-): SimulationRecord | null {
+export function onceScheduledRun<T extends { trigger: string }>(
+  reminder: { simulationHistory: readonly T[] },
+): T | null {
   return reminder.simulationHistory.find((run) => run.trigger === "schedule") ?? reminder.simulationHistory[0] ?? null;
 }
 
+/** Longest a run may stay without an outcome before it counts as interrupted. */
+const RUN_SETTLE_MS = 30 * 60_000;
+
+/** A run has no outcome until its turn ends, so a recent one without a reason is still working. */
+export function runUnderway(run: Pick<SimulationRecord, "status" | "reason" | "runAt">, now: Date): boolean {
+  return (runInProgress(run.status) || (run.status === "unknown" && !run.reason)) &&
+    now.getTime() - Date.parse(run.runAt) < RUN_SETTLE_MS;
+}
+
 /** True when a one-time reminder's scheduled run failed, missed, was not confirmed delivered, lacks a proven finish time, was blocked, or is still pending/running. */
-export function isOnceUnconfirmedRun(run: SimulationRecord | null | undefined): boolean {
+export function isOnceUnconfirmedRun(run: Pick<SimulationRecord, "status" | "reason" | "durationMs" | "taskOutcome"> | null | undefined): boolean {
   if (!run) return false;
   return (
     runInProgress(run.status) ||
@@ -237,14 +249,16 @@ export function resolveTaskPauseState(
     if (reminder.status === "completed" && isOnce) {
       const run = onceScheduledRun(reminder);
       if (run && isOnceUnconfirmedRun(run)) {
-        const running = runInProgress(run.status);
+        const running = runUnderway(run, now);
         return {
           inProgress: true,
           systemPause: null,
-          waiting: running
+          waiting: running || run.status === "awaiting_continuation"
             ? null
             : {
-                kind: run.status === "awaiting_reply" || isDeliveryFailureReason(run.reason) ? "delivery" : "run_failed",
+                // Without a recorded failure the run may have worked, however long ago it started.
+                kind: run.status === "awaiting_reply" || isDeliveryFailureReason(run.reason) ? "delivery"
+                  : runNotSent(run.status) || run.reason || run.taskOutcome === "blocked" ? "run_failed" : "run_unconfirmed",
                 tone: reminder.mine ? "warning" : "muted",
                 detail: run.reason ?? null,
                 since: run.runAt || reminder.createdAt || null,
@@ -252,6 +266,7 @@ export function resolveTaskPauseState(
               },
           canResume: false,
           canComplete: reminder.canManage,
+          sending: running,
           completeViaCancel: true,
           canReopen: false,
         };
@@ -359,6 +374,7 @@ export type UnifiedGoalItem = {
   canResume?: boolean;
   /** True when the viewer is permitted to mark this active item complete via checkbox / menu. */
   canComplete: boolean;
+  sending?: boolean;
   /** True when marking complete uses cancel (no Undo), e.g. clearing a failed past one-time reminder. */
   completeViaCancel?: boolean;
   /** True when the viewer is permitted to move this completed item back to active. */
@@ -498,6 +514,16 @@ function mapGoal(goal: GoalSummary, teamBalance: TeamBalanceState = "available")
   };
 }
 
+export function taskSourceUrl(detail: unknown) {
+  return detail && typeof detail === "object" && "sourceUrl" in detail && typeof detail.sourceUrl === "string"
+    && detail.sourceUrl.startsWith("https://") ? detail.sourceUrl : null;
+}
+
+/** A discussion is private even when the task itself is visible to the team. */
+export function taskDiscussion(reminder?: Pick<ReminderItem, "mine" | "channel" | "status" | "id">) {
+  return reminder?.mine && reminder.channel === "web" && reminder.status !== "cancelled" ? "discuss-" + reminder.id : null;
+}
+
 function mapReminder(reminder: ReminderItem, now: Date): UnifiedGoalItem {
   const isOnce = reminder.schedule?.kind === "once";
   const taskState = resolveTaskPauseState({ kind: "reminder", reminder }, now);
@@ -520,6 +546,7 @@ function mapReminder(reminder: ReminderItem, now: Date): UnifiedGoalItem {
     waiting: taskState.waiting,
     canResume: taskState.canResume,
     canComplete: taskState.canComplete,
+    sending: taskState.sending,
     completeViaCancel: taskState.completeViaCancel,
     canReopen: taskState.canReopen,
     reopenBlockedReason: taskState.reopenBlockedReason ?? null,
@@ -592,6 +619,8 @@ export function buildUnifiedGoals(input: {
   events: readonly EventItem[];
   teamBalance?: TeamBalanceState;
   now?: Date;
+  /** Newly started goal ID pinned to row 1 of `mine.active` (L8). */
+  pinnedGoalId?: string | null;
 }): UnifiedGoalLists {
   const seenGoals = new Set<string>();
   const all: UnifiedGoalItem[] = [];
@@ -626,9 +655,18 @@ export function buildUnifiedGoals(input: {
     }
   }
 
+  const sortedMineActive = sortActiveUnifiedGoals(mineActive);
+  if (input.pinnedGoalId) {
+    const pinnedIdx = sortedMineActive.findIndex((item) => item.kind === "goal" && item.id === input.pinnedGoalId);
+    if (pinnedIdx > 0) {
+      const [pinned] = sortedMineActive.splice(pinnedIdx, 1);
+      sortedMineActive.unshift(pinned!);
+    }
+  }
+
   return {
     mine: {
-      active: sortActiveUnifiedGoals(mineActive),
+      active: sortedMineActive,
       completed: sortCompletedUnifiedGoals(mineCompleted),
     },
     team: {
@@ -864,6 +902,28 @@ export function isWebOriginatedGoal(
 }
 
 /**
+ * Redirect legacy `/goals/new` and `/goals/new?talk={conversation}` links to `/goals?chat=new[&talk={conversation}]`
+ * when `unified-goals` is enabled, preserving unrelated query params (org, attribution, locale) and hash.
+ */
+export function resolveNewGoalLegacyRedirect(
+  search?: string | URLSearchParams | null,
+  hash = "",
+): string {
+  const params = new URLSearchParams(search ? (typeof search === "string" ? search : search.toString()) : "");
+  const suffix = hash && !hash.startsWith("#") ? `#${hash}` : hash;
+  const talk = params.get("talk");
+  params.delete("goal");
+  params.delete("task");
+  params.delete("run");
+  params.delete("focus");
+  params.set("chat", "new");
+  if (talk && !isGoalConversation(talk)) {
+    params.delete("talk");
+  }
+  return `/goals?${params.toString()}${suffix}`;
+}
+
+/**
  * Resolve where a legacy `/goals/{id}` URL redirects when `unified-goals` is enabled, preserving existing query
  * parameters (e.g. `?org=`, attribution/locale params) and hash:
  * - Handover-replaced goal -> replacement `/goals/{replacedBy}`
@@ -903,7 +963,8 @@ export function resolveGoalLegacyRedirect(
  * assistant message) and waiting-message highlighting (to scroll to and highlight the exact prompt).
  */
 export function matchWaitingAssistantMessage(input: {
-  messages: readonly { id: string; role: string; text: string; at: number }[];
+  /** `plan` marks a plan card. Its steps can name the question, but it never asks it. */
+  messages: readonly { id: string; role: string; text: string; at: number; plan?: boolean }[];
   waitingFor: string;
   waitingSince: string | null | undefined;
   locale: Locale;
@@ -911,9 +972,12 @@ export function matchWaitingAssistantMessage(input: {
   const asked = input.waitingFor;
   if (!asked) return { askedIn: -1, unsaid: false, matchedId: null };
   const waitingSinceMs = Date.parse(input.waitingSince ?? "");
-  // A goal can ask the same again every week, so only what was said in this wait counts. The two are saved seconds apart.
-  const inWait = (msg?: { role: string; at: number }) =>
-    Boolean(msg && msg.role === "assistant" && (Number.isNaN(waitingSinceMs) || msg.at >= waitingSinceMs - 60_000));
+  // A goal can ask the same again, so only what was said in this wait counts. The two are saved seconds apart, and
+  // words the person wrote before the wait began answered whatever stands above them.
+  const answeredAt = Math.max(0, ...input.messages.filter(({ role, at }) => role === "user" && at <= waitingSinceMs).map(({ at }) => at));
+  const inWait = (msg?: { role: string; at: number; plan?: boolean }) =>
+    Boolean(msg && msg.role === "assistant" && !msg.plan && msg.at >= answeredAt &&
+      (Number.isNaN(waitingSinceMs) || msg.at >= waitingSinceMs - 60_000));
   const target = headline(asked, input.locale);
   let askedIn = -1;
   if (target) {
@@ -926,7 +990,7 @@ export function matchWaitingAssistantMessage(input: {
     }
   }
   // Waka seldom asks in the words it saved. Any question in its last message stands for them.
-  let lastAssistant: { id: string; role: string; text: string; at: number } | undefined;
+  let lastAssistant: (typeof input.messages)[number] | undefined;
   for (let i = input.messages.length - 1; i >= 0; i -= 1) {
     if (input.messages[i]!.role === "assistant") {
       lastAssistant = input.messages[i];
@@ -951,7 +1015,7 @@ export function matchWaitingAssistantMessage(input: {
  * Used identically whether entering from the Goal Detail Modal, the list waiting hint, Activity, or a legacy link (E14).
  */
 export function findWaitingMessageId(input: {
-  messages: readonly { id: string; role: string; text: string; at: number }[];
+  messages: readonly { id: string; role: string; text: string; at: number; plan?: boolean }[];
   goal: Pick<GoalDetail, "state" | "waitingFor" | "waitingSince"> | null;
   openPromptIndex: number;
   locale: Locale;

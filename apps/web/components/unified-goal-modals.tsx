@@ -95,7 +95,10 @@ import {
   isMissingSelectedRun,
   isOnceUnconfirmedRun,
   isWebOriginatedGoal,
+  taskDiscussion,
+  taskSourceUrl,
   onceScheduledRun,
+  runUnderway,
   resolveCreditsPauseKind,
   resolveRecurringTaskModalState,
   resolveTaskPauseState,
@@ -188,9 +191,6 @@ export function GoalDetailModal({
   const resolvedTeamBalance = teamBalance ?? fetchedTeamBalance;
   const router = useRouter();
   const isAdmin = isOrgAdminRole(role);
-  const split = useSideChatSplit();
-  const popupRef = React.useRef<HTMLDivElement | null>(null);
-  const backdropPressedRef = React.useRef(false);
   const coexist = Boolean(sideChatGoalId);
 
   const { data, error, reload } = useOrgResource(
@@ -715,6 +715,22 @@ export function GoalDetailModal({
     );
   };
 
+  return (
+    <DiscussionDialog coexist={coexist} onClose={onClose} finalFocus={finalFocus}>
+      {renderBody()}
+    </DiscussionDialog>
+  );
+}
+
+function DiscussionDialog({ coexist, onClose, finalFocus, children }: {
+  coexist: boolean;
+  onClose: () => void;
+  finalFocus?: React.RefObject<HTMLElement | null>;
+  children: React.ReactNode;
+}) {
+  const split = useSideChatSplit();
+  const popupRef = React.useRef<HTMLDivElement | null>(null);
+  const backdropPressedRef = React.useRef(false);
   // Single Base UI Dialog tree across modal-only and side-chat-coexisting states so opening/closing the right
   // side chat never remounts the modal, replays its entrance animation, or resets its scroll position.
   return (
@@ -763,7 +779,7 @@ export function GoalDetailModal({
               : "left-1/2 z-50 max-w-[calc(100%-2rem)] sm:max-w-[600px]",
           )}
         >
-          {renderBody()}
+          {children}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
@@ -772,7 +788,14 @@ export function GoalDetailModal({
 
 // ---- Recurring Task / Event Automation Modal (?task={id}&run={runId}) — D2, O6 ----
 
+type DiscussionProps = {
+  sideChatOpen: boolean;
+  currentChat: string | null;
+  onDiscuss: (conversation: string, options?: { focusWaiting?: boolean }) => void;
+};
+
 export function RecurringTaskModal({
+  sideChatOpen, currentChat, onDiscuss,
   taskId,
   selectedRunId,
   events,
@@ -786,7 +809,7 @@ export function RecurringTaskModal({
   onToggleReminder,
   onToggleEvent,
   finalFocus,
-}: {
+}: DiscussionProps & {
   taskId: string;
   selectedRunId: string | null;
   events: readonly EventItem[];
@@ -852,6 +875,9 @@ export function RecurringTaskModal({
 
   return (
     <ScheduledTaskModal
+      sideChatOpen={sideChatOpen}
+      currentChat={currentChat}
+      onDiscuss={onDiscuss}
       reminderId={taskId}
       selectedRunId={selectedRunId}
       onClose={onClose}
@@ -863,13 +889,14 @@ export function RecurringTaskModal({
 }
 
 function ScheduledTaskModal({
+  sideChatOpen, currentChat, onDiscuss,
   reminderId,
   selectedRunId,
   onClose,
   onResume,
   onToggleComplete,
   finalFocus,
-}: {
+}: DiscussionProps & {
   reminderId: string;
   selectedRunId: string | null;
   onClose: () => void;
@@ -913,12 +940,14 @@ function ScheduledTaskModal({
     ? item?.simulationHistory.find((run) => run.id === selectedRunId)
     : item?.simulationHistory[0];
   const activeOptimistic = runningOptimistic && (!watched || runInProgress(watched.status));
-  const pollId = activeOptimistic || (watched && runInProgress(watched.status)) ? (watched?.id ?? "optimistic") : null;
+  const scheduled = item?.schedule?.kind === "once" ? onceScheduledRun(item) : null;
+  const sending = scheduled && runUnderway(scheduled, new Date(now));
+  const pollId = sending ? scheduled.id : activeOptimistic || (watched && runInProgress(watched.status)) ? (watched?.id ?? "optimistic") : null;
 
   React.useEffect(() => {
     if (!pollId) return;
     const timer = window.setInterval(() => void load(), RUN_POLL_MS);
-    const stop = window.setTimeout(() => {
+    const stop = sending ? undefined : window.setTimeout(() => {
       window.clearInterval(timer);
       setRunningOptimistic(false);
     }, RUN_POLL_LIMIT_MS);
@@ -926,7 +955,7 @@ function ScheduledTaskModal({
       window.clearInterval(timer);
       window.clearTimeout(stop);
     };
-  }, [pollId, load]);
+  }, [pollId, load, sending]);
 
   const notFound = resource.error instanceof LoadError && resource.error.status === 404;
 
@@ -1015,7 +1044,9 @@ function ScheduledTaskModal({
     const canEdit = item.canManage && !isCancelled && !isOnce;
     const canResume = taskState.canResume;
     const canComplete = taskState.canComplete;
-    const canReopen = taskState.canReopen;
+    const discussion = taskDiscussion(item);
+    const sourceUrl = item.mine ? taskSourceUrl(reminderBody) : null;
+    const canReopen = taskState.canReopen || Boolean(discussion && taskState.reopenBlockedReason && !taskState.inProgress);
     const canRun = !isOnce && item.canManage && isActive && !creatorOnly;
     // Anyone who can view a reminder can duplicate it as their own task (matches legacy reminder-detail-view.tsx).
     const hasMenu = true;
@@ -1046,6 +1077,16 @@ function ScheduledTaskModal({
             <p className="mt-1 text-2sm text-muted-foreground">{scheduleSubtitle}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {sourceUrl ? (
+              <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                {t(item.channel === "slack" ? "unifiedGoalsActionDiscussSlack" : "unifiedGoalsActionDiscussTeams")}
+              </a>
+            ) : null}
+            {discussion && discussion !== currentChat ? (
+              <Button type="button" variant="outline" size="sm" data-goal-discuss-button="" onClick={() => onDiscuss(discussion)}>
+                {t("unifiedGoalsActionDiscuss")}
+              </Button>
+            ) : null}
             {hasMenu ? (
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -1076,10 +1117,12 @@ function ScheduledTaskModal({
                   ) : null}
                   {canComplete ? (
                     <DropdownMenuItem
-                      disabled={statusBusy}
+                      disabled={statusBusy || taskState.sending}
                       onClick={() => void handleStatusAction(() => onToggleComplete(item, true, taskState.completeViaCancel))}
                     >
-                      {t("unifiedGoalsActionMarkComplete")}
+                      <span>{t("unifiedGoalsActionMarkComplete")}
+                        {taskState.sending ? <span className="block text-xs">{t("unifiedGoalsReminderSending")}</span> : null}
+                      </span>
                     </DropdownMenuItem>
                   ) : null}
                   {canReopen ? (
@@ -1099,10 +1142,17 @@ function ScheduledTaskModal({
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6">
           {/* System auto-pause or failed one-time banner (ST4): managers can resume/mark complete; non-managers see muted explanation */}
-          {taskState.waiting && (taskState.systemPause || isOnce) ? (
+          {taskState.waiting && (taskState.systemPause || isOnce || discussion || sourceUrl) ? (
             canResume || canComplete ? (
               <div role="status" className="space-y-3 rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning">
-                <p className="font-medium break-words">{waitingText(taskState.waiting)}</p>
+                {sourceUrl ? (
+                  <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="font-medium break-words hover:underline">
+                    {waitingText(taskState.waiting)}
+                  </a>
+                ) : discussion ? (
+                  <button type="button" className="text-left font-medium break-words hover:underline"
+                    onClick={() => onDiscuss(discussion, { focusWaiting: true })}>{waitingText(taskState.waiting)}</button>
+                ) : <p className="font-medium break-words">{waitingText(taskState.waiting)}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   {canResume ? (
                     <Button
@@ -1119,7 +1169,7 @@ function ScheduledTaskModal({
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={statusBusy}
+                      disabled={statusBusy || taskState.sending}
                       onClick={() => void handleStatusAction(() => onToggleComplete(item, true, taskState.completeViaCancel))}
                     >
                       {t("unifiedGoalsActionMarkComplete")}
@@ -1145,7 +1195,7 @@ function ScheduledTaskModal({
           ) : null}
 
           {/* Past one-time reminder notice (ST7): cannot reopen without rescheduling */}
-          {isOnce && taskState.reopenBlockedReason === "once_past" ? (
+          {isOnce && !canReopen && taskState.reopenBlockedReason === "once_past" ? (
             <div role="status" className="rounded-xl bg-muted px-4 py-3 text-2sm text-muted-foreground">
               {t("unifiedGoalsOncePastNotice")}
             </div>
@@ -1368,15 +1418,9 @@ function ScheduledTaskModal({
   };
 
   return (
-    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent
-        showCloseButton={false}
-        finalFocus={finalFocus}
-        className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]"
-      >
-        {renderContent()}
-      </DialogContent>
-    </Dialog>
+    <DiscussionDialog coexist={sideChatOpen} onClose={onClose} finalFocus={finalFocus}>
+      {renderContent()}
+    </DiscussionDialog>
   );
 }
 

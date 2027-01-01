@@ -323,7 +323,7 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     if (!existing?.targets?.production) throw new SiteError("Site has no production deployment.");
     const urls = origins(docId);
     const id = checked(docId, existing).id;
-    for (const url of urls) await ensureAlias(id, url);
+    await ensureAlias(id, legacySiteUrl(docId));
     for (const url of urls) await neon.addDomain(docId, url);
     if (!await healthy(urls, Date.now() + 15_000)) throw new SiteError("Check DNS and TLS for both Site addresses and retry.");
     if (hasResendKey(configEnv)) await mail(docId, true);
@@ -338,8 +338,8 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       : await api("vercel", "/v11/projects", "POST", { name, ...config }));
     const id = resource.id;
     const urls = origins(docId);
-    for (const url of urls) await ensureAlias(id, url);
-    // Provisioning already trusts the legacy URL. Confirm ownership before trusting the new hostname.
+    await ensureAlias(id, legacySiteUrl(docId));
+    // The web project owns the wildcard. Only the production Vercel alias belongs to this project.
     if (urls[1]) await neon.addDomain(docId, urls[1]);
     if (hasResendKey(configEnv)) await mail(docId, true);
     await api("vercel", `/v10/projects/${id}/env?upsert=true`, "POST",

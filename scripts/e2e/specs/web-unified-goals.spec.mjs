@@ -403,7 +403,7 @@ async function seedUnifiedWorkspace(t) {
     nextRunAt: onceUpcomingSlot.utcIso,
   });
 
-  // Ada's EXECUTED & SUCCEEDED one-time reminder (E13: in Completed with "…提醒过了", past time -> cannot reopen, shows notice in modal)
+  // Ada's EXECUTED & SUCCEEDED one-time reminder (E13: in Completed with "…提醒过了", past time -> ask before reopening)
   const onceRemindedSlot = shanghaiWallAndUtc(-1, 15, 0);
   const onceRemindedTask = await seedReminder(ada, {
     title: "确认季度合同签章",
@@ -628,11 +628,11 @@ test(
         const remindedOnceRow = page.locator("li", { has: page.locator(`button[data-goal-row-key="once:${ws.onceRemindedTask.id}"]`) });
         await remindedOnceRow.waitFor();
         await remindedOnceRow.getByText(/提醒过了/).waitFor();
-        // Past executed one-time reminder has NO reopen checkbox
-        t.assert.equal(await remindedOnceRow.getByRole("checkbox").count(), 0, "ST7: past one-off has no fake reopen checkbox");
+        // Reopening first asks for a time in the private discussion.
+        t.assert.equal(await remindedOnceRow.getByRole("checkbox", { checked: true }).count(), 1, "A delivered reminder stays checked until rescheduled");
         await page.getByRole("button", { name: /每月核对报销明细/ }).waitFor();
         await page.getByRole("button", { name: /回复 Q4 客户问卷/ }).waitFor();
-        await saveProof(t, page, "02-desktop-list-completed.png", "改后（桌面）：展开「已完成」，含已提醒一次性目标（「…提醒过了」无假放回复选框）与用户暂停任务");
+        await saveProof(t, page, "02-desktop-list-completed.png", "改后（桌面）：展开「已完成」，含已提醒一次性目标（「…提醒过了」可重新安排）与用户暂停任务");
 
         // Modal 1: Slack-initiated finite goal modal (D1, D5, Q14 — screen 31)
         await page.evaluate(() => window.scrollTo(0, 0));
@@ -661,13 +661,13 @@ test(
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "detached" });
 
-        // Modal 3: Executed past one-time reminder -> shows "提醒过了" + explicit past-time cannot-reopen notice, no fake reopen button
+        // A past web reminder can be discussed and rescheduled.
         await page.locator(`button[data-goal-row-key="once:${ws.onceRemindedTask.id}"]`).click();
         const remindedDialog = page.getByRole("dialog");
         await remindedDialog.getByText(/提醒过了/).waitFor();
-        await remindedDialog.getByText("这个一次性目标的时间已过，目前还不能重新安排或放回进行中。").waitFor();
+        await remindedDialog.getByRole("button", { name: "讨论", exact: true }).waitFor();
         t.assert.equal(await remindedDialog.getByRole("button", { name: "立即运行" }).count(), 0, "One-time reminder has no Run now button");
-        await saveProof(t, page, "05-desktop-modal-once-reminded.png", "改后（桌面）：已提醒一次性目标弹层（明确说明时间已过不能放回，不提供假放回）");
+        await saveProof(t, page, "05-desktop-modal-once-reminded.png", "改后（桌面）：已提醒一次性目标弹层（可在讨论中重新安排）");
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "detached" });
 
@@ -870,22 +870,26 @@ test(
         await page.getByRole("dialog").waitFor({ state: "detached" });
         await page.getByRole("button", { name: /行业新闻摘要（副本）/ }).waitFor({ timeout: 30_000 });
 
-        // 4d. Team tab -> click "+ 新建目标" -> enters /goals/new directly -> create goal with fake model -> returns to /goals?new=<id> on Mine tab & opens it!
+        // 4d. Team tab -> click "+ 新建目标" -> opens right-side new-goal chat on Mine tab -> create goal with fake model -> stays in side chat (?chat=<id>) and new goal appears in list!
         await page.getByRole("tab", { name: "团队" }).click();
         await page.waitForURL((u) => u.searchParams.get("tab") === "team");
         await page.getByRole("button", { name: "新建目标" }).click();
-        await page.waitForURL((u) => u.pathname === "/goals/new");
-        // Verify browser back would return to Mine tab (/goals without tab=team), then create a real goal!
-        const ask = page.getByRole("textbox").first();
+        await page.waitForURL((u) => u.pathname === "/goals" && u.searchParams.get("chat") === "new");
+        t.assert.equal(new URL(page.url()).searchParams.get("tab"), null, "Switched to Mine tab when opening new-goal side chat");
+        const newChat = page.locator('[data-slot="goals-side-chat"]');
+        const ask = newChat.locator('textarea[name="message"]');
         await ask.waitFor({ timeout: 60_000 });
         await ask.fill("#e2e goal-start Confirm orders by store.");
         await ask.press("Enter");
-        const approve = page.getByRole("button", { name: /批准并开始|Approve and start/ });
+        const approve = newChat.getByRole("button", { name: /批准并开始|Approve and start/ });
         await approve.waitFor({ timeout: 90_000 });
         await approve.click();
-        await page.waitForURL((u) => u.pathname === "/goals" && Boolean(u.searchParams.get("new")), { timeout: 90_000 });
-        const createdGoalId = new URL(page.url()).searchParams.get("new");
-        t.assert.equal(new URL(page.url()).searchParams.get("tab"), null, "Returned to Mine tab after creation");
+        await page.waitForURL(
+          (u) => u.pathname === "/goals" && Boolean(u.searchParams.get("chat")) && u.searchParams.get("chat") !== "new",
+          { timeout: 90_000 },
+        );
+        const createdGoalId = new URL(page.url()).searchParams.get("chat");
+        t.assert.equal(new URL(page.url()).searchParams.get("tab"), null, "Remained on Mine tab after creation");
         const createdRow = page.locator(`button[data-goal-row-key="goal:${createdGoalId}"]`);
         await createdRow.waitFor({ timeout: 30_000 });
         await createdRow.click();
@@ -893,6 +897,8 @@ test(
         await page.getByRole("dialog").getByRole("heading", { name: "Confirm orders" }).waitFor({ timeout: 15_000 });
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "detached" });
+        await newChat.getByRole("button", { name: "关闭聊天" }).click();
+        await newChat.waitFor({ state: "detached" });
 
         // 4e. Legacy links: /reminders -> /goals; /reminders/{weekly}?run= -> /goals?task=&run=; /reminders/{once} -> /goals?task=; hidden pre-launch once -> opens modal!
         await page.goto(`${web.url}/reminders`);

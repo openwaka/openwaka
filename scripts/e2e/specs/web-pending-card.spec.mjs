@@ -302,10 +302,20 @@ test("web pending cards keep their controls after later messages and history rol
     const page = g => t.page(g.owner, { viewport: { width: 1440, height: 960 } });
     goals[0].page = await page(goals[0]);
     await Promise.all(goals.slice(1, kinds.length).map(async g => { g.page = await page(g); }));
+    // The first visit compiles the goal page, the chat and their API routes. Keep that out of the 20-second waits.
+    // Use a separate person and empty goal, so each tested card must still show on its conversation's first open.
+    const empty = await conversationFor(t, web, "warm-up");
+    const warmUp = await page(empty);
+    await warmUp.goto(empty.url);
+    await warmUp.getByText("Regional data").first().waitFor({ timeout: 90_000 });
+    await warmUp.goto(web.url + "/chat");
+    await warmUp.getByRole("textbox").first().waitFor({ timeout: 90_000 });
+    await warmUp.waitForLoadState("networkidle");
+    await warmUp.close();
     await pending(t, web, goals);
   } finally {
     if (goals.length) await t.query('UPDATE reminder SET status=\'cancelled\',"nextRunAt"=NULL WHERE id=ANY($1)', [goals.map(g => g.id)]);
     await web?.stop();
     await gateway.stop();
   }
-}, { timeout: 150_000 });
+}, { timeout: 240_000 });

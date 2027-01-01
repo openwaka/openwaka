@@ -15,6 +15,8 @@ async function installWorkspacePackages(sandbox: Pick<SandboxSession, "run">) {
       "python3-venv python3-defusedxml python3-lxml python3-pandas python3-tabulate python3-xlrd",
       "qpdf pdftk-java tesseract-ocr-eng tesseract-ocr-chi-sim ocrmypdf",
       "python3-pymupdf python3-fitz python3-zxing-cpp",
+      // The libraries the base image lacks for a headless Chromium. A skill can download the browser, but members cannot use sudo.
+      "libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 libxcomposite1 libxdamage1",
       "pandoc poppler-utils ghostscript ffmpeg imagemagick && sudo -n apt-get clean",
       // Ubuntu does not package python-pptx. Keep its wheel in the local site directory, alongside distro-managed dependencies.
       "&& echo 'python-pptx==1.0.2 --hash=sha256:160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba'",

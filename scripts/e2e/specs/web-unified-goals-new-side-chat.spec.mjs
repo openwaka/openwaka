@@ -515,6 +515,8 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
     await page.goBack();
     await page.waitForURL((u) => u.pathname === "/goals" && u.searchParams.get("chat") !== "new", { timeout: 15_000 });
     t.assert.notEqual(new URL(page.url()).searchParams.get("chat"), "new", "Browser Back never returns to ?chat=new after Start");
+    // The URL changes before the previous conversation loads. A second navigation can abort that history traversal in Firefox.
+    await sideChat.getByText("先联系哪家客户？").waitFor({ timeout: 15_000 });
 
     // ---- 3. Rapid double-click on "Start" (P11 / E12): only 1 approval & exactly 1 goal in DB ----
     await page.goto(`${web.url}/goals`);

@@ -19,7 +19,7 @@ import { useLocale } from "@/lib/i18n";
 import { withOrg } from "@/lib/org-link";
 import { PLAYBOOK_CATEGORY_COPY } from "@/lib/skill-categories";
 import { showcaseForSkill, skillChatHref, skillCommandText } from "@/lib/skill-showcase";
-import { compiledSolutionOf } from "@/lib/skill-solutions";
+import playbookSteps from "@/lib/generated/skill-steps.json";
 import { SKILL_FILE } from "@/lib/skills-model";
 import { useConnectedSkillChannels } from "@/lib/use-connected-channels";
 import { useCopy } from "@/lib/use-copy";
@@ -42,7 +42,7 @@ export function ManagedSkillOverview({ skill, detail, orgId, busy, onCopy, onTog
   const channels = useConnectedSkillChannels();
   const { name, enabled, shadowed, files } = skill;
   const card = showcaseForSkill({ ...skill, source: "managed", filesCount: files.length }, locale);
-  const steps = compiledSolutionOf(name)?.locales[locale].howItWorks.steps;
+  const steps = Object.hasOwn(playbookSteps, name) ? playbookSteps[name as keyof typeof playbookSteps][locale] : undefined;
   const canTry = enabled && !shadowed;
   const setup = card.setup === "aisa" ? t("skillsSetupAisa") : card.setup === "ready" ? t("skillsSetupReady") : null;
   const chat = (prompt?: string) => withOrg(skillChatHref(name, prompt), orgId);

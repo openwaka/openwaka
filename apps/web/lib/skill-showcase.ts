@@ -1,6 +1,7 @@
 import type { Locale } from "@/lib/locale";
 import type { PlaybookCategory } from "@/lib/skill-categories";
-import { COMPILED_SOLUTION_SLUGS, compiledSolutionOf, isSkillSolutionPage, skillSolutionLocalePath } from "@/lib/skill-solutions";
+import cards from "@/lib/generated/skill-cards.json";
+import { UNPUBLISHED_SOLUTION_SLUGS, skillSolutionLocalePath } from "@/lib/skill-solution-links";
 
 /** A Waka playbook's category, or `team` for a skill the team wrote (team skills are not in the gallery). */
 type SkillCategory = PlaybookCategory | "team";
@@ -196,54 +197,11 @@ export function skillChannelHref(channel: ConnectedSkillChannel, name: string, p
   return url.toString();
 }
 
+const compiledCards = cards as Record<string, ShowcaseTemplate>;
+
 function managedShowcaseOf(name: string): (ShowcaseTemplate & { hasSolutionArticle: boolean }) | undefined {
-  const solution = compiledSolutionOf(name);
-  if (solution) {
-    const coverSrc = solution.locales.en.cover?.src;
-    return {
-      category: solution.category,
-      setup: solution.setup,
-      featured: solution.featured,
-      order: solution.order,
-      ...(coverSrc
-        ? {
-            cover: {
-              src: coverSrc,
-              alt: {
-                en: solution.locales.en.cover?.alt ?? solution.locales.en.title,
-                zh: solution.locales.zh.cover?.alt ?? solution.locales.zh.title,
-                "pt-BR": solution.locales["pt-BR"].cover?.alt ?? solution.locales["pt-BR"].title,
-                de: solution.locales.de.cover?.alt ?? solution.locales.de.title,
-              },
-            },
-          }
-        : {}),
-      title: {
-        en: solution.locales.en.title,
-        zh: solution.locales.zh.title,
-        "pt-BR": solution.locales["pt-BR"].title,
-        de: solution.locales.de.title,
-      },
-      tagline: {
-        en: solution.locales.en.tagline,
-        zh: solution.locales.zh.tagline,
-        "pt-BR": solution.locales["pt-BR"].tagline,
-        de: solution.locales.de.tagline,
-      },
-      deliverable: {
-        en: solution.locales.en.deliverable,
-        zh: solution.locales.zh.deliverable,
-        "pt-BR": solution.locales["pt-BR"].deliverable,
-        de: solution.locales.de.deliverable,
-      },
-      prompts: {
-        en: solution.locales.en.prompts,
-        zh: solution.locales.zh.prompts,
-        "pt-BR": solution.locales["pt-BR"].prompts,
-        de: solution.locales.de.prompts,
-      },
-      hasSolutionArticle: isSkillSolutionPage(name),
-    };
+  if (Object.hasOwn(compiledCards, name)) {
+    return { ...compiledCards[name]!, hasSolutionArticle: !UNPUBLISHED_SOLUTION_SLUGS.has(name) };
   }
   if (Object.hasOwn(MANAGED_SHOWCASE_FALLBACK, name)) {
     return { ...MANAGED_SHOWCASE_FALLBACK[name]!, hasSolutionArticle: false };
@@ -324,4 +282,4 @@ export function featuredChatStarters(
     .slice(0, limit);
 }
 
-export const CURATED_MANAGED_SKILL_NAMES = [...new Set([...Object.keys(MANAGED_SHOWCASE_FALLBACK), ...COMPILED_SOLUTION_SLUGS])];
+export const CURATED_MANAGED_SKILL_NAMES = [...new Set([...Object.keys(MANAGED_SHOWCASE_FALLBACK), ...Object.keys(compiledCards)])];

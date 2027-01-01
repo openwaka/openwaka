@@ -1,8 +1,11 @@
+import { UNPUBLISHED_SOLUTION_SLUGS } from "@/lib/skill-solution-links";
 import bundle from "@/lib/generated/skill-solutions.json";
 import { loginHref } from "@/lib/auth/post-auth-destination";
 import type { SolutionPageId } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import type { PlaybookCategory } from "@/lib/skill-categories";
+
+export { skillSolutionLocalePath } from "@/lib/skill-solution-links";
 
 type SkillSolutionSetup = "aisa" | "ready";
 
@@ -83,12 +86,6 @@ type CompiledBundle = {
 const compiled = bundle as unknown as CompiledBundle;
 const solutionsBySlug: Record<string, SkillSolution> = compiled.skills;
 
-/**
- * Skills whose article stays off the public site: no `/solutions/<slug>` page and no menu, footer, library or sitemap
- * entry. The skill and its card in the workbench gallery are unchanged. Remove a slug to publish its article again.
- */
-const UNPUBLISHED_SOLUTION_SLUGS: ReadonlySet<string> = new Set(["cn-content-research"]);
-
 /** Every skill with a compiled `skills/<slug>/solution.md`, published or not: the source of the workbench gallery's cards. */
 export const COMPILED_SOLUTION_SLUGS: readonly string[] = Object.keys(solutionsBySlug);
 
@@ -121,12 +118,6 @@ export function skillSolutionsForAudience(audience: SolutionPageId): readonly Sk
 /** English (unprefixed) public path for a skill solution article. */
 export function skillSolutionHref(slug: string): `/solutions/${string}` {
   return `/solutions/${slug}`;
-}
-
-/** Localized public path for a skill solution article (safe to call from client workbench components). */
-export function skillSolutionLocalePath(slug: string, locale: Locale): string {
-  const prefix = locale === "en" ? "" : locale === "pt-BR" ? "/pt-br" : `/${locale}`;
-  return `${prefix}/solutions/${slug}`;
 }
 
 /** SEO title for a skill solution article page. */

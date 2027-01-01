@@ -19,7 +19,7 @@ import { skillChatHref, skillCommandText, skillTitle } from "@/lib/skill-showcas
 import { readsLabel, skillFolderPath } from "@/lib/skills-model";
 import { useConnectedSkillChannels } from "@/lib/use-connected-channels";
 import { useCopy } from "@/lib/use-copy";
-import { teamSkillFileHref } from "@/lib/use-skills";
+import { skillFileHref } from "@/lib/use-skills";
 
 type Props = {
   skill: SkillDetail;
@@ -112,7 +112,7 @@ export function TeamSkillOverview({ skill, shadowing, exportHref, busy, openSour
             <h2 className="mb-3 text-md font-semibold">{t("skillsPackageFiles", { count: skill.files.length })}</h2>
             <ul className="flex flex-wrap gap-2">
               {skill.files.map(file => <li className="min-w-0" key={file.path}>
-                <Link href={teamSkillFileHref(name, file.path)} prefetch={false} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-2sm hover:bg-muted">
+                <Link href={skillFileHref(name, file.path)} prefetch={false} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-2sm hover:bg-muted">
                   <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 break-all">{file.path}</span>
                 </Link>

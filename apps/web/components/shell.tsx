@@ -431,13 +431,13 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const { full } = useRail();
   const rows = isMobile || full;
   const { afterSheet } = useChatWorkspace();
-  const { skillsNav: showTree, teamOverview } = useSkillsWorkspace();
+  const { skillsNav: showTree, skillOverview } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
   const chatPage = pathname === "/chat";
   const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
   const { orgId, setupRequired, goals, activity, unifiedGoals, pluginPreview } = useWorkbenchOrg();
   // File, submission and built-in views keep their navigation even in the preview.
-  const showSkillTree = skillsPage && !teamOverview && (pathname !== "/skills" || !pluginPreview);
+  const showSkillTree = skillsPage && !skillOverview && (pathname !== "/skills" || !pluginPreview);
   const skillsNav = showTree && showSkillTree;
   const navigation = pluginPreview ? NAV_CONFIG.map((item): NavItemConfig => item.key === "connector"
     ? { ...item, titleKey: "pluginDirectory", shortKey: "pluginDirectory" }

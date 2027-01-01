@@ -558,7 +558,10 @@ export async function readSlackChannelHistory(
     }
     let note: string | undefined;
     let reactions = false;
-    if (includeReactions && source.internal && !automatedTurn({ current }) && !current?.attributes.eventRunId) {
+    if (threadTs && isGoalWake(current)) {
+      // A watched thread can receive unmentioned replies that never enter the thread cache.
+      source.onCachedThread = () => { note = "Slack rate limited this thread read. Only cached messages are shown. New replies may be missing."; };
+    } else if (includeReactions && source.internal && !automatedTurn({ current }) && !current?.attributes.eventRunId) {
       const timeout = AbortSignal.timeout(3000);
       reactions = await requireScopes(source.botToken, ["reactions:read"], signal ? AbortSignal.any([signal, timeout]) : timeout, source.slackTeamId)
         .catch(error => {

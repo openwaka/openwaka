@@ -27,6 +27,9 @@ import { scheduledReply } from "@waka/protocol/web-chat";
 import { changeGoalForMember } from "../../lib/api/goals-api";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import goals from "../tools/goal";
+import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { slackWebhookContext } from "./slack-webhook";
+import { readSlackThreadCache, recordSlackInboundEvent } from "./slack-thread-cache";
 import { historyLimits } from "./slack-channel-history";
 import slackHistory from "../tools/slack_channel_history";
 import slackGoalReply from "../tools/slack_goal_reply";
@@ -2534,6 +2537,63 @@ test("a Slack goal notice survives a refused DM in the owner's private web chat"
   assert.deepEqual(sent, ["DCREATOR"]);
   assert.equal(await web(), 1);
 });
+
+for (const check of ["message", "timer", "resume", "rate limit", "denied"]) {
+  test(`Slack goal thread read after an unmentioned reply (${check})`, async t => {
+    const w = await watchedGoal(t);
+    const connection = (await slackConnectionForTeam(w.owner.teamId))!;
+    const channel = "CPUBLIC", threadTs = "1700000000.000001";
+    const root = { ts: threadTs, user: "USENDER", text: "When will it ship?" };
+    const reply = { type: "message", channel, channel_type: "channel", thread_ts: threadTs,
+      ts: "1700000001.000002", user: "ULISTENER", text: "Shipping Friday" };
+    const previous = globalThis.fetch;
+    let requests = 0;
+    t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).endsWith("/conversations.replies")) return previous(url, init);
+      if (++requests === 1) return Response.json({ ok: true, messages: [root] });
+      if (check === "rate limit") return new Response(null, { status: 429 });
+      if (check === "denied") return Response.json({ ok: false, error: "not_in_channel" });
+      return Response.json({ ok: true, messages: [root, reply] });
+    });
+    const { ctx } = await scheduledToolsContext(w, channel);
+    const read = async (current: Principal) => {
+      const wake = { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } } };
+      const tool = (await dynamicEvaluate(slackHistory)(wake)).read_slack_channel_history;
+      return slackWebhookContext.run({ connection }, () => tool.execute({ channel, threadTs }, wake));
+    };
+    const ordinary = ctx.session.auth.current;
+    assert.equal((await read(ordinary)).count, 1);
+    if (check === "resume") await changeGoal(w.owner, w.id, { action: "pause" });
+    await recordSlackInboundEvent(connection, { type: "event_callback", event: reply });
+    const cached = await readSlackThreadCache(connection.id, channel, threadTs);
+    assert.ok(cached?.hydrated && cached.rootSeen);
+    assert.deepEqual(cached.messages.map(m => m.ts), [threadTs]);
+    assert.equal((await read(ordinary)).count, 1);
+    assert.equal(requests, 1);
+
+    const checks: Principal[] = [];
+    if (check === "timer" || check === "resume") {
+      if (check === "resume") await changeGoal(w.owner, w.id, { action: "resume" });
+      await dispatchDueReminders(async job => { checks.push(job.auth); }, (await w.status()).nextRunAt!, { reminderIds: [w.id] });
+    } else {
+      await w.fire(reply);
+      checks.push(...w.send.mock.calls.map(call => call.arguments[1].auth));
+    }
+    assert.equal(checks.length, 1);
+    const result = await read(checks[0]);
+    if (check === "rate limit") {
+      assert.equal(result.count, 1);
+      assert.match(result.note, /cached.*new replies may be missing/i);
+    } else if (check === "denied") {
+      assert.equal(result.error, "not_in_channel");
+    } else {
+      assert.match(result.context, /Shipping Friday/);
+      assert.equal(result.note, undefined);
+      assert.match((await read(ordinary)).context, /Shipping Friday/);
+    }
+    assert.equal(requests, 2);
+  });
+}
 
 async function slackGoalRead(t: TestContext, first: (input: { threadTs: string; messageTs: string }) => Response) {
   const w = await watchedGoal(t);

@@ -13,7 +13,7 @@ ownerDoc: docs/skills.md
 
 ## What it does
 
-Setall first loads matching skills: procedures that may include scripts and references.
+Setall loads matching skills and any scripts or references.
 
 Built-in skills start enabled.
 
@@ -38,19 +38,19 @@ Built-in skills start enabled.
 
 ## Availability and prerequisites
 
-Research requires Setall's paid web data service. With email connected, the lead finder and influencer skills can draft outreach and send it after confirmation.
+Research uses paid web data. With email, lead and influencer skills can draft outreach and send it after confirmation.
 
 Download ZIPs in Skills. Only admins manage team skills or toggle built-ins here or [in chat](change-settings-in-chat.md). Turning a skill off needs a free file slot.
 
 ## How to use it
 
-Use **Accounts for this skill → Connect** anytime. Only usable accounts show as connected. Ask admins for ad or social accounts. Unknown names have no link.
+Use **Accounts for this skill → Connect**. Only usable accounts show as connected. Ask admins for ad or social accounts. Unknown names have no link.
 
-In preview, filter by source or path. Plugin skills open their plugin. See **Your submissions** for drafts. Admins see **Add skill** and recent reads (otherwise in Skill usage).
+In preview, filter by source or path. Open a plugin skill for accounts and services. When ready, try it in a new tab. Its source links back. Drafts appear in **Your submissions**. Admins see **Add skill** and recent reads (otherwise in Skill usage).
 
 In preview, open a team or built-in skill for steps and files. **View source** shows SKILL.md. Copy text or download the ZIP. Admins can edit team files. If someone saved first, copy your edits before reloading. **Try in chat** and built-in examples open unsent drafts in new tabs.
 
-In web chat /usage shows team credits. Setall may silently shorten long notes and active team skills overnight, using credits if billing is on.
+In web chat /usage shows credits. Setall may silently shorten long notes and active team skills overnight, using credits if billed.
 
 **Skills → My preferences** is private. Ask Setall privately to forget a [memory](memory.md). **Edit** opens Profile → Personal context.
 

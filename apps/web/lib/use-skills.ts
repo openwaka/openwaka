@@ -80,3 +80,8 @@ export function skillNameFromPath(pathname: string): string | null {
 }
 
 export const isSkillsPath = (pathname: string) => pathname === "/skills" || pathname.startsWith("/skills/");
+
+/** A plugin can use the same skill name as another installation or the team. */
+export function pluginSkillHref(installation: string, name: string) {
+  return skillHref(name) + "?" + new URLSearchParams({ source: "plugin", installation });
+}

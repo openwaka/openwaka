@@ -51,7 +51,7 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 **Get messages.** Ask for alerts in the original chat, for example when a client approves a delivery. Delete the automation to stop alerts. The site keeps working.
 
-**Wait for a form.** “Count new orders as they arrive and check again at noon.” The site creator or a team admin can use a [goal](slack-goals.md) only they can read, including its result. It can read all clients’ rows and check for missed submissions. Shared goals cannot query them. Older sites still send alerts. Update and republish the form to include form and record IDs.
+**Wait for a form.** “Count new orders as they arrive and check again at noon.” Site creators and team admins can use a [goal](slack-goals.md) with a private chat and result to check all clients’ rows for missed submissions. Shared goals can finish on the alert alone but cannot read rows. Older sites still send alerts. Update and republish them to add form and record IDs only for one-time events like new submissions. Omit both for repeatable changes so each approval sends an alert. If an ID is missing or invalid, chat still gets the alert. A goal watching that form waits for its next scheduled check.
 
 **Restore an earlier version.** Open the site from the Docs page, choose one under **Version history**, then **Restore this version**. You can also ask Setall. Only the site goes back. Stored data stays. This takes up to two minutes.
 

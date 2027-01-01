@@ -17,16 +17,21 @@ type SiteNotice = { type: string; summary: string; link?: string } &
 
 const validId = (id: unknown) => typeof id === "string" && /^[A-Za-z0-9_.:/#@+=-]{1,128}$/.test(id);
 
-/** Call after commit. Form notifications require both IDs. A missing or invalid ID sends nothing. */
+/**
+ * Call after commit. Include formId and data.id only for events that happen once per record, like submission.
+ * Omit both for repeatable changes, like approving again. Missing or invalid pairs fall back to a fresh notice.
+ */
 export async function notifyWaka(event: SiteNotice) {
   const url = process.env.WAKA_EVENT_URL, secret = process.env.WAKA_EVENT_SECRET;
   if (!url || !secret) return false;
   try {
     const { type, summary, link, formId } = event;
     const id = event.data?.id;
-    const form = "formId" in event || "data" in event;
-    if (form && (!validId(formId) || !validId(id))) return false;
-    const eventId = form ? createHash("sha256").update(JSON.stringify([formId, id])).digest("hex") : crypto.randomUUID();
+    const form = validId(formId) && validId(id);
+    if (!form && ("formId" in event || "data" in event)) {
+      console.error("Setall event omits both IDs because a form or record ID is missing or invalid");
+    }
+    const eventId = form ? createHash("sha256").update(JSON.stringify([type, formId, id])).digest("hex") : crypto.randomUUID();
     const body = JSON.stringify({ type, summary, link, ...(form && { formId, data: { id } }) });
     const response = await fetch(url, {
       method: "POST", body, signal: AbortSignal.timeout(8000),

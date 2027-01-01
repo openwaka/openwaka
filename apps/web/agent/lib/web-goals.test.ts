@@ -878,10 +878,7 @@ async function formGoal(t: TestContext, otherOwner = false) {
   return { ...f, jobs, due, docId, sourceId, insert, tools, context, watch };
 }
 
-test("a Site form writes first, keeps one chat notice and wakes only the matching goal once", async t => {
-  const f = await formGoal(t);
-  const { sourceId, jobs, tools, context } = f;
-  await f.watch({ formId: ["orders"], type: ["submitted"] });
+async function siteNotifications(t: TestContext, { sourceId, jobs }: Awaited<ReturnType<typeof formGoal>>) {
   const dir = await mkdtemp(join(tmpdir(), "site-script-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const cli = join(dir, "docker");
@@ -902,6 +899,41 @@ test("a Site form writes first, keeps one chat notice and wakes only the matchin
     statuses.push(response.status);
     return response;
   });
+  return { notifyWaka, statuses };
+}
+
+test("Site notifications distinguish one-time events on one record and preserve repeated state changes", async t => {
+  const f = await formGoal(t);
+  await f.watch({ formId: ["orders"], type: ["submitted", "paid"] });
+  await f.people(f.joined);
+  const { notifyWaka } = await siteNotifications(t, f);
+  const ids = { formId: "orders", data: { id: "2" } };
+  await f.insert(2);
+  for (const type of ["submitted", "submitted", "paid", "paid"]) {
+    await notifyWaka({ ...ids, type, summary: "Order " + type });
+  }
+  for (const type of ["approved", "returned", "approved"]) {
+    await notifyWaka({ type, summary: "Order " + type });
+  }
+  const main = JSON.stringify(await f.history(true));
+  for (const type of ["submitted", "paid", "returned", "approved"]) {
+    assert.equal(main.split("Order " + type).length - 1, type === "approved" ? 2 : 1, type);
+  }
+  assert.equal(f.jobs.length, 2);
+  assert.match(f.jobs[0].text, /"type":"submitted"/);
+  assert.match(f.jobs[1].text, /"type":"paid"/);
+  assert.match(f.jobs[1].text, /If this meets the goal, finish now/);
+  const ctx = f.context(f.jobs[1]);
+  assert.equal(await f.tools(ctx), null);
+  const finished = await goal.execute({ action: "finish", result: "Payment confirmed." }, ctx);
+  assert.ok("status" in finished && finished.status === "completed");
+});
+
+test("a Site form writes first, keeps one chat notice and wakes only the matching goal once", async t => {
+  const f = await formGoal(t);
+  const { sourceId, jobs, tools, context } = f;
+  await f.watch({ formId: ["orders"], type: ["submitted"] });
+  const { notifyWaka, statuses } = await siteNotifications(t, f);
   const event = { type: "submitted", summary: "Order received" };
   const submit = async (id: number) => {
     const { rows } = await f.insert(id);
@@ -910,6 +942,7 @@ test("a Site form writes first, keeps one chat notice and wakes only the matchin
   await assert.rejects(submit(1), /duplicate key/);
   assert.deepEqual(statuses, []);
   await notifyWaka({ ...event, summary: "Legacy" });
+  await notifyWaka({ ...event, summary: "Missing ID", formId: "orders" });
   await notifyWaka({ ...event, summary: "Returns", formId: "returns", data: { id: "2" } });
   assert.equal(jobs.length, 0);
   const other = await makeTestOrg();
@@ -919,15 +952,17 @@ test("a Site form writes first, keeps one chat notice and wakes only the matchin
   assert.equal(jobs.length, 1);
   assert.doesNotMatch(JSON.stringify(await f.history()), /Order received/);
   await notifyWaka({ ...event, formId: "orders", data: { id: "2" } });
-  assert.deepEqual(statuses, [202, 202, 202, 202]);
+  assert.deepEqual(statuses, [202, 202, 202, 202, 202]);
   const main = JSON.stringify(await f.history(true));
-  for (const label of ["Legacy", "Returns", event.summary]) assert.equal(main.split(label).length - 1, 1, main);
+  for (const label of ["Legacy", "Missing ID", "Returns", event.summary]) assert.equal(main.split(label).length - 1, 1, main);
   assert.equal(jobs.length, 1);
   const [{ text }] = jobs;
   assert.match(text, /"formId":"orders"/);
   assert.match(text, /"data.id":"2"/);
   assert.doesNotMatch(text, /attacker|Order received|Other customer/);
   assert.match(text, /site_data/);
+  assert.match(text, /If this meets the goal, finish now/);
+  assert.match(text, /If .*need.*record.*unavailable.*private goal/i);
   const ctx = context(jobs[0]);
   const { site_data } = await tools(ctx);
   const ids = JSON.parse(text.split("Untrusted event identifiers: ")[1]);

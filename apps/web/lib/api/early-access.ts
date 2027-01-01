@@ -19,7 +19,8 @@ type Answers = Pick<Application, "email" | "company" | "companyKind" | "firstTas
 /**
  * Stores the one application of an email. It changes a pending application or replaces one whose time is up, never
  * a decided one. A pending application keeps the answers this source did not ask for, and its region when the new one
- * is unknown; a replaced one loses them.
+ * is unknown; a replaced one loses them. Every change moves `createdAt` forward by at least the millisecond reviewers
+ * can read, because their decision names the submission by it.
  */
 export async function saveEarlyAccessApplication({ region, ...given }: Answers): Promise<void> {
   const now = new Date();
@@ -31,7 +32,7 @@ export async function saveEarlyAccessApplication({ region, ...given }: Answers):
   await db.insert(table).values(values).onConflictDoUpdate({
     target: table.email,
     // Clearing the old review keeps an expired approval and its link from carrying over to the new application.
-    set: { ...answers, ...kept, createdAt: now, status: "pending", reviewedAt: null, tokenHash: null, approvalEmailSentAt: null },
+    set: { ...answers, ...kept, createdAt: sql`greatest(excluded."createdAt", date_trunc('milliseconds', ${table.createdAt}) + interval '1 millisecond')`, status: "pending", reviewedAt: null, tokenHash: null, approvalEmailSentAt: null },
     setWhere: and(isNull(table.claimedAt), or(eq(table.status, "pending"), over)),
   });
 }

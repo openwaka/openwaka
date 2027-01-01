@@ -2524,6 +2524,7 @@
   "unifiedGoalsWaitColleagueTeamCreditsReady": "Créditos da equipe repostos. Aguardando {name} retomar",
   "unifiedGoalsWaitDelivery": "Falha no envio. Aguardando você",
   "unifiedGoalsWaitRunFailed": "Última execução falhou. Aguardando você",
+  "unifiedGoalsWaitRunUnconfirmed": "Resultado não confirmado. Verifique se chegou",
   "unifiedGoalsWaitEventFailures": "Parada após 3 execuções seguidas com falha",
   "unifiedGoalsWaitReconnected": "A conta foi reconectada e esta automação continua parada. Verifique a conta e depois retome ou marque como concluída.",
   "unifiedGoalsWaitDeliveryFailed": "Parada porque os resultados não puderam ser entregues",

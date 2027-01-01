@@ -554,19 +554,33 @@ test("installation guidance: check a source and read service notices before open
     await fits();
     await t.screenshot(page, "service", { fullPage: false, caption: "Check the service domain and what a call sends before installing." });
     await button(dialog, "Back").click();
-    const simple = catalog("guide");
+    const simple = catalog("guide"), shipping = catalog("warehouse");
+    shipping[".mcp.json"] = JSON.stringify({ mcpServers: {
+      inventory: { type: "http", url: "https://catalog.example.test/mcp" },
+      orders: { type: "http", url: "https://orders.example.test/mcp" },
+    } });
     delete simple[".mcp.json"];
     const files = {};
-    for (const [folder, item] of [["guide", simple], ["warehouse", catalog("warehouse")]]) {
+    for (const [folder, item] of [["guide", simple], ["warehouse", shipping]]) {
       for (const [path, data] of Object.entries(item)) files[folder + "/" + path] = data;
     }
     await github("store/collection", files);
     const row = name => dialog.locator("section").filter({ has: page.getByRole("checkbox", { name }) });
     const guide = row("guide"), warehouse = row("warehouse");
-    await warehouse.getByText(/warehouse · catalog.example.test/).waitFor();
+    const domains = warehouse.getByText(/warehouse · catalog.example.test · orders.example.test/);
+    await domains.waitFor();
     t.assert.equal(await warehouse.locator("details[open]").count(), 0);
     t.assert.equal(await guide.getByText(/listed domain/).count(), 0);
     t.assert.equal(await notice.filter({ visible: true }).count(), 1);
+    const panel = dialog.locator("div[aria-busy]");
+    await panel.hover();
+    await page.mouse.wheel(0, 1000);
+    await t.waitFor(() => panel.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop <= 1), { message: "end of the review" });
+    const bounds = await panel.boundingBox();
+    for (const line of [domains, notice.filter({ visible: true })]) {
+      const box = await line.boundingBox();
+      t.assert.ok(box.y >= bounds.y && box.y + box.height <= bounds.y + bounds.height);
+    }
     await fits();
     await t.screenshot(page, "choices", { fullPage: false, caption: "Only the plugin with a service displays the notice, even while collapsed." });
     await warehouse.locator("summary").click();

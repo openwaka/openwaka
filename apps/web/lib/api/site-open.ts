@@ -1,15 +1,11 @@
-import { createHmac, randomBytes } from "node:crypto";
-import { databaseSecret, db, readDoc } from "@waka/db";
+import { randomBytes } from "node:crypto";
+import { db, readDoc } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import { privateHeaders, receiver, sitePath, siteSso } from "../../../../site-starter/lib/site-sso";
 import { captureProductEvent } from "../analytics/product-server";
 import { resolveRequestUserId } from "../auth/session-user";
+import { siteSsoSecret } from "./site-sso-secret";
 import { siteLink } from "../site-link";
-
-export function siteSsoSecret(docId: string, env: NodeJS.ProcessEnv = process.env) {
-  const root = env.BETTER_AUTH_SECRET?.trim() || databaseSecret("site-sso", env) || env.CHANNEL_SECRET_KEY?.trim();
-  return root ? createHmac("sha256", root).update("waka-site-sso-v1:" + docId).digest("hex") : null;
-}
 
 function redirect(location: string) {
   return new Response(null, { status: 303, headers: { ...privateHeaders, Location: location } });

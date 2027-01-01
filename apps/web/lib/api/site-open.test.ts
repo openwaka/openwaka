@@ -10,7 +10,8 @@ import { setSessionResolverForTests } from "../auth/session-user";
 import { siteLink } from "../site-link";
 import { siteDataSecret } from "./site-data-api";
 import { members, separateDatabase } from "./site-fixture";
-import { openSite, siteSsoSecret } from "./site-open";
+import { openSite } from "./site-open";
+import { siteSsoSecret } from "./site-sso-secret";
 
 after(() => db.$client.end());
 

@@ -36,19 +36,22 @@ const nextConfig: NextConfig = {
     ];
     // These redirects precede proxy.ts. Let the share host forward non-reader paths intact to the app.
     const shareHost = docsPublicHost()?.replaceAll(".", "\\.");
+    const domain = process.env.WAKA_SITES_DOMAIN?.trim().toLowerCase().replace(/\.$/, "");
+    const outsideSites = domain ? [{ type: "host" as const, value: ".+\\." + RegExp.escape(domain) }] : [];
     const appOnly = shareHost ? {
       missing: [
+        ...outsideSites,
         { type: "header" as const, key: "host", value: shareHost },
         { type: "header" as const, key: "x-forwarded-host", value: `${shareHost}(?:,.*)?` },
       ],
-    } : {};
+    } : { missing: outsideSites };
     return [
       { ...appOnly, source: "/waka-og.png", destination: "/og/en/home.jpg", permanent: true },
       { ...appOnly, source: "/overview", destination: "/chat", permanent: true },
       // Send 308 before the workbench renders its loading state and commits a 200 response.
       { ...appOnly, source: "/bots", destination: "/channels", permanent: true },
-      { source: `/docs/${docId}`, destination: "/p/:docId", permanent: true },
-      { source: `/docs/${docId}/raw`, destination: "/p/:docId/raw", permanent: true },
+      { missing: outsideSites, source: `/docs/${docId}`, destination: "/p/:docId", permanent: true },
+      { missing: outsideSites, source: `/docs/${docId}/raw`, destination: "/p/:docId/raw", permanent: true },
       { ...appOnly, source: `/docs/${docId}/manage`, destination: "/p/:docId/manage", permanent: true },
       ...["", "/zh", "/pt-br", "/de"].flatMap((prefix) => [
         { ...appOnly, source: `${prefix}/integrations/slack`, destination: `${prefix}/slack`, permanent: true },

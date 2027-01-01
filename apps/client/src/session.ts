@@ -1,28 +1,41 @@
 import { createHash, randomBytes } from "crypto";
-import { batch, cleanup, computed, effect, lifecycle, locale, network, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
+import { appInfo, batch, cleanup, computed, effect, lifecycle, locale, network, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
 import { t } from "nsh/i18n";
 
 import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../../../packages/protocol/src/api";
 
-/** The local web app. A release build needs the hosted address here. */
-const DEFAULT_SERVER = "http://localhost:3000";
+const LOCAL = "http://localhost:3000";
+/** The local web app under `nsh run` and `nsh test`, the hosted one in a package. A `server` in the storage, which only a developer puts there, comes first. */
+const DEFAULT_SERVER = appInfo().development ? LOCAL : "https://setall.com";
 /** Says who this is. A 401 from here always means signed out. */
 const CONTEXT = "/api/me/context?user&goals&activity";
 /** Kept from the first time the app is open on this device. */
 const OPENED = "opened";
+/** Where the session is kept. */
+const TOKEN = "token";
+/** Where this device keeps what the member wrote and has not sent. */
+export const WRITTEN = "written";
 /** Where the open sign-in is kept, because the system may close the app while the person is in the browser. */
 const SIGN_IN = "sign-in";
 /** The session the person has left, until the server has ended it. It would go on sending its news to this phone. */
 const LEFT = "left";
 
 /**
- * Keeps a value on this device, or with null keeps it no longer. A full disk takes nothing, and the person goes on without: the app has
- * the value until it closes. The log names what is missing and never its value, which can be the session.
+ * Keeps a value on this device, or with null keeps it no longer, and says whether the disk took that. A full one takes nothing, and the
+ * person goes on without: the app has the value until it closes. The log names what is missing and never its value, which can be the session.
  */
 export const keep = (name: string, value: string | null) =>
-  (value === null ? Storage.removeItem(name) : Storage.setItem(name, value)).catch((error: { code?: string }) => console.error(`"${name}" is not on the disk: ${error.code}`));
+  (value === null ? Storage.removeItem(name) : Storage.setItem(name, value)).then(() => true, (error: { code?: string }) => { console.error(`"${name}" is not on the disk: ${error.code}`); return false; });
 
 let server = DEFAULT_SERVER;
+/** The name of what belongs to one server. On a computer a package and `nsh run` share the storage, and neither may send or remove what the other has there. */
+export const own = (name: string, of = server) => `${name}:${of}`;
+/** What an older version left for this server and could not get its new name yet. */
+const unnamed = new Set<string>();
+/** Keeps what belongs to this server, or with null keeps it no longer. What an older version left in its place goes too, or it would come back. */
+export async function keepOwn(name: string, value: string | null) {
+  if (await keep(own(name), value) && unnamed.has(name) && await keep(name, null)) unnamed.delete(name);
+}
 /** The first screen has its opening still to play. */
 let fresh = false;
 /** The sign-in that is open in the browser. */
@@ -57,18 +70,33 @@ export async function restoreSession() {
   fresh = !await Storage.getItem(OPENED);
   if (fresh) await keep(OPENED, "1");
   server = (await Storage.getItem("server")) ?? DEFAULT_SERVER;
-  pending = JSON.parse(await Storage.getItem(SIGN_IN) ?? "null");
-  token.set(await Storage.getItem("token"));
+  await nameServer();
+  pending = JSON.parse(await Storage.getItem(own(SIGN_IN)) ?? "null");
+  token.set(await Storage.getItem(own(TOKEN)));
   // The link that started the app comes now, too.
   UrlScheme.on("open", ({ url }) => void followLink(url));
   effect(() => { if (online()) untracked(() => void endLeft()); });
 }
 
+/**
+ * Older versions kept these entries without the name of their server. It is the one in the storage, or else the local web app: no version
+ * had another default. An entry goes only when its copy is on the disk. If the disk is full, the next start tries again.
+ */
+async function nameServer() {
+  const from = (await Storage.getItem("server")) ?? LOCAL;
+  for (const name of [SIGN_IN, WRITTEN, LEFT, TOKEN]) {
+    const value = await Storage.getItem(name);
+    if (value === null) continue;
+    const named = (await Storage.getItem(own(name, from)) !== null || await keep(own(name, from), value)) && await keep(name, null);
+    if (!named && from === server) unnamed.add(name);
+  }
+}
+
 /** Has the server end the session that the person has left. Tried again when the network is back and at the next start. */
 async function endLeft() {
-  const as = await Storage.getItem(LEFT);
+  const as = await Storage.getItem(own(LEFT));
   const response = as && await api("/api/auth/sign-out", { method: "POST", body: {}, as }).catch(() => null);
-  if (response && response.status < 500) await keep(LEFT, null);
+  if (response && response.status < 500) await keepOwn(LEFT, null);
 }
 
 /**
@@ -225,7 +253,7 @@ export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/meth
  */
 export async function startSignIn(method?: SignInMethod, newTeam = false) {
   pending = { state: secret(), verifier: secret(), method, newTeam };
-  await keep(SIGN_IN, JSON.stringify(pending));
+  await keepOwn(SIGN_IN, JSON.stringify(pending));
   await openSignIn();
 }
 
@@ -264,19 +292,16 @@ export async function finishSignIn(code: string) {
   if (token()) return;
   if (!issued) return signInError.set(true);
   pending = null;
-  await keep(SIGN_IN, null);
-  await keep("token", issued);
+  await keepOwn(SIGN_IN, null);
+  await keepOwn(TOKEN, issued);
   batch(() => { token.set(issued); signedOut.set(false); });
 }
-
-/** Where this device keeps what the member wrote and has not sent. */
-export const WRITTEN = "written";
 
 /** `gone` says that the account has ended, too. The next person on this device must not find what this one wrote. */
 export async function forgetSession(gone = false) {
   batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
-  await keep("token", null);
-  await keep(WRITTEN, null);
+  await keepOwn(TOKEN, null);
+  await keepOwn(WRITTEN, null);
 }
 
 /** A path on the Setall server, or another site's address unchanged. */
@@ -299,7 +324,7 @@ export function openLink(link: string) {
 }
 
 export async function signOut() {
-  await keep(LEFT, token()!);
+  await keepOwn(LEFT, token()!);
   await forgetSession();
   await endLeft();
 }

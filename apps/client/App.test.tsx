@@ -2027,5 +2027,5 @@ test("deletes the account with the code from the email, and not with a wrong one
   await app.press("role:button[Delete for good]");
   await app.waitFor("role:button[Continue in your browser]");
   expect(asked.at(-1)).toEqual({ acknowledgeOrgsToDelete: ["org"], code: "123456" });
-  expect(app.storage().token).toBe(undefined);
+  expect(app.storage()[`token:${SERVER}`]).toBe(undefined);
 });

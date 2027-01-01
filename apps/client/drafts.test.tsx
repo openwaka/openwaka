@@ -7,6 +7,7 @@ import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits"
 const SERVER = "https://waka.test";
 const ORG = `${SERVER}/api/orgs/org`;
 const COMPUTER = { platform: "macos", width: 1280, height: 800 } as const;
+const WRITTEN = `written:${SERVER}`;
 
 type Post = { id: string; text: string; files: string[]; job: unknown };
 const row = (id: string, title: string, at = "2026-12-20T08:00:00Z"): Job => ({ id, title, service: null, state: "idle", at, from: null, task: null, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null });
@@ -22,7 +23,7 @@ async function start(options: { platform?: "macos" | "ios"; width?: number; heig
   const begin = async (storage: Record<string, string>, slow?: Promise<void>) => {
     const app = await open("./App.tsx", {
       ...options, storage, localeSettings: { languages: ["en"] },
-      ...(slow && { modules: { nsh: { "Storage.getItem": async (key: string) => { if (key === "written") await slow; return storage[key] ?? null; } } } }),
+      ...(slow && { modules: { nsh: { "Storage.getItem": async (key: string) => { if (key === WRITTEN) await slow; return storage[key] ?? null; } } } }),
       network: {
         [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
         [`GET ${ORG}/jobs`]: () => ({ body: { mine: [...server.titles].map(([id, title]) => row(id, title)).reverse(), team: [] } satisfies JobList }),
@@ -147,7 +148,7 @@ test("keeps what the member writes in each conversation apart, also when the win
 });
 
 /** What this device keeps of what the member wrote. */
-const kept = (app: App) => app.storage().written ?? "";
+const kept = (app: App) => app.storage()[WRITTEN] ?? "";
 
 test("still has what did not go out, its files and every draft after the app was closed", async () => {
   const { app, server, begin } = await start();
@@ -232,7 +233,7 @@ test("finds out what became of a message that was on its way when the app was cl
     await app.waitUntil(() => kept(app).includes("Order 20 more") && server.posts.length === 1);
     const storage = app.storage();
     if (arrived) {
-      const { id } = JSON.parse(storage.written!).org.stock.unsettled[0] as { id: string };
+      const { id } = JSON.parse(storage[WRITTEN]!).org.stock.unsettled[0] as { id: string };
       server.talks.get("stock")!.push(say(id, "user", "Order 20 more"), say(`reply:${id}:s:t`, "assistant", "20 more are on order."));
     }
     const later = await begin(storage);
@@ -311,5 +312,5 @@ test("leaves nothing of what the member wrote on the device when they sign out",
   await app.press("role:menuitem[Sign out]");
   await app.waitFor("id:composer", { state: "gone" });
   await app.wait(500);
-  expect(app.storage().written).toBe(undefined);
+  expect(app.storage()[WRITTEN]).toBe(undefined);
 });

@@ -118,8 +118,10 @@ test("skills preview: browse each source and open a matching file, a draft or a 
     const pluginLink = phone.getByRole("link", { name: /store-tools/ });
     await pluginLink.waitFor();
     t.assert.equal(await phone.getByText("Team active").count(), 0);
-    await t.screenshot(phone, "plugin-filter", { caption: "A member narrows the list to installed plugins and opens the plugin that supplied the skill." });
+    await t.screenshot(phone, "plugin-filter", { caption: "A member narrows the list to installed plugins and opens a skill from its plugin." });
     await pluginLink.click();
+    await phone.waitForURL(web.url + "/skills/" + same + "?source=plugin&installation=" + plugin);
+    await phone.getByRole("link", { name: "store-tools", exact: true }).click();
     await phone.waitForURL(web.url + "/connector?plugin=" + plugin);
     await phone.getByRole("heading", { name: "store-tools" }).waitFor();
     await phone.goto(home);

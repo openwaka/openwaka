@@ -22,16 +22,19 @@ type Props = {
   channels: readonly ConnectedSkillChannel[];
   name: string;
   prompt?: string;
-  source: "managed" | "team";
+  source: "managed" | "team" | "plugin";
+  orgId?: string;
   /** A skill card shows only the logos, the detail page names each app. */
   origin: "skill_card" | "skill_detail";
 };
 
 /** One control per connected chat app. WhatsApp and Telegram open with the request typed in; a Slack link cannot carry it. */
-export function SkillChannelLinks({ channels, name, prompt, source, origin }: Props) {
+export function SkillChannelLinks({ channels, name, prompt, source, origin, orgId }: Props) {
   const { t } = useLocale();
   const iconOnly = origin === "skill_card";
-  const track = () => trackProductEvent("waka_skill_selected", { origin, source_kind: source });
+  const track = () => source === "plugin"
+    ? trackProductEvent("waka_plugin_link_clicked", { org_id: orgId, destination: "chat" })
+    : trackProductEvent("waka_skill_selected", { origin, source_kind: source });
   return channels.map((channel) => {
     const label = t(CHANNEL_USE_KEY[channel.id]);
     const look = {

@@ -12,6 +12,7 @@ import { openCatalogItem } from "@/lib/analytics/catalog-interactions";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { sendJson } from "@/lib/api/real-client";
+import { pluginSkillHref } from "@/lib/use-skills";
 import { pluginProviders } from "@/lib/skill-accounts";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
@@ -29,7 +30,7 @@ import { SectionCount } from "./connector-shared";
 type PackageInfo = {
   name: string; displayName?: string; description?: string; author?: string; version?: string; icon?: string; license?: string;
   privacyPolicyUrl?: string; termsOfServiceUrl?: string;
-  skills: { name: string; description: string; connectors?: string[] }[];
+  skills: { name: string; description: string; connectors?: string[]; command?: string }[];
   connections: { name: string; domain: string; status?: PluginServiceStatus; teamName?: string; management?: ServiceAdmin }[];
 };
 type Limitations = ReturnType<typeof pluginLimitations>;
@@ -180,7 +181,8 @@ export function PluginConnections({ item, manage }: { item: PackageInfo; manage?
   </div>;
 }
 
-export function PluginContents({ item, manage, onRead }: {
+export function PluginContents({ item, manage, onRead, installation }: {
+  installation?: string;
   onRead?: (index: number) => void;
   item: PackageInfo | Item; manage?: Manage;
 }) {
@@ -204,7 +206,10 @@ export function PluginContents({ item, manage, onRead }: {
             className="flex w-full cursor-pointer items-start gap-3 rounded-xl p-3 text-left hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
             {summary}<ChevronRight aria-hidden className="size-4 shrink-0 self-center text-muted-foreground" />
           </button>
-          : <div className="flex items-start gap-3 p-3">{summary}</div>}</li>;
+          : installation ? <Link href={pluginSkillHref(installation, skill.name)} prefetch={false}
+            className="flex items-start gap-3 rounded-xl p-3 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+            {summary}<ChevronRight aria-hidden className="size-4 shrink-0 self-center text-muted-foreground" />
+          </Link> : <div className="flex items-start gap-3 p-3">{summary}</div>}</li>;
       })}</ul>
     </div>}
     {"unsupported" in item ? <Unsupported summary={item.unsupported} /> : <>
@@ -251,7 +256,7 @@ function InstalledContents({ item, orgId, manage }: { item: Item; orgId: string;
   const providers = pluginProviders(item.skills.flatMap(skill => skill.connectors ?? []));
   const active = item.connections.filter(connection => connection.status === "enabled");
   return <div className="min-w-0 space-y-5">
-    <PluginContents item={item} manage={manage} />
+    <PluginContents item={item} manage={manage} installation={item.id} />
     {available && !!providers.length && <SkillAccounts plugin providers={providers} />}
     {available && (item.skills.length > 0 || active.length > 0) &&
       <PluginExamples orgId={orgId} service={active.find(c => c.domain === "mcp.shippo.com")?.domain} />}

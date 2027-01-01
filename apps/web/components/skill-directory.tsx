@@ -14,7 +14,7 @@ import { directorySkills, findSkills, type DirectorySkill } from "@/lib/skill-di
 import { SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
 import { skillChatHref, skillTitle, type ConnectedSkillChannel } from "@/lib/skill-showcase";
 import { useConnectedSkillChannels } from "@/lib/use-connected-channels";
-import { skillHref, skillFileHref, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
+import { pluginSkillHref, skillHref, skillFileHref, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
 import { SectionCount } from "./connector-shared";
 import { PageHeader, PageLoadError, SearchInput } from "./page-header";
 import { usePluginCatalog } from "./plugin-catalog";
@@ -79,7 +79,7 @@ function SkillRow({ skill, channels, onOpen }: {
 }) {
   const { t } = useLocale();
   const { card, plugin, name, reads } = skill;
-  const href = plugin ? "/connector?plugin=" + encodeURIComponent(plugin.id) : skillHref(name, undefined, !!card);
+  const href = plugin ? pluginSkillHref(plugin.id, name) : skillHref(name, undefined, !!card);
   const prompt = card?.prompts[0];
   return <li className="px-3 py-3">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

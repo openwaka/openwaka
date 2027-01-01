@@ -1,4 +1,4 @@
-import { listSkillFolders } from "@waka/db";
+import { isPluginSkillName, listSkillFolders } from "@waka/db";
 import { SERVICE_ID_RE } from "@waka/protocol/web-chat";
 import { disabledManagedSkills, managedPackage, managedSkillNames } from "@/lib/api/managed-skills";
 import { teamSpace } from "@/lib/api/skills-api";
@@ -7,7 +7,7 @@ import { json, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { pluginCheckSummaries, trackable } from "@/lib/api/plugin-checks";
 import { pluginServiceDetails } from "@/lib/api/plugin-service-status";
-import { installedPlugins } from "@/lib/api/plugin-store";
+import { installedPlugins, pluginSkillName } from "@/lib/api/plugin-store";
 import { skillPlatform } from "@/lib/skill-accounts";
 import { pluginLimitations } from "@/lib/plugin-limitations";
 import { reviewedUpdate } from "@/lib/plugin-list";
@@ -58,17 +58,24 @@ export async function GET(request: Request, { params }: PluginParams) {
   const [checks, services] = await Promise.all([
     pluginCheckSummaries(orgId, items, admin), pluginServiceDetails(orgId, items, admin),
   ]);
-  const plugins = items.filter(item => admin || !item.removing).map(item => ({
-    id: item.id, name: item.name, displayName: item.displayName, author: item.author, icon: item.icon,
-    description: item.description, version: item.version, license: item.license, enabled: item.enabled,
-    source: item.github ? "github" : "zip", installedAt: item.installedAt, unsupported: pluginLimitations(item),
-    privacyPolicyUrl: item.privacyPolicyUrl, termsOfServiceUrl: item.termsOfServiceUrl,
-    skills: item.skills.map(({ name, description, connectors }) => ({ name, description, connectors })),
-    connections: services(item),
-    ...(item.listed && { listed: item.listed, newer: !!reviewedUpdate(item) }),
-    ...(trackable(item) && { update: checks.get(item.id) ?? {} }),
-    ...(admin && { github: item.github, commit: item.commit, branch: item.branch, directory: item.directory, removing: item.removing }),
-  }));
+  const plugins = items.filter(item => admin || !item.removing).map(item => {
+    const connections = services(item);
+    const ready = item.enabled && !item.removing && !item.servicesPending && connections.every(c => c.status === "enabled");
+    return {
+      id: item.id, name: item.name, displayName: item.displayName, author: item.author, icon: item.icon,
+      description: item.description, version: item.version, license: item.license, enabled: item.enabled,
+      source: item.github ? "github" : "zip", installedAt: item.installedAt, unsupported: pluginLimitations(item),
+      privacyPolicyUrl: item.privacyPolicyUrl, termsOfServiceUrl: item.termsOfServiceUrl,
+      skills: item.skills.map(({ name, description, connectors }) => {
+        const command = ready ? pluginSkillName(item.name, name) : null;
+        return { name, description, connectors, ...(command && isPluginSkillName(command) && { command }) };
+      }),
+      connections,
+      ...(item.listed && { listed: item.listed, newer: !!reviewedUpdate(item) }),
+      ...(trackable(item) && { update: checks.get(item.id) ?? {} }),
+      ...(admin && { github: item.github, commit: item.commit, branch: item.branch, directory: item.directory, removing: item.removing }),
+    };
+  });
   const response = json({ plugins });
   response.headers.set("Cache-Control", "private, no-store");
   return response;

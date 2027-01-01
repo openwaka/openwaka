@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
@@ -14,6 +14,7 @@ import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser 
 import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import type { ChatHistory, NewJob } from "@waka/protocol/api";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { emptySessionView as eventView } from "eve/events";
 import type { SessionAuthContext } from "eve/context";
 import { jwtVerify } from "jose";
 
@@ -24,6 +25,14 @@ import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../
 import { deleteJob, listJobs, searchJobs } from "../../lib/api/jobs-api";
 import { receiveChatUploadPart } from "../../lib/api/chat-upload";
 import { conversationState, keepJob, linkJobTask, readJob, startJob } from "../../lib/jobs";
+import { readLiveBrowser, saveLiveBrowser } from "../../lib/browser-live";
+import { sealConnectFollowUp } from "../../lib/connect-link";
+import { rememberConnectOrigin, takeConnectOrigin } from "../../lib/connect-origin";
+import { consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { listWaitingApprovals } from "../../lib/waiting-approvals";
+import { readStoppedRequest, saveStoppedRequest, stoppedRequestKey } from "../../lib/stopped-requests";
+import { registerAisaAsyncJob } from "./aisa-async-charges";
+import { waitForVideo } from "./aisa-video-delivery";
 import { resendResult } from "./resend-result";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
@@ -204,6 +213,129 @@ async function taskFor(owner: Person, { channelId = webThreadId(owner.memberId),
   return createReminder({
     organizationId: orgId, createdByUserId: owner.userId, chatId: chat.id, title: "Stock", instruction: "Check stock.", visibility, contextMode,
     timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000),
+  });
+}
+
+for (const race of ["cancel", "leave", "live"] as const) {
+  test("discussion approval about to enter Activity during " + race, { timeout: 15_000 }, async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId });
+    const owner = await join(), task = await taskFor(owner), address = "discuss-" + task.id;
+    const thread = webThreadId(owner.memberId, address);
+    const { turn, done } = await post(owner, address, "Send a report");
+    assert.ok(turn);
+    // showPrompt has appended the card. Its last operation before approvalWaits clears any free-text question.
+    const stopped = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+    const query = db.$client.query.bind(db.$client) as (...args: unknown[]) => unknown;
+    t.mock.method(db.$client, "query", (...args: unknown[]) => {
+      const result = query(...args);
+      if (String(args[0]).includes("DELETE") && Array.isArray(args[1]) && args[1].includes("question:" + thread)) {
+        return Promise.resolve(result).then(async value => {
+          stopped.resolve();
+          await release.promise;
+          return value;
+        });
+      }
+      return result;
+    });
+    const asking = turn.ask("Send this private report?");
+    await Promise.race([stopped.promise, asking.then(() => assert.fail("missed the approval barrier"))]);
+    try {
+      assert.ok((await stored(thread)).includes("msg-history:" + thread));
+      assert.deepEqual(await listWaitingApprovals(orgId, owner.userId), []);
+      if (race === "leave") {
+        await transaction(async tx => {
+          await detachMemberApps(orgId, [{ id: owner.memberId, userId: owner.userId }], tx);
+          await tx.delete(tables.member).where(eq(tables.member.id, owner.memberId));
+        });
+      } else if (race === "cancel") await cancelReminder(task.id, task.visibility);
+    } finally {
+      release.resolve();
+    }
+    await asking;
+    const cards = await listWaitingApprovals(orgId, owner.userId);
+    const count = () => db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.keyPrefix, "openwaka:waiting-approval"),
+      sql`starts_with(${tables.chatStateCache.cacheKey}, ${turn.sessionId + "/"})`));
+    if (race === "live") {
+      assert.deepEqual(cards.map(card => card.sessionId), [turn.sessionId]);
+      assert.equal(await count(), 1);
+      await cancelReminder(task.id, task.visibility);
+    } else assert.deepEqual(cards, []);
+    assert.equal(await count(), 0);
+    assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix: "openwaka:session-to-end", cacheKey: turn.sessionId } }));
+    await turn.settle(null);
+    await done;
+    assert.deepEqual(await stored(thread), []);
+  });
+}
+
+test("discussion session writes cannot return after cancellation", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId, CHANNEL_SECRET_KEY: "local-discussion-test" });
+  const owner = await join(), task = await taskFor(owner), address = "discuss-" + task.id;
+  const { turn } = await talk(owner, address, "Check this", "Ready");
+  const { sessionId, auth, turnId } = turn, { userId } = owner;
+  const stop = () => saveStoppedRequest({ orgId, userId, sessionId, turnId, auth, channel: "web", audience: "direct", url: null,
+    requests: [{ turnId, text: "Private follow-up", title: "Continue" }] }, AbortSignal.timeout(5000), 5000);
+  const readStop = () => readStoppedRequest(stoppedRequestKey(sessionId, userId));
+  await stop();
+  assert.ok(await readStop());
+  await cancelReminder(task.id, task.visibility);
+  assert.equal(await readStop(), null);
+  await stop();
+  assert.equal(await readStop(), null);
+});
+
+for (const kind of ["browser", "connection", "review", "video"] as const) {
+  test("discussion session cannot save a late " + kind, async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId, CHANNEL_SECRET_KEY: "local-discussion-test" });
+    const owner = await join(), task = await taskFor(owner);
+    const { turn } = await talk(owner, "discuss-" + task.id, "Check", "Ready");
+    const { sessionId, auth, turnId } = turn, { userId } = owner;
+    const session = { id: sessionId, auth: { current: auth } };
+    const cancel = () => cancelReminder(task.id, task.visibility);
+    if (kind === "browser") {
+      const save = () => saveLiveBrowser(sessionId, { orgId, userId, address: "https://example.test", key: "test" }, auth.attributes.webThreadId);
+      await save();
+      assert.ok(await readLiveBrowser(sessionId));
+      await cancel();
+      await save();
+      assert.equal(await readLiveBrowser(sessionId), null);
+    } else if (kind === "connection") {
+      const secret = randomUUID(), sealed = sealConnectFollowUp(createHash("sha256").update(secret).digest("hex"));
+      const save = () => rememberConnectOrigin(secret, session, { name: "Calendar", then: "continue", locale: "en" }, new Date(Date.now() + 60_000));
+      await save();
+      const taken = await takeConnectOrigin(sealed);
+      assert.ok(taken);
+      await cancel();
+      await taken.restore();
+      assert.equal(await takeConnectOrigin(sealed), null);
+      await save();
+      assert.equal(await takeConnectOrigin(sealed), null);
+    } else if (kind === "review") {
+      const key = JSON.stringify([sessionId, randomUUID()]);
+      const save = () => rememberConnectorTarget("task-actions-target", orgId, userId, key, "private plan", session);
+      const take = () => consumeConnectorTarget("task-actions-target", orgId, userId, key);
+      await save();
+      assert.equal(await take(), "private plan");
+      await cancel();
+      await assert.rejects(save(), /discussion/);
+      assert.equal(await take(), null);
+    } else {
+      const jobId = "video_task_" + newId();
+      assert.ok(await registerAisaAsyncJob({ auth: session.auth, sessionId, turnId, jobId, heldMicros: 1, readCall: null }));
+      // The membership check and then threadExists both read the reminder. Cancel after the final read.
+      const read = db.query.reminder.findFirst.bind(db.query.reminder);
+      let checked = 0;
+      t.mock.method(db.query.reminder, "findFirst", async (...args: Parameters<typeof read>) => {
+        const row = await read(...args);
+        if (row?.id === task.id && ++checked === 2) await cancel();
+        return row;
+      });
+      assert.equal(await waitForVideo({ session, view: eventView() } as never, turnId), false);
+      assert.equal(checked, 2);
+      const anchor = await turnChargeAnchor(session.auth, sessionId, turnId);
+      assert.ok(anchor);
+      assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: "openwaka:video-stop", cacheKey: anchor.anchorId } }), undefined);
+    }
   });
 }
 

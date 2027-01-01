@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { db, openChannelSecret, sealChannelSecret } from "@waka/db";
+import { db, openChannelSecret, sealChannelSecret, writeTaskSessionState } from "@waka/db";
 import { sql } from "drizzle-orm";
 
 import { appBaseURL } from "./auth/origin";
@@ -24,13 +24,13 @@ const PREFIX = "browser-live";
 const TTL_MS = 60 * 60_000;
 const TICKET_TTL_MS = 30_000;
 
-export async function saveLiveBrowser(sessionId: string, live: LiveBrowser): Promise<void> {
+export async function saveLiveBrowser(sessionId: string, live: LiveBrowser, webThreadId?: unknown) {
   await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${PREFIX} AND expires_at <= now()`);
-  await db.execute(sql`
+  return writeTaskSessionState(webThreadId, sessionId, tx => tx.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES (${PREFIX}, ${sessionId}, ${sealChannelSecret(JSON.stringify(live))}, ${new Date(Date.now() + TTL_MS).toISOString()})
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
-  `);
+  `));
 }
 
 export async function readLiveBrowser(sessionId: string): Promise<LiveBrowser | null> {

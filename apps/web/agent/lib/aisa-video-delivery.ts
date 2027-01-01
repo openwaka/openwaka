@@ -1,4 +1,4 @@
-import { db, openChannelSecret, sealChannelSecret, tables, type Database } from "@waka/db";
+import { db, writeTaskSessionState, openChannelSecret, sealChannelSecret, tables, type Database } from "@waka/db";
 import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 import type { HookContext } from "eve/hooks";
@@ -83,8 +83,8 @@ export async function waitForVideo({ session, view }: HookContext, turnId: strin
   const attributes = Object.fromEntries(Object.entries(auth.attributes).filter(([name]) =>
     /^(orgId|userId|memberId|threadId|waUserId|telegramUserId|telegramBoundAt|imessageThreadId|imessageHandle|emailSender|emailThreadId|webThreadId|webAudience|webParticipant|slack.*|teams.*)$/.test(name)));
   const value = sealChannelSecret(JSON.stringify({ auth: { ...auth, attributes }, audience } satisfies Recipient));
-  await db.insert(cache).values({ keyPrefix: VIDEO_STOP, cacheKey: anchor, value, expiresAt: expiresAt() }).onConflictDoNothing();
-  return true;
+  return writeTaskSessionState(auth.attributes.webThreadId, session.id, tx =>
+    tx.insert(cache).values({ keyPrefix: VIDEO_STOP, cacheKey: anchor, value, expiresAt: expiresAt() }).onConflictDoNothing());
 }
 
 type Ready = {

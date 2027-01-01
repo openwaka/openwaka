@@ -535,7 +535,7 @@ async function deleteChatStateForMembers(
   db: Database,
   input: { memberIds: readonly string[]; waUserIds: readonly string[] },
 ): Promise<void> {
-  const sessions: string[] = [];
+  const sessions: string[] = [], discussions: string[] = [];
   for (const memberId of input.memberIds) {
     await deleteEmailMemberState(db, memberId);
     // How a delivery settled is kept under the session and the delivery that its receipt names.
@@ -546,10 +546,14 @@ async function deleteChatStateForMembers(
     `);
     // Every conversation, including drafts that never got a chat row.
     for (const { table, key, session = sql`NULL` } of WEB_STATE) {
-      const gone = await db.execute<{ session: string | null }>(sql`
-        DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL RETURNING ${session} AS session
+      const gone = await db.execute<{ session: string | null; discussion: boolean }>(sql`
+        DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL
+        RETURNING ${session} AS session, starts_with(${webConversationOf(key, memberId)}, 'discuss-') AS discussion
       `, "objects");
-      sessions.push(...gone.flatMap((row) => row.session ?? []));
+      for (const row of gone) if (row.session) {
+        sessions.push(row.session);
+        if (row.discussion) discussions.push(row.session);
+      }
     }
     // Their private chats in other chat apps.
     const chats = await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, privateChatPrefix(memberId)))
@@ -565,6 +569,7 @@ async function deleteChatStateForMembers(
     await deleteNextStepActionsForMember(memberId, db);
   }
   await queueSessionEnds(db, sessions);
+  await clearDiscussionSessionState(db, discussions);
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {
     await db.execute(sql`
@@ -732,6 +737,43 @@ export async function lockDepartingMembers(tx: Database, ids: readonly string[])
   await tx.select({ id: member.id }).from(member).where(inArray(member.id, [...ids])).orderBy(member.id).for("update");
 }
 
+async function lockDiscussion(tx: Database, memberId: string, taskId: string) {
+  const [live] = await tx.execute<{ org: string; owner: string }>(sql`
+    WITH task AS MATERIALIZED (
+      SELECT "organizationId", "createdByUserId" FROM reminder WHERE id = ${taskId} AND status <> 'cancelled' FOR SHARE
+    )
+    SELECT m."organizationId" AS org, m."userId" AS owner FROM task JOIN member m
+      ON m."organizationId" = task."organizationId" AND m."userId" = task."createdByUserId"
+    WHERE m.id = ${memberId} FOR SHARE OF m
+  `, "objects");
+  return live;
+}
+
+/**
+ * Session keys need not contain a thread address. Once cancellation has removed the matching receipt,
+ * no subsequent thread cleanup could find them. Hold the same locks through the write instead.
+ * Other conversations use the caller's connection as before.
+ */
+export async function writeTaskSessionState(
+  threadId: unknown, sessionId: string, write: (tx: Database) => Promise<unknown>, existing?: Database,
+): Promise<boolean> {
+  const web = parseWebThreadId(threadId);
+  if (!web?.taskId) {
+    await write(existing ?? database);
+    return true;
+  }
+  const { memberId, taskId } = web;
+  const save = async (tx: Database) => {
+    if (!await lockDiscussion(tx, memberId, taskId)) {
+      await queueSessionEnds(tx, [sessionId]);
+      return false;
+    }
+    await write(tx);
+    return true;
+  };
+  return existing ? save(existing) : transaction(save);
+}
+
 /**
  * Register before the first write. The SDK writes through its own pool, so check again after each write.
  * Reminder first, then member. A concurrent removal or cancellation either waits and cleans our write,
@@ -742,14 +784,7 @@ export async function checkTaskDiscussion(threadId: string, register?: { orgId: 
   if (!web?.taskId) return true;
   const { memberId, taskId } = web;
   return transaction(async tx => {
-    const [live] = await tx.execute<{ org: string; owner: string }>(sql`
-      WITH task AS MATERIALIZED (
-        SELECT "organizationId", "createdByUserId" FROM reminder WHERE id = ${taskId} AND status <> 'cancelled' FOR SHARE
-      )
-      SELECT m."organizationId" AS org, m."userId" AS owner FROM task JOIN member m
-        ON m."organizationId" = task."organizationId" AND m."userId" = task."createdByUserId"
-      WHERE m.id = ${memberId} FOR SHARE OF m
-    `, "objects");
+    const live = await lockDiscussion(tx, memberId, taskId);
     if (register) {
       if (!live || live.org !== register.orgId || live.owner !== register.userId) return false;
       await ensureChat({ organizationId: live.org, platform: "web", channelId: threadId, threadRootId: memberId, chatType: "p2p" }, tx);
@@ -787,11 +822,19 @@ async function clearTaskState(tx: Database, memberId: string, taskId?: string) {
     sessions.push(...gone.flatMap(row => row.session ?? []));
   }
   await queueSessionEnds(tx, sessions);
-  if (sessions.length) {
-    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN ('openwaka:stopped-request', 'openwaka:waiting-approval')
-      AND split_part(cache_key, '/', 1) IN (${sql.join(sessions.map(id => sql`${id}`), sql`, `)})`);
-  }
+  await clearDiscussionSessionState(tx, sessions);
   return chosen;
+}
+
+async function clearDiscussionSessionState(tx: Database, sessions: string[]) {
+  if (sessions.length) {
+    const ids = sql.param([...new Set(sessions)]);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN ('openwaka:stopped-request', 'openwaka:waiting-approval')
+      AND split_part(cache_key, '/', 1) = ANY(${ids}::text[])`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'browser-live' AND cache_key = ANY(${ids}::text[])`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'connect-origin'
+      AND CASE WHEN key_prefix = 'connect-origin' THEN value::jsonb ->> 'sessionId' END = ANY(${ids}::text[])`);
+  }
 }
 
 /** A team that stays, with every membership one person has or had there. `left`: they are no longer in the team. */

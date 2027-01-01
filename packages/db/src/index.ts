@@ -245,6 +245,7 @@ export {
   deleteJobConversations,
   deleteTaskDiscussions,
   checkTaskDiscussion,
+  writeTaskSessionState,
   lockDepartingMembers,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,

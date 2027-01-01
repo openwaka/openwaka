@@ -1871,7 +1871,7 @@
   "pluginGmailReply": "Quais e-mails de clientes no Gmail ainda preciso responder esta semana?",
   "pluginGmailDraft": "Escreva um rascunho no Gmail pedindo ao fornecedor que confirme a data de entrega. Não envie.",
   "pluginGmailComplaint": "Avise quando eu receber uma reclamação de cliente no Gmail.",
-  "pluginWatchDraft": "Edite em uma nova conversa. Envie o pedido para configurar o alerta.",
+  "pluginWatchDraft": "Edite o rascunho em uma nova aba. Envie o pedido para configurar o alerta.",
   "pluginTrySkills": "Dê dois exemplos do que posso fazer com meus plugins instalados.",
   "pluginTryPlan": "Quais ações dos plugins instalados precisam da minha aprovação?",
   "pluginDraftTab": "Abra um rascunho em outra aba. Você pode editar antes de enviar.",

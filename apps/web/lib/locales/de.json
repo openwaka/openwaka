@@ -1871,7 +1871,7 @@
   "pluginGmailReply": "Welche Kundenanfragen in Gmail muss ich diese Woche noch beantworten?",
   "pluginGmailDraft": "Entwirf in Gmail eine Nachricht an einen Lieferanten, um den Liefertermin zu bestätigen. Sende sie noch nicht.",
   "pluginGmailComplaint": "Benachrichtige mich, wenn in Gmail eine Kundenbeschwerde eingeht.",
-  "pluginWatchDraft": "Bearbeiten Sie den Entwurf in einem neuen Chat. Senden Sie ihn, um die Benachrichtigung einzurichten.",
+  "pluginWatchDraft": "Bearbeiten Sie den Entwurf in einem neuen Tab. Senden Sie ihn, um die Benachrichtigung einzurichten.",
   "pluginTrySkills": "Gib mir zwei Beispiele dafür, was ich mit meinen installierten Plugins tun kann.",
   "pluginTryPlan": "Welche Aktionen meiner installierten Plugins muss ich erst bestätigen?",
   "pluginDraftTab": "Ein Entwurf öffnet sich in einem neuen Tab. Sie können ihn vor dem Senden bearbeiten.",

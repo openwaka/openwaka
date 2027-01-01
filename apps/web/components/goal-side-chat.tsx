@@ -287,6 +287,10 @@ export function GoalSideChat({
       backLabel={t("unifiedGoalsSideChatBack")}
       ariaLabel={t("unifiedGoalsSideChatRegion")}
     >
+      {goal?.partialHistory && !sameGoalModalOpen && <div role="status" className="flex items-center gap-2 px-4 py-2 text-sm text-muted-foreground">
+        <span>{t("goalsHistoryPartial")}</span>
+        <Button size="sm" variant="outline" onClick={() => onOpenGoalModal(goal.id)}>{t("unifiedGoalsDeliverables")}</Button>
+      </div>}
       {goal?.pendingShare && !sameGoalModalOpen && <GoalShareStatus goal={goal} refresh={reload} onRetry={() => onOpenGoalModal(goal.id)} />}
       {activeConversation && orgId ? (
         <GoalSideChatTalk

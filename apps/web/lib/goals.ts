@@ -68,6 +68,7 @@ export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: str
 export type GoalDetail = GoalSummary & {
   pendingShare?: import("@waka/db").ShareAttempt;
   shareId?: string;
+  partialHistory?: true;
   /** For a web goal. The owner's is a short ID, everyone else's the full address. */
   conversation?: string;
   deliveries?: { filename: string; url: string }[];

@@ -47,6 +47,7 @@ import { jobTitle } from "../../lib/job-title";
 import { markJobOpened, readJob, startJob, threadExists, webTask, trackJob, trackReply, type JobRecord, type JobTurn } from "../../lib/jobs";
 import { appleKey, pushMessage } from "../../lib/push";
 import { continueRun } from "../lib/continued-run";
+import { installGoalHistory } from "../lib/goal-history";
 import { installReminderHistory, recentReminderContext } from "../lib/recent-reminders";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
@@ -1263,6 +1264,15 @@ webAdapter.deliver = async (payload, ctx) => {
 
 installApprovalSteering(webAdapter);
 installReminderHistory(webAdapter);
+installGoalHistory(webAdapter, async thread => {
+  const uploads = await loadWebUploads(thread);
+  return (message, share) => {
+    if (message.author.isMe) return { text: replyMarkdown(message).replaceAll("\\&", "&") };
+    const files = uploads.get(uploadId(message.id, share));
+    return { name: message.author.fullName, text: parseClickMessage(message.text)?.label ?? message.text,
+      ...(files?.length && { files: files.map(({ filename, url }) => ({ filename, url: currentLink(url) })) }) };
+  };
+});
 
 function replyId(messageId: unknown, sessionId: string, eventId: string) {
   return webReplyPrefix(typeof messageId === "string" ? messageId : "") + sessionId + ":" + eventId;

@@ -440,9 +440,10 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
   if (platform === "web") {
     const room = board?.shareId ? await webGoalRoom({ ...creator!, orgId: actor.organizationId }, threadId) : null;
     if (board?.shareId && !shared.mine && (!room || room.share?.id !== board.shareId)) return null;
-    const deliveries = room?.share && await goalDeliveries(actor.organizationId, room.chatId, room.share.id);
+    const audience = shared.mine && board?.shareId ? { owner: true } as const : room?.share && { share: room.share.id };
+    const deliveries = audience && row.chatId ? await goalDeliveries(actor.organizationId, row.chatId, audience) : undefined;
     const pending = shared.mine && unified && !room ? await pendingGoalShare(threadId, id) : undefined;
-    return { ...own, ...(pending && { pendingShare: pending }), ...(shared.mine && unified && room?.share && { shareId: room.share.id }), ...(deliveries?.length && { deliveries }), conversation: shared.mine ? parseWebThreadId(threadId)?.conversation ?? undefined : threadId };
+    return { ...own, ...(item.partialHistory && !room && { partialHistory: true }), ...(pending && { pendingShare: pending }), ...(shared.mine && unified && room?.share && { shareId: room.share.id }), ...(deliveries?.length && { deliveries }), conversation: shared.mine ? parseWebThreadId(threadId)?.conversation ?? undefined : threadId };
   }
   return { ...own, ...await slackUrl() };
 }

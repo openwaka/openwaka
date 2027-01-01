@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, FileText } from "lucide-react";
 import { cn } from "cn";
 
 import { useCredits } from "@/components/starter-reward";
@@ -11,6 +11,15 @@ import { useNow } from "@/hooks/use-now";
 import { dateLabel, soon, waited } from "@/lib/goal-days";
 import type { GoalDetail, GoalState, GoalSummary, GoalWatch } from "@/lib/goals";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+
+/** The server lists retained deliveries independently of the messages still visible in chat. */
+export function GoalDeliveryLinks({ goal }: { goal: Pick<GoalDetail, "deliveries" | "result"> }) {
+  return goal.deliveries?.filter(file => !goal.result?.includes(file.url)).map(file => (
+    <a key={file.url} href={file.url} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-row-hover">
+      <FileText aria-hidden className="size-4 shrink-0" /><span className="break-all">{file.filename}</span>
+    </a>
+  ));
+}
 
 /** The color of "now", the only color on a goal. It follows what moves the goal next. */
 export const GOAL_NOW: Record<GoalState, string> = {

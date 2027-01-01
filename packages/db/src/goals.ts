@@ -223,9 +223,11 @@ export async function visibleGoals(actor: Creator, id?: string, channels: string
     .leftJoin(chatParticipant, and(eq(chatParticipant.chatId, chat.id), eq(chatParticipant.memberId, actor.memberId)));
   const visible = and(goalsOf(actor.organizationId), maySeeTitle(actor, channels));
   const project = (rows: Awaited<ReturnType<typeof query>>) => rows.flatMap(({ boundary, snapshot, ...item }) => {
-    if (item.platform !== "web" || (item.row.createdByUserId === actor.userId && item.memberId === actor.memberId)) return [item];
-    if (readGoalShare({ boundary, snapshot }) === null) return [];
-    return [{ ...item, row: { ...item.row, board: visibleGoalBoard(item.row.board) } }];
+    const share = readGoalShare({ boundary, snapshot });
+    const mine = item.row.createdByUserId === actor.userId && item.memberId === actor.memberId;
+    if (mine || item.platform !== "web") return [{ ...item, partialHistory: mine && share?.partialHistory === true }];
+    if (share === null) return [];
+    return [{ ...item, partialHistory: false, row: { ...item.row, board: visibleGoalBoard(item.row.board) } }];
   });
   if (id !== undefined) return project(await query().where(and(visible, eq(reminder.id, id))));
   const [unfinished, finished] = await Promise.all([

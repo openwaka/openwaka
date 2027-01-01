@@ -29,7 +29,7 @@ import { cn } from "cn";
 
 import { EventDestination, appNames, canDeliver, deliveryFields, eventRoot, useEventChoices, type Selection } from "@/components/event-form-fields";
 import { GoalCapDialog, GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
-import { GoalChecksLeft, goalEnded, visibleGoalLogLines } from "@/components/goal-parts";
+import { GoalChecksLeft, GoalDeliveryLinks, goalEnded, visibleGoalLogLines } from "@/components/goal-parts";
 import { WATCH_GOAL } from "@/hooks/use-goals";
 import { useNow } from "@/hooks/use-now";
 import { Markdown } from "@/components/markdown";
@@ -457,6 +457,7 @@ export function GoalDetailModal({
         {/* Scrollable body (D1 order: progress, waiting prompt, deliverables, automations, activity) */}
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6">
           <GoalShareStatus goal={goal} refresh={reload} onRetry={() => setSubDialog("visibility")} />
+          {goal.partialHistory && <p role="status" className="text-sm text-muted-foreground">{t("goalsHistoryPartial")}</p>}
           {/* Progress */}
           {goal.steps.total > 0 || goal.progress ? (
             <div className="space-y-2">
@@ -572,11 +573,7 @@ export function GoalDetailModal({
                     <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
                   </Link>
                 ))}
-                {goal.deliveries?.filter(file => !goal.result?.includes(file.url)).map(file => (
-                  <a key={file.url} href={file.url} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-row-hover">
-                    <FileText aria-hidden className="size-4 shrink-0" /><span className="break-all">{file.filename}</span>
-                  </a>
-                ))}
+                <GoalDeliveryLinks goal={goal} />
                 {goal.result ? (
                   <div className="px-4 py-3 text-sm text-foreground">
                     <Markdown source={goal.result} />

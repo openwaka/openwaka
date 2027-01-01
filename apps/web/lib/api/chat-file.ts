@@ -35,12 +35,13 @@ export async function shareConversationFile(orgId: string, chatId: string, file:
 }
 
 /** Immutable deliveries, independent of the rolling Chat SDK history. Caller has already checked goal access. */
-export async function goalDeliveries(orgId: string, chatId: string, period: string) {
-  const prefix = conversationFilePrefix(orgId, chatId) + period + "/outputs/";
+export async function goalDeliveries(orgId: string, chatId: string, audience: { owner: true } | { share: string }) {
+  const root = conversationFilePrefix(orgId, chatId);
+  const prefix = "share" in audience ? root + audience.share + "/outputs/" : root;
   const files = [];
   for await (const { key } of workspaceBlobStore().objects().list(prefix)) {
-    const [hash, filename] = key.slice(prefix.length).split("/");
-    if (!filename || !hash || !/^[a-f0-9]{64}$/.test(hash)) continue;
+    const [period, folder, hash, filename] = key.slice(root.length).split("/");
+    if (!period || !/^[a-f0-9-]{36}$/.test(period) || folder !== "outputs" || !filename || !hash || !/^[a-f0-9]{64}$/.test(hash)) continue;
     const url = chatFileUrl(orgId, hash, filename);
     url.searchParams.set("chat", chatId);
     url.searchParams.set("share", period);

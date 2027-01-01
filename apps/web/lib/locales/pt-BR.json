@@ -647,6 +647,7 @@
   "goalsShareDone": "Meta visível agora para {names}.",
   "goalsShareFailed": "Falha ao compartilhar. Só você ainda pode ver a meta.",
   "goalsShareLate": "A meta já foi compartilhada. Não é possível desfazer nem recuperar o que foi lido ou baixado.",
+  "goalsHistoryPartial": "O Setall recuperou só parte da conversa recente. Veja as mensagens salvas na discussão e os arquivos de compartilhamentos anteriores em Entregas.",
   "goalsShareUnknown": "Não foi possível confirmar o compartilhamento. Abra a meta novamente para verificar.",
   "goalsShareTitle": "Deixar toda a equipe ver esta meta?",
   "goalsShareDesc": "Toda a sua equipe pode ler a conversa inteira e os arquivos, inclusive o que a Setall leu nas suas contas e arquivos e o que ler depois. Só você e as pessoas que você adicionar podem escrever. Antes de usar uma conta sua que você ainda não aprovou para esta meta, a Setall pergunta uma vez.",

@@ -282,6 +282,10 @@ export function formatVisibilityLabel(
 
 export type PendingShare = NonNullable<GoalDetail["pendingShare"]>;
 
+function currentAudience(goal: GoalDetail) {
+  return goal.visibility === "org" ? null : (goal.people ?? []).map(person => person.name);
+}
+
 function useShareCopy() {
   const { t, locale } = useLocale();
   return (key: "goalsSharePending" | "goalsShareWaiting" | "goalsShareDone", people: string[] | null) =>
@@ -305,7 +309,7 @@ export function GoalShareStatus({ goal, refresh, onRetry }: {
   const copy = useShareCopy();
   const pending = goal.pendingShare;
   if (!orgId || !goal.mine || (!pending && !goal.shareId)) return null;
-  const names = goal.visibility === "org" ? null : (goal.people ?? []).map(person => person.name);
+  const names = currentAudience(goal);
   return <div role="status" className="flex items-center justify-between gap-2 px-3 py-2 text-sm text-muted-foreground">
     <span>{pending ? pending.failed ? t("goalsShareFailed") : copy("goalsShareWaiting", pending.names) : copy("goalsShareDone", names)}</span>
     {pending && !pending.failed && <Button size="sm" variant="outline" onClick={() => void undoShare(orgId, goal.id, pending.id, t, refresh)}>{t("skillsUndo")}</Button>}
@@ -333,7 +337,7 @@ export function useWatchGoalShare() {
       const { status, body } = await fetchOrgGoal(orgId, goalId);
       const current = body.goal as GoalDetail | undefined;
       if (status !== 200 || !current || undoing) continue;
-      if (current.shareId === pending.id) toast.success(copy("goalsShareDone", pending.names));
+      if (current.shareId === pending.id) toast.success(copy("goalsShareDone", currentAudience(current)));
       else if (current.pendingShare?.failed && current.pendingShare.id === pending.id) toast.error(t("goalsShareFailed"));
       else if (current.pendingShare?.id === pending.id) continue;
       await onChanged();

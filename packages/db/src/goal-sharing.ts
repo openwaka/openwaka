@@ -13,6 +13,7 @@ export type GoalShare = {
   done: number;
   total: number;
   waiting: string;
+  partialHistory?: true;
 };
 
 /** Keep old file URLs and their labels out of shared progress, deliverables and model inputs. */

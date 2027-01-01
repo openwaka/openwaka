@@ -4,6 +4,7 @@ import {
 } from "@waka/db";
 import { defineDynamic, defineTool, type DynamicContext, type ToolContext } from "eve/tools";
 import { z } from "zod";
+import { previousDeliveries } from "../lib/goal-history";
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
@@ -224,7 +225,7 @@ export const goal = defineTool({
     if (input.action === "read") {
       const row = current ?? rows[0];
       if (!row) return { status: "none" };
-      return { ...await goalView(row), ...(row.createdByUserId === actor.userId && { watches: await goalWatches(actor.organizationId, row.id) }) };
+      return { ...await goalView(row), ...await previousDeliveries(row, ctx.session.auth.current), ...(row.createdByUserId === actor.userId && { watches: await goalWatches(actor.organizationId, row.id) }) };
     }
     if (input.action === "watch") {
       const plan = await planWatch(actor, input);

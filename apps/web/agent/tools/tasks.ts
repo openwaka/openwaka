@@ -6,6 +6,7 @@ import { z } from "zod";
 import { changeGoalForMember, listGoalsForMember } from "../../lib/api/goals-api";
 import { buildUnifiedGoals } from "../../lib/unified-goals";
 import { sharedTeamsChat } from "../lib/chat-audience";
+import { previousDeliveries } from "../lib/goal-history";
 import { goalWatches } from "../lib/goal-events";
 import { goalActor, goalRoom, goalUrl, goalView } from "../lib/goals";
 import { unifiedTurn } from "../lib/task-rollout";
@@ -32,7 +33,7 @@ async function chatGoals(auth: MemberAuth, offerGoals: boolean, id?: string) {
   let allowed: Set<string> | undefined;
   if (attrs?.webAudience) {
     const room = await webGoalRoom({ ...actor, orgId: member.organizationId }, String(attrs.webThreadId));
-    if (!room || room.audience !== attrs.webAudience) return [];
+    if (!room || room.audience !== attrs.webAudience || room.share?.id !== attrs.webShare) return [];
     allowed = new Set([room.id]);
   } else if (member.sharedRoom || conversation) {
     const place = offerGoals && await goalActor(auth);
@@ -165,7 +166,7 @@ export default defineDynamic(async ctx => {
           if (!actor) throw new Error("Goal unavailable.");
           const [visible] = await visibleGoals({ ...actor, memberId: actor.id }, id);
           if (!visible) throw new Error("Goal unavailable.");
-          return { item, detail: await goalView(visible.row), ...(visible.row.createdByUserId === actor.userId && { watches: await goalWatches(actor.organizationId, id) }) };
+          return { item, detail: await goalView(visible.row), ...await previousDeliveries(visible.row, call.session.auth.current), ...(visible.row.createdByUserId === actor.userId && { watches: await goalWatches(actor.organizationId, id) }) };
         }
         return { item };
       }

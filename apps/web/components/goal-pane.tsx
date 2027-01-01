@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 
 import { ChatMessages, type ChatParts } from "@/components/chat-view";
-import { GoalConversationFooter, useGoalConversation } from "@/components/goal-conversation";
+import { GoalConversationFooter, useGoalConversation, useGoalStartingPoll } from "@/components/goal-conversation";
 import { GoalCapDialog, GoalHandoverDialog, GoalPeopleDialog, GoalPeopleRemoveDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
 import {
   Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalEnded, useGoalWhen,
@@ -21,7 +21,6 @@ import { isOrgAdminRole } from "@/lib/api/org-role";
 import type { OrgGoalChange } from "@/lib/api/real-client";
 import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import { errorCopyKey } from "@/lib/error-copy";
-import { planAnswer } from "@waka/protocol/goal-plan";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
@@ -169,14 +168,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   } = useGoalConversation({ goal, chat, refresh: page.refresh, report });
 
   const messages = chat?.messages ?? [];
-  const refresh = React.useEffectEvent(page.refresh);
-  const plans = prompts.filter((item) => item?.prompt.goal);
-  const starting = !goal && !!plans.length && !!planAnswer(plans.at(-1)!)?.approved;
-  React.useEffect(() => {
-    if (!starting || !working) return;
-    const timer = window.setInterval(() => refresh(), 1_500);
-    return () => window.clearInterval(timer);
-  }, [starting, working]);
+  const starting = useGoalStartingPoll({ goal, prompts, working, refresh: page.refresh });
 
   React.useLayoutEffect(() => {
     sendingRef.current = (kind) => {

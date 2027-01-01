@@ -870,22 +870,26 @@ test(
         await page.getByRole("dialog").waitFor({ state: "detached" });
         await page.getByRole("button", { name: /行业新闻摘要（副本）/ }).waitFor({ timeout: 30_000 });
 
-        // 4d. Team tab -> click "+ 新建目标" -> enters /goals/new directly -> create goal with fake model -> returns to /goals?new=<id> on Mine tab & opens it!
+        // 4d. Team tab -> click "+ 新建目标" -> opens right-side new-goal chat on Mine tab -> create goal with fake model -> stays in side chat (?chat=<id>) and new goal appears in list!
         await page.getByRole("tab", { name: "团队" }).click();
         await page.waitForURL((u) => u.searchParams.get("tab") === "team");
         await page.getByRole("button", { name: "新建目标" }).click();
-        await page.waitForURL((u) => u.pathname === "/goals/new");
-        // Verify browser back would return to Mine tab (/goals without tab=team), then create a real goal!
-        const ask = page.getByRole("textbox").first();
+        await page.waitForURL((u) => u.pathname === "/goals" && u.searchParams.get("chat") === "new");
+        t.assert.equal(new URL(page.url()).searchParams.get("tab"), null, "Switched to Mine tab when opening new-goal side chat");
+        const newChat = page.locator('[data-slot="goals-side-chat"]');
+        const ask = newChat.locator('textarea[name="message"]');
         await ask.waitFor({ timeout: 60_000 });
         await ask.fill("#e2e goal-start Confirm orders by store.");
         await ask.press("Enter");
-        const approve = page.getByRole("button", { name: /批准并开始|Approve and start/ });
+        const approve = newChat.getByRole("button", { name: /批准并开始|Approve and start/ });
         await approve.waitFor({ timeout: 90_000 });
         await approve.click();
-        await page.waitForURL((u) => u.pathname === "/goals" && Boolean(u.searchParams.get("new")), { timeout: 90_000 });
-        const createdGoalId = new URL(page.url()).searchParams.get("new");
-        t.assert.equal(new URL(page.url()).searchParams.get("tab"), null, "Returned to Mine tab after creation");
+        await page.waitForURL(
+          (u) => u.pathname === "/goals" && Boolean(u.searchParams.get("chat")) && u.searchParams.get("chat") !== "new",
+          { timeout: 90_000 },
+        );
+        const createdGoalId = new URL(page.url()).searchParams.get("chat");
+        t.assert.equal(new URL(page.url()).searchParams.get("tab"), null, "Remained on Mine tab after creation");
         const createdRow = page.locator(`button[data-goal-row-key="goal:${createdGoalId}"]`);
         await createdRow.waitFor({ timeout: 30_000 });
         await createdRow.click();
@@ -893,6 +897,8 @@ test(
         await page.getByRole("dialog").getByRole("heading", { name: "Confirm orders" }).waitFor({ timeout: 15_000 });
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "detached" });
+        await newChat.getByRole("button", { name: "关闭聊天" }).click();
+        await newChat.waitFor({ state: "detached" });
 
         // 4e. Legacy links: /reminders -> /goals; /reminders/{weekly}?run= -> /goals?task=&run=; /reminders/{once} -> /goals?task=; hidden pre-launch once -> opens modal!
         await page.goto(`${web.url}/reminders`);

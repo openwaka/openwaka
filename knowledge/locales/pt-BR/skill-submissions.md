@@ -10,7 +10,7 @@ Só admins podem adicionar [habilidades da equipe](skills.md). Se você não é 
 
 ## Disponibilidade e pré-requisitos
 
-Qualquer membro pode enviar uma habilidade em um chat com a Setall que só a equipe consegue ler. Admins não precisam enviar. A Setall adiciona a habilidade para eles depois que concordam. Se a Setall disser para você procurar um admin em vez de enviar, sua instalação ainda não oferece o recurso.
+Se a equipe aceitar sugestões, diga ao Setall em uma conversa interna o que quer mudar em uma habilidade da equipe. Quando um admin publicar a nova versão, a equipe toda poderá usá-la. Se o envio de sugestões estiver desativado, fale com um admin. Admins podem adicionar habilidades diretamente após a confirmação.
 
 Os admins decidem no cartão que a Setall envia, em um chat direto com a Setall ou na página Habilidades, em **Aguardando publicação**. Em canais internos, a Setall pode listar nomes, status e links das habilidades enviadas sem mostrar o conteúdo do rascunho nem motivos de devolução.
 

@@ -55,7 +55,7 @@ test("plugin directory: added accounts and custom connections, no results and fi
     t.assert.ok(await fits(page));
     await t.screenshot(page, "directory", { caption: "Two distinct connections named Inventory and all three Gmail account scopes remain visible. The built-in service needs no sign-in." });
     for (const kind of ["mcp", "api"]) {
-      await page.locator('a[href="/connector/' + kind + '/stock"]').click();
+      await page.getByRole("region", { name: /^Added/ }).locator('a[href="/connector/' + kind + '/stock"]').click();
       await page.getByRole("heading", { name: /Inventory/ }).first().waitFor();
       await page.locator('nav a[href="/connector?tab=mcp"]').click();
       await page.locator('a[href="/connector/' + kind + '/stock"]').waitFor();

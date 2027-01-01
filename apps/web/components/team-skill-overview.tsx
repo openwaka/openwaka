@@ -94,8 +94,8 @@ export function TeamSkillOverview({ skill, shadowing, exportHref, busy, openSour
       </header>
       {!enabled && <p className="mt-4 rounded-lg bg-muted px-4 py-3">{t("skillsOffNotice")}</p>}
       {shadowing && <p className="mt-4 rounded-lg bg-muted px-4 py-3">{t("skillsShadowed")}</p>}
-      {!isAdmin && <p className="mt-4 flex items-center gap-2 text-2sm text-muted-foreground">
-        <Lock className="size-3.5 shrink-0" aria-hidden />{t("skillsAdminEdits")}
+      {!isAdmin && <p className="mt-4 flex items-start gap-2 text-2sm text-muted-foreground">
+        <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />{t("skillsAdminEdits")}
       </p>}
       <div className="mt-6 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(12rem,25%)] lg:gap-12">
         <div className="min-w-0 space-y-8 wrap-anywhere">

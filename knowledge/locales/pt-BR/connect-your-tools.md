@@ -23,7 +23,7 @@ Se a [habilidade](skills.md) listar o serviço, você também pode selecionar **
 
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
 
-Na prévia, a equipe vê **Plugins** em vez de **Integrações**. **Adicionados** mostra os plugins instalados, as contas disponíveis para você e as conexões que precisam de atenção. Em **Mais plugins**, abra um cartão para ver ferramentas e habilidades. Um administrador pode instalar. Os outros membros podem pedir a instalação. Busque pelo nome ou serviço e limpe a busca para ver tudo de novo.
+Na prévia, a equipe vê **Plugins** em vez de **Integrações**. **Adicionados** mostra os plugins instalados, as contas disponíveis para você e as conexões que precisam de atenção. Em **Mais plugins**, abra um cartão para ver ferramentas e habilidades. Um administrador pode instalar. Os outros membros podem pedir a instalação. Busque pelo nome ou serviço e limpe a busca para ver tudo de novo. Se nada aparecer, confira a pasta pública no GitHub ou o conteúdo do ZIP. Para API ou MCP, escolha **Adicionar plugin**.
 
 Você pode enviar um pedido de instalação por e-mail ou copiar o link do plugin sem enviar nada. A página do app mostra as habilidades que indicam esse app, sem definir uma conta específica. Contas de redes sociais e de anúncios são distintas. Cada exemplo abre um rascunho em outra aba para você editar e enviar.
 

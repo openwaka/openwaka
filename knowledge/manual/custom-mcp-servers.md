@@ -24,7 +24,7 @@ Open **Integrations → Custom** on the web. These servers are separate from the
 
 ## How to use it
 
-In plugin previews, check services. For **Setup needed**, ask an admin to update or reinstall. Choose an unused name. Admins check the domain and choose **Sign in now** or enter a token or API key. Registered apps need the redirect URL shown, Client ID and Client Secret. Accounts are shared. New tools and external access start off. Groups reflect service claims. Even reads can cost money. Pick **Ask** for payments, refunds or deletion.
+In plugin previews, check services. For **Setup needed**, ask an admin to update or reinstall. Choose an unused name. Admins check the domain and choose **Sign in now** or enter a token or API key. Registered apps need the redirect URL shown, Client ID and Client Secret. Accounts are shared. New tools and external access start off. Groups reflect service claims. Even reads can cost money. Pick **Ask** for payments, refunds or deletion. Before installing, check each service domain. Using a service sends the details needed for that action to its domain. Installation does not sign you in.
 
 In **Choose tools**, **New** marks additions since the team last saved this list. Search names or descriptions. Bulk edits and Reset to Off affect matches only. Clear search to see all edits. Check the total. If none remain, confirm turning the service off. You stay signed in. After saving, check access or draft a question.
 

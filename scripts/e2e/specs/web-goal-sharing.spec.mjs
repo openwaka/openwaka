@@ -210,9 +210,16 @@ test("web goal sharing starts a clean conversation and revokes a live reader", a
     await capture(peer, "reader-revoked", "找不到这个目标");
     // A narrow tab can be backgrounded while the server is completing the request.
     await page.setViewportSize({ width: 390, height: 844 });
+    const attempt = await page.evaluate(async ({ path, memberIds }) => {
+      const response = await fetch(path, { method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "people", memberIds }) });
+      return (await response.json()).pending;
+    }, { path, memberIds: [invited, other] });
+    t.assert.ok(attempt?.id);
     const background = await page.context().newPage();
     await background.bringToFront();
-    await people(invited, other);
+    await waitFor(async () => (await (await http(owner, path)).json()).goal.shareId === attempt.id,
+      { message: "sharing completed while another tab was active", timeout: 15_000 });
     await page.bringToFront();
     await background.close();
     await capture(page, "owner-multiple", /从这里开始，.*Member.*Member.*也能看到/);

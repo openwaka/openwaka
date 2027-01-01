@@ -1977,6 +1977,21 @@ for (const removed of ["goal", "owner", "reader", "request"]) test(`pending shar
   assert.equal(f.emails.length, 0);
 });
 
+test("sharing and team deletion serialize without leaving access or a boundary behind", async t => {
+  const f = await delayedShare(t);
+  const queued = await f.send();
+  assert.ok(queued.ok && queued.pending);
+  await f.age(1);
+  const { changeGoalReaders, deleteOrganizationDatabaseRecords } = await import("@waka/db");
+  const [removed, result] = await Promise.all([
+    deleteOrganizationDatabaseRecords(f.orgId, { memberIds: [f.memberId, f.joined, f.thirdId], waUserIds: [], slackPlaceholderUserIds: [] }),
+    changeGoalReaders(f.actor, f.row.id, [f.joined], { action: "commit", id: queued.pending.id }),
+  ]);
+  assert.equal(removed.deleted, true);
+  assert.ok("recipients" in result || ("error" in result && result.error === "not_found"));
+  assert.equal(await db.$count(tables.chatStateCache, sql`right(cache_key, ${f.threadId.length}) = ${f.threadId}`), 0);
+  assert.equal(await db.$count(tables.chatParticipant, eq(tables.chatParticipant.chatId, f.row.chatId!)), 0);
+});
 
 test("goal deletion through team cleanup retains both session IDs for termination after history rolls over", async t => {
   const f = await fixture(t);

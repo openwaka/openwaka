@@ -276,9 +276,7 @@ export async function changeGoalReaders(actor: Creator, id: string, readers: str
   const memberIds = readers ?? [];
   return transaction(async tx => {
     const { organizationId, userId } = actor;
-    const [owner] = await tx.select({ id: member.id }).from(member).where(and(eq(member.id, actor.memberId),
-      eq(member.userId, userId), eq(member.organizationId, organizationId))).for("key share");
-    if (!owner) throw new Error("A current member is required.");
+    // Match lockDepartingMembers: lock the reminder first, then the memberships in ID order.
     const [goal] = await tx.select({ chatId: chat.id, row: reminder, threadId: chat.channelId, owner: user.name, platform: chat.platform })
       .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
       .where(and(scope(actor), eq(reminder.id, id))).for("update", { of: reminder });
@@ -287,9 +285,12 @@ export async function changeGoalReaders(actor: Creator, id: string, readers: str
       return { error: "invalid_input" } as const;
     }
     const { chatId } = goal;
-    const people = memberIds.length ? await tx.select({ memberId: member.id, name: user.name, email: user.email, locale: user.locale })
+    const members = await tx.select({ memberId: member.id, userId: member.userId, name: user.name, email: user.email, locale: user.locale })
       .from(member).innerJoin(user, eq(user.id, member.userId))
-      .where(and(eq(member.organizationId, organizationId), inArray(member.id, memberIds))).for("key share", { of: member }) : [];
+      .where(and(eq(member.organizationId, organizationId), inArray(member.id, [actor.memberId, ...memberIds])))
+      .orderBy(member.id).for("key share", { of: member });
+    if (!members.some(person => person.memberId === actor.memberId && person.userId === userId)) throw new Error("A current member is required.");
+    const people = members.filter(person => person.memberId !== actor.memberId);
     if (people.length !== memberIds.length) return { error: "invalid_input" } as const;
     const outcome = await changeSharePeriod(tx, goal.row, goal.threadId, readers && people.map(person => person.name), readers, command);
     if (outcome) return outcome;

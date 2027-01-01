@@ -23,7 +23,8 @@ if (log && original) {
     if (fake && gateway && process.env.WAKA_MODEL === "local/discussion" && url.endsWith("/decision-model")) {
       const { stateParts, questions } = JSON.parse(init.body);
       const state = stateParts[0].text;
-      const directAnswer = state.includes('"task":"取包裹"') && state.includes("Setall: 要再提醒一次吗？告诉我时间就行。\nPerson: #e2e discuss ");
+      const directAnswer = state.includes('"task":"取包裹"') && state.includes(
+        'Setall: [The person chose to set the finished reminder "取包裹" again, and Setall asked:] 要再提醒一次吗？告诉我时间就行。\nPerson: #e2e discuss ');
       appendFileSync(log, JSON.stringify({ directAnswer }) + "\n");
       return Response.json({
         answers: Object.fromEntries(Object.keys(questions).map(key => [key, { type: "boolean", probability: key === "asked" && directAnswer ? 1 : 0 }])),

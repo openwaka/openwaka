@@ -847,7 +847,9 @@ async function updateCheck({ auth, turn }: ToolContext["session"], row: Task, pa
     auth.current?.authenticator === "waka-web" && parseWebThreadId(auth.current.attributes.webThreadId)?.taskId === row.id &&
     turn?.metadata?.webReminderTask === row.id && typeof question === "string" && Object.values(reminderQuestion).includes(question);
   return {
-    ...(answering && { reminderQuestion: question }),
+    ...(answering && {
+      reminderQuestion: `[The person chose to set the finished reminder ${JSON.stringify(Array.from(row.title).slice(0, 120).join(""))} again, and Setall asked:] ${question}`,
+    }),
     action: onlyResume ? "resume_scheduled_task" : "update_scheduled_task",
     description: onlyResume ? "Turns a scheduled task back on. It can be paused again."
       : "Updates a scheduled task or where it reports inside the team. It adds no paid data budget or pre-approved actions and can be changed back.",

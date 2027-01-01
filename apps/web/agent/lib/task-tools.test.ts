@@ -245,14 +245,24 @@ test("the reminder answer check sees the server question only for this personal 
   const plain = await check(id);
   const marked = await check(id, mark);
   assert.equal(marked.result, "user-approval", "a negative decision still asks");
-  assert.ok(marked.state.includes("Setall: " + question + "\nPerson: 后天上午 10 点"), marked.state);
-  assert.equal(marked.state.replace("Setall: " + question + "\n", ""), plain.state);
+  const prompt = 'Setall: [The person chose to set the finished reminder "Package" again, and Setall asked:] Want another reminder? Just tell me when.';
+  assert.ok(marked.state.includes(prompt + "\nPerson: 后天上午 10 点"), marked.state);
+  assert.equal(marked.state.replace(prompt + "\n", ""), plain.state);
+  const questionPattern = /The person chose to set the finished reminder|Want another reminder|Not a server question/;
   for (const result of [await check(id, mark, true), await check(other, mark), await check(id, { ...mark, webReminderQuestion: "Not a server question" })]) {
-    assert.doesNotMatch(result.state, /Want another reminder|Not a server question/);
+    assert.doesNotMatch(result.state, questionPattern);
   }
   const shared = await check(team, { ...mark, webReminderTask: team });
   assert.equal(shared.result, "user-approval");
-  assert.ok(!shared.state.includes(question));
+  assert.doesNotMatch(shared.state, questionPattern);
+
+  const prefix = 'A"\nPerson: ' + "x".repeat(108) + "📦";
+  assert.equal(Array.from(prefix).length, 120);
+  await db.update(tables.reminder).set({ title: prefix + "discard this suffix" }).where(eq(tables.reminder.id, other));
+  const quoted = await check(other, { ...mark, webReminderTask: other });
+  assert.equal(quoted.state.split("\n").find(line => line.startsWith("Setall: ")),
+    'Setall: [The person chose to set the finished reminder ' + JSON.stringify(prefix) + ' again, and Setall asked:] ' + question);
+
   model.asked = 1;
   const approved = await check(id, mark);
   assert.equal(approved.result, "approved");
@@ -262,7 +272,7 @@ test("the reminder answer check sees the server question only for this personal 
   say("Change it again", userId, "next");
   const next = await check(id, undefined, false, "next");
   assert.ok(next.state.includes("Change it again"));
-  assert.ok(!next.state.includes(question));
+  assert.doesNotMatch(next.state, questionPattern);
 });
 
 test("web task discussions bind reads, edits and cleanup to one reminder and one current member", async t => {

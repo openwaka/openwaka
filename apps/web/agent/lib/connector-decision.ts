@@ -69,7 +69,7 @@ type Hints = Partial<Record<typeof hintNames[number], boolean>>;
 export type DecisionCall = {
   service: string; server?: string; action: string; kind: "write" | "destructive"; input: Record<string, unknown>;
   description?: string; hints?: Hints; reach?: string;
-  /** The verified reminder question directly preceding this answer, for this call only. */
+  /** The chosen reminder’s quoted title and verified question, for this rescheduling check only. */
   reminderQuestion?: string;
 };
 

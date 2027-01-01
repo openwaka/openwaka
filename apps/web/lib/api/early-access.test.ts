@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { COUNTRY_CODES } from "../countries";
 import { submitEarlyAccessApplication } from "./early-access";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
@@ -91,4 +91,42 @@ test("public applications reveal no account or decision and update only pending 
   assert.equal(reapplied.reviewedAt, null);
   assert.equal(await earlyAccessWelcome(token), null, "the old link is unavailable after reapplication");
   assert.equal(await hasEarlyAccess({ email, emailVerified: true, createdAt: new Date("2030-01-02") }), false);
+});
+
+test("every accepted submission of a pending application gets a later createdAt, also in the same millisecond", async t => {
+  t.mock.property(process, "env", { ...process.env, NODE_ENV: "test", VERCEL_ENV: "", WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z" });
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const table = tables.earlyAccessApplication;
+  const email = `${randomUUID()}@example.test`;
+  const send = async (company: string) => assert.equal((await submitEarlyAccessApplication(new Request("http://localhost/api/early-access/apply", { method: "POST", body: JSON.stringify({
+    email, company, role: "operations", companySize: "11-50", companyKind: "agency", chatApps: ["Slack"], tools: ["Notion"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct",
+  }) }))).status, 200);
+  const saved = async () => (await db.query.earlyAccessApplication.findFirst({ where: { email } }))!;
+  // What a reviewer reads, as an offset from the frozen clock.
+  const offset = async () => Date.parse((await saved()).createdAt.toISOString()) - now;
+  await send("First");
+  const { id } = await saved();
+  assert.equal(await offset(), 0);
+  await send("Second");
+  assert.equal(await offset(), 1);
+  await Promise.all(["Third", "Fourth", "Fifth"].map(send));
+  assert.equal(await offset(), 4, "each of three simultaneous submissions moves it");
+  // Another server's clock can be behind.
+  t.mock.timers.setTime(now - 5_000);
+  await send("Sixth");
+  assert.equal(await offset(), 5);
+  t.mock.timers.setTime(now + 5_000);
+  await send("Seventh");
+  assert.equal(await offset(), 5_000);
+  // Microseconds in the column do not hide a change from a reader of milliseconds.
+  await db.update(table).set({ createdAt: sql`${table.createdAt} + interval '999 microseconds'` }).where(eq(table.email, email));
+  assert.equal(await offset(), 5_000);
+  await send("Eighth");
+  assert.equal(await offset(), 5_001);
+  assert.equal((await saved()).id, id);
+  await db.update(table).set({ status: "declined", reviewedAt: new Date() }).where(eq(table.email, email));
+  const decided = await saved();
+  await send("Ninth");
+  assert.deepEqual(await saved(), decided);
 });

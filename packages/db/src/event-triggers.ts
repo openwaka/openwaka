@@ -487,8 +487,9 @@ export function goalEventIds(payload: unknown, gmail: boolean, webhookMatch?: No
   const keys = gmail ? ["threadId", "messageId"] : ["id", "issueId", "threadId", "messageId", "channel", "ts", "issue.id", "data.id"];
   return Object.fromEntries(keys.flatMap(key => {
     const value = field(payload, key);
-    // A webhook sender can put arbitrary instructions in an ID. Only forward strings the owner approved.
-    if (webhookMatch && typeof value === "string" && !webhookMatch[key]?.includes(value)) return [];
+    // Keep free text out of webhook IDs unless the owner approved that exact value for this field.
+    if (webhookMatch && typeof value === "string" && !/^[A-Za-z0-9_.:/#@+=-]{1,128}$/.test(value)
+      && !webhookMatch[key]?.includes(value)) return [];
     return (typeof value === "string" && value.length <= 512) || typeof value === "number" ? [[key, value]] : [];
   }));
 }

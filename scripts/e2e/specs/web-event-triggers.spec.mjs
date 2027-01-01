@@ -501,7 +501,9 @@ test("webhook setup explains stable event IDs on desktop and phone", async t => 
       t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await t.screenshot(page, `webhook-${locale}-${width}`, { caption: "Webhook setup in " + locale + " at " + width + " px. Credentials hidden." });
     }
-    t.assert.match(await page.locator("main p:visible").last().innerText(), /X-Waka-Event-Id.*10/);
+    const note = await page.locator("main p:visible").last().innerText();
+    t.assert.match(note, locale === "zh" ? /积分.*唯一.*X-Waka-Event-Id.*重试.*重复执行/ : /credits.*unique X-Waka-Event-Id.*retr.*twice/);
+    t.assert.doesNotMatch(note, /10|WAKA_EVENT_ID|timestamp|时间戳/);
     t.assert.match(await page.locator("pre").textContent(), /os.getenv\("WAKA_EVENT_ID"\).*uuid.uuid4.*X-Waka-Event-Id": event_id/s);
   }
 });

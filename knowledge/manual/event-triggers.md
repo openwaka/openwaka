@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Start an [automation](scheduled-tasks.md) on app updates, webhooks, [page changes](watch-pages.md) or Slack or Teams posts.
+Start an [automation](scheduled-tasks.md) on app updates, webhooks, [page changes](watch-pages.md), or Slack or Teams posts. Try "Post each won deal’s summary in #sales."
 
 - **Agent**: Setall interprets events, like spotting upset customers. Runs and previews use credits.
 - **Script** runs Python rules like flagging orders over $500. Only printed text is sent. Setall can write it. Runs use no AI credits.
@@ -42,14 +42,14 @@ If access fails, Setall stops delivery and alerts you once in web chat, your lin
 
 1. In **Automations → New automation → Webhook**, pick a destination. Name the app, action and recipient for integrations. Use team accounts. Steps needing approval are skipped.
 2. Or ask in an internal chat. Check the source, destination, instructions and script before approving. Review long scripts on the web. Ask for a shared token if the sender cannot sign.
-3. Sign in from the setup link in the row or private chat. Choose **Reveal credential**. **Copy instructions** omits secrets. Keep **Copy all including credential** and token URLs private. The example may use credits. Give each event a unique ID. Reuse it on retries.
-4. Open the row for the script and last run. Use its menu to pause, resume or delete. **New setup link** replaces the old link. Use it once within 30 minutes.
-5. Ask for an offline preview or use **Test script → Run preview** with sample JSON. Nothing is sent or changed. Only Agent previews cost credits. Scripts show output or errors within 30 seconds. Live tests need approval.
-6. Ask Setall to fix and test scripts. Approve and resume.
+3. Setup link → Sign in → **Reveal credential**. **Copy instructions** omits secrets. Keep **Copy all including credential** and token URLs private. The example may use credits. Reuse IDs only on retry.
+4. Open the row for the script and last run. Pause, resume or delete via its menu. **New setup link** replaces the previous one. Links work once within 30 minutes.
+5. Ask for a preview or use **Test script → Run preview** with sample JSON. Previews run offline without sending or changing apps. Only Agent previews cost credits. Script previews show output or errors within 30 seconds. Real tests need approval.
+6. Ask Setall to fix failed scripts and try a sample. Approve the fix and resume.
 
 ## Limits and boundaries
 
-Webhook goals skip repeated IDs for 24 hours. Without an ID, they skip exact repeats for 10 minutes. Even a new timestamp matters.
+Webhook goals skip repeat IDs for 24 hours or, without IDs, exact copies (timestamps too) for 10 minutes.
 
 Some apps check every few minutes. Events may cost extra, even with scripts. Schedule daily digests. Completing a **Goals** automation in chat pauses it. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new one. Pausing all automations pauses the subscription. Deleting the last ends it.
 

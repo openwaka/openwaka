@@ -28,10 +28,10 @@ const copy = {
 };
 
 const webhookNotice = {
-  en: "Send a unique X-Waka-Event-Id per event. Reuse it on retries, even if the timestamp changes.",
-  zh: "每个事件都要带唯一的 X-Waka-Event-Id。重试时即使时间戳变了，也要沿用原编号。",
-  "pt-BR": "Envie um X-Waka-Event-Id exclusivo por evento. Reutilize o ID nas novas tentativas, mesmo que o horário mude.",
-  de: "Senden Sie für jedes Ereignis eine eigene X-Waka-Event-Id. Verwenden Sie bei Wiederholungen dieselbe ID, auch bei geändertem Zeitstempel.",
+  en: "Send a unique X-Waka-Event-Id per event. Reuse it on retries.",
+  zh: "每个事件都要带唯一的 X-Waka-Event-Id。重试时沿用原编号。",
+  "pt-BR": "Envie um X-Waka-Event-Id exclusivo por evento. Reutilize o ID nas novas tentativas.",
+  de: "Senden Sie für jedes Ereignis eine eigene X-Waka-Event-Id. Verwenden Sie bei Wiederholungen dieselbe ID.",
 };
 
 const replyNotice = {

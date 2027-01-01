@@ -122,6 +122,8 @@ export function useWaitingText() {
           return t("unifiedGoalsWaitCreatorLeft");
         case "auto_paused":
           return t("unifiedGoalsWaitAutoPaused");
+        case "access_lost":
+          return t("unifiedGoalsWaitAccess");
         case "reconnect":
           return waiting.detail
             ? t("unifiedGoalsWaitReconnectApp", { app: waiting.detail })

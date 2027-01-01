@@ -608,7 +608,8 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
     if (row.status !== "active" && !finishingCheck) throw new Error("Resume the goal first.");
     const schedule = (at: Date, currentBoard: Board, gmail = false) => {
       const next = slot(at);
-      if (change.action === "update" && next.nextRunAt.getTime() === row.nextRunAt?.getTime()) return save({ board: currentBoard });
+      const scheduled = finishingCheck ? row.localStart : row.nextRunAt;
+      if (change.action === "update" && next.nextRunAt.getTime() === scheduled?.getTime()) return save({ board: currentBoard });
       const board: Board = { ...currentBoard, gmailCheck: gmail ? true : undefined };
       return save({ ...next, ...(finishingCheck && { nextRunAt: null }), board });
     };

@@ -469,9 +469,12 @@ test("losing access overrides marking a goal complete", async t => {
   assert.equal(await goalMayRun({ current: job.auth }, true), false);
 });
 
-test("marking complete lets an in-flight check save progress and a deadline without starting another check", async t => {
+for (const action of ["same deadline", "later deadline", "ordinary check"]) test("marking complete lets an in-flight check save progress without starting another check: " + action, async t => {
   const { actor, row, tick, read } = await fixture(t);
   const [job] = await tick();
+  const wake = { ...actor, wakeId: row.id };
+  const due = new Date(row.nextRunAt!.getTime() + 86400_000);
+  await changeGoal(wake, row.id, { action: "check", gmail: true, at: due });
   const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
   const { snapshotOf } = eve("#protocol/session-projection/session-view.js");
   const view = emptySessionView(), turnId = "working";
@@ -484,15 +487,26 @@ test("marking complete lets an in-flight check save progress and a deadline with
   const auth = { current: job.auth }, cancel = t.mock.fn();
   await credits.events["model.requested"]!({ data: { owner: { turnId } } } as never, { session: { auth }, view: snapshotOf(view), cancel } as never);
   assert.equal(cancel.mock.callCount(), 0);
-  const wake = { ...actor, wakeId: row.id };
-  await changeGoal(wake, row.id, { action: "update", progress: "Found two", plan: [] });
-  await changeGoal(wake, row.id, { action: "check", at: new Date(Date.now() + 86400_000) });
+  const at = action === "later deadline" ? new Date(due.getTime() + 60_000) : due;
+  await changeGoal(wake, row.id, { action: "update", progress: "Found two", plan: [], at: action === "ordinary check" ? undefined : at });
+  if (action === "ordinary check") await changeGoal(wake, row.id, { action: "check", at });
   await settleGoal(auth);
-  assert.partialDeepStrictEqual(await read(), { status: "paused", nextRunAt: null, board: { progress: "Found two", pausedFor: "complete" } });
-  assert.deepEqual(await tick(new Date(Date.now() + 2 * 86400_000)), []);
+  const paused = await read();
+  assert.partialDeepStrictEqual(paused, { status: "paused", nextRunAt: null, localStart: at, board: { progress: "Found two", pausedFor: "complete" } });
+  assert.equal(paused.board?.gmailCheck, action === "same deadline" ? true : undefined);
+  assert.deepEqual(await tick(at), []);
   assert.equal(await goalMayRun(auth), false, "a queued check cannot start");
-  await changeVisibleGoal(actor, row.id, { action: "pause" });
-  assert.equal(await goalMayRun(auth, true), false, "an explicit pause overrides completion");
+  if (action === "ordinary check") {
+    await changeVisibleGoal(actor, row.id, { action: "pause" });
+    assert.equal(await goalMayRun(auth, true), false, "an explicit pause overrides completion");
+    return;
+  }
+  await changeVisibleGoal(actor, row.id, { action: "reopen" });
+  const reopened = await read();
+  assert.deepEqual(reopened.nextRunAt, at);
+  assert.equal(reopened.board?.gmailCheck, paused.board?.gmailCheck);
+  const [check] = await tick(at);
+  assert.equal(check.text.includes("Gmail follow-up is due"), action === "same deadline");
 });
 
 test("a goal whose check never starts gets another one", async t => {

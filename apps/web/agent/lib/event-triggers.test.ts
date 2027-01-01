@@ -1834,6 +1834,31 @@ test("Gmail goal handles ten replies once even when envelopes differ and never w
   assert.equal(reads.length, 10, "narrowing a watch does not reread unchanged threads");
 }));
 
+test("a goal update keeps the Gmail follow-up only when the rounded check time stays the same", t => contextStorage.run(new ContextContainer(), async () => {
+  const { goal, ctx, watch, current } = await gmailGoal(t);
+  assert.equal((await goal.execute(watch, ctx)).watching, true);
+  const due = new Date(watch.at);
+  const update = (at: string) => goal.execute({ action: "update", progress: "Awaiting confirmation", at }, ctx);
+  for (const at of [watch.at, new Date(due.getTime() - 1000).toISOString()]) {
+    assert.equal((await update(at)).nextRunAt, watch.at);
+    assert.partialDeepStrictEqual(await current(), { nextRunAt: due, localStart: due,
+      board: { progress: "Awaiting confirmation", gmailCheck: true } });
+  }
+  const later = new Date(due.getTime() + 60_000);
+  await update(later.toISOString());
+  const changed = await current();
+  assert.deepEqual(changed.nextRunAt, later);
+  assert.equal(changed.board?.gmailCheck, undefined);
+}));
+
+test("an ordinary check clears the Gmail follow-up even at the same time", t => contextStorage.run(new ContextContainer(), async () => {
+  const { goal, ctx, watch, current } = await gmailGoal(t);
+  await goal.execute(watch, ctx);
+  assert.equal((await current()).board?.gmailCheck, true);
+  await goal.execute({ action: "check", at: watch.at }, ctx);
+  assert.equal((await current()).board?.gmailCheck, undefined);
+}));
+
 test("Gmail goal keeps one follow-up and tells the owner if subscription fails", t => contextStorage.run(new ContextContainer(), async () => {
   const { goal, ctx, watch, remote, current, tick, deliveries } = await gmailGoal(t);
   const notices = captureSlackDms(t);

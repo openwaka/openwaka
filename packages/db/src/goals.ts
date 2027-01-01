@@ -606,9 +606,11 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       return save({ capMicros, ...(resume && { status: "active", board, ...slot() }) });
     }
     if (row.status !== "active" && !finishingCheck) throw new Error("Resume the goal first.");
-    const schedule = (at: Date, previous: Board, gmail = false) => {
-      const board: Board = { ...previous, gmailCheck: gmail ? true : undefined };
-      return save({ ...slot(at), ...(finishingCheck && { nextRunAt: null }), board });
+    const schedule = (at: Date, currentBoard: Board, gmail = false) => {
+      const next = slot(at);
+      if (change.action === "update" && next.nextRunAt.getTime() === row.nextRunAt?.getTime()) return save({ board: currentBoard });
+      const board: Board = { ...currentBoard, gmailCheck: gmail ? true : undefined };
+      return save({ ...next, ...(finishingCheck && { nextRunAt: null }), board });
     };
     if (change.action === "check") return schedule(change.at, row.board!, change.gmail);
     if (change.action === "mailProgress") {

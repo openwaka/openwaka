@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { changeGoalForMember, getGoalForMember } from "@/lib/api/goals-api";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 
@@ -27,7 +28,7 @@ export async function PATCH(request: Request, { params }: Params) {
   } catch {
     return json({ error: "invalid_json" }, 400);
   }
-  const result = await changeGoalForMember(ctx.actor, goalId, body);
+  const result = await changeGoalForMember(ctx.actor, goalId, body, after);
   if (!result.ok) return json({ error: result.error }, STATUS_OF[result.error] ?? 400);
-  return json(result);
+  return json(result, result.pending ? 202 : 200);
 }

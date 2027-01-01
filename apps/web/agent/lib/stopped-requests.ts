@@ -99,7 +99,7 @@ export async function readersOf(auth: SessionAuthContext): Promise<Readers> {
     if (!parseWebThreadId(threadId)?.conversation) return { audience: "direct" };
     const goal = await webGoalRoom({ orgId: String(attrs.orgId), userId: String(attrs.userId), memberId: String(attrs.memberId) }, threadId);
     // The turn keeps the readers it was admitted with, so a changed list is a refusal to both.
-    return goal?.audience === attrs.webAudience ? { audience: goal?.audience ?? "direct" } : { audience: "changed" };
+    return goal?.share?.id === attrs.webShare && goal?.audience === attrs.webAudience ? { audience: goal?.audience ?? "direct" } : { audience: "changed" };
   }
   if (auth.authenticator !== "waka-slack") return { audience: "direct" };
   const { channelId, threadTs } = slackThreadTarget(String(attrs.slackThreadId));

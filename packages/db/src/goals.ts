@@ -1,3 +1,4 @@
+import { beginGoalShare, changeSharePeriod, goalShareColumns, readGoalShare, type ShareCommand, visibleGoalBoard } from "./goal-sharing";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 import { settleGoalQuestion, settleWaitingApproval, type QuestionOutcome } from "./activity";
@@ -17,10 +18,10 @@ type Row = typeof reminder.$inferSelect;
  * `finishCurrentCheck`: set only when marking an active goal complete. A system pause cannot grant this permission.
  * `takenFrom`: the ID of the goal it came from. Every write of the board keeps it.
  */
-type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string; takenOver?: true; takenFrom?: string; gmailCheck?: true; finishCurrentCheck?: true; pausedFor?: "owner" | "complete" | "access" | "credits" };
+type Board = NonNullable<Row["board"]> & { shareId?: string; waitingSince?: string; postTo?: string; takenOver?: true; takenFrom?: string; gmailCheck?: true; finishCurrentCheck?: true; pausedFor?: "owner" | "complete" | "access" | "credits" };
 export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
-type Place = { app: "slack"; teamId: string; threadId: string; postTo?: never } | { app: "web"; threadId: string; teamId?: never; webAudience?: string; postTo?: string };
+type Place = { app: "slack"; teamId: string; threadId: string; postTo?: never } | { app: "web"; threadId: string; teamId?: never; webAudience?: string; webShare?: string; postTo?: string };
 export type GoalActor = Creator & Place & { wakeId?: string; personalAccountsOnly?: boolean };
 type CreatorChange = { action: "pause" | "complete" | "stop" | "resume" } | { action: "cap"; capMicros: bigint }
   | { action: "reopen"; capMicros?: bigint }
@@ -217,16 +218,21 @@ const isUnfinished = inArray(reminder.status, ["active", "paused"]);
 /** The goals whose title this member may see. Without `channels` those that others have in Slack are left out. */
 export async function visibleGoals(actor: Creator, id?: string, channels: string[] = []) {
   await membership(db, actor);
-  const query = () => db.select({ row: reminder, participant: chatParticipant.memberId, takeOver: mayTakeOver(actor), name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
+  const query = () => db.select({ ...goalShareColumns, row: reminder, participant: chatParticipant.memberId, takeOver: mayTakeOver(actor), name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
     .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
     .leftJoin(chatParticipant, and(eq(chatParticipant.chatId, chat.id), eq(chatParticipant.memberId, actor.memberId)));
   const visible = and(goalsOf(actor.organizationId), maySeeTitle(actor, channels));
-  if (id !== undefined) return query().where(and(visible, eq(reminder.id, id)));
+  const project = (rows: Awaited<ReturnType<typeof query>>) => rows.flatMap(({ boundary, snapshot, ...item }) => {
+    if (item.platform !== "web" || (item.row.createdByUserId === actor.userId && item.memberId === actor.memberId)) return [item];
+    if (readGoalShare({ boundary, snapshot }) === null) return [];
+    return [{ ...item, row: { ...item.row, board: visibleGoalBoard(item.row.board) } }];
+  });
+  if (id !== undefined) return project(await query().where(and(visible, eq(reminder.id, id))));
   const [unfinished, finished] = await Promise.all([
     query().where(and(visible, isUnfinished)).orderBy(desc(reminder.createdAt), desc(reminder.id)),
     query().where(and(visible, inArray(reminder.status, ["completed", "cancelled"]))).orderBy(desc(reminder.updatedAt), desc(reminder.id)).limit(100),
   ]);
-  return [...unfinished, ...finished];
+  return project([...unfinished, ...finished]);
 }
 
 /** Check visibility on the successor itself, even when it is outside the list of recent goals. */
@@ -260,10 +266,20 @@ export async function goalChannels(actor: Creator, id?: string) {
 
 /** Serialize replacement on the goal. Return only new grants for post-commit notices. */
 export async function setGoalPeople(actor: Creator, id: string, memberIds: string[]) {
+  const result = await changeGoalReaders(actor, id, memberIds);
+  if ("recipients" in result || "error" in result) return result;
+  throw new Error("Unexpected pending share");
+}
+
+/** null opens the goal to the whole team without changing its invited writers. */
+export async function changeGoalReaders(actor: Creator, id: string, readers: string[] | null, command?: ShareCommand) {
+  const memberIds = readers ?? [];
   return transaction(async tx => {
     const { organizationId, userId } = actor;
-    await membership(tx, actor);
-    const [goal] = await tx.select({ chatId: chat.id, title: reminder.title, owner: user.name, platform: chat.platform })
+    const [owner] = await tx.select({ id: member.id }).from(member).where(and(eq(member.id, actor.memberId),
+      eq(member.userId, userId), eq(member.organizationId, organizationId))).for("key share");
+    if (!owner) throw new Error("A current member is required.");
+    const [goal] = await tx.select({ chatId: chat.id, row: reminder, threadId: chat.channelId, owner: user.name, platform: chat.platform })
       .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
       .where(and(scope(actor), eq(reminder.id, id))).for("update", { of: reminder });
     if (!goal) return { error: "not_found" } as const;
@@ -271,10 +287,16 @@ export async function setGoalPeople(actor: Creator, id: string, memberIds: strin
       return { error: "invalid_input" } as const;
     }
     const { chatId } = goal;
-    const people = memberIds.length ? await tx.select({ memberId: member.id, email: user.email, locale: user.locale })
+    const people = memberIds.length ? await tx.select({ memberId: member.id, name: user.name, email: user.email, locale: user.locale })
       .from(member).innerJoin(user, eq(user.id, member.userId))
-      .where(and(eq(member.organizationId, organizationId), inArray(member.id, memberIds))) : [];
+      .where(and(eq(member.organizationId, organizationId), inArray(member.id, memberIds))).for("key share", { of: member }) : [];
     if (people.length !== memberIds.length) return { error: "invalid_input" } as const;
+    const outcome = await changeSharePeriod(tx, goal.row, goal.threadId, readers && people.map(person => person.name), readers, command);
+    if (outcome) return outcome;
+    if (readers === null) {
+      await tx.update(reminder).set({ visibility: "org", scheduleVersion: version, updatedAt: goal.row.updatedAt }).where(eq(reminder.id, id));
+      return { owner: goal.owner, title: goal.row.title, recipients: [] };
+    }
     await tx.delete(chatParticipant).where(and(eq(chatParticipant.chatId, chatId),
       memberIds.length ? notInArray(chatParticipant.memberId, memberIds) : undefined));
     // Someone who is added again later needs a new offer.
@@ -282,7 +304,7 @@ export async function setGoalPeople(actor: Creator, id: string, memberIds: strin
     const added = people.length ? await tx.insert(chatParticipant)
       .values(memberIds.map(memberId => ({ organizationId, chatId, memberId, addedByUserId: userId })))
       .onConflictDoNothing().returning({ id: chatParticipant.memberId }) : [];
-    return { owner: goal.owner, title: goal.title, recipients: people.filter(person => added.some(row => row.id === person.memberId)) };
+    return { owner: goal.owner, title: goal.row.title, recipients: people.filter(person => added.some(row => row.id === person.memberId)).map(({ memberId, email, locale }) => ({ memberId, email, locale })) };
   });
 }
 
@@ -356,7 +378,8 @@ export async function acceptGoal(actor: Creator, id: string, { entry, capMicros,
     await tx.update(reminder).set({ status: "cancelled", nextRunAt: null, board: { ...previous, log }, scheduleVersion: version }).where(eq(reminder.id, id));
     const target = await ensureChat({ organizationId, platform: "web", chatType: "p2p", threadRootId: memberId,
       channelId: webConversationThreadId(memberId, "goal-" + randomUUID()) }, tx);
-    const board: Board = { plan: previous.plan, progress: previous.progress, log, postTo, takenOver: true, takenFrom: id };
+    const visible = visibleGoalBoard({ ...previous, log })!;
+    const board: Board = { plan: visible.plan, progress: visible.progress, log: visible.log, postTo, takenOver: true, takenFrom: id };
     const [created] = await tx.insert(reminder).values({
       title, instruction, capMicros: cap, board, organizationId, createdByUserId: userId, chatId: target.id,
       visibility: "personal", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
@@ -385,7 +408,7 @@ async function retainHistory(tx: Database, threadId: string, open: boolean) {
     .where(and(eq(chatStateLists.keyPrefix, "web"), eq(chatStateLists.listKey, "msg-history:" + threadId),
       sql`(${chatStateLists.expiresAt} IS NULL OR ${chatStateLists.expiresAt} > now())`));
   await tx.execute(sql`UPDATE chat_state_cache SET expires_at = ${expiresAt} WHERE key_prefix = 'web' AND (expires_at IS NULL OR expires_at > now())
-    AND (cache_key LIKE 'answered:%' OR cache_key LIKE 'uploads:%' OR cache_key LIKE 'sign-in-settled:%' OR cache_key LIKE 'prompt:%')
+    AND (cache_key LIKE 'answered:%' OR cache_key LIKE 'uploads:%' OR cache_key LIKE 'sign-in-settled:%' OR cache_key LIKE 'prompt:%' OR cache_key LIKE 'goal-session:%')
     AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}`);
 }
 
@@ -410,9 +433,12 @@ async function leaveGoal(tx: Database, goal: GoalRow, webThread?: string, questi
   await retainHistory(tx, webThread, false);
   await tx.delete(chatStateCache).where(offerOf(id));
   // The card of a check takes no answer now, so it no longer waits in Activity. A card for the owner's own message still works.
-  const prompt = await tx.query.chatStateCache.findFirst({ where: { keyPrefix: "web", cacheKey: `prompt:${webThread}` }, columns: { value: true } });
-  const { id: card, check } = JSON.parse(prompt?.value ?? "{}") as { id?: string; check?: { sessionId: string } };
-  if (check && card) await settleWaitingApproval(check.sessionId, card, "withdrawn", undefined, tx);
+  const prompts = await tx.select({ value: chatStateCache.value }).from(chatStateCache)
+    .where(and(eq(chatStateCache.keyPrefix, "web"), sql`cache_key LIKE 'prompt:%' AND right(cache_key, ${webThread.length + 1}) = ${":" + webThread}`));
+  for (const prompt of prompts) {
+    const { id: card, check } = JSON.parse(prompt.value) as { id?: string; check?: { sessionId: string } };
+    if (check && card) await settleWaitingApproval(check.sessionId, card, "withdrawn", undefined, tx);
+  }
 }
 
 // The board is rewritten by the agent. Only the steps accepted at start or handover describe the owner's request.
@@ -445,7 +471,7 @@ export async function claimGoalGrants(actor: GoalActor) {
 }
 
 export async function startGoal(actor: GoalActor, input: {
-  title: string; instruction: string; capMicros: bigint; plan: string[]; visibility?: "personal" | "org"; transferGrants?: string[];
+  title: string; instruction: string; capMicros: bigint; plan: string[]; visibility?: "personal" | "org"; protectHistory?: boolean; transferGrants?: string[];
   /** The charge anchor of the turn that starts the goal and goes on to work on it. */
   turn?: string;
   /** Working time allowed after approval, or zero when unlimited. */
@@ -481,6 +507,7 @@ export async function startGoal(actor: GoalActor, input: {
       visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...first,
     }).onConflictDoNothing().returning();
     if (!created) throw new Error("This thread already has an unfinished goal.");
+    if (actor.app === "web" && input.visibility === "org" && input.protectHistory) await beginGoalShare(tx, created, actor.threadId, null);
     await saveApprovedPlan(tx, created.id, input.plan);
     await saveStart(tx, actor.organizationId, created.id, input.turn);
     if (actor.app === "web") await retainHistory(tx, actor.threadId, true);
@@ -536,6 +563,11 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
         (thread?.wakeId && ((!finishingCheck && row.status !== "active") || !["update", "check", "mailProgress", "finish", "pause"].includes(change.action)))) {
       throw new Error("This goal change is unavailable.");
     }
+    // An earlier private turn may finish in its own chat, never on the now shared board.
+    if (thread?.app === "web" && row.board?.shareId && thread.webShare !== row.board.shareId &&
+        (row.visibility === "org" || await tx.$count(chatParticipant, eq(chatParticipant.chatId, row.chatId!)))) {
+      throw new Error("The goal audience changed.");
+    }
     const save = async (patch: Partial<typeof reminder.$inferInsert>) => {
       const [saved] = await tx.update(reminder).set({ ...patch, scheduleVersion: version }).where(eq(reminder.id, id)).returning();
       const previous: Board | null = row.board;
@@ -548,6 +580,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
     };
     if (change.action === "visibility") {
       if (result.platform !== "web") throw new Error("Only web goals can be shared.");
+      if (change.visibility === "org" && row.board?.shareId) await changeSharePeriod(tx, row, result.threadId, null, null);
       return save({ visibility: change.visibility, updatedAt: row.updatedAt });
     }
     if (change.action === "finish" || change.action === "stop") {
@@ -557,7 +590,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       if (change.action === "finish") {
         const previous: Board = row.board!;
         const board: Board = {
-          gmailCheck: previous.gmailCheck, plan: change.plan ?? previous.plan, result: change.result, log: appendLog(previous, change.result), postTo: previous.postTo, takenFrom: previous.takenFrom,
+          gmailCheck: previous.gmailCheck, plan: change.plan ?? previous.plan, result: change.result, log: appendLog(previous, change.result), postTo: previous.postTo, takenFrom: previous.takenFrom, shareId: previous.shareId,
         };
         return save({ status: "completed", nextRunAt: null, board });
       }
@@ -619,7 +652,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       const board: Board = {
         pausedFor: previous.pausedFor, finishCurrentCheck: previous.finishCurrentCheck, plan: change.plan, progress: change.progress, gmailCheck: previous.gmailCheck, waitingFor: change.waitingFor, approval: previous.approval,
         waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
-        log: appendLog(previous, change.progress), postTo: previous.postTo, takenOver: previous.takenOver, takenFrom: previous.takenFrom,
+        log: appendLog(previous, change.progress), postTo: previous.postTo, takenOver: previous.takenOver, takenFrom: previous.takenFrom, shareId: previous.shareId,
       };
       // A check can put an open question in other words. Nobody answered it then.
       if (change.waitingFor !== previous.waitingFor && !(thread?.wakeId && change.waitingFor)) await settleGoalQuestion(tx, row, "answered");
@@ -644,6 +677,8 @@ export async function setGoalApproval(actor: GoalActor, prompt: string | null, k
     const board: Board | null = item?.row.board;
     const field = kind === "question" ? "waitingFor" : "approval";
     if (!board || (board[field] ?? null) === prompt) return;
+    if (prompt && actor.app === "web" && board.shareId && actor.webShare !== board.shareId &&
+        (item.row.visibility === "org" || await tx.$count(chatParticipant, eq(chatParticipant.chatId, item.row.chatId!)))) return;
     if (kind === "question") await settleGoalQuestion(tx, item.row, ended);
     const started = prompt && !board.waitingSince;
     board[field] = prompt?.slice(0, 500);

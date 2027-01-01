@@ -1,9 +1,11 @@
-import { acceptGoal, billingEnabled, changeVisibleGoal, db, endGoalOffer, goalChannels, goalCheckCost, goalOffer, goalSpend, goalSpends, goalTalkSpend, listOwnGoals, offerGoal, parseWebThreadId, readCreditUsd, setGoalPeople, tables, untitledGoals, visibleGoalReplacements, visibleGoals, GoalThreadBusy, type GoalRow } from "@waka/db";
+import { acceptGoal, billingEnabled, changeVisibleGoal, db, endGoalOffer, goalChannels, goalCheckCost, goalOffer, goalSpend, goalSpends, goalTalkSpend, listOwnGoals, offerGoal, parseWebThreadId, readCreditUsd, changeGoalReaders, pendingGoalShare, type ShareAttempt, tables, untitledGoals, visibleGoalReplacements, visibleGoals, GoalThreadBusy, type GoalRow } from "@waka/db";
 import { GOAL_CHECK_CREDITS } from "@waka/protocol/goal-plan";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 import { z } from "zod";
 
+import { goalDeliveries } from "./chat-file";
+import { webGoalRoom } from "../../agent/lib/web-conversation";
 import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
@@ -31,6 +33,7 @@ const handoverSchema = z.union([
 
 const changeSchema = z.union([
   handoverSchema,
+  z.strictObject({ action: z.literal("cancel_share"), id: z.uuid() }),
   z.strictObject({ action: z.literal("people"), memberIds: z.array(z.string().min(1)).max(20) }),
   z.strictObject({ action: z.literal("visibility"), visibility: z.enum(["personal", "org"]) }),
   z.strictObject({ action: z.enum(["pause", "complete", "resume", "stop"]) }),
@@ -218,6 +221,7 @@ function summaryOf(
     pausedFor: takeOver ? "access" : state !== "paused" ? null : board?.pausedFor === "complete" ? "owner" : board?.pausedFor ?? (capped ? "credits" : "owner"),
     id: row.id, title: row.title, state, app: platform === "slack" ? "slack" : "web",
     mine: access === "owner", access, ...(takeOver && { takeOver: row.createdByUserId === actor.userId ? "returned" as const : "left" as const }), ...(reads && { people: people.get(row.chatId!) ?? [] }),
+    ...(board?.shareId && { protectedHistory: true as const }),
     owner: { name, userId: row.createdByUserId }, visibility: row.visibility === "org" ? "org" : "personal",
     waitingSince: state === "waiting" ? board?.waitingSince ?? null : null,
     // What a goal asks can name people and mail, so only those who read its conversation get it.
@@ -433,13 +437,19 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
     ...(offer && (shared.mine || offer.memberId === creator!.memberId) && { offer: { name: offer.name } }),
     ...(earlier && readsAll(earlier, creator!) && { earlier: earlier.row.id }),
   };
-  if (platform === "web") return { ...own, conversation: shared.mine ? parseWebThreadId(threadId)?.conversation ?? undefined : threadId };
+  if (platform === "web") {
+    const room = board?.shareId ? await webGoalRoom({ ...creator!, orgId: actor.organizationId }, threadId) : null;
+    if (board?.shareId && !shared.mine && (!room || room.share?.id !== board.shareId)) return null;
+    const deliveries = room?.share && await goalDeliveries(actor.organizationId, room.chatId, room.share.id);
+    const pending = shared.mine && unified && !room ? await pendingGoalShare(threadId, id) : undefined;
+    return { ...own, ...(pending && { pendingShare: pending }), ...(shared.mine && unified && room?.share && { shareId: room.share.id }), ...(deliveries?.length && { deliveries }), conversation: shared.mine ? parseWebThreadId(threadId)?.conversation ?? undefined : threadId };
+  }
   return { ...own, ...await slackUrl() };
 }
 
 type ChangeError = "invalid_input" | "not_found" | "conflict" | "goal_cap_too_low";
 /** `goalId`: the new goal of the person who took one over. */
-type ChangeResult = { ok: true; goalId?: string } | { ok: false; error: ChangeError };
+type ChangeResult = { ok: true; goalId?: string; pending?: ShareAttempt; shared?: true; cancelled?: true } | { ok: false; error: ChangeError };
 
 /** Offer a goal to someone in it, end that offer, or take the goal over: when it was offered, or once its owner left the team or came back. */
 async function handOver(actor: OrgActor, creator: Creator, id: string, change: z.infer<typeof handoverSchema>): Promise<ChangeResult> {
@@ -473,21 +483,46 @@ async function handOver(actor: OrgActor, creator: Creator, id: string, change: z
 }
 
 /** Pause, resume, stop, hand over or change the credit cap. The goal service decides; its refusal is named here for the page. */
-export async function changeGoalForMember(actor: OrgActor, id: string, body: unknown): Promise<ChangeResult> {
+export async function changeGoalForMember(actor: OrgActor, id: string, body: unknown, after?: (work: () => Promise<void>) => void): Promise<ChangeResult> {
   const input = changeSchema.safeParse(body);
   if (!input.success) return { ok: false, error: "invalid_input" };
   const creator = await creatorOf(actor);
   if (!creator) return { ok: false, error: "not_found" };
   const change = input.data;
   if (change.action === "offer" || change.action === "accept") return handOver(actor, creator, id, change);
-  if (change.action === "people") {
-    const result = await setGoalPeople(creator, id, change.memberIds);
-    if (result.error) return { ok: false, error: result.error };
-    captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action: "people" });
-    await bestEffortNotice(() => sendNotice(result.recipients, {
-      kind: "goal_shared", owner: result.owner, title: result.title, path: goalLinkPath(actor.organizationId, id),
-    }));
-    return { ok: true };
+  if (change.action === "cancel_share") {
+    if (!await isUnifiedGoalsEnabled(actor.organizationId)) return { ok: false, error: "invalid_input" };
+    const result = await changeGoalReaders(creator, id, [], { action: "cancel", id: change.id });
+    if ("shared" in result || "cancelled" in result) return { ok: true, ...result };
+    return { ok: false, error: ("error" in result && result.error) || "conflict" };
+  }
+  const enabled = (change.action === "people" || (change.action === "visibility" && change.visibility === "org")) &&
+    await isUnifiedGoalsEnabled(actor.organizationId);
+  if (change.action === "people" || (enabled && change.action === "visibility" && change.visibility === "org")) {
+    const readers = change.action === "people" ? change.memberIds : null;
+    const save = async (commit?: string): Promise<ChangeResult> => {
+      const result = await changeGoalReaders(creator, id, readers, commit ? { action: "commit", id: commit } : enabled ? { action: "queue" } : undefined);
+      if ("error" in result && result.error) return { ok: false, error: result.error };
+      if ("pending" in result) {
+        // This work belongs to the request, even after the browser navigates away. Reads never run it.
+        const finish = async () => {
+          await new Promise(resolve => setTimeout(resolve, 6000));
+          return save(result.pending.id);
+        };
+        if (!after) return finish();
+        after(async () => {
+          try { await finish(); } catch { console.warn("Goal sharing did not complete"); }
+        });
+        return { ok: true, pending: result.pending };
+      }
+      if (!("recipients" in result)) return { ok: false, error: "conflict" };
+      captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action: change.action });
+      if (result.recipients.length) await bestEffortNotice(() => sendNotice(result.recipients, {
+        kind: "goal_shared", owner: result.owner, title: result.title, path: goalLinkPath(actor.organizationId, id),
+      }));
+      return { ok: true };
+    };
+    return save();
   }
   const capMicros = "capCredits" in change && change.capCredits !== undefined ? BigInt(creditsToMicros(change.capCredits, readCreditUsd())) : undefined;
   try {

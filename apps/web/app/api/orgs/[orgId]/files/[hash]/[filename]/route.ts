@@ -10,6 +10,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   }
   const chatId = new URL(request.url).searchParams.get("chat");
   const key = chatId === null ? chatFileKey(orgId, ctx.actor.userId, hash, filename)
-    : await conversationFileKey(orgId, ctx.actor.userId, chatId, hash, filename);
+    : await conversationFileKey(orgId, ctx.actor.userId, chatId, hash, filename, new URL(request.url).searchParams.get("share"));
   return (key && await memberFileResponse(request, key, filename)) || json({ error: "not_found" }, 404);
 }

@@ -19,7 +19,7 @@ import { PageLoadError } from "@/components/page-header";
 import { SideChatShell, useSideChatSplit } from "@/components/side-chat-shell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatGoalSource } from "@/components/unified-goal-shared";
+import { formatGoalSource, GoalShareStatus } from "@/components/unified-goal-shared";
 import { useChatColumn } from "@/components/workbench-loading";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { goalRefreshInterval, useGoals, WATCH_GOAL } from "@/hooks/use-goals";
@@ -287,6 +287,7 @@ export function GoalSideChat({
       backLabel={t("unifiedGoalsSideChatBack")}
       ariaLabel={t("unifiedGoalsSideChatRegion")}
     >
+      {goal?.pendingShare && !sameGoalModalOpen && <GoalShareStatus goal={goal} refresh={reload} onRetry={() => onOpenGoalModal(goal.id)} />}
       {activeConversation && orgId ? (
         <GoalSideChatTalk
           key={activeConversation}

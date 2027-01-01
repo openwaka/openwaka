@@ -23,6 +23,7 @@ export type GoalSummary = {
   access: "owner" | "participant" | "team";
   /** The owner left the team, so this admin may take the goal over. */
   takeOver?: "left" | "returned";
+  protectedHistory?: true;
   people?: { memberId: string; name: string }[];
   owner: { name: string; userId?: string | null };
   visibility: "personal" | "org";
@@ -65,8 +66,11 @@ export const waitsLong = ({ state, waitingSince }: Pick<GoalSummary, "state" | "
 export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: string };
 
 export type GoalDetail = GoalSummary & {
+  pendingShare?: import("@waka/db").ShareAttempt;
+  shareId?: string;
   /** For a web goal. The owner's is a short ID, everyone else's the full address. */
   conversation?: string;
+  deliveries?: { filename: string; url: string }[];
   doneWhen?: string;
   plan: { step: string; done: boolean }[];
   /** Newest first. */

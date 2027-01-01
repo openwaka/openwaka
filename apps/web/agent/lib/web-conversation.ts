@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { db, mayTakeOver, parseWebThreadId, tables, webConversationThreadId, type GoalRow } from "@waka/db";
+import { db, goalShareColumns, readGoalShare, type GoalShare, mayTakeOver, parseWebThreadId, tables, webConversationThreadId, type GoalRow } from "@waka/db";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 import { conversationPath, webTask } from "../../lib/jobs";
@@ -34,7 +34,7 @@ export const TEAM_AUDIENCE = "team";
 export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   const web = parseWebThreadId(threadId);
   if (!web?.conversation || !speaker.memberId || !speaker.userId) return null;
-  const rows = await db.select({ id: reminder.id, status: reminder.status, visibility: reminder.visibility, chatId: chat.id, owner: user.name,
+  const rows = await db.select({ ...goalShareColumns, id: reminder.id, status: reminder.status, visibility: reminder.visibility, chatId: chat.id, owner: user.name,
     ownerId: member.id, memberId: grant.memberId, since: grant.createdAt, takeOver: mayTakeOver({ organizationId: speaker.orgId, userId: speaker.userId }) })
     .from(chat).innerJoin(reminder, and(eq(reminder.chatId, chat.id), eq(reminder.organizationId, chat.organizationId), isNotNull(reminder.capMicros)))
     .innerJoin(user, eq(user.id, reminder.createdByUserId)).leftJoin(grant, eq(grant.chatId, chat.id))
@@ -50,7 +50,9 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   const status = !ownerId && rows[0].status === "active" ? "paused" : rows[0].status;
   // The owner's consent to use a personal account covers these readers only.
   const audience = team ? TEAM_AUDIENCE : createHash("sha256").update(JSON.stringify(rows.map(r => [r.memberId, r.since]))).digest("hex");
-  return { id, status, chatId, owner, participant, team, audience, memberIds: [ownerId, ...rows.map(row => row.memberId)].filter(memberId => memberId !== null) };
+  const share = readGoalShare(rows[0]);
+  if (share === null && !own) return null;
+  return { id, status, chatId, owner, participant, team, audience, share, memberIds: [ownerId, ...rows.map(row => row.memberId)].filter(memberId => memberId !== null) };
 }
 
 /** A goal conversation holds one goal, from the approved start on. */
@@ -68,13 +70,17 @@ export async function webChatPage(threadId: string) {
 export const whoReads = (team: boolean) => team ? "The whole team can read this conversation, its files and the result." : "Everyone in this goal can read the result.";
 
 /** Colleagues see the conversation from its start, but not what Waka read for it. */
-export const SHARED_GOAL_RULES = "Do not volunteer earlier tool results, account names or file contents that no visible reply mentions. " +
+const SHARED_GOAL_RULES = "Do not volunteer earlier tool results, account names or file contents that no visible reply mentions. " +
   "Relative paths start from /tmp/waka-scratch, whose files serve only this goal and do not last. Publish a Doc or send the file to keep it. Write to /team only when asked.";
+
+export function sharedGoalRules(share: unknown) {
+  return share ? "This conversation starts at sharing. Read the goal for the current plan and progress. " + SHARED_GOAL_RULES : SHARED_GOAL_RULES;
+}
 
 export function sharedWebContext(room: NonNullable<Awaited<ReturnType<typeof webGoalRoom>>>, name: string) {
   return `Shared goal. Speaker ${JSON.stringify(name)} is ${room.participant ? "an added colleague" : "the owner"}. ${whoReads(room.team)} ` +
     `Only the owner ${JSON.stringify(room.owner)} can approve, sign in or change the goal here. Colleagues can answer what a check asks. ` +
-    `Never ask a colleague for approval or treat their words as consent. ${SHARED_GOAL_RULES}` +
+    `Never ask a colleague for approval or treat their words as consent. ${sharedGoalRules(room.share)}` +
     (room.participant ? " Ask this colleague for details in your reply, not with ask_question. If they give what the goal waits for, use goal check so it continues soon." : "");
 }
 
@@ -113,5 +119,32 @@ export async function webTurnAllowed(auth: MemberAuth["current"]) {
   if (!web?.conversation || typeof webThreadId !== "string" || web.memberId === memberId) return true;
   if (typeof memberId !== "string" || typeof userId !== "string" || typeof orgId !== "string") return false;
   const room = await webGoalRoom({ orgId, userId, memberId }, webThreadId);
-  return room?.participant === true && room.status === "active";
+  return room?.participant === true && room.status === "active" && room.share?.id === auth.attributes.webShare;
+}
+
+/** Leave the Chat SDK thread and billing destination alone. Only Eve and its sandbox start afresh. */
+export function goalSessionAddress(thread: string, share: unknown) {
+  return typeof share === "string" ? JSON.stringify(["goal", thread, share]) : thread;
+}
+
+export function goalShareMessage(share: GoalShare, locale: Locale, owner: boolean) {
+  const names = share.names && new Intl.ListFormat(locale).format(share.names);
+  const { done, total, waiting } = share;
+  const divider = {
+    en: names ? `From here on, ${names} can see this conversation too` : "From here on, the whole team can see this conversation",
+    zh: names ? `从这里开始，${names}也能看到` : "从这里开始，全团队都能看到",
+    "pt-BR": names ? `A partir daqui, ${names} também ${share.names?.length === 1 ? "pode" : "podem"} ver a conversa` : "A partir daqui, toda a equipe pode ver a conversa",
+    de: names ? `Ab hier ist die Unterhaltung auch für ${names} sichtbar` : "Ab hier ist die Unterhaltung für das ganze Team sichtbar",
+  }[locale];
+  const progress = share.progress || {
+    en: `${done} of ${total} steps complete.`, zh: `已完成 ${done}/${total} 步。`,
+    "pt-BR": `${done} de ${total} etapas concluídas.`, de: `${done} von ${total} Schritten erledigt.`,
+  }[locale];
+  const needs = waiting && {
+    en: `Waiting for the owner: ${waiting}`, zh: `正在等负责人处理：${waiting}`,
+    "pt-BR": `Aguardando a pessoa responsável: ${waiting}`, de: `Warte auf die verantwortliche Person: ${waiting}`,
+  }[locale];
+  return { id: "goal-share:" + share.id, role: "assistant" as const,
+    metadata: { at: share.at, ...(owner && { divider }) },
+    parts: [{ type: "text" as const, text: [progress, needs].filter(Boolean).join("\n\n") }] };
 }

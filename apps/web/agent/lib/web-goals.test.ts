@@ -29,7 +29,7 @@ import { CHAT_UPLOAD_PART_BYTES } from "@waka/protocol/chat-upload-limits";
 import { approvalCard } from "./approval-fixture";
 import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
-import { memoryGrant } from "./memory-scope";
+import { memoryGrant, memoryToolsWritable } from "./memory-scope";
 import { externalOutput } from "./external-output";
 import { sandboxSpace, workspaceDirectory } from "./workspace";
 import { browserRoom, chatAudience } from "./chat-audience";
@@ -44,7 +44,7 @@ import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
 import otherChats from "../tools/other_chats";
 import { userSettings } from "../tools/user_settings";
-import { dispatchDueReminders } from "./scheduled-run";
+import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
 import { recordTurnCharge } from "./turn-credits";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -1658,4 +1658,339 @@ for (const entry of ["main chat", "unavailable channel"] as const) test("first w
   }
   await dispatchDueReminders(async () => { starts.push(new Date()); }, new Date(), { reminderIds: [row.id] });
   assert.equal(starts.length, 1, "the next tick picks up only a missed start");
+});
+
+for (const team of [false, true]) test(`protected sharing isolates retained history, files and sessions (${team ? "team" : "invited"})`, async t => {
+  const f = await sharing(t);
+  const { orgId, userId, guest, third, outside, joined, row, threadId } = f;
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "1";
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.thirdId));
+  const upload = await receiveChatUploadPart({ orgId, userId, uploadId: randomUUID(), part: 0, parts: 1, name: "private-input.txt", bytes: Buffer.from("hidden-input") });
+  const output = await shareChatFile(orgId, userId, { filename: "private-output.txt", data: Buffer.from("hidden-output") });
+  await f.post("private-request", {}, randomUUID(), [{ type: "file", ...upload }]);
+  const privateAddress = f.inbox.at(-1)!.address;
+  const oldAuth = f.inbox.at(-1)!.auth;
+  assert.equal(await memoryToolsWritable("organization", f.sessionId, { current: oldAuth }, [orgId], new AbortController().signal), false);
+  await changeGoal(f.actor, row.id, { action: "update", progress: `[private-output](${output.url})`, plan: [{ step: "Count", done: false }] });
+  await f.web.appendReply(threadId, "early", `[private-output.txt](${output.url})`);
+  await changeGoal(f.actor, row.id, { action: "update", progress: "Counted five", plan: [{ step: "Count", done: true }], waitingFor: "Confirm quantity" });
+  const visibility = (visibility: string) => changeGoalForMember(f.actor, row.id, { action: "visibility", visibility });
+  const share = () => team ? visibility("org") : f.people(joined);
+  const hide = () => team ? visibility("personal") : f.people();
+  assert.ok((await share()).ok);
+  const links = [upload!.url, output.url].flatMap(url => [url, url + "?chat=" + row.chatId]);
+  const open = openFile(orgId);
+  const read = async (id: string, allowed: boolean, writes: boolean) => {
+    f.as(id);
+    const detail = await getGoalForMember({ organizationId: orgId, userId: id, role: id === third ? "admin" : "member" }, row.id);
+    assert.equal(!!detail, allowed);
+    assert.doesNotMatch(JSON.stringify(detail), /private-|hidden-/);
+    const history = await f.call("GET");
+    assert.equal(history.status, allowed ? 200 : 404);
+    const body = await history.text();
+    assert.doesNotMatch(body, /private-|hidden-|late-reply/);
+    if (allowed) {
+      const first = JSON.parse(body).messages[0];
+      assert.equal(first.role, "assistant");
+      assert.match(first.parts[0].text, /Counted five/);
+      assert.match(first.parts[0].text, /Confirm quantity/);
+    }
+    const posted = await f.post("shared-message");
+    assert.equal(posted.status, writes ? 200 : allowed ? 409 : 404);
+    assert.doesNotMatch(posted.body, /private-|hidden-/);
+    for (const link of links) assert.notEqual((await open(link)).status, 200);
+  };
+  await f.web.appendReply(threadId, "late", "late-reply");
+  await read(guest, true, !team);
+  await read(third, team, false);
+  await read(outside, false, false);
+  f.as(userId);
+  assert.match(JSON.stringify(await f.get()), /private-request/);
+  assert.match(JSON.stringify(await f.get()), /late-reply/);
+  assert.equal(await (await open(upload!.url)).text(), "hidden-input");
+  assert.equal(await (await open(output.url)).text(), "hidden-output");
+  await f.post("first shared question");
+  const first = f.inbox.at(-1)!;
+  assert.notEqual(first.address, privateAddress);
+  const { followUpConnection } = await import("./connect-follow-up");
+  const { readersOf } = await import("./stopped-requests");
+  const { searchMessages } = await import("../../lib/job-search");
+  assert.equal(await followUpConnection({ auth: oldAuth, sessionId: f.sessionId, name: "Calendar", locale: "en", then: "continue" },
+    () => assert.fail("must not attach the private session"), randomUUID()), false);
+  assert.equal((await readersOf(oldAuth)).audience, "changed");
+  assert.deepEqual(await searchMessages(joined, [], "private-request"), []);
+  assert.equal(await memoryGrant("personal", { current: first.auth }, new AbortController().signal), undefined);
+  assert.deepEqual(await memoryGrant("organization", { current: first.auth }, new AbortController().signal), { scope: [orgId], writable: false });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  await dispatchDueReminders(async job => { jobs.push(job); }, row.nextRunAt!, { reminderIds: [row.id] });
+  assert.equal(jobs.length, 1);
+  assert.equal(scheduledSessionAddress("web", threadId, jobs[0]!.auth), first.address);
+  assert.doesNotMatch(jobs[0]!.text, /private-|hidden-/);
+  await assert.rejects(changeGoal(f.actor, row.id, { action: "finish", result: "late-reply" }), /audience changed/);
+  assert.doesNotMatch(JSON.stringify(first), /private-|hidden-/);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+  await read(guest, true, !team);
+  f.as(userId);
+  assert.ok((await hide()).ok);
+  await read(guest, false, false);
+  f.as(userId);
+  await f.post("private-again");
+  assert.ok((await share()).ok);
+  await read(guest, true, !team);
+  assert.doesNotMatch(JSON.stringify(await f.get()), /first shared question/);
+  f.as(userId);
+  await f.post("second shared question");
+  assert.notEqual(f.inbox.at(-1)!.address, first.address);
+});
+
+test("enabling unified goals neither backfills a boundary nor changes the session of an open goal", async t => {
+  const f = await sharing(t);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+  await f.post("kept");
+  const original = f.inbox.at(-1)!.address;
+  await f.people(f.joined);
+  f.as(f.guest);
+  const before = await f.get();
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "1";
+  assert.deepEqual(await f.get(), before);
+  await f.people(f.joined, f.thirdId);
+  assert.deepEqual(await f.get(), before);
+  await f.post("same session");
+  assert.equal(f.inbox.at(-1)!.address, original);
+  await f.people();
+  await f.people(f.joined);
+  assert.doesNotMatch(JSON.stringify(await f.get()), /kept/);
+});
+
+for (const question of [true, false]) test(`a private ${question ? "question" : "approval"} survives rollover on both sides of sharing`, async t => {
+  const f = await sharing(t);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "1";
+  const { web, threadId, sessionId, joined, guest, userId, orgId, row } = f;
+  const request = { kind: question ? "question" : "approval", prompt: "Confirm?\nPRIVATE-CARD-DETAILS",
+    options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const interactionId = randomUUID(), read = Reflect.get(web.channel.routes.find(route => route.method === "GET")!, "handler");
+  const ownerHistory = async () => (await read(new Request("http://localhost/eve/v1/web?conversation=" + threadId), {
+    resolveSession: async (address: string) => {
+      assert.equal(address, threadId);
+      return { id: sessionId, async *stream() {
+        const events = [
+          { type: "interaction.opened", data: { interactionId, subject: { turnId: "ask" }, request } },
+          { type: "turn.paused", data: { turnId: "ask", awaiting: [{ interactionId }] } },
+        ];
+        for (const [line, event] of events.entries()) yield { ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString() } };
+      } };
+    },
+  } as never)).json();
+  const roll = async (label: string, share?: string) => {
+    await web.postWebGoalReply(threadId, label, label, share);
+    const key = "msg-history:" + threadId;
+    await db.execute(sql`INSERT INTO chat_state_lists (key_prefix,list_key,value)
+      SELECT key_prefix,list_key,jsonb_set(value::jsonb,'{id}',to_jsonb(${label}::text || n::text))::text
+      FROM chat_state_lists, generate_series(1,499) n WHERE key_prefix='web' AND list_key=${key} AND value::jsonb->>'id'=${label}`);
+    await web.postWebGoalReply(threadId, label + "-end", label, share);
+    assert.equal(await db.$count(tables.chatStateLists, eq(tables.chatStateLists.listKey, key)), 500);
+  };
+  await f.asks(interactionId, question, false);
+  await web.appendReply(threadId, webReplyPrefix("") + sessionId + ":" + interactionId, request.prompt);
+  await roll("PRIVATE-BEFORE");
+  assert.match((await ownerHistory()).openCard.text, /PRIVATE-CARD-DETAILS/);
+  await f.people(joined);
+  const room = await webGoalRoom({ orgId, userId, memberId: f.memberId }, threadId);
+  f.as(guest);
+  const first = await f.get();
+  assert.equal(first.messages.length, 1);
+  assert.doesNotMatch(JSON.stringify(first), /PRIVATE/);
+  const { shareConversationFile } = await import("../../lib/api/chat-file");
+  const file = await shareConversationFile(orgId, row.chatId!, { data: Buffer.from("result"), filename: "result.txt" }, room!.share!.id);
+  await roll("visible", room!.share!.id);
+  const after = await f.get();
+  assert.deepEqual(after.messages[0], first.messages[0]);
+  assert.equal(after.messages.length, 501);
+  assert.doesNotMatch(JSON.stringify(after), /PRIVATE/);
+  assert.equal(await (await openFile(orgId)(file.url)).text(), "result");
+  assert.equal((await f.post("Approve", { answer: { interactionId, optionId: "approve" } })).status, 403);
+  f.as(userId);
+  assert.match((await ownerHistory()).openCard.text, /PRIVATE-CARD-DETAILS/);
+  assert.equal((await f.post("Approve", { answer: { interactionId, optionId: "approve" } })).status, 200);
+  assert.equal(f.inbox.at(-1)?.address, threadId);
+  const current = f.inbox.at(-1)!.auth;
+  assert.equal(current.attributes.webShare, undefined);
+  assert.equal(current.attributes.webAudience, undefined);
+  const ctx = {
+    session: { auth: { current } }, channel: { metadata: { threadId } }, abortSignal: new AbortController().signal,
+    getSandbox: async () => ({
+      run: async () => ({ exitCode: 0, stdout: "/member/workspace/outputs/PRIVATE-CARD.txt", stderr: "" }),
+      readFile: async () => new Response("PRIVATE-CARD-FILE").body,
+    }),
+  } as unknown as ToolContext;
+  const sent = await contextStorage.run(new ContextContainer(), () => fileSender().execute({ path: "outputs/PRIVATE-CARD.txt" }, ctx));
+  assert.ok("url" in sent && sent.url);
+  await web.appendReply(threadId, "card-reply", `[PRIVATE-CARD](${sent.url})`, undefined, undefined, current.attributes.webShare);
+  assert.equal(await (await openFile(orgId)(sent.url)).text(), "PRIVATE-CARD-FILE");
+  f.as(guest);
+  assert.equal((await openFile(orgId)(sent.url + "?chat=" + row.chatId)).status, 404);
+  assert.doesNotMatch(JSON.stringify(await f.get()), /PRIVATE/);
+  f.as(userId);
+  assert.equal((await f.post("Approve", { answer: { interactionId, optionId: "approve" } })).status, 409);
+});
+
+test("a protected goal fails closed when its boundary is damaged or missing", async t => {
+  const f = await sharing(t);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "1";
+  await f.post("Private");
+  await f.people(f.joined);
+  f.as(f.guest);
+  const { shareConversationFile } = await import("../../lib/api/chat-file");
+  const share = (await getGoalForMember(f.actor, f.row.id))!.shareId!;
+  const delivery = await shareConversationFile(f.orgId, f.row.chatId!, { filename: "test.txt", data: Buffer.from("file") }, share);
+  await db.execute(sql`UPDATE reminder SET board = board - 'shareId' WHERE id = ${f.row.id}`);
+  assert.equal(await getGoalForMember({ organizationId: f.orgId, userId: f.guest, role: "member" }, f.row.id), null);
+  assert.equal((await f.call("GET")).status, 404);
+  await db.execute(sql`UPDATE reminder SET board = jsonb_set(board, '{shareId}', to_jsonb(${share}::text)) WHERE id = ${f.row.id}`);
+  await f.save("goal-share:", { id: "bad" });
+  assert.equal((await openFile(f.orgId)(delivery.url)).status, 404);
+  assert.equal(await getGoalForMember({ organizationId: f.orgId, userId: f.guest, role: "member" }, f.row.id), null);
+  assert.equal((await f.call("GET")).status, 404);
+  f.as(f.userId);
+  assert.match(JSON.stringify(await f.get()), /Private/);
+  assert.equal(await (await openFile(f.orgId)(delivery.url)).text(), "file");
+  const { listGoalsForMember } = await import("../../lib/api/goals-api");
+  assert.ok((await listGoalsForMember(f.actor)).goals.length);
+  f.as(f.guest);
+  await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, "goal-share:" + f.threadId));
+  assert.equal((await f.call("GET")).status, 404);
+  f.as(f.userId);
+  assert.match(JSON.stringify(await f.get()), /Private/);
+  f.as(f.guest);
+});
+
+test("a team goal starts after the draft, and the four localized summaries come only from the plan", async t => {
+  const f = await fixture(t);
+  await f.web.postWebGoalReply(f.threadId, "draft", "PRIVATE-PLAN-DRAFT");
+  await startGoal(f.actor, { title: "Count", instruction: "Orders", plan: ["Count"], capMicros: BigInt(1000), visibility: "org", protectHistory: true });
+  for (const locale of LOCALES) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, f.userId));
+    const messages = await f.history();
+    assert.equal(messages.length, 2);
+    assert.ok(messages[1].metadata.divider);
+    assert.doesNotMatch(JSON.stringify(messages[1]), /PRIVATE-PLAN-DRAFT/);
+    assert.match(messages[1].parts[0].text, /0.*1/);
+  }
+});
+
+async function delayedShare(t: TestContext) {
+  const f = await sharing(t);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "1";
+  await db.update(tables.user).set({ email: "reader@example.test" }).where(eq(tables.user.id, f.guest));
+  const jobs: (() => Promise<void>)[] = [];
+  const send = (change: object = { action: "people", memberIds: [f.joined] }) =>
+    changeGoalForMember(f.actor, f.row.id, change, work => jobs.push(work));
+  const cancel = (id: string) => send({ action: "cancel_share", id });
+  const read = () => getGoalForMember(f.actor, f.row.id);
+  const key = "goal-share-pending:" + f.threadId;
+  const age = (ms: number) => db.execute(sql`UPDATE chat_state_cache SET value = jsonb_set(value::jsonb, '{due}',
+    to_jsonb(floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint - ${ms}::bigint))::text
+    WHERE key_prefix = 'web' AND cache_key = ${key}`);
+  return { ...f, jobs, send, cancel, read, age };
+}
+
+test("only one pending share, one grant and one email across tabs, even when both callbacks run", async t => {
+  const f = await delayedShare(t);
+  const started = Date.now();
+  const results = await Promise.all([f.send(), f.send()]);
+  const queued = results.find(item => item.ok && item.pending);
+  assert.ok(queued?.ok && queued.pending);
+  const { id } = queued.pending;
+  assert.equal(f.jobs.length, 1);
+  assert.deepEqual(await f.send({ action: "visibility", visibility: "org" }), { ok: false, error: "conflict" });
+  assert.equal((await f.read())?.pendingShare?.id, id);
+  assert.equal(f.emails.length, 0);
+  f.as(f.guest);
+  assert.equal((await f.call("GET")).status, 404);
+  await Promise.all([f.jobs[0]!(), f.jobs[0]!()]);
+  assert.ok(Date.now() - started >= 6000);
+  assert.equal((await f.read())?.shareId, id);
+  assert.equal((await f.read())?.pendingShare, undefined);
+  assert.equal(f.emails.length, 1);
+  assert.deepEqual(await f.cancel(id), { ok: true, shared: true });
+  assert.equal((await f.get()).messages.length, 1);
+  assert.ok((await f.people(f.joined, f.thirdId)).ok);
+  assert.equal((await f.read())?.shareId, id);
+  assert.equal(f.emails.length, 2);
+});
+
+test("the goal lock decides undo versus commitment, including a simultaneous team share", async t => {
+  const f = await delayedShare(t);
+  const { changeGoalReaders } = await import("@waka/db");
+  const changes = await Promise.all([f.send(), f.send({ action: "visibility", visibility: "org" })]);
+  const queued = changes.find(result => result.ok && result.pending);
+  assert.ok(queued?.ok && queued.pending);
+  assert.equal(f.jobs.length, 1);
+  const { id, names } = queued.pending;
+  const commit = () => changeGoalReaders(f.actor, f.row.id, names ? [f.joined] : null, { action: "commit", id });
+  assert.deepEqual(await commit(), { error: "conflict" }, "the server rejects early execution");
+  await f.age(1);
+  const [undo, saved] = await Promise.all([f.cancel(id), commit()]);
+  const committed = "recipients" in saved;
+  assert.deepEqual(undo, committed ? { ok: true, shared: true } : { ok: true, cancelled: true });
+  assert.equal((await f.read())?.shareId, committed ? id : undefined);
+  assert.equal((await f.read())?.pendingShare, undefined);
+  assert.deepEqual(await commit(), { error: "conflict" });
+});
+
+test("a stopped server never retries a pending share on read and the owner can retry", async t => {
+  const f = await delayedShare(t);
+  const queued = await f.send();
+  assert.ok(queued.ok && queued.pending);
+  await f.age(4000);
+  for (let i = 0; i < 2; i++) {
+    const detail = await f.read();
+    assert.equal(detail?.pendingShare?.failed, true);
+    assert.equal(detail?.shareId, undefined);
+  }
+  f.as(f.guest);
+  assert.equal((await f.call("GET")).status, 404);
+  const retry = await f.send();
+  assert.ok(retry.ok && retry.pending && !retry.pending.failed);
+  assert.notEqual(retry.pending.id, queued.pending.id);
+  assert.deepEqual(await f.cancel(queued.pending.id), { ok: false, error: "conflict" });
+  assert.deepEqual(await f.cancel(retry.pending.id), { ok: true, cancelled: true });
+  assert.equal((await f.read())?.pendingShare, undefined);
+  assert.equal(f.emails.length, 0);
+});
+
+for (const removed of ["goal", "owner", "reader", "request"]) test(`pending sharing rechecks a removed ${removed} before granting access`, async t => {
+  const f = await delayedShare(t);
+  const result = await f.send();
+  assert.ok(result.ok && result.pending);
+  const { id } = result.pending;
+  if (removed === "request") await f.cancel(id);
+  else if (removed === "goal") await db.delete(tables.reminder).where(eq(tables.reminder.id, f.row.id));
+  else await db.delete(tables.member).where(eq(tables.member.id, removed === "owner" ? f.memberId : f.joined));
+  await f.age(10);
+  const { changeGoalReaders } = await import("@waka/db");
+  const commit = changeGoalReaders(f.actor, f.row.id, [f.joined], { action: "commit", id });
+  if (removed === "owner") await assert.rejects(commit, /current member/);
+  else assert.ok("error" in await commit);
+  assert.equal(await db.$count(tables.chatParticipant, eq(tables.chatParticipant.chatId, f.row.chatId!)), 0);
+  assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, "goal-share:" + f.threadId)), 0);
+  assert.equal(f.emails.length, 0);
+});
+
+
+test("goal deletion through team cleanup retains both session IDs for termination after history rolls over", async t => {
+  const f = await fixture(t);
+  const { deleteOrganizationDatabaseRecords } = await import("@waka/db");
+  await startGoal(f.actor, { title: "Goal", instruction: "Test", plan: ["Step"], capMicros: BigInt(1000), visibility: "org", protectHistory: true });
+  const sessions = [randomUUID(), randomUUID()];
+  for (const id of sessions) await db.insert(tables.chatStateCache).values({
+    keyPrefix: "web", cacheKey: "goal-session:" + id + ":" + f.threadId, value: JSON.stringify(id),
+  });
+  await deleteOrganizationDatabaseRecords(f.orgId, { memberIds: [f.memberId], waUserIds: [], slackPlaceholderUserIds: [] });
+  assert.equal(await db.$count(tables.chatStateCache, sql`right(cache_key, ${f.threadId.length}) = ${f.threadId}`), 0);
+  for (const id of sessions) {
+    const [ended] = await db.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, "openwaka:session-to-end"),
+      eq(tables.chatStateCache.cacheKey, id))).returning();
+    assert.ok(ended);
+  }
 });

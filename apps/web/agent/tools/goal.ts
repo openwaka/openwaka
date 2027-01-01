@@ -8,7 +8,7 @@ import { syncSubscription } from "../../lib/app-subscriptions";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
 import { creditsToMicros } from "../../lib/billing-model";
-import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags";
+import { isSlackGoalsEnabled, isUnifiedGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags";
 import { goalAccountsNotice, goalCap, goalCapNote, goalCardCopy, goalSharedNotice } from "@waka/protocol/goal-plan";
 import { webReplyPrefix } from "@waka/protocol/web-chat";
 import { RefusedDelivery, SlackRateLimited } from "../lib/final-reply";
@@ -172,7 +172,7 @@ async function colleagueRoom({ current }: MemberAuth, raw: unknown) {
   const input = parseToolInput(actionSchema, raw), { orgId, userId, memberId } = sessionIdentity({ current });
   if (input.action !== "read" && input.action !== "check") throw new Error("Only the goal's owner can do this. A colleague can use read, and check to bring the next check forward.");
   const room = await webGoalRoom({ orgId, userId, memberId }, String(current.attributes.webThreadId));
-  if (!room?.participant || !userId || !memberId) throw new Error("This person is no longer in the goal.");
+  if (!room?.participant || room.share?.id !== current.attributes.webShare || !userId || !memberId) throw new Error("This person is no longer in the goal.");
   return { input, id: room.id, actor: { organizationId: orgId, userId, memberId } };
 }
 
@@ -252,6 +252,7 @@ export const goal = defineTool({
         const place = main ? { ...actor, threadId: webConversationThreadId(actor.memberId, "goal-" + randomUUID()) } : actor;
         const row = await startGoal(place, {
           title: input.title, instruction: input.doneWhen, plan: input.plan, capMicros, visibility: input.visibility,
+          protectHistory: input.visibility === "org" && await isUnifiedGoalsEnabled(actor.organizationId),
           transferGrants: main ? grants : undefined,
           // Started elsewhere, the first check does all the work.
           turn: main ? undefined : chargeAnchorId(ctx.session.auth, ctx.session.id, ctx.session.turn.id) ?? undefined,

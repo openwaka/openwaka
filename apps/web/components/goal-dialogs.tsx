@@ -52,9 +52,9 @@ export function GoalStopDialog({ title, onStop, ...props }: { open: boolean; tit
 }
 
 /** Says everything the team can read before they can read it. */
-export function GoalShareDialog({ ended, onShare, ...props }: { open: boolean; ended: boolean; onClose: () => void; onShare: () => void }) {
+export function GoalShareDialog({ ended, onShare, protectedHistory, ...props }: { protectedHistory?: boolean; open: boolean; ended: boolean; onClose: () => void; onShare: () => void }) {
   const { t } = useLocale();
-  return <Confirm {...props} title={t("goalsShareTitle")} text={t(ended ? "goalsShareDescEnded" : "goalsShareDesc")} confirm={t("goalsShareConfirm")} onConfirm={onShare} />;
+  return <Confirm {...props} title={t("goalsShareTitle")} text={t(protectedHistory ? "goalsShareBoundary" : ended ? "goalsShareDescEnded" : "goalsShareDesc")} confirm={t(protectedHistory ? "save" : "goalsShareConfirm")} onConfirm={onShare} />;
 }
 
 type People = NonNullable<GoalSummary["people"]>;
@@ -68,7 +68,7 @@ export function GoalPeopleRemoveDialog({ people, stays, onRemove, ...props }: { 
 
 /** Who can open the conversation, besides the owner. */
 export function GoalPeopleDialog({ open, onClose, ...props }: {
-  open: boolean; people: People; ended: boolean; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null>;
+  open: boolean; people: People; ended: boolean; protectedHistory?: boolean; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null>;
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -82,7 +82,7 @@ export function GoalPeopleDialog({ open, onClose, ...props }: {
 /** The API accepts at most this many people for one goal. */
 const MAX_PEOPLE = 20;
 
-function PeopleForm({ people, ended, busy, onClose, onSave }: { people: People; ended: boolean; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null> }) {
+function PeopleForm({ people, ended, protectedHistory, busy, onClose, onSave }: { people: People; ended: boolean; protectedHistory?: boolean; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null> }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [saved] = React.useState(() => people.map(({ memberId }) => memberId));
@@ -104,7 +104,7 @@ function PeopleForm({ people, ended, busy, onClose, onSave }: { people: People; 
       <DialogHeader className="pr-8">
         <DialogTitle>{t("goalsPeopleTitle")}</DialogTitle>
       </DialogHeader>
-      <TeammatePicker organizationId={orgId} saved={saved} selected={selected} disabled={busy} max={MAX_PEOPLE} hint={ended ? "goalsPeopleNoteEnded" : "goalsPeopleNote"} autoFocus
+      <TeammatePicker organizationId={orgId} saved={saved} selected={selected} disabled={busy} max={MAX_PEOPLE} hint={protectedHistory ? "goalsShareBoundary" : ended ? "goalsPeopleNoteEnded" : "goalsPeopleNote"} autoFocus
         onChange={(memberIds) => {
           setSelected(memberIds);
           setError(null);

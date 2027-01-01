@@ -1,4 +1,4 @@
-import { db, conversationFilePrefix, fileScopePrefix, mayTakeOver, ObjectTooLargeError, sha256Hex, tables } from "@waka/db";
+import { db, goalShareColumns, readGoalShare, conversationFilePrefix, fileScopePrefix, mayTakeOver, ObjectTooLargeError, sha256Hex, tables } from "@waka/db";
 import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { authBaseURL } from "../auth/origin";
@@ -23,13 +23,30 @@ export async function shareChatFile(orgId: string, userId: string, file: { filen
   return { filename, url: chatFileUrl(orgId, hash, filename).href };
 }
 
-export async function shareConversationFile(orgId: string, chatId: string, file: { filename: string; data: Uint8Array }) {
+export async function shareConversationFile(orgId: string, chatId: string, file: { filename: string; data: Uint8Array }, share?: string, uploaded = false) {
   const filename = file.filename.replace(/[/\\\p{Cc}]/gu, "_");
   const hash = sha256Hex(Buffer.from(file.data));
-  await workspaceBlobStore().objects().put(conversationFilePrefix(orgId, chatId) + hash + "/" + filename, file.data);
+  const folder = share ? share + (uploaded ? "/uploads/" : "/outputs/") : "";
+  await workspaceBlobStore().objects().put(conversationFilePrefix(orgId, chatId) + folder + hash + "/" + filename, file.data);
   const url = chatFileUrl(orgId, hash, filename);
   url.searchParams.set("chat", chatId);
+  if (share) url.searchParams.set("share", share);
   return { filename, url: url.href };
+}
+
+/** Immutable deliveries, independent of the rolling Chat SDK history. Caller has already checked goal access. */
+export async function goalDeliveries(orgId: string, chatId: string, period: string) {
+  const prefix = conversationFilePrefix(orgId, chatId) + period + "/outputs/";
+  const files = [];
+  for await (const { key } of workspaceBlobStore().objects().list(prefix)) {
+    const [hash, filename] = key.slice(prefix.length).split("/");
+    if (!filename || !hash || !/^[a-f0-9]{64}$/.test(hash)) continue;
+    const url = chatFileUrl(orgId, hash, filename);
+    url.searchParams.set("chat", chatId);
+    url.searchParams.set("share", period);
+    files.push({ filename, url: url.href });
+  }
+  return files;
 }
 
 /** Copies a file from its owner's folder to where the people of the goal open it. A Doc's PDF opens for the Doc's readers instead. */
@@ -44,7 +61,7 @@ export async function copyToConversation(orgId: string, userId: string, chatId: 
 /** Whoever reads the conversation opens its files: the owner, the people they added, the team while the goal is open to it, and an admin who may take it over. */
 async function conversationReader(orgId: string, userId: string, chatId: string) {
   const { chat, chatParticipant: grant, member, reminder } = tables;
-  const [reader] = await db.select({ threadId: chat.channelId, ownerId: reminder.createdByUserId, ownerMemberId: chat.threadRootId, since: grant.createdAt }).from(chat)
+  const [reader] = await db.select({ ...goalShareColumns, threadId: chat.channelId, ownerId: reminder.createdByUserId, ownerMemberId: chat.threadRootId, since: grant.createdAt }).from(chat)
     .innerJoin(reminder, and(eq(reminder.chatId, chat.id), isNotNull(reminder.capMicros), eq(reminder.organizationId, orgId)))
     .innerJoin(member, and(eq(member.organizationId, orgId), eq(member.userId, userId)))
     .leftJoin(grant, and(eq(grant.chatId, chat.id), eq(grant.memberId, member.id)))
@@ -59,11 +76,25 @@ async function conversationReader(orgId: string, userId: string, chatId: string)
  * before they joined. For someone who only reads along it counts when it answers the owner, and a check's reply, which answers
  * no message, only from before any colleague wrote, because their words can be in it.
  */
-export async function conversationFileKey(orgId: string, userId: string, chatId: string, hash: string, filename: string) {
+export async function conversationFileKey(orgId: string, userId: string, chatId: string, hash: string, filename: string, period?: string | null) {
   const reader = await conversationReader(orgId, userId, chatId);
   if (!reader) return null;
-  const key = conversationFilePrefix(orgId, chatId) + hash + "/" + filename;
+  const share = readGoalShare(reader);
+  // A period is a namespace, never a credential. Only the owner can still open an earlier period.
+  if (reader.ownerId !== userId && (share === null || (share && period !== share.id))) return null;
+  if (period && (share === undefined || !/^[a-f0-9-]{36}$/.test(period))) return null;
+  const prefix = conversationFilePrefix(orgId, chatId);
+  if (period) {
+    const objects = workspaceBlobStore().objects();
+    for (const folder of ["outputs", "uploads"]) {
+      const key = [prefix + period, folder, hash, filename].join("/");
+      if (await objects.head(key)) return key;
+    }
+    return null;
+  }
+  const key = prefix + hash + "/" + filename;
   if (await workspaceBlobStore().objects().head(key)) return key;
+  if (share !== undefined) return null;
   const { since, ownerId, ownerMemberId } = reader;
   if (!ownerId) return null;
   const { chatStateLists: lists } = tables;
@@ -85,7 +116,7 @@ export async function conversationFileKey(orgId: string, userId: string, chatId:
 /** Whose folder has a file that a person attached in this goal before it was shared. The server records every attachment. */
 export async function conversationUploadOwner(orgId: string, userId: string, chatId: string, hash: string, filename: string) {
   const reader = await conversationReader(orgId, userId, chatId);
-  if (!reader) return null;
+  if (!reader || (readGoalShare(reader) !== undefined && reader.ownerId !== userId)) return null;
   const shown = await db.execute(sql`SELECT 1 FROM chat_state_cache WHERE key_prefix = 'web' AND cache_key LIKE 'uploads:%'
     AND right(cache_key, ${reader.threadId.length + 1}) = ${":" + reader.threadId} AND (expires_at IS NULL OR expires_at > now())
     AND value::jsonb @> ${JSON.stringify([{ url: chatUploadUrl(orgId, hash, filename) }])}::jsonb`, "objects");

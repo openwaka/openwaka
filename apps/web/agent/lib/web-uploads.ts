@@ -49,7 +49,7 @@ const UPLOAD_REF = "waka-upload:";
  * sandbox never has the sender's inbox, so the reference names the conversation's copy.
  */
 export async function webUploadContent(
-  text: string, refs: Ref[], member: { orgId: string; userId: string }, sharedChatId?: string, mounted = Boolean(process.env.VERCEL),
+  text: string, refs: Ref[], member: { orgId: string; userId: string }, sharedChatId?: string, mounted = Boolean(process.env.VERCEL), share?: string,
 ) {
   const parts: MessagePart[] = text ? [{ type: "text", text }] : [];
   const shown: WebUpload[] = [];
@@ -65,7 +65,7 @@ export async function webUploadContent(
     }
     const attach = (data: Uint8Array | URL) => parts.push({ type: "file", data, mediaType: file.mediaType, filename: ref.filename });
     if (sharedChatId && "bytes" in file) {
-      const copy = await shareConversationFile(member.orgId, sharedChatId, { data: file.bytes, filename: ref.filename });
+      const copy = await shareConversationFile(member.orgId, sharedChatId, { data: file.bytes, filename: ref.filename }, share, true);
       attach(large ? new URL(UPLOAD_REF + copy.url) : file.bytes);
       shown.push({ ...copy, mediaType: file.mediaType });
       continue;
@@ -99,7 +99,7 @@ export async function fetchWebUpload(
   const shared = chatFileLink(link, authBaseURL());
   const { pathname, searchParams } = new URL(link, authBaseURL());
   const chatId = searchParams.get("chat");
-  const key = shared && chatId && await conversationFileKey(orgId, userId, chatId, pathname.split("/").at(-2)!, shared.filename);
+  const key = shared && chatId && await conversationFileKey(orgId, userId, chatId, pathname.split("/").at(-2)!, shared.filename, searchParams.get("share"));
   const file = key && await workspaceBlobStore().objects().get(key, undefined, undefined, CHAT_UPLOAD_MAX_BYTES);
   return file ? { bytes: asBuffer(file.bytes), filename: shared.filename } : null;
 }

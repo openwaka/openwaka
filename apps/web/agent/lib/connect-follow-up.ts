@@ -61,9 +61,10 @@ async function busy(session: Pick<Session, "stream">, signIn: string | undefined
 }
 
 /** Who reads a goal's conversation now. It may have been shared, or no longer be, since the sign-in was asked for. */
-async function goalReaders({ authenticator, attributes: { webThreadId, memberId } }: SessionAuthContext) {
+async function goalReaders({ authenticator, attributes: { webThreadId, memberId, webShare } }: SessionAuthContext) {
   if (authenticator !== "waka-web" || typeof webThreadId !== "string" || typeof memberId !== "string") return null;
   const member = await webMemberById(memberId), room = member && await webGoalRoom(member, webThreadId);
+  if (room?.share === null || room?.share?.id !== webShare) return false;
   return room && { audience: room.audience, context: [sharedWebContext(room, member.name)] };
 }
 
@@ -71,6 +72,7 @@ async function goalReaders({ authenticator, attributes: { webThreadId, memberId 
 export async function followUpConnection(origin: ConnectOrigin, attachSession: (id: string) => Session, idempotencyKey: string): Promise<boolean> {
   const attributes = Object.fromEntries(Object.entries(origin.auth.attributes).filter(([key]) => !oneMessage(key)));
   const readers = await goalReaders(origin.auth);
+  if (readers === false) return false;
   const auth: SessionAuthContext = { ...origin.auth, attributes: { ...attributes, ...(readers && { webAudience: readers.audience }) } };
   const member = { current: auth };
   let unanswered = false;

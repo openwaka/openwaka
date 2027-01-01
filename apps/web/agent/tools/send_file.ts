@@ -86,7 +86,8 @@ export function fileSender(
           const sameThread = Boolean(metadata?.threadId) && metadata?.threadId === attrs?.webThreadId;
           if (!sameThread && !localEvalWebChat(attrs, process.env)) throw new Error("Web chat is unavailable.");
           const room = attrs?.webAudience ? await webGoalRoom(identity, String(attrs.webThreadId)) : null;
-          if (room) return deliver(room.chatId, () => shareConversationFile(identity.orgId, room.chatId, upload));
+          if (room?.share?.id !== attrs?.webShare) throw new Error("The goal audience changed.");
+          if (room) return deliver(room.chatId, () => shareConversationFile(identity.orgId, room.chatId, upload, room.share?.id));
           // Team tasks run as a service but deliver to the verified member's own web thread.
           const userId = identity.userId ?? attrs?.webRecipientUserId;
           if (typeof userId !== "string" || !userId) throw new Error("Web chat has no file recipient.");

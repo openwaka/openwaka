@@ -128,6 +128,7 @@ export type OrgGoalChange = { action: "pause" | "complete" | "resume" | "stop" }
   | { action: "reopen"; capCredits?: number }
   /** Everyone who may open the conversation, besides the owner. */
   | { action: "people"; memberIds: string[] }
+  | { action: "cancel_share"; id: string }
   /** Offer the goal to one of them. Null ends the offer. */
   | { action: "offer"; memberId: string | null }
   /** The offered person takes over, with a new cap if no credits are left. */

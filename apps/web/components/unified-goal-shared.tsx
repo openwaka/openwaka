@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
 
@@ -14,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { cadenceOf, describeSchedule } from "@/lib/api/reminder-view-model";
-import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
+import { changeOrgGoal, fetchOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { pageWatch, type EventSource } from "@/lib/event-view-model";
 import { headline } from "@/lib/goal-days";
@@ -279,6 +280,69 @@ export function formatVisibilityLabel(
   return people.length > 3 ? `${names} +${people.length - 3}` : names;
 }
 
+export type PendingShare = NonNullable<GoalDetail["pendingShare"]>;
+
+function useShareCopy() {
+  const { t, locale } = useLocale();
+  return (key: "goalsSharePending" | "goalsShareWaiting" | "goalsShareDone", people: string[] | null) =>
+    t(key, { names: people ? new Intl.ListFormat(locale).format(people) : t("unifiedGoalsVisibilityTeam") });
+}
+
+async function undoShare(org: string, goal: string, id: string, t: ReturnType<typeof useLocale>["t"], refresh: () => Promise<unknown>) {
+  const { status, body } = await changeOrgGoal(org, goal, { action: "cancel_share", id });
+  toast.dismiss(id);
+  if (status !== 200 || (!body.cancelled && !body.shared)) toast.error(t("goalsShareUnknown"));
+  else if (body.shared) toast(t("goalsShareLate"));
+  await refresh();
+}
+
+/** Reopening the goal reads the committed audience or the outstanding request. It never retries a share. */
+export function GoalShareStatus({ goal, refresh, onRetry }: {
+  goal: GoalDetail; refresh: () => Promise<unknown>; onRetry?: () => void;
+}) {
+  const { orgId } = useWorkbenchOrg();
+  const { t } = useLocale();
+  const copy = useShareCopy();
+  const pending = goal.pendingShare;
+  if (!orgId || !goal.mine || (!pending && !goal.shareId)) return null;
+  const names = goal.visibility === "org" ? null : (goal.people ?? []).map(person => person.name);
+  return <div role="status" className="flex items-center justify-between gap-2 px-3 py-2 text-sm text-muted-foreground">
+    <span>{pending ? pending.failed ? t("goalsShareFailed") : copy("goalsShareWaiting", pending.names) : copy("goalsShareDone", names)}</span>
+    {pending && !pending.failed && <Button size="sm" variant="outline" onClick={() => void undoShare(orgId, goal.id, pending.id, t, refresh)}>{t("skillsUndo")}</Button>}
+    {pending?.failed && onRetry && <Button size="sm" variant="outline" onClick={onRetry}>{t("unifiedGoalsActionVisibility")}</Button>}
+  </div>;
+}
+
+export function useWatchGoalShare() {
+  const { t } = useLocale();
+  const copy = useShareCopy();
+  // Poll for confirmation only. Closing the page has no effect on the server's decision.
+  return async (orgId: string, goalId: string, pending: PendingShare, onChanged: () => Promise<unknown>) => {
+    let undoing = false;
+    toast(copy("goalsSharePending", pending.names), {
+      id: pending.id, duration: 6000,
+      action: { label: t("skillsUndo"), onClick: () => {
+        undoing = true;
+        void undoShare(orgId, goalId, pending.id, t, onChanged);
+      } },
+    });
+    await onChanged();
+    for (let i = 0; i < 6 && !undoing; i++) {
+      await new Promise(resolve => setTimeout(resolve, i === 0 ? 6000 : 1000));
+      if (undoing) return;
+      const { status, body } = await fetchOrgGoal(orgId, goalId);
+      const current = body.goal as GoalDetail | undefined;
+      if (status !== 200 || !current || undoing) continue;
+      if (current.shareId === pending.id) toast.success(copy("goalsShareDone", pending.names));
+      else if (current.pendingShare?.failed && current.pendingShare.id === pending.id) toast.error(t("goalsShareFailed"));
+      else if (current.pendingShare?.id === pending.id) continue;
+      await onChanged();
+      return current.shareId === pending.id;
+    }
+    if (!undoing) toast.error(t("goalsShareUnknown"));
+  };
+}
+
 type Audience = "personal" | "people" | "org";
 
 /**
@@ -293,7 +357,7 @@ export function GoalVisibilityDialog({
   finalFocus,
 }: {
   open: boolean;
-  goal: Pick<GoalSummary, "id" | "visibility" | "people" | "state"> | null;
+  goal: Pick<GoalSummary, "id" | "visibility" | "people" | "state" | "protectedHistory"> | null;
   onClose: () => void;
   onChanged: () => Promise<unknown>;
   finalFocus?: React.RefObject<HTMLElement | null>;
@@ -320,7 +384,7 @@ function GoalVisibilityDialogBody({
   finalFocus,
 }: {
   orgId: string;
-  goal: Pick<GoalSummary, "id" | "visibility" | "people" | "state">;
+  goal: Pick<GoalSummary, "id" | "visibility" | "people" | "state" | "protectedHistory">;
   onClose: () => void;
   onChanged: () => Promise<unknown>;
   finalFocus?: React.RefObject<HTMLElement | null>;
@@ -337,11 +401,28 @@ function GoalVisibilityDialogBody({
   const [confirm, setConfirm] = React.useState<"share" | "alone" | "remove" | null>(null);
   const ended = goalEnded(goal);
 
+  const firstShare = initialMode === "personal";
+  const protectedHistory = firstShare || goal.protectedHistory;
+
+  const watchShare = useWatchGoalShare();
+  const { data, reload } = useOrgResource(firstShare ? orgResources.goal(orgId, goal.id) : null,
+    { revalidateOnMount: true, refreshInterval: data => {
+      const attempt = (data?.goal as GoalDetail | undefined)?.pendingShare;
+      return attempt && !attempt.failed ? 1000 : 0;
+    } });
+  const detail = data?.goal as GoalDetail | undefined;
+
   const runChanges = async (...inputs: OrgGoalChange[]) => {
     setBusy(true);
     setError(null);
     for (const input of inputs) {
       const { status, body } = await changeOrgGoal(orgId, goal.id, input);
+      if (status === 202 && body.pending) {
+        // Only an opening grant can be pending. Switching from team to named readers is immediate.
+        onClose();
+        void watchShare(orgId, goal.id, body.pending as PendingShare, onChanged);
+        return true;
+      }
       if (status !== 200) {
         const code = typeof body.error === "string" ? body.error : `HTTP ${status}`;
         setError(t(errorCopyKey(code)));
@@ -419,6 +500,9 @@ function GoalVisibilityDialogBody({
             <DialogTitle>{t("unifiedGoalsActionVisibility")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
+            {detail?.pendingShare && !detail.pendingShare.failed ? (
+              <GoalShareStatus goal={detail} refresh={async () => { await reload(); await onChanged(); }} />
+            ) : <>
             <div role="group" aria-label={t("unifiedGoalsActionVisibility")} className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -459,7 +543,7 @@ function GoalVisibilityDialogBody({
                   selected={selectedIds}
                   disabled={busy}
                   max={20}
-                  hint={ended ? "goalsPeopleNoteEnded" : "goalsPeopleNote"}
+                  hint={protectedHistory ? "goalsShareBoundary" : ended ? "goalsPeopleNoteEnded" : "goalsPeopleNote"}
                   onChange={(ids) => {
                     setSelectedIds(ids);
                     setError(null);
@@ -476,9 +560,10 @@ function GoalVisibilityDialogBody({
               </div>
             ) : null}
 
-            <p className="text-2sm text-muted-foreground">
-              {mode === "personal" ? t("unifiedGoalsVisibilityPrivateNote") : t("unifiedGoalsVisibilitySharedNote")}
-            </p>
+            {!pickerOpen && <p className="text-2sm text-muted-foreground">
+              {mode === "personal" ? t("unifiedGoalsVisibilityPrivateNote") : t(protectedHistory ? "goalsShareBoundary" : "unifiedGoalsVisibilitySharedNote")}
+            </p>}
+            </>}
             {error ? <p role="alert" className="text-2sm text-destructive">{error}</p> : null}
           </div>
         </DialogContent>
@@ -486,6 +571,7 @@ function GoalVisibilityDialogBody({
 
       <GoalShareDialog
         open={confirm === "share"}
+        protectedHistory={protectedHistory}
         ended={ended}
         onClose={() => setConfirm(null)}
         onShare={() => {

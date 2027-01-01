@@ -15,6 +15,7 @@ export function useGoals(on = true) {
 
 /** The reply stream covers only the current send. Follow background checks while the goal is on screen. */
 export function goalRefreshInterval(goal: GoalDetail | undefined) {
+  if (goal?.pendingShare && !goal.pendingShare.failed) return 1000;
   if (goal && goalEnded(goal)) return 0;
   // A Slack read can ask Slack to verify access.
   return goal?.app === "slack" || goal?.state === "paused" ? 30_000 : 5_000;

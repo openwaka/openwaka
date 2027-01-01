@@ -1409,6 +1409,7 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
       <ConversationContent className={cn("gap-7 pb-10", chat ? "pt-8" : column ? "pt-4" : "px-0 pt-4 md:px-2", column)}>
         {messages.map((message, index) => {
           const at = times[index];
+          const divider = (message.metadata as { divider?: string } | undefined)?.divider;
           const above = before?.(index) ?? (paused[index] && at ? (
             <p className="text-center text-xs text-muted-foreground"><time dateTime={at}>{momentLabel(at, now, timeZone, locale)}</time></p>
           ) : null);
@@ -1421,6 +1422,9 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
           return (
             <React.Fragment key={message.id}>
               {above}
+              {divider && <div className="flex items-center gap-3 text-center text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />{divider}<span className="h-px flex-1 bg-border" />
+              </div>}
               {message.role === "assistant" ? (
                 <div
                   data-message-id={message.id}

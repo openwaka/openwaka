@@ -1,4 +1,4 @@
-import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, goalStartedBy, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type ConnectionAccount, type GoalActor, type GoalRow } from "@waka/db";
+import { visibleGoalBoard, billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, goalStartedBy, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type ConnectionAccount, type GoalActor, type GoalRow } from "@waka/db";
 import { defineState } from "eve/context";
 import { interaction, openInteractions, type InteractionRequest, type SessionView } from "eve/events";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
@@ -55,6 +55,7 @@ export async function goalActor(auth: MemberAuth, room?: Awaited<ReturnType<type
     if (typeof webThreadId !== "string" || parseWebThreadId(webThreadId)?.memberId !== scope.memberId ||
         !await db.query.member.findFirst({ where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId }, columns: { id: true } })) return null;
     return { app: "web", organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, threadId: webThreadId,
+      ...(typeof current.attributes.webShare === "string" && { webShare: current.attributes.webShare }),
       ...(typeof current.attributes.webAudience === "string" && { webAudience: current.attributes.webAudience }),
       ...(typeof goalId === "string" && { wakeId: goalId }) };
   }
@@ -159,7 +160,7 @@ export async function goalCardLocale(userId: string, ...text: string[]) {
 // Keep the console history out of wake messages and repeated tool results.
 export function currentBoard(board: GoalRow["board"]) {
   if (!board) return null;
-  const { plan, progress, waitingFor, result, postTo } = board;
+  const { plan, progress, waitingFor, result, postTo } = visibleGoalBoard(board)!;
   return { plan, progress, waitingFor, result, ...(postTo && readTeamsDestination(postTo) && { shownInTeams: teamsGoalGuidance() }), ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started. They see only the result, not this conversation or files sent here, and cannot open a private Doc. Link only a Doc they can open. If the content is not for the whole team, write it in the result instead of a Doc for the team." }) };
 }
 
@@ -265,10 +266,10 @@ export async function askInTeams(id: string, open?: OpenRequest) {
   }
 }
 
-export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "teamId" | "threadId" | "app">, text: string, messageId: string) {
+export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "teamId" | "threadId" | "app"> & { webShare?: string }, text: string, messageId: string) {
   if (actor.app === "web") {
     const { postWebGoalReply } = await import("../channels/web");
-    return postWebGoalReply(actor.threadId, messageId, text);
+    return postWebGoalReply(actor.threadId, messageId, text, actor.webShare);
   }
   if (!actor.teamId) throw new Error("slack_not_configured");
   const connection = await slackConnectionForTeam(actor.teamId, true);

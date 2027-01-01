@@ -361,7 +361,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
       {goal ? (
         <>
           <GoalStopDialog open={dialog === "stop"} title={goal.title} onClose={() => setDialog(null)} onStop={() => { setDialog(null); void act({ action: "stop" }); }} />
-          <GoalPeopleDialog open={dialog === "people" || dialog === "handover-people"} ended={ended} people={goal.people ?? []} busy={busy} onClose={() => setDialog(dialog === "handover-people" ? "handover" : null)} onSave={share} />
+          <GoalPeopleDialog protectedHistory={goal.protectedHistory} open={dialog === "people" || dialog === "handover-people"} ended={ended} people={goal.people ?? []} busy={busy} onClose={() => setDialog(dialog === "handover-people" ? "handover" : null)} onSave={share} />
           <GoalHandoverDialog open={dialog === "handover"} people={goal.people ?? []} busy={busy} onClose={() => setDialog(null)} onAdd={() => setDialog("handover-people")} onOffer={offer} />
           <GoalPeopleRemoveDialog open={dialog === "alone" || dialog === "remove"} stays={dialog === "remove" && goal.visibility === "org"} people={goal.people ?? []} onClose={() => setDialog(null)} onRemove={() => {
             setDialog(null);
@@ -372,7 +372,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
                 if (document.activeElement?.matches("body, input[type=radio]")) root.current?.querySelectorAll<HTMLElement>("input[type=radio]:checked").forEach((radio) => radio.focus());
               });
           }} />
-          <GoalShareDialog open={dialog === "share"} ended={ended} onClose={() => setDialog(null)} onShare={() => { setDialog(null); void act({ action: "visibility", visibility: "org" }); }} />
+          <GoalShareDialog protectedHistory={goal.protectedHistory} open={dialog === "share"} ended={ended} onClose={() => setDialog(null)} onShare={() => { setDialog(null); void act({ action: "visibility", visibility: "org" }); }} />
           {goal.credits ? <GoalCapDialog open={dialog === "cap"} credits={goal.credits} busy={busy} onClose={() => setDialog(null)} onSave={raise} /> : null}
           {goal.credits ? <GoalCapDialog open={dialog === "accept"} credits={{ used: 0, cap: goal.credits.cap }} busy={busy} onClose={() => setDialog(null)} onSave={(capCredits) => change({ action: "accept", capCredits })} /> : null}
         </>

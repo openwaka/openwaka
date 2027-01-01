@@ -66,6 +66,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   GoalVisibilityDialog,
+  useWatchGoalShare,
+  type PendingShare,
+  GoalShareStatus,
   formatGoalSource,
   formatOnceDateTime,
   useEventTriggerLabel,
@@ -182,6 +185,7 @@ export function GoalDetailModal({
   finalFocus?: React.RefObject<HTMLElement | null>;
 }) {
   const { t, locale } = useLocale();
+  const watchShare = useWatchGoalShare();
   const { orgId, role } = useWorkbenchOrg();
   const timeZone = useMemberTimeZone();
   const now = useNow();
@@ -215,6 +219,12 @@ export function GoalDetailModal({
     let refused: string | null = null;
     for (const input of inputs) {
       const { status, body } = await changeOrgGoal(orgId, goalId, input);
+      if (status === 202 && body.pending) {
+        setSubDialog(null);
+        const shared = await watchShare(orgId, goalId, body.pending as PendingShare, () => Promise.all([reload(), onListChanged()]));
+        setBusy(false);
+        return shared ? null : "conflict";
+      }
       if (status === 200) {
         if (typeof body.goalId === "string") router.push(`/goals/${body.goalId}`);
         continue;
@@ -287,7 +297,7 @@ export function GoalDetailModal({
     const isCompleted = ended || (goal.state === "paused" && !systemPaused);
     const waiting = goalWaitingHint(goal, resolvedTeamBalance);
     const docLinks = extractGoalDocLinks(goal);
-    const hasDeliverables = docLinks.length > 0 || Boolean(goal.result);
+    const hasDeliverables = docLinks.length > 0 || Boolean(goal.result || goal.deliveries?.length);
     const watches = goal.watches ?? [];
     const hasCheck = !isCompleted && Boolean(goal.nextCheckAt);
     const hasAutomations = hasCheck || watches.length > 0;
@@ -446,6 +456,7 @@ export function GoalDetailModal({
 
         {/* Scrollable body (D1 order: progress, waiting prompt, deliverables, automations, activity) */}
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6">
+          <GoalShareStatus goal={goal} refresh={reload} onRetry={() => setSubDialog("visibility")} />
           {/* Progress */}
           {goal.steps.total > 0 || goal.progress ? (
             <div className="space-y-2">
@@ -560,6 +571,11 @@ export function GoalDetailModal({
                     <span className="min-w-0 flex-1 text-sm font-medium break-words text-foreground">{doc.title}</span>
                     <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
                   </Link>
+                ))}
+                {goal.deliveries?.filter(file => !goal.result?.includes(file.url)).map(file => (
+                  <a key={file.url} href={file.url} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-row-hover">
+                    <FileText aria-hidden className="size-4 shrink-0" /><span className="break-all">{file.filename}</span>
+                  </a>
                 ))}
                 {goal.result ? (
                   <div className="px-4 py-3 text-sm text-foreground">
@@ -701,6 +717,7 @@ export function GoalDetailModal({
         />
         <GoalPeopleDialog
           open={subDialog === "handover-people"}
+          protectedHistory={goal.protectedHistory || (goal.visibility === "personal" && !goal.people?.length)}
           people={goal.people ?? []}
           ended={ended}
           busy={busy}

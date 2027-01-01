@@ -38,6 +38,8 @@ import {
   ActiveWakaIcon,
   GoalCapModalLoader,
   GoalVisibilityDialog,
+  useWatchGoalShare,
+  type PendingShare,
   formatGoalSource,
   formatVisibilityLabel,
   useEventTriggerLabel,
@@ -97,6 +99,7 @@ export function UnifiedGoalsView() {
 
 function UnifiedGoalsContent() {
   const { t, locale } = useLocale();
+  const watchShare = useWatchGoalShare();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { orgId, role, billingEnabled } = useWorkbenchOrg();
@@ -1225,6 +1228,7 @@ function UnifiedGoalsContent() {
         <GoalPeopleDialog
           open
           people={handoverPeopleTarget.people ?? []}
+          protectedHistory={handoverPeopleTarget.protectedHistory || (handoverPeopleTarget.visibility === "personal" && !handoverPeopleTarget.people?.length)}
           ended={goalEnded(handoverPeopleTarget)}
           busy={handoverBusy}
           onClose={() => setHandoverPeopleTarget(null)}
@@ -1232,6 +1236,11 @@ function UnifiedGoalsContent() {
             setHandoverBusy(true);
             const { status, body } = await changeOrgGoal(orgId, handoverPeopleTarget.id, { action: "people", memberIds });
             setHandoverBusy(false);
+            if (status === 202 && body.pending) {
+              setHandoverPeopleTarget(null);
+              if (await watchShare(orgId, handoverPeopleTarget.id, body.pending as PendingShare, reloadAll)) setHandoverTarget(handoverPeopleTarget);
+              return null;
+            }
             if (status !== 200) return typeof body.error === "string" ? body.error : `HTTP ${status}`;
             const target = handoverPeopleTarget;
             setHandoverPeopleTarget(null);

@@ -16,7 +16,7 @@ const reply = (text) => sse({ type: "text-start", id: "r" }) + words(text) + sse
  * call to make first instead. What the test holds gets its first words at once and the rest when the test releases it.
  * What the test breaks is an error until the test mends it.
  */
-export async function startGateway(answers, tool = () => null) {
+export async function startGateway(answers, tool = () => null, observe) {
   const holds = new Map(), broken = new Set();
   const server = createServer(async (req, res) => {
     if (req.url === "/v1/models/catalog") {
@@ -27,7 +27,9 @@ export async function startGateway(answers, tool = () => null) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     if (req.method !== "POST" || !req.url.endsWith("/language-model")) return res.writeHead(404).end();
-    const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
+    const request = JSON.parse(Buffer.concat(chunks).toString());
+    observe?.(request);
+    const { prompt } = request;
     const asked = prompt.findLastIndex((message) => message.role === "user");
     const said = (prompt[asked]?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
     if ([...broken].some((key) => said.includes(key))) {

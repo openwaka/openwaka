@@ -1,3 +1,4 @@
+import { isUnifiedGoalsEnabled } from "../../lib/feature-flags";
 import { hasMemoryStorage } from "../../lib/api/blob-runtime";
 import { createHash } from "node:crypto";
 import { db, tables, effectiveContextMode, ensureChat, parseWebThreadId, whatsappLinkedMemberOf } from "@waka/db";
@@ -278,6 +279,9 @@ export async function memoryToolsWritable(
   const attrs = principal.attributes;
   const scheduled = !!attrs.scheduledOccurrenceId;
 
+  // Keep team recall available in goal drafts without offering tools that publish personal notes to the team.
+  if (slot === "organization" && principal.authenticator === "waka-web" && parseWebThreadId(attrs.webThreadId)?.conversation &&
+      !attrs.webAudience && await isUnifiedGoalsEnabled(identity.orgId)) return false;
   if (principal.authenticator !== "waka-slack") {
     const grant = await memoryGrant(slot, auth, signal, false);
     return Boolean(grant?.writable && JSON.stringify(grant.scope) === expected);

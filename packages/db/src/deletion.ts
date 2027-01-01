@@ -497,6 +497,7 @@ export const WEB_STATE: { table: SQL; key: SQL; session?: SQL }[] = [
   { table: sql`chat_state_cache`, key: sql`cache_key`,
     session: sql`CASE WHEN cache_key ~ '^receipt:web:[^:]+:discuss-[^:]+:' THEN split_part(trim(both '"' from value), ':', 1)
       WHEN cache_key LIKE 'settled:%:web:%:discuss-%' THEN split_part(cache_key, ':', 2)
+      WHEN cache_key LIKE 'goal-session:%' THEN trim(both '"' from value)
       WHEN cache_key LIKE 'active:web:%:discuss-%' THEN substring(value from '"sessionId":"([^"]+)"') END` },
   // The ID of Waka's own reply names the Eve session that wrote it (webReplyPrefix). The client chooses the IDs of the member's messages.
   { table: sql`chat_state_lists`, key: sql`list_key`,

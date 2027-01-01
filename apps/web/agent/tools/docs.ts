@@ -386,6 +386,7 @@ async function goalReaders(auth: MemberAuth) {
   if (!webAudience) return;
   const identity = await requireMember(auth);
   const room = await webGoalRoom(identity, String(webThreadId));
+  if (room?.share?.id !== auth.current?.attributes.webShare) throw new Error("The goal audience changed.");
   if (room?.team && !namedReaders(auth)) return;
   return room?.memberIds.filter(id => id !== identity.memberId) ?? [];
 }
@@ -395,9 +396,9 @@ async function newDocVisibility({ docId, visibility }: PublishArgs, auth: Member
   const { webThreadId, webAudience } = auth.current?.attributes ?? {};
   if (docId !== undefined || visibility || webAudience || !parseWebThreadId(webThreadId)?.conversation) return visibility;
   const goal = await db.query.reminder.findFirst({
-    where: { chat: { platform: "web", channelId: String(webThreadId) }, capMicros: { isNotNull: true } }, columns: { visibility: true },
+    where: { chat: { platform: "web", channelId: String(webThreadId) }, capMicros: { isNotNull: true } }, columns: { visibility: true, board: true },
   });
-  return goal?.visibility === "personal" ? "private" : undefined;
+  return goal?.visibility === "personal" || (goal?.board as { shareId?: string } | undefined)?.shareId ? "private" : undefined;
 }
 
 const limited = (visibility: PublishArgs["visibility"]) => visibility === "specific" || visibility === "private";

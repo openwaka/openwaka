@@ -48,7 +48,7 @@ test("138 distinct offline cases run once across five independent code-only jobs
 test("ci-pass checks all siblings even after a skip or failure", () => {
   const gate = job("ci-pass");
   const baselines = Object.keys(suites).map(suite => suite + "-baseline");
-  const needs = ["changes", "static", "test", ...baselines, "gitleaks"];
+  const needs = ["changes", "static", "test", "chat-bundle", ...baselines, "gitleaks"];
   assert.ok(gate.includes("needs: [" + needs.join(", ") + "]"));
   assert.match(gate, /if: always\(\)/);
   const script = gate.split("run: |\n")[1];
@@ -61,7 +61,7 @@ test("ci-pass checks all siblings even after a skip or failure", () => {
   const run = env => spawnSync("bash", ["-eu", "-c", script], { env }).status;
   for (const docsOnly of [true, false]) {
     const expected = Object.fromEntries(jobs.map(key => [key,
-      docsOnly && (key === "TEST" || key.endsWith("_BASELINE")) ? "skipped" : "success"]));
+      docsOnly && (["TEST", "CHAT_BUNDLE"].includes(key) || key.endsWith("_BASELINE")) ? "skipped" : "success"]));
     expected.DOCS_ONLY = String(docsOnly);
     assert.equal(run(expected), 0);
     for (const key of jobs) {

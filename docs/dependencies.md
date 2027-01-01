@@ -191,7 +191,7 @@ Manifests · [Root](../package.json) · [apps/client](../apps/client/package.jso
 
 ## Sandbox
 
-The [sandbox setup](../apps/web/agent/sandbox.ts) installs 54 packages separately. The lists exclude the base image contents and additional dependencies resolved at install time. Ubuntu CVE links use source package names from the [Ubuntu package index](https://archive.ubuntu.com/ubuntu/dists/resolute/). Check the installed release and version in your sandbox.
+The [sandbox setup](../apps/web/agent/sandbox.ts) installs 59 packages separately. The lists exclude the base image contents and additional dependencies resolved at install time. Ubuntu CVE links use source package names from the [Ubuntu package index](https://archive.ubuntu.com/ubuntu/dists/resolute/). Check the installed release and version in your sandbox.
 
 ### Ubuntu packages
 
@@ -225,6 +225,11 @@ The [sandbox setup](../apps/web/agent/sandbox.ts) installs 54 packages separatel
 | [python3-pymupdf](https://packages.ubuntu.com/search?keywords=python3-pymupdf&searchon=names&suite=all&section=all) | Unpinned | MuPDF bindings for Python | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=pymupdf) | — |
 | [python3-fitz](https://packages.ubuntu.com/search?keywords=python3-fitz&searchon=names&suite=all&section=all) | Unpinned | Fitz compatibility package | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=pymupdf) | — |
 | [python3-zxing-cpp](https://packages.ubuntu.com/search?keywords=python3-zxing-cpp&searchon=names&suite=all&section=all) | Unpinned | Barcode reading and writing | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=zxing-cpp) | — |
+| [libatk1.0-0t64](https://packages.ubuntu.com/search?keywords=libatk1.0-0t64&searchon=names&suite=all&section=all) | Unpinned | Accessibility library that Chromium loads at launch | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=at-spi2-core) | — |
+| [libatk-bridge2.0-0t64](https://packages.ubuntu.com/search?keywords=libatk-bridge2.0-0t64&searchon=names&suite=all&section=all) | Unpinned | Accessibility bridge that Chromium loads at launch | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=at-spi2-core) | — |
+| [libatspi2.0-0t64](https://packages.ubuntu.com/search?keywords=libatspi2.0-0t64&searchon=names&suite=all&section=all) | Unpinned | Accessibility client library that Chromium loads at launch | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=at-spi2-core) | — |
+| [libxcomposite1](https://packages.ubuntu.com/search?keywords=libxcomposite1&searchon=names&suite=all&section=all) | Unpinned | X11 compositing library that Chromium loads at launch | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=libxcomposite) | — |
+| [libxdamage1](https://packages.ubuntu.com/search?keywords=libxdamage1&searchon=names&suite=all&section=all) | Unpinned | X11 damage library that Chromium loads at launch | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=libxdamage) | — |
 | [pandoc](https://packages.ubuntu.com/search?keywords=pandoc&searchon=names&suite=all&section=all) | Unpinned | Document conversion | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=pandoc) | — |
 | [poppler-utils](https://packages.ubuntu.com/search?keywords=poppler-utils&searchon=names&suite=all&section=all) | Unpinned | Poppler PDF utilities | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=poppler) | — |
 | [ghostscript](https://packages.ubuntu.com/search?keywords=ghostscript&searchon=names&suite=all&section=all) | Unpinned | PostScript and PDF processing | ⚪ Not scanned<br>[Ubuntu CVEs](https://ubuntu.com/security/cves?package=ghostscript) | — |

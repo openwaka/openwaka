@@ -4,8 +4,9 @@ import { t } from "nsh/i18n";
 
 import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../../../packages/protocol/src/api";
 
+const LOCAL = "http://localhost:3000";
 /** The local web app under `nsh run` and `nsh test`, the hosted one in a package. A `server` in the storage, which only a developer puts there, comes first. */
-const DEFAULT_SERVER = appInfo().development ? "http://localhost:3000" : "https://setall.com";
+const DEFAULT_SERVER = appInfo().development ? LOCAL : "https://setall.com";
 /** Says who this is. A 401 from here always means signed out. */
 const CONTEXT = "/api/me/context?user&goals&activity";
 /** Kept from the first time the app is open on this device. */
@@ -18,8 +19,6 @@ export const WRITTEN = "written";
 const SIGN_IN = "sign-in";
 /** The session the person has left, until the server has ended it. It would go on sending its news to this phone. */
 const LEFT = "left";
-/** Kept once it is known whether an older version left this server's session here. */
-const SETTLED = "settled";
 
 /**
  * Keeps a value on this device, or with null keeps it no longer, and says whether the disk took that. A full one takes nothing, and the
@@ -30,13 +29,7 @@ export const keep = (name: string, value: string | null) =>
 
 let server = DEFAULT_SERVER;
 /** The name of what belongs to one server. On a computer a package and `nsh run` share the storage, and neither may send or remove what the other has there. */
-export const own = (name: string) => `${name}:${server}`;
-/**
- * The session that an older version left here, of whoever is signed in or else of whoever has left. Its entries do not name their
- * server. Null when there is none, and as soon as this server has said whether it knows it.
- */
-let old: string | null = null;
-let settled: Promise<void> | null = null;
+export const own = (name: string, of = server) => `${name}:${of}`;
 /** The first screen has its opening still to play. */
 let fresh = false;
 /** The sign-in that is open in the browser. */
@@ -71,39 +64,28 @@ export async function restoreSession() {
   fresh = !await Storage.getItem(OPENED);
   if (fresh) await keep(OPENED, "1");
   server = (await Storage.getItem("server")) ?? DEFAULT_SERVER;
+  await nameServer();
   pending = JSON.parse(await Storage.getItem(own(SIGN_IN)) ?? "null");
-  const asks = !await Storage.getItem(own(SETTLED));
-  const session = asks ? await Storage.getItem(TOKEN) : null;
-  old = session ?? (asks ? await Storage.getItem(LEFT) : null);
-  if (asks && !old) await settle([]);
-  token.set(await Storage.getItem(own(TOKEN)) ?? session);
+  token.set(await Storage.getItem(own(TOKEN)));
   // The link that started the app comes now, too.
   UrlScheme.on("open", ({ url }) => void followLink(url));
   effect(() => { if (online()) untracked(() => void endLeft()); });
 }
 
 /**
- * Takes over these entries of an older version, because this server knows the session among them. With no names it does not, and they
- * stay for the one that does. Either way it is not asked again. An entry goes only when its copy is on the disk: if the disk is full, the
- * next start goes on from there.
+ * Older versions kept these entries without the name of their server. It is the one in the storage, or else the local web app: no version
+ * had another default. An entry goes only when its copy is on the disk. If the disk is full, the next start tries again.
  */
-const settle = (names: string[]) => settled ??= (async () => {
-  for (const name of names) {
-    const [value, newer] = [await Storage.getItem(name), await Storage.getItem(own(name))];
-    // The person may have signed out meanwhile.
-    if (!old || value !== null && newer === null && !await keep(own(name), value) || !await keep(name, null)) return;
+async function nameServer() {
+  const from = (await Storage.getItem("server")) ?? LOCAL;
+  for (const name of [SIGN_IN, WRITTEN, LEFT, TOKEN]) {
+    const value = await Storage.getItem(name);
+    if (value !== null && (await Storage.getItem(own(name, from)) !== null || await keep(own(name, from), value))) await keep(name, null);
   }
-  old = null;
-  await keep(own(SETTLED), "1");
-})();
+}
 
 /** Has the server end the session that the person has left. Tried again when the network is back and at the next start. */
 async function endLeft() {
-  // A server says that it has ended a session also when it never knew it.
-  if (old && old !== token()) {
-    const known = await api(CONTEXT, { as: old }).catch(() => null);
-    if (known?.ok || known?.status === 401) await settle(known.ok ? [LEFT] : []);
-  }
   const as = await Storage.getItem(own(LEFT));
   const response = as && await api("/api/auth/sign-out", { method: "POST", body: {}, as }).catch(() => null);
   if (response && response.status < 500) await keep(own(LEFT), null);
@@ -147,11 +129,8 @@ export async function api(path: string, init: { method?: string; body?: unknown;
   });
   if (response.status === 401 && sent && sent === token()) {
     // The conversation answers 401 to a member without a team too.
-    if (path !== CONTEXT) await loadMe().catch(() => null);
-    else {
-      if (sent === old) await settle([]);
-      await forgetSession();
-    }
+    if (path === CONTEXT) await forgetSession();
+    else await loadMe().catch(() => null);
   }
   return response;
 }
@@ -164,10 +143,7 @@ export async function get<T>(path: string): Promise<T> {
 }
 
 export async function loadMe() {
-  const context = await get<MemberContext>(CONTEXT);
-  // The session goes last. Until then the next start takes over the rest.
-  if (old && old === token()) await settle([WRITTEN, LEFT, TOKEN]);
-  me.set(context);
+  me.set(await get<MemberContext>(CONTEXT));
 }
 
 /** A path of the team's API. Waits for the server to say which team this session works in. */
@@ -315,11 +291,9 @@ export async function finishSignIn(code: string) {
 
 /** `gone` says that the account has ended, too. The next person on this device must not find what this one wrote. */
 export async function forgetSession(gone = false) {
-  const names = [own(TOKEN), own(WRITTEN)];
-  // The next start would try an older version's session again. Once this server has refused it, it is another one's and stays.
-  if (old && old === token()) { old = null; names.push(TOKEN, WRITTEN); }
   batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
-  for (const name of names) await keep(name, null);
+  await keep(own(TOKEN), null);
+  await keep(own(WRITTEN), null);
 }
 
 /** A path on the Setall server, or another site's address unchanged. */

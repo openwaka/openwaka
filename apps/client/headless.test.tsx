@@ -1332,70 +1332,59 @@ test("removes on signing out what belongs to that server, and nothing of the oth
   await later.waitUntil(() => servers.ended.length === 1);
   await later.waitUntil(() => !later.storage()[own("left", HOSTED)]);
   expect(servers.ended).toEqual([`hosted at ${HOSTED}`]);
-  expect(Object.keys(later.storage()).filter((name) => name.endsWith(HOSTED))).toEqual([own("settled", HOSTED)]);
+  expect(Object.keys(later.storage()).filter((name) => name.endsWith(HOSTED))).toEqual([]);
 
   const again = await start("nsh run", later.storage());
   await hasDraft(again, "For the local one");
 });
 
-test("leaves the session and the draft of an older version for the server that knows them, and tries them on another one only once", async () => {
+test("keeps what an older version left for the local web app, also when a package starts without a network in between", async () => {
   const { servers, start } = shared();
-  const left = older("local", "Order 20 more");
-  const upgraded = await start("package", left);
-  await upgraded.waitFor("role:button[Continue in your browser]");
-  expect(upgraded.storage()).toMatchObject(left);
-  expect(new Set(servers.asked.splice(0))).toEqual(new Set([`local at ${HOSTED}`]));
-  const again = await start("package", upgraded.storage());
-  await again.waitFor("text:Welcome to Setall");
-  await again.wait(300);
-  expect(servers.asked).toEqual([]);
+  servers.down = true;
+  const upgraded = await start("package", older("local", "Order 20 more"));
+  await upgraded.waitFor("text:Welcome to Setall");
+  expect(upgraded.count("role:button[Your account]")).toBe(0);
 
-  // The next person neither sees them nor takes them along.
+  // The next person neither sees it nor takes it along.
+  servers.down = false;
+  const again = await start("package", upgraded.storage());
   await signIn(again);
   expect(again.value("id:composer")).toBe("");
   await again.press("role:button[Your account]");
   await again.press("role:menuitem[Sign out]");
-  await again.waitFor("text:You're signed out");
   await again.waitUntil(() => servers.ended.length === 1);
+  await again.waitUntil(() => !again.storage()[own("left", HOSTED)]);
+  expect(new Set(servers.asked)).toEqual(new Set([`hosted at ${HOSTED}`]));
 
   const local = await start("nsh run", again.storage());
   await hasDraft(local, "Order 20 more");
   expect(servers.ended).toEqual([`hosted at ${HOSTED}`]);
-  const { token, written } = local.storage();
-  expect([token, written, local.storage()[own("token")]]).toEqual([undefined, undefined, "local"]);
 });
 
-test("stays signed in with its draft when an older version becomes a package, also when that starts without a network", async () => {
+test("stays signed in with its draft after an older version that had its server in the storage, also without a network", async () => {
   const { servers, start } = shared();
-  const left = older("hosted", "Order 20 more");
   servers.down = true;
-  const offline = await start("package", left);
+  const offline = await start("package", { server: HOSTED, ...older("hosted", "Order 20 more") });
   await offline.wait(500);
   expect(offline.count("role:button[Continue in your browser]")).toBe(0);
-  expect(offline.storage()).toMatchObject(left);
 
   servers.down = false;
-  const app = await start("package", offline.storage());
+  const { server: _, ...storage } = offline.storage();
+  const app = await start("package", storage);
   await hasDraft(app, "Order 20 more");
   expect([app.storage().token, app.storage().written]).toEqual([undefined, undefined]);
-  await write(app, " blankets");
-  const local = await start("nsh run", app.storage());
-  await local.waitFor("text:Welcome to Setall");
-  const later = await start("package", local.storage());
-  await hasDraft(later, "Order 20 more blankets");
   expect(new Set(servers.asked)).toEqual(new Set([`hosted at ${HOSTED}`]));
 });
 
 test("keeps what an older version left until a full disk has room for it under its new name", async () => {
   const { network } = shared();
   let full = true;
-  let disk: Record<string, string> = older("hosted", "Order 20 more");
+  let disk: Record<string, string> = older("local", "Order 20 more");
   /** Starts the app with what is on the disk. Until the app closes, the system also has what the disk did not take. */
   const start = () => {
     const kept = new Map(Object.entries(disk));
     const save = () => { if (full) throw Object.assign(new Error("No space left on device"), { code: "ENOSPC" }); disk = Object.fromEntries(kept); };
     return open("./App.tsx", { ...COMPUTER, network, modules: { nsh: {
-      ...PACKAGED.nsh,
       "Storage.getItem": async (name: string) => kept.get(name) ?? null,
       "Storage.setItem": async (name: string, value: string) => { kept.set(name, value); save(); },
       "Storage.removeItem": async (name: string) => { kept.delete(name); save(); },
@@ -1407,43 +1396,42 @@ test("keeps what an older version left until a full disk has room for it under i
   expect(disk).toEqual(before);
   full = false;
   await app.type("id:composer", " blankets");
-  await app.waitUntil(() => Boolean(disk[own("written", HOSTED)]?.includes("blankets")));
-  expect(disk.token).toBe("hosted");
+  await app.waitUntil(() => Boolean(disk[own("written")]?.includes("blankets")));
+  expect(disk.token).toBe("local");
 
   const later = await start();
   // The newer words stay.
   await hasDraft(later, "Order 20 more blankets");
-  expect([disk.token, disk.written, disk[own("token", HOSTED)]]).toEqual([undefined, undefined, "hosted"]);
+  expect([disk.token, disk.written, disk[own("token")]]).toEqual([undefined, undefined, "local"]);
 });
 
-test("takes an older version's session along when the person signs out before a server has answered to it", async () => {
+test("takes an older version's session and draft along when the person signs out of that server without a network", async () => {
   const { servers, start } = shared();
   servers.down = true;
-  const app = await start("package", older("hosted", "For my eyes only"));
+  const app = await start("nsh run", older("local", "For my eyes only"));
   await app.press("role:button[Your account]");
   await app.press("role:menuitem[Sign out]");
   await app.waitFor("role:button[Continue in your browser]");
-  await app.waitUntil(() => !app.storage().token && !app.storage().written);
+  await app.waitUntil(() => !app.storage()[own("token")] && !app.storage()[own("written")]);
+  expect(Object.values(app.storage()).filter((entry) => entry.includes("For my eyes only"))).toEqual([]);
   servers.down = false;
-  const later = await start("package", app.storage());
+  const later = await start("nsh run", app.storage());
   await later.waitFor("text:Welcome to Setall");
   await later.waitUntil(() => servers.ended.length === 1);
-  expect([servers.ended, servers.asked]).toEqual([[`hosted at ${HOSTED}`], []]);
+  expect([servers.ended, servers.asked]).toEqual([[`local at ${SERVER}`], []]);
 });
 
-test("has only the server that knows it end a session that was left in an older version", async () => {
+test("has only its own server end a session that was left in an older version", async () => {
   const { servers, start } = shared();
   const app = await start("package", { opened: "1", left: "local" });
-  await app.waitUntil(() => Boolean(app.storage()[own("settled", HOSTED)]));
-  const again = await start("package", app.storage());
-  await again.waitFor("text:Welcome to Setall");
-  await again.wait(300);
-  expect([servers.asked, servers.ended, again.storage().left]).toEqual([[`local at ${HOSTED}`], [], "local"]);
+  await app.waitFor("text:Welcome to Setall");
+  await app.wait(300);
+  expect([servers.asked, servers.ended]).toEqual([[], []]);
 
-  const local = await start("nsh run", again.storage());
+  const local = await start("nsh run", app.storage());
   await local.waitUntil(() => servers.ended.length === 1);
   await local.waitUntil(() => !local.storage()[own("left")]);
-  expect([servers.ended, local.storage().left]).toEqual([[`local at ${SERVER}`], undefined]);
+  expect(servers.ended).toEqual([`local at ${SERVER}`]);
 });
 
 test("signs in and out on a device whose disk is full", async () => {

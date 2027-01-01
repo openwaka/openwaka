@@ -902,7 +902,7 @@ test("a task discussion cannot rename, pin or archive a conversation, even one w
   const session = { id: turn.sessionId, auth: { current: turn.auth, initiator: turn.auth }, turn: { id: turn.turnId, sequence: 1 } };
   for (const conversation of [{ title: "New name" }, { pinned: true }, { archived: true }]) {
     const ctx = { callId: randomUUID(), session } as unknown as Parameters<typeof userSettings.execute>[1];
-    await assert.rejects(userSettings.execute({ action: "change_conversation", conversation }, ctx), /Only a separate conversation.*Nothing changed/);
+    await assert.rejects(async () => userSettings.execute({ action: "change_conversation", conversation }, ctx), /Only a separate conversation.*Nothing changed/);
   }
   await turn.settle("Nothing changed.");
   await done;

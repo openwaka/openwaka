@@ -24,11 +24,13 @@ export async function approvalWaits(session: Session | undefined, card: Card) {
   if (!session || !auth || (auth.attributes.scheduledOccurrenceId && !isGoalWake(auth) && !commentRun({ current: auth }))) return;
   const scope = memberScope({ current: auth });
   if (!scope?.userId) return;
+  const expiresAt = commentRun({ current: auth }) ? new Date(Date.now() + GOOGLE_COMMENT_HOLD_MS) : undefined;
   await saveWaitingApproval({
     orgId: scope.orgId, userId: scope.userId, sessionId: session.id, interactionId: card.interactionId,
     channel: card.channel, title: approvalTitle(card.title), at: new Date().toISOString(),
     direct: card.direct ?? true, room: card.room ?? null, url: card.url ?? null,
-  }, commentRun({ current: auth }) ? new Date(Date.now() + GOOGLE_COMMENT_HOLD_MS) : undefined).catch(() => console.warn("A waiting approval could not be saved"));
+  }, expiresAt, card.channel === "web" ? auth.attributes.webThreadId : undefined)
+    .catch(() => console.warn("A waiting approval could not be saved"));
 }
 
 /** Where a Slack card is: a link to that message, and the channel the request came from. */

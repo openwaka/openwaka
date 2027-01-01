@@ -234,6 +234,7 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
 
     let startPlanApprovals = 0;
     let doubleClickApprovals = 0;
+    let doubleClickGoalId = null;
     let createdInterviewGoalId = null;
 
     const answer = async ({ said, metadata, convKey, talk }) => {
@@ -259,6 +260,7 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
               progress: "已开始",
             },
           });
+          doubleClickGoalId = created.id;
           talk.goalId = created.id;
           return "已开始「双击防重测试目标」。";
         }
@@ -515,6 +517,8 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
     await page.goBack();
     await page.waitForURL((u) => u.pathname === "/goals" && u.searchParams.get("chat") !== "new", { timeout: 15_000 });
     t.assert.notEqual(new URL(page.url()).searchParams.get("chat"), "new", "Browser Back never returns to ?chat=new after Start");
+    // The URL changes before the previous conversation loads. A second navigation can abort that history traversal in Firefox.
+    await sideChat.getByText("先联系哪家客户？").waitFor({ timeout: 15_000 });
 
     // ---- 3. Rapid double-click on "Start" (P11 / E12): only 1 approval & exactly 1 goal in DB ----
     await page.goto(`${web.url}/goals`);
@@ -530,7 +534,10 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
       btn.click();
     });
     await sideChat.getByText("已开始「双击防重测试目标」。").waitFor({ timeout: 15_000 });
-    await page.waitForTimeout(400);
+    t.assert.ok(doubleClickGoalId);
+    // The reply can arrive before the new goal opens. Let that navigation finish before leaving the page.
+    await page.waitForURL((u) => u.pathname === "/goals" && u.searchParams.get("chat") === doubleClickGoalId, { timeout: 15_000 });
+    await sideChat.locator("header").getByText("双击防重测试目标", { exact: true }).waitFor({ timeout: 15_000 });
     t.assert.equal(doubleClickApprovals, 1, "Item 3 / P11 / E12: double-clicking Start sends exactly 1 approval");
     const [{ count: dbDoubleCount }] = await t.query(
       'SELECT count(*)::int AS count FROM reminder WHERE "organizationId" = $1 AND title = $2 AND "capMicros" IS NOT NULL',

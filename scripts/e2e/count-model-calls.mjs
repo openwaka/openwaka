@@ -20,6 +20,17 @@ if (log && original) {
         providerAliases: {},
       });
     }
+    if (fake && gateway && process.env.WAKA_MODEL === "local/discussion" && url.endsWith("/decision-model")) {
+      const { stateParts, questions } = JSON.parse(init.body);
+      const state = stateParts[0].text;
+      const directAnswer = state.includes('"task":"取包裹"') && state.includes(
+        'Setall: [The person chose to set the finished reminder "取包裹" again, and Setall asked:] 要再提醒一次吗？告诉我时间就行。\nPerson: #e2e discuss ');
+      appendFileSync(log, JSON.stringify({ directAnswer }) + "\n");
+      return Response.json({
+        answers: Object.fromEntries(Object.keys(questions).map(key => [key, { type: "boolean", probability: key === "asked" && directAnswer ? 1 : 0 }])),
+        usage: { inputTokens: 965, outputTokens: 56 }, providerMetadata: { gateway: { cost: "0.00004053" } },
+      });
+    }
     if (fake && gateway && !model) return new Response("Unexpected AI Gateway endpoint", { status: 404 });
     const response = fake && model ? fakeModelResponse(JSON.parse(init.body)) : await original(input, init);
     if (model) {
@@ -82,6 +93,30 @@ function fakeModelResponse({ prompt, tools }) {
       title: "Support requests", instruction: "Summarize each new issue." };
     chunks = [step("tool-call", { toolCallId: "new-app-trigger", toolName: "create_event_trigger", input: JSON.stringify(input) })];
     reason = "tool-calls";
+  } else if (text.includes("#e2e discuss")) {
+    const context = prompt.filter(message => message.role === "user").flatMap(message => message.content)
+      .map(part => part.text).findLast(line => line?.includes("This private conversation concerns only this task"));
+    const id = context?.match(/"id":"([\w-]+)"/)?.[1];
+    const offered = tools.map(tool => tool.name);
+    const results = JSON.stringify(prompt.slice(userIndex + 1).filter(message => message.role === "tool"));
+    const request = text.split("#e2e discuss").at(-1);
+    if (request.includes("好的") && !text.includes("要再提醒一次吗？告诉我时间就行。")) {
+      throw new Error("The answer reached the model without the reminder question");
+    }
+    const when = request.match(/\d{4}-\d\d-\d\dT\d\d:\d\d/g)?.at(-1);
+    const change = request.includes("每天") ? { title: "每日简报", schedule: { kind: "weekly", time: "10:00", weekdays: [1,2,3,4,5,6,7] } }
+      : when ? { schedule: { kind: "once", at: when } } : null;
+    if (!id || !offered.includes("tasks") || offered.includes("schedule_task") || offered.includes("goal") ||
+        (calls.length === 1 && !results.includes(id))) throw new Error("Missing private task context or scoped tools");
+    if (!calls.length || (calls.length === 1 && change)) {
+      const toolName = calls.length ? "update_scheduled_task" : "tasks";
+      const input = calls.length ? { id, ...change } : { action: "read" };
+      chunks = [step("tool-call", { toolCallId: "discussion-" + toolName + "-" + userIndex, toolName, input: JSON.stringify(input) })];
+      reason = "tool-calls";
+    } else {
+      const delta = !change ? "请告诉我新的提醒时间。" : "已核对提醒设置。";
+      chunks = [step("text-start", { id: "reply" }), step("text-delta", { id: "reply", delta }), step("text-end", { id: "reply" })];
+    }
   } else if (text.includes("#e2e task-")) {
     const action = text.includes("#e2e task-pause") ? "pause" : "resume";
     const offered = tools.map(tool => tool.name);

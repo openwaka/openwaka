@@ -84,12 +84,24 @@ function bind<T extends Record<string, unknown>>(tool: {
 
 export default defineDynamic(async ctx => {
   if (!unifiedTurn(ctx)) return null;
+  const discussion = parseWebThreadId(ctx.session.auth.current?.attributes.webThreadId)?.taskId;
   const [goals, reminders, events] = await Promise.all([goalTools(ctx), reminderTools(ctx), eventTools(ctx, true)]);
   if (!goals && !reminders && !events) return null;
   const schema = taskInput(!!reminders?.run_scheduled_task);
 
+  function scopedInput(raw: unknown) {
+    const input = schema.parse(raw);
+    if (discussion) {
+      const [kind, id] = input.key?.split(":") ?? [];
+      if (input.allTeam || input.savedResults || (input.key && (id !== discussion || !["once", "schedule"].includes(kind!)))) {
+        throw new Error("Task unavailable in this chat.");
+      }
+    }
+    return input;
+  }
+
   function route(raw: unknown) {
-    const { action, key, allTeam, savedResults } = schema.parse(raw);
+    const { action, key, allTeam, savedResults } = scopedInput(raw);
     if (action === "read") return;
     if (!key || allTeam || savedResults) throw new Error("Pass only the action and one key from read.");
     const [kind, id] = key.split(":");
@@ -119,7 +131,7 @@ export default defineDynamic(async ctx => {
       response: context => route(context.request.toolInput)!.response(context),
     },
     async execute(raw, call) {
-      const input = schema.parse(raw);
+      const input = scopedInput(raw);
       const { key, action, ...options } = input;
       const [kind, id] = key?.split(":") ?? [];
       if (action !== "read") {
@@ -136,9 +148,9 @@ export default defineDynamic(async ctx => {
         return reminders.list_scheduled_tasks.execute(options, call);
       }
       const [own, scheduled, result] = await Promise.all([
-        !kind || kind === "goal" ? chatGoals(call.session.auth, !!goals, id) : [],
-        !kind || kind === "schedule" || kind === "once" ? reminders && listScheduledTasksTool(!!reminders.run_scheduled_task, true, id).execute(options, call) : null,
-        !kind || kind === "event" ? events?.list_event_triggers.execute({}, call) : null,
+        !discussion && (!kind || kind === "goal") ? chatGoals(call.session.auth, !!goals, id) : [],
+        !kind || kind === "schedule" || kind === "once" ? reminders && listScheduledTasksTool(!!reminders.run_scheduled_task, true, discussion ?? id).execute(options, call) : null,
+        !discussion && (!kind || kind === "event") ? events?.list_event_triggers.execute({}, call) : null,
       ]);
       const triggers = result && "items" in result ? result : null;
       const { tasks: rows, ...clock } = scheduled && "tasks" in scheduled ? scheduled : { tasks: [] };
@@ -160,6 +172,10 @@ export default defineDynamic(async ctx => {
       return { items, ...clock, sources: triggers?.sources };
     },
   });
+  if (discussion) {
+    if (!reminders) return null;
+    return { tasks, update_scheduled_task: scheduleEdits(reminders).update_scheduled_task };
+  }
   return {
     tasks,
     ...(goals && { goal: goalWork }),

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { OomolConnectorError, OomolProjectClient, oomolProjectConfigFromEnv } from "@waka/connector-client";
-import { db, deleteJobConversations, ensureMainChat, GOOGLE_COMMENTS, PAGE_CHANGED, RECONNECT_PAUSE, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
+import { db, deleteJobConversations, deleteTaskDiscussions, ensureMainChat, lockDepartingMembers, GOOGLE_COMMENTS, PAGE_CHANGED, RECONNECT_PAUSE, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
 import { and, eq, inArray, isNotNull, isNull, ne, or, type SQL } from "drizzle-orm";
 
 export function appProject() {
@@ -79,8 +79,10 @@ export async function detachAppSources(where: SQL, tx?: Database, reconnect = fa
 /** Pass the transaction that removes the members, and their conversations about jobs go too. Account deletion deletes those itself. */
 export async function detachMemberApps(organizationId: string, members: { id: string; userId: string }[], tx?: Database): Promise<void> {
   if (!tx) return transaction(inner => detachSourcesOf(organizationId, members, inner));
+  await lockDepartingMembers(tx, members.map(member => member.id));
   await detachSourcesOf(organizationId, members, tx);
   for (const { id } of members) {
+    await deleteTaskDiscussions(tx, organizationId, id);
     await deleteJobConversations(tx, organizationId, id);
     await ensureMainChat(organizationId, id, tx);
   }

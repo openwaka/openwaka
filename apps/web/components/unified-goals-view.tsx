@@ -23,7 +23,7 @@ import { MemberTemplates } from "@/components/automation-templates";
 import { eventRoot } from "@/components/event-form-fields";
 import { GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
 import { goalEnded } from "@/components/goal-parts";
-import { GoalSideChat } from "@/components/goal-side-chat";
+import { GoalSideChat, TaskSideChat } from "@/components/goal-side-chat";
 import { useSideChatSplit } from "@/components/side-chat-shell";
 import { useNow } from "@/hooks/use-now";
 import { EmptyState } from "@/components/empty-state";
@@ -50,6 +50,7 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useChannelGoals, useGoals } from "@/hooks/use-goals";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { isOrgAdminRole } from "@/lib/api/org-role";
+import { mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
 import { changeOrgGoal } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import type { AutomationTemplate } from "@/lib/automation-templates";
@@ -66,6 +67,8 @@ import {
   evaluateCheckboxClick,
   filterTeamGoals,
   isWebOriginatedGoal,
+  taskDiscussion,
+  taskSourceUrl,
   onceIsUpcoming,
   resolveModalReturnRowKeys,
   teamOwners,
@@ -97,7 +100,7 @@ function UnifiedGoalsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { orgId, role, billingEnabled } = useWorkbenchOrg();
-  const { state, dataSource, syncError, reloadWorkbench, toggleReminderStatus, cancelReminder } = useDemo();
+  const { state, dataSource, syncError, reloadWorkbench, toggleReminderStatus, completeOnce } = useDemo();
   const { data: session } = authClient.useSession();
   const currentUserName = session?.user?.name ?? null;
   const isAdmin = isOrgAdminRole(role);
@@ -116,8 +119,18 @@ function UnifiedGoalsContent() {
   const linkedTalk = isGoalConversation(rawTalkParam) ? rawTalkParam : null;
   const webGoalsAllowed = goalsQuery.data?.webGoals !== false;
   const isNewGoalChat = openChatParam === "new" && webGoalsAllowed;
-  const openChatGoalId = openChatParam && openChatParam !== "new" ? openChatParam : null;
-  const sideChatOpen = isNewGoalChat || Boolean(openChatGoalId);
+  const isDiscussion = openChatParam?.startsWith("discuss-");
+  // A direct link can name a completed reminder beyond the list's history window.
+  const discussionId = openChatParam?.match(/^discuss-([A-Za-z0-9_-]{1,64})$/)?.[1];
+  const detail = useOrgResource(orgId && discussionId
+    ? orgResources.reminder(orgId, discussionId, openTaskId === discussionId ? openRunId : null) : null);
+  const detailRow = detail.data?.reminder;
+  const candidate = React.useMemo(() => detailRow
+    ? mapApiReminderToDemo(detailRow as Parameters<typeof mapApiReminderToDemo>[0])
+    : state.reminders.find(item => item.id === discussionId), [detailRow, discussionId, state.reminders]);
+  const discussion = isDiscussion && taskDiscussion(candidate) === openChatParam ? candidate : undefined;
+  const openChatGoalId = openChatParam && openChatParam !== "new" && !isDiscussion ? openChatParam : null;
+  const sideChatOpen = isNewGoalChat || Boolean(openChatGoalId || discussion);
   const focusWaiting = searchParams.get("focus") === "waiting";
   const newGoalHighlight = searchParams.get("new");
   const splitSideChat = useSideChatSplit();
@@ -233,6 +246,16 @@ function UnifiedGoalsContent() {
     };
   }, [rawGoals, rawEvents, state.reminders, statusOverrides, teamBalance, pinnedNewGoalId, newGoalHighlight]);
 
+  const sending = lists.mine.active.some(item => item.sending) || lists.team.active.some(item => item.sending);
+  const refreshSending = React.useEffectEvent(reloadWorkbench);
+  React.useEffect(() => {
+    if (!sending) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) refreshSending();
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [sending]);
+
   const reloadAll = React.useCallback(async () => {
     await Promise.all([
       goalsQuery.reload().catch(() => undefined),
@@ -325,16 +348,17 @@ function UnifiedGoalsContent() {
   const openSideChat = React.useCallback(
     (
       goalId: string,
-      options?: { focusWaiting?: boolean; trigger?: HTMLElement | null; rowKey?: string | null },
+      options?: { focusWaiting?: boolean; reschedule?: boolean; trigger?: HTMLElement | null; rowKey?: string | null },
     ) => {
       if (options?.trigger !== undefined) lastChatTriggerRef.current = options.trigger;
       if (options?.rowKey !== undefined) lastChatRowKeyRef.current = options.rowKey;
-      else lastChatRowKeyRef.current = `goal:${goalId}`;
+      else lastChatRowKeyRef.current = goalId.startsWith("discuss-") ? null : `goal:${goalId}`;
       if (options?.focusWaiting) setChatFocusNonce((n) => n + 1);
       setUrlParams((params) => {
         params.delete("talk");
         params.set("chat", goalId);
-        if (options?.focusWaiting) params.set("focus", "waiting");
+        if (options?.reschedule) params.set("focus", "reschedule");
+        else if (options?.focusWaiting) params.set("focus", "waiting");
         else params.delete("focus");
       }, "push");
     },
@@ -379,7 +403,7 @@ function UnifiedGoalsContent() {
       ? [lastChatRowKeyRef.current]
       : openChatGoalId
         ? [`goal:${openChatGoalId}`]
-        : [];
+        : discussion ? [`once:${discussion.id}`, `schedule:${discussion.id}`] : [];
     const fallbackTrigger = lastChatTriggerRef.current ?? (isNewGoalChat ? newGoalButtonRef.current : null);
     pendingChatFocusRef.current = { trigger: fallbackTrigger, keys };
     lastChatTriggerRef.current = null;
@@ -389,7 +413,7 @@ function UnifiedGoalsContent() {
       params.delete("talk");
       params.delete("focus");
     }, "replace");
-  }, [isNewGoalChat, openChatGoalId, setUrlParams]);
+  }, [discussion, isNewGoalChat, openChatGoalId, setUrlParams]);
 
   // Keep modal return focus synced while open, and restore focus after the Dialog unmounts and clears inert.
   React.useEffect(() => {
@@ -427,7 +451,7 @@ function UnifiedGoalsContent() {
         ? [lastChatRowKeyRef.current]
         : openChatGoalId
           ? [`goal:${openChatGoalId}`]
-          : [];
+          : discussion ? [`once:${discussion.id}`, `schedule:${discussion.id}`] : [];
       const trigger = lastChatTriggerRef.current ?? (isNewGoalChat ? newGoalButtonRef.current : null);
       pendingChatFocusRef.current = { trigger, keys };
     } else if (wasChatOpenRef.current) {
@@ -444,7 +468,7 @@ function UnifiedGoalsContent() {
       }
     }
     wasChatOpenRef.current = isOpen;
-  }, [isNewGoalChat, openChatGoalId, openGoalId, openTaskId, resolveFocusElement, sideChatOpen]);
+  }, [discussion, isNewGoalChat, openChatGoalId, openGoalId, openTaskId, resolveFocusElement, sideChatOpen]);
 
   const switchTab = (tab: "mine" | "team") => {
     setUrlParams((params) => {
@@ -501,16 +525,21 @@ function UnifiedGoalsContent() {
     const isOnce = reminder.schedule?.kind === "once";
     const key = `${isOnce ? "once" : "schedule"}:${reminder.id}`;
     if (!complete && isOnce && !onceIsUpcoming(reminder)) {
+      const conversation = taskDiscussion(reminder);
+      if (conversation) {
+        openSideChat(conversation, { rowKey: key, reschedule: true, focusWaiting: true });
+        return;
+      }
       toast(t("unifiedGoalsOncePastCannotReopen"));
       reloadWorkbench();
       return;
     }
 
     const targetStatus: UnifiedGoalStatus = complete ? "completed" : "active";
-    setStatusOverrides((prev) => ({ ...prev, [key]: targetStatus }));
+    if (!(isOnce && complete)) setStatusOverrides((prev) => ({ ...prev, [key]: targetStatus }));
 
-    const res = complete && viaCancel
-      ? await cancelReminder(reminder.id)
+    const res = isOnce && complete
+      ? await completeOnce(reminder.id, viaCancel)
       : await toggleReminderStatus(reminder.id, complete ? "paused" : "active");
     if (!res.ok) {
       setStatusOverrides((prev) => {
@@ -518,7 +547,7 @@ function UnifiedGoalsContent() {
         delete copy[key];
         return copy;
       });
-      toast.error(t(errorCopyKey(res.error)));
+      toast.error(t(res.error === "reminder_sending" ? "unifiedGoalsReminderSending" : errorCopyKey(res.error)));
       return;
     }
 
@@ -528,6 +557,10 @@ function UnifiedGoalsContent() {
       return copy;
     });
 
+    if (res.alreadyCompleted) {
+      toast(t("unifiedGoalsToastCompleted"));
+      return;
+    }
     if (complete && viaCancel) {
       // Clearing a failed past one-time reminder cancels it permanently; never offer a fake Undo.
       toast(t("unifiedGoalsToastOnceCompleted"), { duration: UNDO_TOAST_MS });
@@ -790,7 +823,7 @@ function UnifiedGoalsContent() {
                         (newGoalHighlight && item.id === newGoalHighlight) ||
                           (freshGoalHighlightId && item.id === freshGoalHighlightId),
                       )}
-                      sideChatActive={Boolean(openChatGoalId && item.kind === "goal" && item.id === openChatGoalId)}
+                      sideChatActive={item.goal ? item.id === openChatGoalId : Boolean(discussion && item.reminder?.id === discussion.id)}
                       onOpen={openModalForItem}
                       onOpenChat={(goalId, options) => openSideChat(goalId, { ...options, rowKey: item.key })}
                       onResume={() => void handleResumeItem(item)}
@@ -834,7 +867,7 @@ function UnifiedGoalsContent() {
                         billingEnabled={billingEnabled}
                         currentUserName={currentUserName}
                         highlighted={false}
-                        sideChatActive={Boolean(openChatGoalId && item.kind === "goal" && item.id === openChatGoalId)}
+                        sideChatActive={item.goal ? item.id === openChatGoalId : Boolean(discussion && item.reminder?.id === discussion.id)}
                         onOpen={openModalForItem}
                         onOpenChat={(goalId, options) => openSideChat(goalId, { ...options, rowKey: item.key })}
                         onResume={() => void handleResumeItem(item)}
@@ -986,7 +1019,7 @@ function UnifiedGoalsContent() {
                               billingEnabled={billingEnabled}
                               currentUserName={currentUserName}
                               highlighted={false}
-                              sideChatActive={Boolean(openChatGoalId && item.kind === "goal" && item.id === openChatGoalId)}
+                              sideChatActive={item.goal ? item.id === openChatGoalId : Boolean(discussion && item.reminder?.id === discussion.id)}
                               onOpen={openModalForItem}
                               onOpenChat={(goalId, options) => openSideChat(goalId, { ...options, rowKey: item.key })}
                               onResume={() => void handleResumeItem(item)}
@@ -1029,7 +1062,7 @@ function UnifiedGoalsContent() {
                                 billingEnabled={billingEnabled}
                                 currentUserName={currentUserName}
                                 highlighted={false}
-                                sideChatActive={Boolean(openChatGoalId && item.kind === "goal" && item.id === openChatGoalId)}
+                                sideChatActive={item.goal ? item.id === openChatGoalId : Boolean(discussion && item.reminder?.id === discussion.id)}
                                 onOpen={openModalForItem}
                                 onOpenChat={(goalId, options) => openSideChat(goalId, { ...options, rowKey: item.key })}
                                 onResume={() => void handleResumeItem(item)}
@@ -1057,7 +1090,7 @@ function UnifiedGoalsContent() {
         <GoalDetailModal
           goalId={openGoalId}
           teamBalance={teamBalance}
-          sideChatGoalId={openChatGoalId ?? (isNewGoalChat ? "new" : null)}
+          sideChatGoalId={sideChatOpen ? openChatParam : null}
           finalFocus={returnFocusRef}
           onOpenChat={(goalId, options) =>
             openSideChat(goalId, { ...options, rowKey: `goal:${goalId}` })
@@ -1077,7 +1110,22 @@ function UnifiedGoalsContent() {
       ) : null}
 
       {/* ---- URL-driven Right Side Chat (?chat=new[&talk=…] or ?chat={goalId}[&focus=waiting]) ---- */}
-      {sideChatOpen ? (
+      {discussion && openChatParam && orgId ? (
+        <TaskSideChat
+          key={openChatParam}
+          orgId={orgId}
+          conversation={openChatParam}
+          title={discussion.title}
+          reload={detail.reload}
+          reschedule={searchParams.get("focus") === "reschedule" && discussion.schedule?.kind === "once" &&
+            discussion.status !== "active" && !onceIsUpcoming(discussion)
+            ? () => setUrlParams(params => params.delete("focus"), "replace") : undefined}
+          focusWaiting={focusWaiting}
+          focusNonce={chatFocusNonce}
+          onClose={closeSideChat}
+          onUpdated={reloadAll}
+        />
+      ) : sideChatOpen ? (
         <GoalSideChat
           goalId={openChatGoalId}
           linkedTalk={isNewGoalChat ? linkedTalk : null}
@@ -1118,6 +1166,9 @@ function UnifiedGoalsContent() {
       {!openGoalId && openTaskId ? (
         <RecurringTaskModal
           taskId={openTaskId}
+          sideChatOpen={sideChatOpen}
+          currentChat={openChatParam}
+          onDiscuss={openSideChat}
           selectedRunId={openRunId}
           events={rawEvents}
           eventsLoading={!orgId || (!eventList.data && !eventList.error)}
@@ -1268,6 +1319,7 @@ function UnifiedGoalRow({
   const eventTriggerLabel = useEventTriggerLabel();
   const router = useRouter();
 
+  const sendingHintId = React.useId();
   const completed = item.status === "completed";
   const sourceLabel = formatGoalSource(item.source);
   const visibilityText = sourceLabel ? null : formatVisibilityLabel(item, locale, t, { teamTab, currentUserName });
@@ -1295,21 +1347,25 @@ function UnifiedGoalRow({
   const goal = item.goal;
   const reminder = item.reminder;
   const isOnce = item.kind === "once";
-  const canDiscuss = Boolean(goal);
+  const conversation = taskDiscussion(item.reminder);
+  const { orgId } = useWorkbenchOrg();
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const external = reminder?.mine && (reminder.channel === "slack" || reminder.channel === "teams");
   const canVisibility = Boolean(goal && goal.mine && goal.app === "web");
   const canCap = Boolean(goal && billingEnabled && !completed && (goal.mine || (isAdmin && goal.visibility === "org")));
   const canHandover = Boolean(goal && goal.mine && goal.app === "web" && !goalEnded(goal));
   const canEditSchedule = Boolean(reminder && !isOnce && reminder.canManage && reminder.status !== "cancelled");
   const canResumeAction = Boolean(item.canResume);
   const canCompleteAction = item.canComplete;
-  const canReopenAction = item.canReopen;
-  const hasMenu = canDiscuss || canVisibility || canCap || canHandover || canEditSchedule || canResumeAction || canCompleteAction || canReopenAction;
+  const canReopenAction = item.canReopen || Boolean(completed && conversation && item.reopenBlockedReason);
+  const canManage = canCap || canEditSchedule || canResumeAction || canCompleteAction || canReopenAction;
+  const source = useOrgResource(orgId && external && menuOpen ? orgResources.reminder(orgId, item.id) : null);
+  const sourceUrl = external ? taskSourceUrl(source.data?.reminder) : null;
+  const canDiscuss = Boolean((!teamTab && goal) || (conversation && !sideChatActive));
+  const showMenu = canDiscuss || canManage || (!teamTab && (canVisibility || canHandover));
 
-  // On Team tab, hide menu unless admin/manager has a permitted action (D7, 31.png).
-  const showMenu = teamTab ? (canCap || canEditSchedule || canResumeAction || canCompleteAction || canReopenAction) : hasMenu;
-
-  const showCheckbox = !teamTab && (completed ? item.canReopen : item.canComplete);
-  const showMutedCheck = !teamTab && completed && !item.canReopen;
+  const showCheckbox = !teamTab && (completed ? canReopenAction : item.canComplete);
+  const showMutedCheck = !teamTab && completed && !canReopenAction;
 
   return (
     <li
@@ -1331,14 +1387,18 @@ function UnifiedGoalRow({
           role="checkbox"
           aria-checked={completed}
           aria-label={t(completed ? "unifiedGoalsReopenAria" : "unifiedGoalsMarkCompleteAria", { title: item.title })}
-          onClick={(event) => onToggleComplete(!completed, event)}
+          aria-disabled={item.sending || undefined}
+          aria-describedby={item.sending ? sendingHintId : undefined}
+          title={item.sending ? t("unifiedGoalsReminderSending") : undefined}
+          onClick={(event) => item.sending ? toast(t("unifiedGoalsReminderSending")) : onToggleComplete(!completed, event)}
           className={cn(
             "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             completed
               ? "border-primary bg-primary text-primary-foreground hover:bg-primary-hover"
-              : "border-input bg-card hover:border-input-hover",
+              : item.sending ? "cursor-not-allowed border-input bg-muted opacity-60" : "border-input bg-card hover:border-input-hover",
           )}
         >
+          {item.sending ? <span className="sr-only" id={sendingHintId}>{t("unifiedGoalsReminderSending")}</span> : null}
           {completed ? <Check aria-hidden className="size-3.5" strokeWidth={2.5} /> : null}
         </button>
       ) : showMutedCheck ? (
@@ -1455,7 +1515,7 @@ function UnifiedGoalRow({
           ) : (
             <button
               type="button"
-              onClick={(event) => onOpen(item, event.currentTarget)}
+              onClick={(event) => conversation ? onOpenChat(conversation, { focusWaiting: true, trigger: event.currentTarget }) : onOpen(item, event.currentTarget)}
               className={cn(
                 "mt-1 block rounded-xs text-left text-2sm font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 item.waiting.tone === "danger" ? "text-destructive" : "text-warning",
@@ -1481,7 +1541,7 @@ function UnifiedGoalRow({
         ) : null}
 
         {showMenu ? (
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger
               aria-label={t("rowActions")}
               className={cn(
@@ -1492,6 +1552,14 @@ function UnifiedGoalRow({
               <Ellipsis aria-hidden className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
+              {sourceUrl ? (
+                <DropdownMenuItem onClick={() => window.open(sourceUrl, "_blank", "noopener,noreferrer")}>
+                  {t(reminder?.channel === "slack" ? "unifiedGoalsActionDiscussSlack" : "unifiedGoalsActionDiscussTeams")}
+                </DropdownMenuItem>
+              ) : null}
+              {conversation && !sideChatActive ? (
+                <DropdownMenuItem onClick={() => onOpenChat(conversation)}>{t("unifiedGoalsActionDiscuss")}</DropdownMenuItem>
+              ) : null}
               {!teamTab && canDiscuss && goal ? (
                 isWebOriginatedGoal(goal) ? (
                   <DropdownMenuItem onClick={() => onOpenChat(goal.id, { focusWaiting: false })}>
@@ -1538,8 +1606,10 @@ function UnifiedGoalRow({
                 </DropdownMenuItem>
               ) : null}
               {canCompleteAction ? (
-                <DropdownMenuItem onClick={() => onToggleComplete(true)}>
-                  {t("unifiedGoalsActionMarkComplete")}
+                <DropdownMenuItem disabled={item.sending} onClick={() => onToggleComplete(true)}>
+                  <span>{t("unifiedGoalsActionMarkComplete")}
+                    {item.sending ? <span className="block text-xs">{t("unifiedGoalsReminderSending")}</span> : null}
+                  </span>
                 </DropdownMenuItem>
               ) : null}
               {canReopenAction ? (

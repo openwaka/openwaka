@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "crypto";
-import { batch, cleanup, computed, effect, lifecycle, locale, network, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
+import { appInfo, batch, cleanup, computed, effect, lifecycle, locale, network, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
 import { t } from "nsh/i18n";
 
 import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../../../packages/protocol/src/api";
 
-/** The local web app. A release build needs the hosted address here. */
-const DEFAULT_SERVER = "http://localhost:3000";
+/** The local web app under `nsh run` and `nsh test`, the hosted one in a package. A `server` in the storage, which only a developer puts there, comes first. */
+const DEFAULT_SERVER = appInfo().development ? "http://localhost:3000" : "https://setall.com";
 /** Says who this is. A 401 from here always means signed out. */
 const CONTEXT = "/api/me/context?user&goals&activity";
 /** Kept from the first time the app is open on this device. */

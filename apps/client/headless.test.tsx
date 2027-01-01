@@ -9,6 +9,8 @@ import config from "./nsh.json";
 
 // Headless only: the platforms' test hosts take no links and cannot leave the app.
 const SERVER = "http://localhost:3000";
+/** What a package says of itself. Under `nsh test` the app is a development build. */
+const PACKAGED = { nsh: { appInfo: { id: config.id, name: config.name, version: config.version, build: config.build, development: false } } };
 const TOKEN = "session.signature";
 const METHODS = `GET ${SERVER}/api/auth/native-app/methods`;
 const CONTEXT = `GET ${SERVER}/api/me/context?user&goals&activity`;
@@ -23,16 +25,16 @@ async function chat(app: App) {
 }
 
 /** A server that signs in whoever brings the code. */
-function signInServer() {
+function signInServer(server = SERVER) {
   const exchanged: { code: string; verifier: string }[] = [];
   return {
     exchanged,
     network: {
-      [`POST ${SERVER}/api/auth/native-app/session`]: (request: { body?: string | null }) => {
+      [`POST ${server}/api/auth/native-app/session`]: (request: { body?: string | null }) => {
         exchanged.push(JSON.parse(request.body!));
         return { headers: { "set-auth-token": TOKEN }, body: { ok: true } };
       },
-      [`GET ${SERVER}/eve/v1/web`]: (request: { headers: Record<string, string> }) => request.headers.authorization === `Bearer ${TOKEN}` ? hello() : { status: 401 },
+      [`GET ${server}/eve/v1/web`]: (request: { headers: Record<string, string> }) => request.headers.authorization === `Bearer ${TOKEN}` ? hello() : { status: 401 },
     },
   };
 }
@@ -56,6 +58,30 @@ test("signs in the way the person picks, with the link that answers its own requ
   const digest = createHash("sha256").update(exchanged[0]!.verifier).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   expect(page.searchParams.get("challenge")).toBe(digest);
   expect(app.storage().token).toBe(TOKEN);
+});
+
+test("signs in to the hosted Setall from a package, to the local web app in development, and to a stored server before either", async () => {
+  const HOSTED = "https://setall.com";
+  for (const [platform, modules, stored, server] of [
+    ["macos", null, null, SERVER],
+    ["macos", PACKAGED, null, HOSTED],
+    ["ios", PACKAGED, null, HOSTED],
+    ["android", PACKAGED, null, HOSTED],
+    ["macos", PACKAGED, SERVER, SERVER],
+  ] as const) {
+    // A request to any other server fails.
+    const { exchanged, network } = signInServer(server);
+    const app = await open("./App.tsx", { platform, modules, network, storage: stored ? { server: stored } : {} });
+    await app.press("role:button[Continue in your browser]");
+    const page = new URL(app.openedUrls()[0]!);
+    expect(page.origin + page.pathname).toBe(`${server}/native-sign-in`);
+    await app.openWithUrl(`waka://signed-in?code=issued&state=${page.searchParams.get("state")}`);
+    await chat(app);
+    await app.waitFor("text:Hi, I'm Setall.");
+    expect(exchanged.length).toBe(1);
+    // The app never stores an address, so a later version is free to change it.
+    expect(app.storage().server).toBe(stored ?? undefined);
+  }
 });
 
 test("names the device it signs in on, for the person's list of signed-in devices", async () => {

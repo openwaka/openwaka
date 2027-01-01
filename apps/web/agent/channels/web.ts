@@ -84,12 +84,16 @@ import {
   isVerbatim,
   narrationEnd,
   narrationStart,
+  parseChatPromptOptions,
   parseClickMessage,
   parseChatSignIn,
   commentCardForPage,
+  conversationEnd,
+  withAsides,
   docAccessMarker,
   choiceDetails,
   promptAnswers,
+  promptInteraction,
   readPromptAnswers,
   skillReviewMarker,
   usageLimitText,
@@ -118,6 +122,7 @@ import { progressLabels, toolProgress } from "../lib/tool-progress";
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
+import { waitingWebInteraction } from "../lib/web-pending-card";
 import { answerOpenRequest, openRequestsOf } from "../lib/open-requests";
 import { answerScheduledBudget, hasScheduledBudget, hasScheduledCard, privateChatInput, scheduledBudgetId, settledChoice, showScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth, scheduledSessionAddress } from "../lib/scheduled-run";
@@ -1503,6 +1508,33 @@ async function runningTurn(threadId: string, memberId?: string) {
   if (elapsedMs < MAX_REPLY_WAIT_MS && await worksOn(turn, threadId, turn.messageId)) return { messageId: turn.messageId, elapsedMs };
 }
 
+/** Eve owns the wait, independently of the SDK's rolling list. Read the latest pause, including for pre-existing cards. */
+async function displacedCard(args: RouteHandlerArgs<ChannelState>, threadId: string, member: WebMember,
+  messages: ReturnType<typeof uiMessage>[]): Promise<ChatHistory["openCard"]> {
+  const goal = parseWebThreadId(threadId)?.conversation;
+  const prompt = await openPrompt(threadId);
+  if (goal && !prompt) return;
+  if (prompt?.check && !await openWebGoal(threadId)) return;
+  const session = await args.resolveSession(threadId);
+  if (!session || (prompt?.check && prompt.check.sessionId !== session.id) || (prompt?.asks && prompt.asks !== session.id)) return;
+  const open = await waitingWebInteraction(session);
+  if (!open || (prompt && open.interactionId !== prompt.id)) return;
+  const { request, interactionId } = open;
+  if (await state.get(answeredKey(threadId, interactionId))) return;
+  const original = messages.find(message => message.role === "assistant" && message.id.endsWith(`:${session.id}:${interactionId}`));
+  if (original) {
+    const end = conversationEnd(withAsides(messages.map(message => ({
+      id: message.id, role: message.role, colleague: !!message.metadata.author,
+      text: message.parts.map(part => part.type === "text" ? part.text : "").join(""),
+    }))));
+    return messages[end] === original ? undefined : { id: original.id };
+  }
+  // An empty reply prefix identifies a check. Only a check's card rests when the goal pauses.
+  const text = promptText(request, prompt?.check?.request.locale ?? member.locale, session.id + "." + interactionId);
+  return { id: replyId(prompt?.check ? null : "pending", session.id, interactionId), at: open.startedAt,
+    text: replyMarkdown({ text, formatted: parseMarkdown(text) }) };
+}
+
 /** The thread's recent messages as AI SDK UI messages, so the chat page shows them again after a reload. */
 async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const member = await webMemberOf(request);
@@ -1541,8 +1573,9 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const opens = (url: string) => room && !url.includes("?") ? `${url}?chat=${room.chatId}` : url;
   const messages: ReturnType<typeof uiMessage>[] = [];
   const clicked = new Set<string>();
-  let readUpTo = "";
+  let readUpTo = "", entries = 0;
   for await (const message of bridge.bot.history.thread.collect(threadId)) {
+    entries++;
     if (message.author.isMe && message.metadata.dateSent.toISOString() > readUpTo) readUpTo = message.metadata.dateSent.toISOString();
     if (job?.quiet?.includes(message.id)) continue;
     const settled = message.author.isMe && message.id.startsWith("run-") && answered.find(row => row.cache_key === answeredKey(threadId, message.id));
@@ -1592,7 +1625,20 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
       if (read > (job.openedAt ?? "")) await markJobOpened(member.memberId, jobId, read);
     } else if (appleKey() && threadId === webThreadId(member.memberId)) await state.set(`present:${threadId}`, readUpTo, 120_000);
   }
-  const result = (watching.size ? { messages, running, pending, handled } : { messages, running }) satisfies ChatHistory;
+  // A full list may have evicted a card. Otherwise only a displaced, unanswered request needs an Eve read.
+  // A pause can reach history before delivery.settled clears the running receipt.
+  const candidate = !room && !jobId && (entries >= WEB_HISTORY_LIMIT || messages.some((message, index) =>
+    index < messages.length - 1 && message.role === "assistant" && message.id.startsWith("reply:") && message.parts.some(part => {
+      if (part.type !== "text" || !part.text.includes("<!--waka-")) return false;
+      const prompt = parseChatPromptOptions(part.text);
+      const id = prompt && promptInteraction(prompt);
+      return !!id && !answered.some(row => row.cache_key === answeredKey(threadId, id));
+    })));
+  const openCard = candidate ? await displacedCard(args, threadId, member, messages).catch(() => {
+    console.warn("Could not read a waiting web card");
+    return undefined;
+  }) : undefined;
+  const result = { messages, running, openCard, ...(watching.size && { pending, handled }) } satisfies ChatHistory;
   if (!parseWebThreadId(threadId)?.conversation) return Response.json(result);
   if (room) return Response.json({ ...result, goalId: room.id });
   await state.set(`present:${threadId}`, true, 120_000);
@@ -1601,7 +1647,7 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
 }
 
 /** `message.text` is plain text; the reply's markdown is kept in its formatted AST. */
-function replyMarkdown({ text, formatted }: Message) {
+function replyMarkdown({ text, formatted }: Pick<Message, "text" | "formatted">) {
   return isVerbatim(text) ? text : stringifyMarkdown(formatted).trimEnd();
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { UIMessage } from "ai";
-import { activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers } from "./web-chat-queue";
+import { activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withOpenCard, withSteers } from "./web-chat-queue";
 
 const first = { id: "1", text: "first", files: [], createdAt: 1 };
 const second = { ...first, id: "2", text: "second" };
@@ -73,4 +73,16 @@ test("a cut stream after a finished acknowledgment still has a pending step", ()
   assert.equal(activeProgress(message), "Reading a file…");
   message.parts[1] = { type: "data-task", id: "progress", data: { status: "complete", title: "" } };
   assert.equal(activeProgress(message), undefined);
+});
+
+test("a displaced card appears once without moving the stored reply or requiring a new server", () => {
+  const card: UIMessage = { role: "assistant", id: "card", parts: [{ type: "text", text: "Approve?" }] };
+  const update: UIMessage = { role: "assistant", id: "update", parts: [{ type: "text", text: "News" }] };
+  const history = [card, update];
+  assert.deepEqual(withOpenCard(history, { id: card.id }), [update, card]);
+  assert.deepEqual(history, [card, update]);
+  assert.equal(withOpenCard(history, undefined), history);
+  assert.deepEqual(withOpenCard([update], { id: card.id }), [update]);
+  const restored = withOpenCard([update], { id: card.id, text: "Approve?", at: "then" });
+  assert.deepEqual(restored, [update, { ...card, metadata: { at: "then" } }]);
 });

@@ -16,8 +16,8 @@ const id = z.string().trim().min(1);
 export const watchInput = z.object({
   action: z.literal("watch"), at: z.iso.datetime({ offset: true }).optional(), sourceId: id.optional(), slackChannel: id.optional(), webhook: id.optional(),
   connectionId: id.optional(), triggerId: id.optional(), config: z.record(z.string(), z.unknown()).optional(),
-  match: z.record(id, z.array(z.union([id, z.number(), z.boolean()])).min(1))
-    .describe("Exact fields, all must match one of their values. For Gmail pass connectionId, match.threadId with ALL outstanding threads on that account, and at for the one common follow-up deadline. For Slack use threadId or channel. Watches cannot filter on message content. Explain this before starting a content-based watch. For Teams use replyTo or channel."),
+  match: z.record(id, z.array(z.union([id, z.number(), z.boolean()])).min(1)).refine(fields => Object.keys(fields).length > 0)
+    .describe("All fields must match exactly, including case and type. Webhooks: match object and event, e.g. {\"orderId\":[\"123\"],\"type\":[\"shipped\"]}. For unknown fields or values, ask the owner for a real sample first. Never guess. Goals see only matches and fixed IDs. Use a regular webhook automation to read the body. Gmail: connectionId, match.threadId with ALL pending threads, at for one common deadline. Slack: threadId or channel. Teams: replyTo or channel. Explain that watches cannot filter message content."),
 });
 
 const copy = {
@@ -25,6 +25,13 @@ const copy = {
   zh: "当匹配的事件发生时继续这个目标？",
   "pt-BR": "Continuar a meta quando chegar um evento correspondente?",
   de: "Das Ziel bei einem passenden Ereignis fortsetzen?",
+};
+
+const webhookNotice = {
+  en: "Send a unique X-Waka-Event-Id per event. Reuse it on retries.",
+  zh: "每个事件都要带唯一的 X-Waka-Event-Id。重试时沿用原编号。",
+  "pt-BR": "Envie um X-Waka-Event-Id exclusivo por evento. Reutilize o ID nas novas tentativas.",
+  de: "Senden Sie für jedes Ereignis eine eigene X-Waka-Event-Id. Verwenden Sie bei Wiederholungen dieselbe ID.",
 };
 
 const replyNotice = {
@@ -56,9 +63,9 @@ async function emailReplyTrigger(actor: GoalActor, { connectionId, match }: z.in
 
 export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInput>) {
   const row = (await listGoals(actor)).find(item => item.status === "active" && item.createdByUserId === actor.userId);
-  if (!row || !Object.keys(input.match).length) throw new Error("Choose an active goal and exact fields.");
+  if (!row) throw new Error("Choose an active goal.");
   if (actor.app === "web" && actor.webAudience && input.webhook && !input.sourceId) {
-    throw new Error("Create a webhook in private chat first. Setup links cannot be sent from a shared goal.");
+    throw new Error("A shared goal cannot send setup links. Ask the owner to set up the webhook in private chat, then watch its sourceId here with match.");
   }
   const owner = { ...actor, privateChat: true };
   const instruction = { title: row.title, instruction: "Continue the goal.", goal: { id: row.id, match: input.match } };
@@ -134,7 +141,8 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
   if (!target) throw new Error("Source unavailable.");
   const locale = await goalCardLocale(actor.userId, row.title);
   const replies = kind === "slack_channel" && (!existing || existing.slackChannelId);
-  const prompt = [copy[locale], ...replies ? [replyNotice[locale]] : [], ...await channelNotice(actor, locale, row.board?.postTo), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
+  const prompt = [copy[locale], ...kind === "webhook" ? [webhookNotice[locale]] : [],
+    ...replies ? [replyNotice[locale]] : [], ...await channelNotice(actor, locale, row.board?.postTo), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
     JSON.stringify(input.match)].join("\n");
   if (prompt.length > 2500) throw new Error("Shorten the filter to fit the approval.");
   return { review: { actor, pin: JSON.stringify([actor, instruction, target, prompt]), prompt }, save: async () => {

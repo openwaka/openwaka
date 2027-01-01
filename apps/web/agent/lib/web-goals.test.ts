@@ -832,6 +832,17 @@ test("a participant cannot open an interaction, even for sign-in or a budget", a
   }
 });
 
+test("a private web goal explains missing webhook conditions before asking for approval", async t => {
+  const f = await sharing(t);
+  await f.post("Watch shipments");
+  const current = f.inbox[0].auth;
+  const ctx = { session: { id: f.sessionId, auth: { current } } };
+  for (const source of [{ webhook: "Orders" }, { webhook: "Orders", match: {} }, { sourceId: "existing" }, { sourceId: "existing", at: new Date().toISOString() }]) {
+    const reason = await approvalCard(goal, { action: "watch", ...source }, ctx).denial();
+    assert.match(reason, /match.*sample.*webhook.*automation/i);
+  }
+});
+
 test("the same goal session loses private memory and mounts for every speaker and wake, then regains them only for the owner", async t => {
   const f = await sharing(t);
   const { orgId, userId, joined, guest, post, inbox, threadId } = f;
@@ -852,7 +863,7 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.doesNotMatch(JSON.stringify(await f.get()), /connect\/owner/);
   const ctx = (current: Input["auth"]) => ({ session: { auth: { current, initiator } } } as unknown as ToolContext);
   await assert.rejects(async () => goal.execute({ action: "pause" }, ctx(inbox[2].auth)), /Only the goal's owner/);
-  await assert.rejects(async () => goal.execute({ action: "watch", webhook: "Orders", match: { id: ["1"] } }, ctx(inbox[1].auth)), /private chat first/);
+  await assert.rejects(async () => goal.execute({ action: "watch", webhook: "Orders", match: { id: ["1"] } }, ctx(inbox[1].auth)), /shared goal.*private chat.*sourceId/);
   await assert.rejects(async () => userSettings.execute({ action: "remember_context", preference: "Only charts" }, ctx(inbox[1].auth)), /one-to-one/);
   const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
   await dispatchDueReminders(async job => { jobs.push(job); }, f.row.nextRunAt!, { reminderIds: [f.row.id] });

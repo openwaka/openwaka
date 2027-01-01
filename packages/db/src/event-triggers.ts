@@ -477,24 +477,44 @@ function field(payload: unknown, path: string) {
   return value;
 }
 
-function matches(match: Handler["match"], payload: unknown) {
-  return match && Object.keys(match).length && Object.entries(match).every(([key, choices]) =>
-    choices.some(choice => choice === field(payload, key)));
+function matchedFields(match: Handler["match"], payload: unknown) {
+  if (!match || !Object.keys(match).length) return;
+  const fields: Record<string, string | number | boolean> = Object.create(null);
+  for (const [key, choices] of Object.entries(match)) {
+    const value = field(payload, key);
+    const found = choices.find(choice => choice === value);
+    if (found === undefined) return;
+    fields[key] = found;
+  }
+  return fields;
 }
 
-// Send only identifiers. Never copy a provider's free text, addresses or mail body into a goal wake.
-export function goalEventIds(payload: unknown, gmail: boolean) {
+// Only these fixed paths can appear in the omission notice. All values remain untrusted.
+export function goalEventIds(payload: unknown, gmail: boolean, webhookMatch?: Record<string, unknown>) {
   const keys = gmail ? ["threadId", "messageId"] : ["id", "issueId", "threadId", "messageId", "channel", "ts", "issue.id", "data.id"];
-  return Object.fromEntries(keys.flatMap(key => {
+  const ids: Record<string, string | number> = {};
+  const omitted: string[] = [];
+  for (const key of keys) {
     const value = field(payload, key);
-    return (typeof value === "string" && value.length <= 512) || typeof value === "number" ? [[key, value]] : [];
-  }));
+    if (typeof value === "number") ids[key] = value;
+    if (typeof value !== "string") continue;
+    // Limit free text exposure. Even a compact ID can contain instructions.
+    const allowed = !webhookMatch || /^[A-Za-z0-9_.:/#@+=-]{1,128}$/.test(value) || webhookMatch[key] === value;
+    if (allowed && value.length <= 512) ids[key] = value;
+    // Longer approved values are already visible on the matched fields line.
+    else if (webhookMatch && !allowed) omitted.push(key);
+  }
+  return { ids, omitted };
 }
 
 /** A signed delivery and the single read after subscription can see the same message under different envelope IDs. */
 export async function claimGoalReply(goalId: string, connectionId: string, messageId: string, tx: Database = db) {
-  const now = new Date(), expiresAt = new Date(now.getTime() + 86_400_000);
-  const key = { keyPrefix: "goal-reply", cacheKey: hash(JSON.stringify([goalId, connectionId, messageId])) };
+  return claimGoalEvent(tx, "goal-reply", [goalId, connectionId, messageId], 86_400_000);
+}
+
+async function claimGoalEvent(tx: Database, keyPrefix: string, identity: string[], ttlMs: number) {
+  const now = new Date(Date.now()), expiresAt = new Date(now.getTime() + ttlMs);
+  const key = { keyPrefix, cacheKey: hash(JSON.stringify(identity)) };
   const [saved] = await tx.insert(chatStateCache).values({ ...key, value: "1", expiresAt }).onConflictDoUpdate({
     target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, now),
   }).returning({ id: chatStateCache.cacheKey });
@@ -511,7 +531,7 @@ export function incomingGmailId(payload: unknown, accountLabel: string | null) {
 }
 
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
-type EventArgs = [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string, payload?: unknown] | [delivery: AppDelivery, bytes: number];
+type EventArgs = [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string, payload?: unknown, webhookDigest?: string] | [delivery: AppDelivery, bytes: number];
 export async function enqueueEvent(...input: EventArgs | [watch: { organizationId: string; sourceId: string; bytes: number; tx: Database }]) {
   const args: EventArgs = input.length === 1 ? [input[0].organizationId, input[0].sourceId, input[0].bytes] : input;
   const admit = async (tx: Database) => {
@@ -557,7 +577,7 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       handlerId ? eq(handler.id, handlerId) : undefined,
     ));
     const hadTargets = targets.length > 0;
-    targets = targets.filter(t => !t.goal || (t.status === "active" && (delivery?.triggerId !== "gmail.on_message_received" || !!gmailId) && matches(t.match, payload)));
+    targets = targets.filter(t => !t.goal || (t.status === "active" && (delivery?.triggerId !== "gmail.on_message_received" || !!gmailId) && matchedFields(t.match, payload)));
     if (delivery && !targets.length) return { status: 204, runs: [] } as const;
     if (hadTargets && !targets.length) return { status: 202, runs: [] } as const;
     const channelReceipt = !delivery && receipt && targets.some(t => t.goal || t.delivery === "chat");
@@ -595,14 +615,18 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       }).returning({ id: chatStateCache.cacheKey });
       if (!saved.length) return { status: 204, runs: [] } as const;
     }
-    if (gmailId && parent.connectionId) {
-      // Ordinary handlers still get each envelope. Deduplicate only the goal that already saw this message.
+    // Without a delivery ID, identical bytes are only a short-lived hint for each matching goal.
+    // Ordinary handlers still get every delivery, even on a source shared with a goal.
+    const digest = parent.kind === "webhook" && !receipt ? args[6] : undefined;
+    if (digest || (gmailId && parent.connectionId)) {
       const admitted = [];
       for (const target of targets) {
-        if (!target.goal || await claimGoalReply(target.goal, parent.connectionId, gmailId, tx)) admitted.push(target);
+        if (target.goal && digest && !await claimGoalEvent(tx, "goal-webhook", [target.goal, sourceId, digest], 10 * 60_000)) continue;
+        if (target.goal && gmailId && parent.connectionId && !await claimGoalReply(target.goal, parent.connectionId, gmailId, tx)) continue;
+        admitted.push(target);
       }
       targets = admitted;
-      if (!targets.length) return { status: 204, runs: [] } as const;
+      if (!targets.length) return { status: digest ? 202 : 204, runs: [] } as const;
     }
     const window = { value: JSON.stringify([...recent, now]), expiresAt: new Date(now + 60_000) };
     await tx.insert(chatStateCache).values({ ...key, ...window }).onConflictDoUpdate({
@@ -668,7 +692,7 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 // Returns the runs whose failure paused their handler.
 export async function expireEventRuns(sync?: SubscriptionAction) {
-  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", "goal-reply", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", "goal-reply", "goal-webhook", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
     // As with finished goals, the last handler going away lets the sweep retire the subscription.
     const staleWatches = db.select({ id: handler.id }).from(handler).innerJoin(reminder, eq(handler.reminderId, reminder.id))
@@ -705,16 +729,27 @@ export async function expireEventRuns(sync?: SubscriptionAction) {
   return paused;
 }
 
-export async function startEventRun(id: string, sync?: SubscriptionAction) {
+export async function startEventRun(id: string, sync?: SubscriptionAction, payload?: unknown) {
   return transaction(async tx => {
+    // Lock webhook goals before claiming the run. Stop and handover lock the reminder
+    // first, then delete the handler and its runs by cascade.
+    await tx.select({ id: reminder.id }).from(run)
+      .innerJoin(source, eq(source.id, run.sourceId))
+      .innerJoin(handler, eq(handler.id, run.handlerId))
+      .innerJoin(reminder, eq(reminder.id, handler.reminderId))
+      .where(and(eq(run.id, id), eq(run.status, "queued"), eq(source.kind, "webhook")))
+      .for("update", { of: reminder });
     const [job] = await tx.update(run).set({ status: "running", startedAt: new Date() }).where(and(
       eq(run.id, id), eq(run.status, "queued"),
     )).returning();
     if (!job) return;
     const { organizationId } = job;
+    // Read the watch in a fresh statement after any concurrent replacement commits.
     const item = await tx.query.eventHandler.findFirst({ where: { organizationId, id: job.handlerId } });
     const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { kind: true, status: true, ownerMemberId: true, connectionId: true, appTriggerId: true } });
-    if (!item || item.status !== "active" || parent?.status !== "active") {
+    const webhookGoal = item?.reminderId && parent?.kind === "webhook";
+    const matched = webhookGoal ? matchedFields(item.match, payload) : undefined;
+    if (!item || item.status !== "active" || parent?.status !== "active" || (webhookGoal && !matched)) {
       // Nothing ran, so keep the handler's failure count and last run.
       await tx.update(run).set({ status: "skipped", finishedAt: new Date() }).where(eq(run.id, id));
       return;
@@ -780,7 +815,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
         target, ...(gmailReply ? { gmailReply } : { goal: { capMicros: row.capMicros, board: row.board } }),
       };
       await tx.update(message).set({ parts: scheduledTriggerParts(scheduled) }).where(eq(message.id, started.turnId));
-      return { ...started, chat: { id: chatId, threadId }, scheduled };
+      return { ...started, chat: { id: chatId, threadId }, scheduled, matched };
     }
     // Keep a receipt for private app and Teams deliveries, including scripts that may wait for a WhatsApp reply.
     if (item.deliveryChannel === "chat" && item.targetChatId) {

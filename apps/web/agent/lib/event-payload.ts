@@ -1,9 +1,9 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual, type Hash } from "node:crypto";
 import { readImportBytes, SkillImportTooLarge } from "../../lib/api/skill-import-body";
 
 const MAX_BYTES = 256 * 1024;
 
-export async function authenticatedPayload(request: Request, mode: "hmac_sha256" | "shared_token" | "oomol", secret: string) {
+export async function authenticatedPayload(request: Request, mode: "hmac_sha256" | "shared_token" | "oomol", secret: string, rawDigest?: Hash) {
   if (Number(request.headers.get("content-length")) > MAX_BYTES) return new Response(null, { status: 413 });
   const denied = new Response(null, { status: 401 });
   if (mode === "shared_token") {
@@ -29,6 +29,7 @@ export async function authenticatedPayload(request: Request, mode: "hmac_sha256"
     const signature = header?.match(/^(?:sha256=)?([a-f0-9]{64})$/i)?.[1];
     if (!signature || !timingSafeEqual(Buffer.from(signature, "hex"), createHmac("sha256", secret).update(bytes).digest())) return denied;
   }
+  rawDigest?.update(bytes);
   // Keep transport credentials out of the model input, including echoes in a sender's body.
   return bytes.toString("utf8").replaceAll(secret, "[redacted]");
 }

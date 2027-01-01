@@ -142,7 +142,9 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
   if (!target) throw new Error("Source unavailable.");
   const locale = await goalCardLocale(actor.userId, row.title);
   const replies = kind === "slack_channel" && (!existing || existing.slackChannelId);
-  const prompt = [copy[locale], ...kind === "webhook" ? [webhookNotice[locale]] : [],
+  // Site code sends its own event IDs, so its owner has nothing to set up.
+  const notice = kind === "webhook" && !(existing && existing.id.startsWith("site_"));
+  const prompt = [copy[locale], ...notice ? [webhookNotice[locale]] : [],
     ...replies ? [replyNotice[locale]] : [], ...await channelNotice(actor, locale, row.board?.postTo), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
     JSON.stringify(input.match)].join("\n");
   if (prompt.length > 2500) throw new Error("Shorten the filter to fit the approval.");

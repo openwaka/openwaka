@@ -866,6 +866,7 @@ async function formGoal(t: TestContext, otherOwner = false) {
     const card = approvalCard(goal, { action: "watch", sourceId, match },
       { session: { id: f.sessionId, auth: { current: f.inbox[0].auth } } });
     await card.approve();
+    assert.doesNotMatch(card.prompt(), /X-Waka-Event-Id/);
     await card.execute();
   };
   const due = async (id = f.row.id) => {

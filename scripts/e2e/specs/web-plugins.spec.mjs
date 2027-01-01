@@ -592,3 +592,58 @@ test("installation guidance: check a source and read service notices before open
     await web.stop();
   }
 }, { timeout: 180_000 });
+
+test("plugin registration: use the Box guide only for its registered app", async t => {
+  const admin = await t.user("Team Admin"), team = await t.team(admin, "Documents");
+  const web = await t.stack.startWeb("plugin-registration", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    const page = await t.page(admin);
+    const requests = [];
+    page.on("request", req => {
+      if (req.url().includes("/services/") && req.method() === "POST") requests.push(req.url());
+    });
+    const files = catalog("documents");
+    files[".mcp.json"] = JSON.stringify({ mcpServers: {
+      Files: { type: "http", url: "https://mcp.box.com" },
+      Box: { type: "http", url: "https://mcp.box.com.example.test/mcp" },
+    } });
+    await page.goto(web.url + "/connector");
+    await button(page, "Add plugin").click({ timeout: 60_000 });
+    await menu(page).click();
+    await upload(page.getByRole("dialog"), files);
+    await button(page.getByRole("dialog"), "Install").click();
+    const setup = page.getByRole("dialog", { name: "Installation complete" });
+    const signIn = domain => button(setup.getByRole("listitem").filter({ has: page.getByText(domain, { exact: true }) }), "Sign in now").click();
+    await signIn("mcp.box.com");
+    const dialog = page.getByRole("dialog", { name: "Files", exact: true });
+    const method = dialog.getByRole("combobox");
+    const guide = page.getByRole("link", { name: "Box setup guide" });
+    await method.waitFor();
+    t.assert.equal(await guide.count(), 0);
+    await method.selectOption("registered");
+    await dialog.getByText(web.url + "/api/mcp-oauth/callback").waitFor();
+    await dialog.getByLabel("Client ID", { exact: true }).waitFor();
+    await dialog.getByLabel("Client Secret", { exact: true }).waitFor();
+    t.assert.equal(await button(dialog, "Sign in now").isDisabled(), true);
+    await dialog.getByText(/Add Integration Credentials/).waitFor();
+    await dialog.getByText(/expand the new entry/).waitFor();
+    t.assert.equal(await guide.getAttribute("href"), "https://developer.box.com/guides/box-mcp/setup");
+    await t.screenshot(page, "box-guide", { fullPage: false, caption: "Register the app in Box, then use the callback address and both fields here." });
+    await page.setViewportSize({ width: 390, height: 844 });
+    t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await t.screenshot(page, "phone-guide", { fullPage: false, caption: "The same steps are available on a phone." });
+    await method.selectOption("oauth");
+    t.assert.equal(await guide.count(), 0);
+    t.assert.equal(await dialog.getByText(/Add Integration Credentials/).count(), 0);
+    await t.screenshot(page, "browser-login", { fullPage: false, caption: "Switching to browser sign-in hides the registration steps." });
+    await button(dialog, "Cancel").click();
+    await signIn("mcp.box.com.example.test");
+    const other = page.getByRole("dialog", { name: "Box", exact: true });
+    await other.getByRole("combobox").selectOption("registered");
+    await other.getByText("Register this redirect URL with the service.").waitFor();
+    t.assert.equal(await guide.count(), 0);
+    t.assert.equal(await other.getByText(/Add Integration Credentials/).count(), 0);
+    await t.screenshot(page, "other-service", { fullPage: false, caption: "A different domain gets general help even when the service is named Box." });
+    t.assert.deepEqual(requests, []);
+  } finally { await web.stop(); }
+});

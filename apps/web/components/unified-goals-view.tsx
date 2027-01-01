@@ -100,7 +100,7 @@ function UnifiedGoalsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { orgId, role, billingEnabled } = useWorkbenchOrg();
-  const { state, dataSource, syncError, reloadWorkbench, toggleReminderStatus, cancelReminder } = useDemo();
+  const { state, dataSource, syncError, reloadWorkbench, toggleReminderStatus, completeOnce } = useDemo();
   const { data: session } = authClient.useSession();
   const currentUserName = session?.user?.name ?? null;
   const isAdmin = isOrgAdminRole(role);
@@ -245,6 +245,16 @@ function UnifiedGoalsContent() {
       team: applyOverrides(base.team.active, base.team.completed),
     };
   }, [rawGoals, rawEvents, state.reminders, statusOverrides, teamBalance, pinnedNewGoalId, newGoalHighlight]);
+
+  const sending = lists.mine.active.some(item => item.sending) || lists.team.active.some(item => item.sending);
+  const refreshSending = React.useEffectEvent(reloadWorkbench);
+  React.useEffect(() => {
+    if (!sending) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) refreshSending();
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [sending]);
 
   const reloadAll = React.useCallback(async () => {
     await Promise.all([
@@ -526,10 +536,10 @@ function UnifiedGoalsContent() {
     }
 
     const targetStatus: UnifiedGoalStatus = complete ? "completed" : "active";
-    setStatusOverrides((prev) => ({ ...prev, [key]: targetStatus }));
+    if (!(isOnce && complete)) setStatusOverrides((prev) => ({ ...prev, [key]: targetStatus }));
 
-    const res = complete && viaCancel
-      ? await cancelReminder(reminder.id)
+    const res = isOnce && complete
+      ? await completeOnce(reminder.id, viaCancel)
       : await toggleReminderStatus(reminder.id, complete ? "paused" : "active");
     if (!res.ok) {
       setStatusOverrides((prev) => {
@@ -537,7 +547,7 @@ function UnifiedGoalsContent() {
         delete copy[key];
         return copy;
       });
-      toast.error(t(errorCopyKey(res.error)));
+      toast.error(t(res.error === "reminder_sending" ? "unifiedGoalsReminderSending" : errorCopyKey(res.error)));
       return;
     }
 
@@ -547,6 +557,10 @@ function UnifiedGoalsContent() {
       return copy;
     });
 
+    if (res.alreadyCompleted) {
+      toast(t("unifiedGoalsToastCompleted"));
+      return;
+    }
     if (complete && viaCancel) {
       // Clearing a failed past one-time reminder cancels it permanently; never offer a fake Undo.
       toast(t("unifiedGoalsToastOnceCompleted"), { duration: UNDO_TOAST_MS });
@@ -1305,6 +1319,7 @@ function UnifiedGoalRow({
   const eventTriggerLabel = useEventTriggerLabel();
   const router = useRouter();
 
+  const sendingHintId = React.useId();
   const completed = item.status === "completed";
   const sourceLabel = formatGoalSource(item.source);
   const visibilityText = sourceLabel ? null : formatVisibilityLabel(item, locale, t, { teamTab, currentUserName });
@@ -1372,14 +1387,18 @@ function UnifiedGoalRow({
           role="checkbox"
           aria-checked={completed}
           aria-label={t(completed ? "unifiedGoalsReopenAria" : "unifiedGoalsMarkCompleteAria", { title: item.title })}
-          onClick={(event) => onToggleComplete(!completed, event)}
+          aria-disabled={item.sending || undefined}
+          aria-describedby={item.sending ? sendingHintId : undefined}
+          title={item.sending ? t("unifiedGoalsReminderSending") : undefined}
+          onClick={(event) => item.sending ? toast(t("unifiedGoalsReminderSending")) : onToggleComplete(!completed, event)}
           className={cn(
             "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             completed
               ? "border-primary bg-primary text-primary-foreground hover:bg-primary-hover"
-              : "border-input bg-card hover:border-input-hover",
+              : item.sending ? "cursor-not-allowed border-input bg-muted opacity-60" : "border-input bg-card hover:border-input-hover",
           )}
         >
+          {item.sending ? <span className="sr-only" id={sendingHintId}>{t("unifiedGoalsReminderSending")}</span> : null}
           {completed ? <Check aria-hidden className="size-3.5" strokeWidth={2.5} /> : null}
         </button>
       ) : showMutedCheck ? (
@@ -1587,8 +1606,10 @@ function UnifiedGoalRow({
                 </DropdownMenuItem>
               ) : null}
               {canCompleteAction ? (
-                <DropdownMenuItem onClick={() => onToggleComplete(true)}>
-                  {t("unifiedGoalsActionMarkComplete")}
+                <DropdownMenuItem disabled={item.sending} onClick={() => onToggleComplete(true)}>
+                  <span>{t("unifiedGoalsActionMarkComplete")}
+                    {item.sending ? <span className="block text-xs">{t("unifiedGoalsReminderSending")}</span> : null}
+                  </span>
                 </DropdownMenuItem>
               ) : null}
               {canReopenAction ? (

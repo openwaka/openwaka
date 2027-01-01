@@ -96,14 +96,14 @@ test("private task discussion uses the creator's thread, edits in place and asks
         await press(item.getByRole("button", { name: "更多操作" }));
         await press(page.getByRole("menuitem", { name, exact: true }));
       };
-      const send = async (text, approve = false) => {
+      const send = async (text, approve = false, target = text.includes("每天") ? scheduled : past) => {
         const read = async () => (await (await history(owner, new URL(page.url()).searchParams.get("chat"))).json()).messages;
         const offset = (await read()).length;
         await input.fill("#e2e discuss " + text);
         await input.press("Enter");
         if (approve) {
           const button = panel.getByRole("button", { name: /^(批准|允许|Approve|同意)$/ });
-          await waitFor(async () => await button.count() || (await task(text.includes("每天") ? scheduled : past)).scheduleVersion > 0,
+          await waitFor(async () => await button.count() || (await task(target)).scheduleVersion > 0,
             { timeout: 60000, message: "task updated or awaiting approval" });
           if (await button.count()) await press(button.last());
         }
@@ -112,6 +112,63 @@ test("private task discussion uses the creator's thread, edits in place and asks
           const messages = (await read()).slice(offset);
           return messages.at(-1)?.role === "assistant" && messages.some(m => JSON.stringify(m).includes(text));
         }, { timeout: 60000, message: "reply saved" });
+      };
+      const checkSending = async () => {
+        const id = await seed("领取材料", true), turn = randomUUID();
+        await t.query("UPDATE reminder SET status='active' WHERE id=$1", [id]);
+        await page.goto(web.url + "/goals");
+        const checkbox = li(id).getByRole("checkbox");
+        await checkbox.waitFor();
+        t.assert.equal(await checkbox.isEnabled(), true);
+        await t.query("UPDATE reminder SET status='completed' WHERE id=$1", [id]);
+        await t.query(`INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId") VALUES
+          ($1,$2,$3,'user','[]',NULL,$1), ($4,$2,$3,'assistant','[]','unknown',$1)`, [turn, team.id, delivery, randomUUID()]);
+        await t.query(`INSERT INTO reminder_occurrence (id,"reminderId","scheduledAt","executedAt",status,trigger,"messageId")
+          VALUES ($1,$2,now(),now(),'executed','schedule',$3)`, [randomUUID(), id, turn]);
+        const warning = "正在发送，请稍后操作";
+        const conflict = page.waitForResponse(res => res.url().endsWith("/reminders/" + id + "?markComplete=1") && res.status() === 409);
+        await press(checkbox);
+        t.assert.equal((await (await conflict).json()).error, "reminder_sending");
+        const toast = page.locator("[data-sonner-toast]").filter({ hasText: warning }).first();
+        await toast.waitFor();
+        await waitFor(() => checkbox.isDisabled(), { message: "stale checkbox refreshes after a conflict" });
+        t.assert.equal(await checkbox.evaluate(el => document.getElementById(el.getAttribute("aria-describedby"))?.textContent), warning);
+        await toast.waitFor({ state: "hidden" });
+        const unchanged = await task(id);
+        if (width === 390) await checkbox.tap({ force: true });
+        else await checkbox.press("Space");
+        await toast.waitFor();
+        await proof("sending-after", "A keyboard or touch action explains why a sending reminder cannot be checked off.");
+        for (const target of [li(id), modal]) {
+          if (target === modal) await press(row(id));
+          if (width !== 390) await target.hover();
+          await press(target.getByRole("button", { name: "更多操作" }));
+          const mark = page.getByRole("menuitem", { name: /标为完成/ });
+          await mark.getByText(warning).waitFor();
+          t.assert.equal(await mark.isDisabled(), true);
+          await page.keyboard.press("Escape");
+          await mark.waitFor({ state: "hidden" });
+        }
+        await page.keyboard.press("Escape");
+        await modal.waitFor({ state: "detached" });
+        t.assert.deepEqual(await task(id), unchanged);
+        await t.query(`UPDATE message SET status='done',"finishedAt"=now(),parts=$2 WHERE "turnId"=$1 AND role='assistant'`,
+          [turn, JSON.stringify([{ type: "tool-post_message", toolCallId: "sent", state: "output-available", input: { message: "Sent" }, output: { ok: true } }])]);
+        await press(page.getByRole("button", { name: width === 390 ? /^已完成 2$/ : /^已完成 1$/ }));
+        t.assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+        await press(checkbox);
+        await panel.getByText("要再提醒一次吗？告诉我时间就行。").waitFor();
+        await proof("sending-ask", "After delivery, moving the reminder back asks for a new time.");
+        t.assert.equal((await task(id)).status, "completed");
+        await send(future, true, id);
+        const restored = await task(id);
+        t.assert.equal(restored.status, "active");
+        t.assert.equal(restored.scheduleVersion, 1);
+        await close();
+        await row(id).waitFor();
+        await proof("sending-restored", "The same reminder returns to the list with its new time.");
+        await t.api(owner, prefix + "/reminders/" + id, { method: "DELETE" });
+        t.assert.equal((await task(id)).status, "cancelled");
       };
       const details = [];
       page.on("request", req => {
@@ -200,6 +257,7 @@ test("private task discussion uses the creator's thread, edits in place and asks
         await close();
         await page.keyboard.press("Escape");
         await modal.waitFor({ state: "detached" });
+        await checkSending();
         continue;
       }
       await press(page.getByRole("button", { name: /^已完成 1$/ }));
@@ -270,6 +328,7 @@ test("private task discussion uses the creator's thread, edits in place and asks
       t.assert.equal((await task(personal)).scheduleVersion, 1);
       await proof("direct", "A direct reply with a future time passes the ordinary personal reminder check.");
       await close();
+      await checkSending();
     }
     const messages = async id => JSON.stringify((await (await history(owner, id)).json()).messages);
     t.assert.match(await messages(full), /改到每天/);

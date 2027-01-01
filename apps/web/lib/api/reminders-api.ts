@@ -27,6 +27,7 @@ import {
   telegramThreadId,
   toolNameOf,
   whereSql,
+  type Database,
   type MessagePart,
   type RunStatus,
   type ScheduledTaskOutcome,
@@ -48,6 +49,7 @@ import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } fr
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { creditPricing } from "../aisa-price";
 import { isUnifiedGoalsEnabled, unifiedGoalsSince } from "../feature-flags";
+import { isOnceUnconfirmedRun, onceScheduledRun, runUnderway } from "../unified-goals";
 import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
@@ -198,6 +200,7 @@ export async function loadReminderRuns(
   limit = REMINDER_RUNS_SHOWN,
   selectedRunIds: readonly string[] = [],
   readerId?: string,
+  database: Database = db,
 ): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number>; threads: Map<string, string> }> {
   const result = new Map<string, ReminderRunView[]>();
   const totals = new Map<string, number>();
@@ -206,7 +209,7 @@ export async function loadReminderRuns(
   const ids = rows.map((row) => row.id);
   // Include the selected occurrences even when newer scheduled slots have pushed them outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
-  const picked = await db.execute<{ id: string; number: bigint; total: bigint; waiting: boolean }>(sql`
+  const picked = await database.execute<{ id: string; number: bigint; total: bigint; waiting: boolean }>(sql`
     SELECT id, number, total, id IN (
       SELECT value::jsonb #>> '{auth,attributes,scheduledOccurrenceId}' FROM chat_state_cache WHERE key_prefix = 'scheduled-budget'
     ) AS waiting FROM (
@@ -225,7 +228,7 @@ export async function loadReminderRuns(
   const waiting = new Set(picked.filter(row => row.waiting).map(row => row.id));
   const numberOf = new Map(picked.map((row) => [row.id, Number(row.number)]));
   const occurrences = picked.length
-    ? await db.query.reminderOccurrence.findMany({
+    ? await database.query.reminderOccurrence.findMany({
       where: { id: { in: picked.map((row) => row.id) } },
       with: {
         triggeredBy: { columns: { id: true, image: true, name: true } },
@@ -239,7 +242,7 @@ export async function loadReminderRuns(
   }
   const turnIds = occurrences.flatMap((row) => (row.messageId ? [row.messageId] : []));
   const turnRows = turnIds.length
-    ? await db.query.message.findMany({
+    ? await database.query.message.findMany({
       where: { turnId: { in: turnIds } },
       orderBy: { seq: "asc" },
       columns: {
@@ -702,6 +705,23 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
     .then((row) => row ?? null);
 }
 
+// The scheduler takes the same reminder lock before admitting a turn. An admitted one-off is
+// already marked completed, even while its assistant message still has no outcome.
+class CompletionStopped extends Error {
+  constructor(readonly reason: "reminder_sending" | "already_completed" | "conflict") { super(reason); }
+}
+
+async function completionGuard(locked: typeof tables.reminder.$inferSelect, tx: Database, clearing = false) {
+  if (locked.kind !== "once") return;
+  // A stale failure action must never cancel a reminder that has since been rescheduled.
+  if (clearing && locked.status === "active") throw new CompletionStopped("conflict");
+  if (locked.status !== "completed") return;
+  const { runs } = await loadReminderRuns([locked], REMINDER_RUNS_SHOWN, [], undefined, tx);
+  const run = onceScheduledRun({ simulationHistory: runs.get(locked.id) ?? [] });
+  if (run && runUnderway(run, new Date())) throw new CompletionStopped("reminder_sending");
+  if (!isOnceUnconfirmedRun(run)) throw new CompletionStopped("already_completed");
+}
+
 /**
  * Update title, instruction, schedule, target (chatId, or null for the creator's own private chat), visibility or
  * pause status. Interpret the schedule in the task's existing time zone.
@@ -717,21 +737,26 @@ export async function updateReminderForOrg(
   reminderId: string,
   body: ReminderUpdate & SlackChoice,
   now = new Date(),
+  markComplete = false,
 ) {
   const existing = await getReminderForOrg(actor, reminderId);
   const editor = await withRoomAccess(actor, existing, body.instruction);
   const move = body.platform === "slack";
   const prepared = await (move ? prepareSlackMove : prepareReminderUpdate)(editor, existing, body, now);
   if (!prepared.ok) return { ok: false as const, error: prepared.error };
+  const checkCompletion = markComplete && body.status === "paused" && await isUnifiedGoalsEnabled(actor.organizationId);
   let updated;
   try {
     updated = await editTrackedReminder(actor, "web", move ? "slack" : reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
-      (locked, tx) => assertLockedReminderUpdateAllowed(tx, editor, locked, prepared.patch));
+      async (locked, tx) => {
+        await assertLockedReminderUpdateAllowed(tx, editor, locked, prepared.patch);
+        if (checkCompletion) await completionGuard(locked, tx);
+      });
   } catch (error) {
-    if (error instanceof LockedReminderUpdateRejection) {
-      return { ok: false as const, error: error.code };
-    }
-    throw error;
+    if (error instanceof LockedReminderUpdateRejection) return { ok: false as const, error: error.code };
+    if (!(error instanceof CompletionStopped)) throw error;
+    if (error.reason !== "already_completed") return { ok: false as const, error: error.reason };
+    updated = existing;
   }
   if (!updated) return { ok: false as const, error: "not_found" as const };
   const reloaded = await getReminderForOrg(actor, updated.id);
@@ -756,16 +781,20 @@ export async function runReminderNowForOrg(actor: OrgActor, reminderId: string) 
 }
 
 /** Only the creator or an admin can cancel. Cancellation is final and retains the task and its run history. */
-export async function cancelReminderForOrg(actor: OrgActor, reminderId: string) {
+export async function cancelReminderForOrg(actor: OrgActor, reminderId: string, markComplete = false) {
   const existing = await getReminderForOrg(actor, reminderId);
   if (!existing) return { ok: false as const, error: "not_found" as const };
   if (!canManageReminder(actor, existing)) return { ok: false as const, error: "forbidden" as const };
   let cancelled;
   try {
-    cancelled = await cancelTrackedReminder(actor, "web", reminderChannel(existing.chat?.platform), reminderId, existing.visibility);
+    const checkCompletion = markComplete && await isUnifiedGoalsEnabled(actor.organizationId);
+    cancelled = await cancelTrackedReminder(actor, "web", reminderChannel(existing.chat?.platform), reminderId, existing.visibility,
+      undefined, checkCompletion ? (locked, tx) => completionGuard(locked, tx, true) : undefined);
   } catch (error) {
     if (error instanceof LockedReminderUpdateRejection) return { ok: false as const, error: error.code };
-    throw error;
+    if (!(error instanceof CompletionStopped)) throw error;
+    if (error.reason !== "already_completed") return { ok: false as const, error: error.reason };
+    cancelled = existing;
   }
   const reloaded = cancelled && await getReminderForOrg(actor, reminderId);
   if (!reloaded) return { ok: false as const, error: "not_found" as const };

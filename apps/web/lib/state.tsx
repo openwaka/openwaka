@@ -66,7 +66,7 @@ export interface SimulationRecord {
 export type ReminderWriteResult = { error?: string | null; id?: string | null };
 
 /** On failure, error contains the server's English code or short message. The page maps it to a toast. */
-export type ActionResult = { ok: true } | { ok: false; error: string };
+export type ActionResult = { ok: true; alreadyCompleted?: boolean } | { ok: false; error: string };
 
 export interface ReminderItem {
   id: string;
@@ -163,6 +163,7 @@ export interface DemoContextType {
   addReminder: (draft: ReminderDraft) => Promise<ReminderWriteResult>;
   updateReminder: (id: string, draft: ReminderDraft) => Promise<ReminderWriteResult>;
   toggleReminderStatus: (id: string, targetStatus?: "active" | "paused") => Promise<ActionResult>;
+  completeOnce: (id: string, viaCancel: boolean) => Promise<ActionResult>;
   cancelReminder: (id: string) => Promise<ActionResult>;
   runReminderNow: (id: string) => Promise<{ ok: true; occurrenceId: string; status: RunStatus; reused: boolean } | { ok: false; error: string }>;
   updateWebBot: (instruction: string) => void;

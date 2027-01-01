@@ -66,7 +66,7 @@ export async function editTrackedReminder(
 }
 
 export function cancelTrackedReminder(actor: ReminderActor, source: Source, channel: string | undefined, id: string, visibility: string,
-  reply?: { version: string; sourceId: string }) {
+  reply?: { version: string; sourceId: string }, guard?: Parameters<typeof cancelReminder>[3]) {
   return cancelReminder(id, visibility, (row) => {
     captureProductEvent("waka_scheduled_task_changed", {
       userId: actor.userId, orgId: actor.organizationId, source, key: row.id + ":cancel", at: row.updatedAt,
@@ -78,6 +78,7 @@ export function cancelTrackedReminder(actor: ReminderActor, source: Source, chan
       throw new Error("This check no longer owns the reminder. Use no_reply.");
     }
     await assertLockedReminderUpdateAllowed(tx, actor, locked);
+    await guard?.(locked, tx);
     await clearTaskConsents(id, tx);
   });
 }

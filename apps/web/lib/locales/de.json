@@ -2455,6 +2455,7 @@
   "unifiedGoalsCatPersonal": "Persönlich",
   "unifiedGoalsMarkCompleteAria": "Als abgeschlossen markieren: {title}",
   "unifiedGoalsReopenAria": "Zurück zu In Arbeit: {title}",
+  "unifiedGoalsReminderSending": "Wird gerade gesendet. Bitte versuche es gleich noch einmal.",
   "unifiedGoalsActionMarkComplete": "Als abgeschlossen markieren",
   "unifiedGoalsActionReopen": "Zurück zu In Arbeit",
   "unifiedGoalsActionDiscuss": "Diskutieren",

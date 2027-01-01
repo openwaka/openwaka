@@ -2455,6 +2455,7 @@
   "unifiedGoalsCatPersonal": "Pessoal",
   "unifiedGoalsMarkCompleteAria": "Marcar como concluída: {title}",
   "unifiedGoalsReopenAria": "Voltar para em andamento: {title}",
+  "unifiedGoalsReminderSending": "Enviando. Tente novamente em instantes.",
   "unifiedGoalsActionMarkComplete": "Marcar como concluída",
   "unifiedGoalsActionReopen": "Voltar para em andamento",
   "unifiedGoalsActionDiscuss": "Conversar",

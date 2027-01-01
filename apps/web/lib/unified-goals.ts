@@ -125,6 +125,7 @@ type TaskPauseResolution = {
   waiting: WaitingHint | null;
   canResume: boolean;
   canComplete: boolean;
+  sending?: boolean;
   /** True when marking complete must cancel the reminder (failed completed one-off) instead of pausing, with no Undo. */
   completeViaCancel?: boolean;
   canReopen: boolean;
@@ -142,9 +143,9 @@ export function onceIsUpcoming(
 }
 
 /** The scheduled run of a one-time reminder, if recorded. */
-export function onceScheduledRun(
-  reminder: Pick<ReminderItem, "simulationHistory">,
-): SimulationRecord | null {
+export function onceScheduledRun<T extends { trigger: string }>(
+  reminder: { simulationHistory: readonly T[] },
+): T | null {
   return reminder.simulationHistory.find((run) => run.trigger === "schedule") ?? reminder.simulationHistory[0] ?? null;
 }
 
@@ -152,13 +153,13 @@ export function onceScheduledRun(
 const RUN_SETTLE_MS = 30 * 60_000;
 
 /** A run has no outcome until its turn ends, so a recent one without a reason is still working. */
-function runUnderway(run: SimulationRecord, now: Date): boolean {
-  return runInProgress(run.status) ||
-    (run.status === "unknown" && !run.reason && now.getTime() - Date.parse(run.runAt) < RUN_SETTLE_MS);
+export function runUnderway(run: Pick<SimulationRecord, "status" | "reason" | "runAt">, now: Date): boolean {
+  return (runInProgress(run.status) || (run.status === "unknown" && !run.reason)) &&
+    now.getTime() - Date.parse(run.runAt) < RUN_SETTLE_MS;
 }
 
 /** True when a one-time reminder's scheduled run failed, missed, was not confirmed delivered, lacks a proven finish time, was blocked, or is still pending/running. */
-export function isOnceUnconfirmedRun(run: SimulationRecord | null | undefined): boolean {
+export function isOnceUnconfirmedRun(run: Pick<SimulationRecord, "status" | "reason" | "durationMs" | "taskOutcome"> | null | undefined): boolean {
   if (!run) return false;
   return (
     runInProgress(run.status) ||
@@ -252,7 +253,7 @@ export function resolveTaskPauseState(
         return {
           inProgress: true,
           systemPause: null,
-          waiting: running
+          waiting: running || run.status === "awaiting_continuation"
             ? null
             : {
                 // Without a recorded failure the run may have worked, however long ago it started.
@@ -265,6 +266,7 @@ export function resolveTaskPauseState(
               },
           canResume: false,
           canComplete: reminder.canManage,
+          sending: running,
           completeViaCancel: true,
           canReopen: false,
         };
@@ -372,6 +374,7 @@ export type UnifiedGoalItem = {
   canResume?: boolean;
   /** True when the viewer is permitted to mark this active item complete via checkbox / menu. */
   canComplete: boolean;
+  sending?: boolean;
   /** True when marking complete uses cancel (no Undo), e.g. clearing a failed past one-time reminder. */
   completeViaCancel?: boolean;
   /** True when the viewer is permitted to move this completed item back to active. */
@@ -543,6 +546,7 @@ function mapReminder(reminder: ReminderItem, now: Date): UnifiedGoalItem {
     waiting: taskState.waiting,
     canResume: taskState.canResume,
     canComplete: taskState.canComplete,
+    sending: taskState.sending,
     completeViaCancel: taskState.completeViaCancel,
     canReopen: taskState.canReopen,
     reopenBlockedReason: taskState.reopenBlockedReason ?? null,

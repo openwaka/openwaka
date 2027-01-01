@@ -255,6 +255,7 @@ describe("buildUnifiedGoals", () => {
     }
     assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceAwaitingReply }, now).waiting?.kind, "delivery");
     assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceRunning }, now).waiting, null);
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceRunning }, now).sending, true);
 
     // A run has no outcome while it works. After half an hour its result needs a look, but time alone never makes it a failure.
     const ranFor = (minutes: number, run: Partial<ReminderItem["simulationHistory"][number]> = {}) => {
@@ -263,6 +264,7 @@ describe("buildUnifiedGoals", () => {
         simulationHistory: [{ ...onceMessageGone.simulationHistory[0]!, runAt: new Date(now.getTime() - minutes * 60_000).toISOString(), ...run }],
       }) }, now);
       assert.deepEqual([state.inProgress, state.canResume, state.canReopen], [true, false, false], "never restarts by itself");
+      if (minutes >= 30) assert.equal(state.sending, false);
       return state.waiting?.kind ?? null;
     };
     const second = 1 / 60;
@@ -270,6 +272,7 @@ describe("buildUnifiedGoals", () => {
       [null, null, "run_unconfirmed", "run_unconfirmed", "run_unconfirmed"]);
     // A run that pauses for more work keeps going past the half hour. One that waits for the recipient or was refused says so.
     assert.equal(ranFor(31, { status: "awaiting_continuation" }), null);
+    assert.equal(ranFor(30, { status: "running" }), "run_unconfirmed");
     assert.equal(ranFor(31, { status: "awaiting_reply", reason: "whatsapp_awaiting_reply" }), "delivery");
     assert.equal(ranFor(1, { status: "failed", reason: "model_failed" }), "run_failed");
     assert.equal(ranFor(1, { status: "missed" }), "run_failed");

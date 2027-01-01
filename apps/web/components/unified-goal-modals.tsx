@@ -98,6 +98,7 @@ import {
   taskDiscussion,
   taskSourceUrl,
   onceScheduledRun,
+  runUnderway,
   resolveCreditsPauseKind,
   resolveRecurringTaskModalState,
   resolveTaskPauseState,
@@ -939,12 +940,14 @@ function ScheduledTaskModal({
     ? item?.simulationHistory.find((run) => run.id === selectedRunId)
     : item?.simulationHistory[0];
   const activeOptimistic = runningOptimistic && (!watched || runInProgress(watched.status));
-  const pollId = activeOptimistic || (watched && runInProgress(watched.status)) ? (watched?.id ?? "optimistic") : null;
+  const scheduled = item?.schedule?.kind === "once" ? onceScheduledRun(item) : null;
+  const sending = scheduled && runUnderway(scheduled, new Date(now));
+  const pollId = sending ? scheduled.id : activeOptimistic || (watched && runInProgress(watched.status)) ? (watched?.id ?? "optimistic") : null;
 
   React.useEffect(() => {
     if (!pollId) return;
     const timer = window.setInterval(() => void load(), RUN_POLL_MS);
-    const stop = window.setTimeout(() => {
+    const stop = sending ? undefined : window.setTimeout(() => {
       window.clearInterval(timer);
       setRunningOptimistic(false);
     }, RUN_POLL_LIMIT_MS);
@@ -952,7 +955,7 @@ function ScheduledTaskModal({
       window.clearInterval(timer);
       window.clearTimeout(stop);
     };
-  }, [pollId, load]);
+  }, [pollId, load, sending]);
 
   const notFound = resource.error instanceof LoadError && resource.error.status === 404;
 
@@ -1114,10 +1117,12 @@ function ScheduledTaskModal({
                   ) : null}
                   {canComplete ? (
                     <DropdownMenuItem
-                      disabled={statusBusy}
+                      disabled={statusBusy || taskState.sending}
                       onClick={() => void handleStatusAction(() => onToggleComplete(item, true, taskState.completeViaCancel))}
                     >
-                      {t("unifiedGoalsActionMarkComplete")}
+                      <span>{t("unifiedGoalsActionMarkComplete")}
+                        {taskState.sending ? <span className="block text-xs">{t("unifiedGoalsReminderSending")}</span> : null}
+                      </span>
                     </DropdownMenuItem>
                   ) : null}
                   {canReopen ? (
@@ -1164,7 +1169,7 @@ function ScheduledTaskModal({
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={statusBusy}
+                      disabled={statusBusy || taskState.sending}
                       onClick={() => void handleStatusAction(() => onToggleComplete(item, true, taskState.completeViaCancel))}
                     >
                       {t("unifiedGoalsActionMarkComplete")}

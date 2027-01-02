@@ -158,7 +158,8 @@ Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/
 
 The letters of Setall's mark and name are outlines from Newsreader Italic (SIL Open Font License 1.1), partly modified. The line under them is not part of the font. These files carry the letters:
 
-- **Web app**: `apps/web/components/waka-mark.tsx`, `apps/web/components/setall-logo.tsx`, `apps/web/app/icon.svg`, `apps/web/app/favicon.ico`, `apps/web/app/apple-icon.png`, `apps/web/public/brands/setall-mark.svg`, `apps/web/public/brands/waka-avatar.png`
+- **Web app**: `apps/web/components/waka-mark.tsx`, `apps/web/components/setall-logo.tsx`, `apps/web/app/icon.svg`, `apps/web/app/favicon.ico`, `apps/web/app/apple-icon.png`, `apps/web/public/brands/setall-mark.svg`, `apps/web/public/brands/waka-avatar.png`, `apps/web/public/email/waka-mark.png`, `apps/web/lib/teams-icons.ts`
+- **Pictures that show the mark or the wordmark**: the share cards in `apps/web/public/og/`, and the diagrams and screenshots in `docs/images/` and `docs/media/`
 - **Homepage slogan**: `apps/web/public/editorial/fonts/newsreader-slogan.woff2`, a font file cut down to the letters of the slogan
 - **Native client**, in `apps/client/assets/`: `brand/at.svg`, `brand/at-small.svg`, `brand/name.svg`, `Setall.icon/Assets/at.svg`, `icon-windows.svg`, `icon-android.svg`, `icon-android-mono.svg`, `tray.svg`
 

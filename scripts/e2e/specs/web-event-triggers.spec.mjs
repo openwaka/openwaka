@@ -15,8 +15,10 @@ async function openEvents(page, chinese = false, title = "Flag delayed orders") 
   await page.goto("/reminders");
   // Events have no planned times, so choosing them leaves the calendar.
   if (!chinese) await page.getByRole("tab", { name: "Calendar" }).click();
+  await page.getByRole("button", { name: chinese ? "筛选" : "Filter", exact: true }).click();
   await page.getByRole("combobox", { name: chinese ? "按触发方式筛选" : "Filter by trigger", exact: true }).click();
   await page.getByRole("option", { name: chinese ? "有事件时" : "On an event" }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: chinese ? "列表" : "List", selected: true }).waitFor();
   if (title) await page.getByRole("button", { name: chinese ? `打开「${title}」` : `Open ${title}`, exact: true }).click();
 }
@@ -199,7 +201,7 @@ if event["total"] >= 100:
   const form = page.getByRole("dialog");
   await form.getByRole("tab", { name: "Webhook" }).click();
   await form.getByLabel("Title").fill("Large order alert");
-  await form.getByLabel("What should Waka do?").fill("Tell me about orders of $100 or more.");
+  await form.getByLabel("What should Setall do?").fill("Tell me about orders of $100 or more.");
   t.assert.equal(await form.getByLabel("Python script").count(), 0);
   await form.getByRole("tab", { name: "Script" }).click();
   const save = form.getByRole("button", { name: "Create automation" });
@@ -305,7 +307,7 @@ test("Slack DM delivery and a script preview before saving", async t => {
   const team = await t.team(owner, "Sales");
   const path = "/api/orgs/" + team.id + "/event-triggers";
   const page = await t.page(owner);
-  await openEvents(page, false, null);
+  await page.goto("/reminders"); // Without automations there is nothing to filter yet.
   const form = page.getByRole("dialog");
   const newEvent = async () => {
     await page.getByRole("button", { name: "New automation" }).click();
@@ -328,7 +330,7 @@ test("Slack DM delivery and a script preview before saving", async t => {
     // This preview test has a placeholder token. The channel spec exercises real identity checks against fake Slack.
     await route.fulfill({ response, json: { ...await response.json(), slackConnected: true } });
   });
-  await openEvents(page, false, null);
+  await page.goto("/reminders");
   await newEvent();
   await form.getByLabel("Title").fill("Large order alert");
   t.assert.equal(await form.getByRole("link", { name: "Connect Slack first" }).count(), 0, "unknown until the destinations arrive");
@@ -390,7 +392,7 @@ test("app trigger approved in chat receives a signed event and shows its source 
     const chat = await t.page(owner);
     await chat.goto(origin + "/chat");
     await chat.locator(".is-assistant").first().waitFor({ timeout: 60_000 });
-    const box = chat.getByRole("textbox", { name: "Message Waka" });
+    const box = chat.getByRole("textbox", { name: "Message Setall" });
     await box.fill("#e2e app-trigger " + connectionId);
     await box.press("Enter");
     const approve = chat.locator('[data-slot="chat-approval-choices"] button[data-option-tone="primary"]').first();
@@ -426,7 +428,7 @@ test("app trigger approved in chat receives a signed event and shows its source 
     await openEvents(page, false, "Support requests");
     await page.getByText("When something new happens in Linear", { exact: true }).waitFor();
     await page.getByText("Event source · Linear · Customer care", { exact: true }).waitFor();
-    await page.getByText(/Last event · \d/).waitFor();
+    await page.getByText(/^Last event · .*\d/).waitFor();
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await shot(t, page, mobile ? "app-mobile" : "app-desktop", "App account and last event on " + (mobile ? "a 375 px screen." : "desktop."));
   }
@@ -480,3 +482,29 @@ test("a page watch shows its site, interval, last check and read error", async t
   t.assert.equal((await t.query("SELECT 1 FROM chat_state_cache WHERE cache_key=$1", [source])).length, 0);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });
+
+test("webhook setup explains stable event IDs on desktop and phone", async t => {
+  const owner = await t.user("Robin");
+  const team = await t.team(owner, "Sales");
+  for (const locale of ["en", "zh"]) {
+    await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', [locale, owner.userId]);
+    const { setupUrl } = await t.api(owner, "/api/orgs/" + team.id + "/event-triggers", {
+      method: "POST", body: { name: "Orders " + locale, title: "Orders", instruction: "Track shipments.", authMode: "hmac_sha256" },
+    });
+    const page = await t.page(owner, { locale });
+    await page.goto(new URL(setupUrl).pathname);
+    await page.addStyleTag({ content: "code { color: transparent !important }" });
+    await page.getByRole("button", { name: locale === "zh" ? "查看凭据" : "Reveal credential" }).click();
+    await page.getByText(/Python 3/).waitFor();
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await t.screenshot(page, `webhook-${locale}-${width}`, { caption: "Webhook setup in " + locale + " at " + width + " px. Credentials hidden." });
+    }
+    const note = await page.locator("main p:visible").last().innerText();
+    t.assert.equal(note, locale === "zh"
+      ? "真实请求可能消耗积分。每个事件用唯一的 X-Waka-Event-Id，重试时沿用原编号。"
+      : "Real requests may use credits. Send a unique X-Waka-Event-Id for each event and reuse it on retries.");
+    t.assert.match(await page.locator("pre").textContent(), /os.getenv\("WAKA_EVENT_ID"\).*uuid.uuid4.*X-Waka-Event-Id": event_id/s);
+  }
+});

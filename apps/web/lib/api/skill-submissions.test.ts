@@ -9,10 +9,11 @@ import { after, before, describe, it } from "node:test";
 
 import { GET as exportRoute } from "../../app/api/orgs/[orgId]/skill-submissions/[id]/export/route";
 import { GET as detailRoute } from "../../app/api/orgs/[orgId]/skill-submissions/[id]/route";
+import { GET as mineRoute } from "../../app/api/orgs/[orgId]/skill-submissions/mine/route";
 import { GET as listRoute } from "../../app/api/orgs/[orgId]/skill-submissions/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import { decideSkillSubmission, findPersonalData, pendingSkillSubmissions, skillSubmissionDetail, skillSubmissionZip, submitSkillDraft } from "./skill-submissions";
+import { decideSkillSubmission, findPersonalData, myPendingFiles, pendingSkillSubmissions, skillSubmissionDetail, skillSubmissionZip, submitSkillDraft } from "./skill-submissions";
 import { decisionProblem, replacedSkill, SKILL_REVIEW_COPY } from "../skill-review-copy";
 import { readSkillUpload } from "./skill-upload";
 import { SKILL_WRITE_MS } from "./skills-api";
@@ -48,6 +49,7 @@ before(async () => {
   await db.insert(tables.member).values([
     { id: randomUUID(), organizationId: orgId, userId: ada, role: "admin" }, { id: randomUUID(), organizationId: orgId, userId: grace, role: "admin" },
     { id: randomUUID(), organizationId: orgId, userId: lin, role: "member" }, { id: randomUUID(), organizationId: otherOrg, userId: outsider, role: "admin" },
+    { id: randomUUID(), organizationId: otherOrg, userId: lin, role: "member" },
   ]);
 });
 after(async () => {
@@ -114,7 +116,68 @@ describe("skill submissions", () => {
     assert.equal((await submission(other.id))?.status, "returned");
   });
 
-  it("shows waiting drafts and their files only to the team's admins", async t => {
+  it("limits the Skills preview to my pending copies in this team, without reviewer data", async t => {
+    const saved = { WAKA_LOCAL_BLOB_DIR: process.env.WAKA_LOCAL_BLOB_DIR, WAKA_FLAG_PLUGIN_PREVIEW: process.env.WAKA_FLAG_PLUGIN_PREVIEW };
+    t.after(() => {
+      setSessionResolverForTests();
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+    process.env.WAKA_LOCAL_BLOB_DIR = dir;
+    const mine = await submit("weekly-report", "New draft", { "references/notes.md": "My notes." });
+    const theirs = await submitSkillDraft(admin(), "web", await draft("weekly-report", "Different draft"), blobs);
+    const elsewhere = await submitSkillDraft({ ...member, organizationId: otherOrg }, "web", await draft("weekly-report", "Other team"), blobs);
+    const read = (id?: string, userId = lin) => {
+      setSessionResolverForTests(async () => userId);
+      return mineRoute(new Request("http://localhost/" + (id ? "?id=" + id : "")), { params: Promise.resolve({ orgId }) });
+    };
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = "0";
+    assert.equal((await read()).status, 404);
+    assert.equal((await read(mine.id)).status, 404);
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = orgId;
+    assert.equal((await read(mine.id, outsider)).status, 404);
+    assert.equal((await read(theirs.id)).status, 404);
+    assert.equal((await read(elsewhere.id)).status, 404);
+    const list = await read();
+    assert.equal(list.headers.get("cache-control"), "private, no-store");
+    const { submissions } = await list.json();
+    assert.deepEqual(submissions.filter((item: { name: string }) => item.name === "weekly-report"), [
+      { id: mine.id, name: "weekly-report", submittedAt: (await submission(mine.id))!.createdAt.toISOString() },
+    ]);
+    const detail = await read(mine.id);
+    assert.equal(detail.headers.get("cache-control"), "private, no-store");
+    const md = skillMd("weekly-report", "New draft");
+    assert.deepEqual(await detail.json(), { files: [
+      { path: "SKILL.md", text: md, size: md.length },
+      { path: "references/notes.md", text: "My notes.", size: 9 },
+    ] });
+    const replacement = await submit("weekly-report", "Next draft");
+    assert.equal((await read(mine.id)).status, 404);
+    assert.equal((await read(replacement.id)).status, 200);
+    assert.ok((await decideSkillSubmission(admin(), replacement.id, { action: "return", reason: "Please update." }, "web", blobs)).ok);
+    assert.equal((await read(replacement.id)).status, 404);
+    const final = await submit("shipping-boxes", "Ready");
+    const detailForAdmin = await skillSubmissionDetail(admin(), final.id, blobs);
+    assert.ok((await decideSkillSubmission(admin(), final.id, {
+      action: "publish", revision: detailForAdmin!.content!.revision,
+    }, "web", blobs)).ok);
+    assert.equal((await read(final.id)).status, 404);
+  });
+
+  it("discards a frozen read if the draft was replaced while its files were loading", async t => {
+    const { id } = await submit("receipts", "Original");
+    const get = blobs.get.bind(blobs);
+    t.mock.method(blobs, "get", async (path: string) => {
+      const bytes = await get(path);
+      if (path.endsWith(id + ".zip")) await submit("receipts", "Replacement");
+      return bytes;
+    });
+    assert.equal(await myPendingFiles(member, id, blobs), null);
+  });
+
+  it("keeps the team review queue, comparisons and downloads admin-only", async t => {
     const saved = process.env.WAKA_LOCAL_BLOB_DIR;
     process.env.WAKA_LOCAL_BLOB_DIR = dir;
     t.after(() => {
@@ -155,7 +218,7 @@ describe("skill submissions", () => {
     assert.match(await team.readFile("/skills/onboarding/SKILL.md"), /New step/);
   });
 
-  it("says that a draft takes the place of a skill Waka provides, and what blocks publishing", async t => {
+  it("says that a draft takes the place of a skill Setall provides, and what blocks publishing", async t => {
     const { id } = await submit("xlsx", "Our sheets.");
     const content = (await skillSubmissionDetail(admin(), id, blobs))!.content!;
     assert.deepEqual([content.overridesManaged, content.changes, replacedSkill(content, "xlsx", "en")], [true, null, SKILL_REVIEW_COPY.en.overrides("xlsx")]);

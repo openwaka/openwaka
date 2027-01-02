@@ -40,6 +40,7 @@ export {
   boundRow,
 } from "./message-parts";
 export {
+  pauseDepartedCreatorReminders,
   pollDueReminders,
   resolveScheduledTarget,
   recentRunOutcomes,
@@ -47,7 +48,7 @@ export {
   scheduledTriggerParts,
   startScheduledTurn,
 } from "./reminder-run";
-export type { RecentRunOutcome, ScheduledRunJob } from "./reminder-run";
+export type { DepartedCreatorPausedTask, RecentRunOutcome, ScheduledRunJob } from "./reminder-run";
 export { copyMemberFiles, mergeMember } from "./member-merge";
 export { databaseSecret } from "./deployment-secret";
 export { openChannelSecret, sealChannelSecret } from "./channel-secret";
@@ -95,7 +96,7 @@ export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
 export {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, asyncChargeId, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
+  CHARGE_ROW_ID_PREFIX, JOB_ID, TASK_SUMMARY_CHARGE_CHANNEL, UNATTRIBUTED_CHARGE_CHANNEL, WEB_HISTORY_LIMIT, asyncChargeId, ensureChat, ensureMainChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
   webThreadId,
 } from "./chat";
 export type { ChatType } from "./chat";
@@ -105,7 +106,7 @@ export type { FileScope } from "./fs/scope";
 export { LocalDirObjectStore, ObjectTooLargeError } from "./object-store";
 export { readListedObject } from "./fs/object-cache";
 export type { ObjectInfo, ObjectStore } from "./object-store";
-export { SKILL_FILE, isSkillName, skillFileName, validateSkillFile } from "./skill-file";
+export { SKILL_FILE, isPluginSkillName, isSkillName, skillFileName, validateSkillFile } from "./skill-file";
 export { BUILTIN_SKILLS, BUILTIN_SKILL_NAMES, isBuiltinSkillName } from "./builtin-skills";
 export { SKILLS_DIR, SKILL_DISABLED_FILE, SKILL_MD_MAX_BYTES, listSkillFolders } from "./skill-folders";
 export { readSkillReads, recordSkillRead } from "./skill-reads";
@@ -117,7 +118,7 @@ export { listWorkspaceFiles } from "./files";
 
 export {
   createMcpServer,
-  deleteMcpServer,
+  deleteMcpServerForActor,
   listEnabledMcpServers,
   listMcpServers,
   normalizeMcpServerName,
@@ -130,6 +131,7 @@ export {
   withMcpOAuthLock,
 } from "./mcp-server";
 export type { McpServerRecord } from "./mcp-server";
+export { pluginToolReviewPrefix, syncPluginServices } from "./plugin-services";
 
 export {
   type DocActor,
@@ -137,7 +139,6 @@ export {
   listDocAccessMembers,
   teamDocReader,
   teamDocPublisher,
-  DOC_MAX_BYTES,
   DOC_RUNTIME_PATHS,
   DocError,
   validateDocHtml,
@@ -164,22 +165,17 @@ export {
 } from "./docs";
 
 export {
-  siteName, siteUrl, sitePreviewName, sitePreviewUrl,
+  siteName, legacySiteUrl, siteUrl, sitePreviewName, sitePreviewUrl,
   DOC_SOURCE_MAX_BYTES,
-  DOC_ASSET_MAX_BYTES,
-  DOC_MAX_ASSETS,
-  DOC_ASSET_PATH,
   DOC_ATTACHMENT_MAX_BYTES,
   DOC_MAX_ATTACHMENTS,
   DOC_SNAPSHOT_SHA256,
   docSourceFingerprintFromDigests,
-  isHttpsDocImage,
   isValidDocAttachmentName,
   validateDocAttachmentBytes,
   type DocSourceFormat,
   type DocAsset,
   type DocAttachment,
-  type DocAttachmentDigest,
   type DocAttachmentMeta,
 } from "./doc-source";
 
@@ -206,12 +202,14 @@ export {
   whatsappMemberOf,
 } from "./whatsapp-binding";
 export type { WhatsappMember } from "./whatsapp-binding";
+export { recordWhatsappCountryStatus, whatsappBlockedCountries } from "./whatsapp-country-block";
 
 export {
   readWhatsappSettings,
   type WhatsappSettings,
 } from "./whatsapp-settings";
 
+export { directoryEmail, setTeamsAccountBlock } from "./teams-directory";
 export { consumeTelegramCode, resolveTelegramMove, startTelegramBinding, telegramMemberOf, telegramThreadId } from "./telegram-binding";
 export {
   hashImessageBindCode,
@@ -234,6 +232,7 @@ export { imessageProvidersConflict, readImessageSettings } from "./imessage-sett
 export type { ImessageSettings, LinqSettings, PhotonSettings } from "./imessage-settings";
 
 export { queuePrivateStorageCleanup, retryPrivateStorageCleanup } from "./private-storage-cleanup";
+export { endQueuedSessions } from "./session-ends";
 
 export {
   cancelOrgReminders,
@@ -244,11 +243,16 @@ export {
   webhookMemoryKeys,
   deleteEmailMemberState,
   deleteJobConversations,
+  deleteTaskDiscussions,
+  checkTaskDiscussion,
+  writeTaskSessionState,
+  lockDepartingMembers,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  formerTeamIds,
   keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
@@ -258,6 +262,11 @@ export {
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,
   QUIET_TASK_PREFIX,
+  TASK_SUMMARY_STATE_PREFIX,
+  TASK_SUMMARY_OPT_OUT_PREFIX,
+  TASK_SUMMARY_FAIL_PREFIX,
+  TASK_SUMMARY_KEEP_PREFIX,
+  TASK_SUMMARY_LEFT_NOTICE_PREFIX,
   RUN_NOTICE_PREFIX,
   DOC_OPENED_PREFIX,
   DOC_REQUEST_PREFIX,

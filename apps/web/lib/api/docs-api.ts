@@ -27,8 +27,8 @@ const HEADERS = {
   "x-robots-tag": DOC_ROBOTS_HEADER,
 };
 const DOC_ERROR_CSP = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
-/** `frame` is the snapshot inside the reader page; `inline` and `attachment` are the stored bytes unchanged. */
-export type DocFileMode = "frame" | "inline" | "attachment";
+/** The browser reader frames the page. Installed apps display the file in their own WebView. */
+type DocFileMode = "frame" | "app" | "attachment";
 
 export function docContentCsp(origin?: string, publishingOrigin = appBaseURL(), frame = false) {
   const sources = new Set<string>();
@@ -53,7 +53,7 @@ export function docHtmlContentCsp(origin?: string, frame = false, live = false) 
 export const docConnectionAllowlist = (origin?: string) => origin ? `("${new URL(origin).origin}${DOC_FRAME_SCRIPT_PATH}")` : "()";
 export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
 export function docFailure(error: unknown) {
-  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400, site_requires_sign_in: 400, site_pdf_unsupported: 400, site_data_unsupported: 400, site_publish_required: 400, site_removal_failed_retry: 503 })[error.code]);
+  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, render_timeout: 422, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400, site_requires_sign_in: 400, site_pdf_unsupported: 400, site_data_unsupported: 400, site_publish_required: 400, site_removal_failed_retry: 503 })[error.code]);
   if (error instanceof SiteError) return docJson({ error: "site_operation_failed", message: error.message }, 503);
   return docJson({ error: "doc_unavailable" }, 503);
 }
@@ -98,7 +98,8 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   const detail = { id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
     siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null,
     sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, ...(preview.title ? { title: preview.title } : {}), sourceSha256: preview.sourceSha256, createdAt: preview.createdAt } : null,
-    live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
+    // A site reads its own data after sign-in. Only embedded pages use the reader’s live data endpoint.
+    live: f.sourceFormat !== "app" && live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
     createdByUserId: f.canManage ? f.doc.createdByUserId : undefined,
@@ -181,13 +182,12 @@ export async function docDeleteResponse(actor: DocActor, docId: string, blobs: B
   await clearSitePreviewBlobs(blobs, actor.organizationId, docId);
   return docJson(deleted);
 }
-export function docInlineFailure(error: unknown, login?: { docId: string; version?: number }, locale: Locale = "en") {
-  const next = login && docReaderPath(login.docId, login.version);
+export function docInlineFailure(error: unknown, locale: Locale = "en") {
   const copy = {
-    en: { title: "Document unavailable", retry: "Refresh or sign in with an authorized account.", signIn: "Sign in" },
-    zh: { title: "文档暂时无法显示", retry: "请刷新重试，或使用有权限的账号登录。", signIn: "登录" },
-    "pt-BR": { title: "Documento indisponível", retry: "Atualize ou entre com uma conta autorizada.", signIn: "Entrar" },
-    de: { title: "Dokument nicht verfügbar", retry: "Aktualisieren Sie die Seite oder melden Sie sich mit einem berechtigten Konto an.", signIn: "Anmelden" },
+    en: { title: "Document unavailable", retry: "Refresh or sign in with an authorized account." },
+    zh: { title: "文档暂时无法显示", retry: "请刷新重试，或使用有权限的账号登录。" },
+    "pt-BR": { title: "Documento indisponível", retry: "Atualize ou entre com uma conta autorizada." },
+    de: { title: "Dokument nicht verfügbar", retry: "Aktualisieren Sie die Seite oder melden Sie sich mit einem berechtigten Konto an." },
   }[locale];
   if (error instanceof DocError && error.code === "browser_outdated") Object.assign(copy, {
     en: { title: "Update your browser to see this site", retry: "This site shows live data. Open it in a current version of Chrome, Edge, Safari or Firefox, or download it as a PDF." },
@@ -195,9 +195,7 @@ export function docInlineFailure(error: unknown, login?: { docId: string; versio
     "pt-BR": { title: "Atualize seu navegador para ver este site", retry: "Este site mostra dados ao vivo. Abra em uma versão atual do Chrome, Edge, Safari ou Firefox, ou baixe em PDF." },
     de: { title: "Aktualisieren Sie Ihren Browser, um diese Website zu sehen", retry: "Diese Website zeigt Live-Daten. Öffnen Sie sie in einer aktuellen Version von Chrome, Edge, Safari oder Firefox oder laden Sie sie als PDF herunter." },
   }[locale]);
-  const signIn = next ? `<a href="/login?next=${encodeURIComponent(next)}">${copy.signIn}</a>` : "";
-
-  return new Response(`<!doctype html><html lang="${htmlLanguage(locale)}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${copy.title}</title><body style="font:16px system-ui;padding:32px"><h1>${copy.title}</h1><p>${copy.retry}</p>${signIn}</body></html>`, { status: docFailure(error).status, headers: { ...HEADERS, "content-type": "text/html; charset=utf-8", "content-security-policy": DOC_ERROR_CSP } });
+  return new Response(`<!doctype html><html lang="${htmlLanguage(locale)}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${copy.title}</title><body style="font:16px system-ui;padding:32px"><h1>${copy.title}</h1><p>${copy.retry}</p></body></html>`, { status: docFailure(error).status, headers: { ...HEADERS, "content-type": "text/html; charset=utf-8", "content-security-policy": DOC_ERROR_CSP } });
 }
 export function docFileHeaders(title: string, version: number, format: "html" | "pdf", disposition = "attachment") {
   const name = encodeURIComponent(`${title}-v${version}.${format}`).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
@@ -261,7 +259,7 @@ export async function docFileResponse(input: DocFileInput) {
   if (live) return docLiveFileResponse(input, f, live.sources);
   return new Response(frame ? withDocFrameScript(f.body, interactive ? f.version.size : undefined) : f.body, {
     headers: {
-      ...docFileHeaders(f.doc.title, f.version.number, "html", input.mode === "attachment" || !input.mode ? "attachment" : "inline"),
+      ...docFileHeaders(f.doc.title, f.version.number, "html", frame || input.mode === "app" ? "inline" : "attachment"),
       ...(frame ? {} : { "content-length": String(f.version.size) }),
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": interactive ? docHtmlContentCsp(input.origin, frame) : docContentCsp(input.origin, undefined, frame),

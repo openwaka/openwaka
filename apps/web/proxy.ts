@@ -3,10 +3,12 @@ import createMiddleware from "next-intl/middleware";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { lookupDocDomain, routeDocDomain } from "@/lib/api/doc-domain-proxy";
+import { routeSite } from "@/lib/api/site-proxy";
 import { authBaseURL } from "@/lib/auth/origin";
 import { DOC_DOMAIN_ORIGIN, isDocsPublicHost } from "@/lib/docs-origin";
 import { isPhoneOnboardingEnabled } from "@/lib/feature-flags";
 import { adminApprovalResultPath } from "@/lib/microsoft-approval";
+import { previousHostTarget } from "@/lib/previous-hosts";
 import { routing } from "@/i18n/routing";
 import { DOCS_MARKDOWN_SEGMENT, docsMarkdownRewrite, legacyLandingPath } from "@/lib/landing-path";
 
@@ -16,6 +18,8 @@ const handleI18nRouting = createMiddleware(routing);
 export async function proxy(request: NextRequest) {
   // Only the proxy may mark a request as coming from a custom Doc domain.
   if (request.headers.has(DOC_DOMAIN_ORIGIN)) return new Response(null, { status: 400 });
+  const site = await routeSite(request);
+  if (site) return site;
   const { pathname, search } = request.nextUrl;
 
   // Static image assets under /solutions/ (e.g. /solutions/<skill>/cover.png) bypass next-intl so direct requests and next/image resolve them from public/.
@@ -25,6 +29,17 @@ export async function proxy(request: NextRequest) {
 
   const custom = await routeDocDomain(request, lookupDocDomain);
   if (custom) return custom;
+
+  // After a domain change, pages move and everything other systems call keeps answering on the old host.
+  const currentAddress = previousHostTarget(request);
+  if (currentAddress) {
+    const response = NextResponse.redirect(currentAddress, 308);
+    // Whether an /api address moves depends on how it was opened, so no cache may reuse the answer.
+    const api = pathname.startsWith("/api/");
+    response.headers.set("Cache-Control", search || api ? "no-store" : "public, max-age=300");
+    if (api) response.headers.set("Vary", "Sec-Fetch-Mode");
+    return response;
+  }
 
   if (isDocsPublicHost(request)) {
     if (pathname === "/robots.txt") {
@@ -66,7 +81,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Only the original landing routes participate in locale handling on the app host.
-  if (!/^\/(?:apply|privacy|terms|support|security|playbooks|integrations|experts|pricing|slack|teams)?$/.test(pathname) &&
+  if (!/^\/(?:apply|privacy|terms|support|security|delete-account|playbooks|integrations|experts|pricing|slack|teams)?$/.test(pathname) &&
       !/^\/(?:docs|product|solutions|templates|for|en|zh|pt-br|pt-BR|de|landing)(?:\/|$)/.test(pathname)) {
     return NextResponse.next();
   }
@@ -98,6 +113,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Next.js requires literal matchers. Legacy Doc reader redirects run first in next.config.ts.
   matcher: [
+    // The suffix is runtime configuration. Include Site bundles, images and icons in host routing.
+    { source: "/:path*", has: [{ type: "host", value: "[a-z0-9]{25}\\..+" }] },
     "/((?!_next/static/|_next/image(?:/|$)|docs-runtime/|doc-reader/frame\\.js$|brands/|editorial/|favicon\\.ico$|(?:icon|apple-icon|opengraph-image)$|solutions/.+\\.(?:png|jpe?g|webp|avif|gif|svg)$).*)",
   ],
 };

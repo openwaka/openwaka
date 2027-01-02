@@ -69,8 +69,10 @@ test("both Deploy Buttons go through /deploy, whose clone URL provisions Neon an
   assert.ok(match, "missing VERCEL_DEPLOY_URL in apps/web/lib/deploy-link.ts");
   const { searchParams } = new URL(match[1]);
   assert.equal(searchParams.has("env"), false);
-  assert.equal(searchParams.get("repository-url"), "https://github.com/openwaka/openwaka");
+  assert.equal(searchParams.get("repository-url"), "https://github.com/setall-ai/setall");
   assert.equal(searchParams.get("root-directory"), "apps/web");
+  assert.equal(searchParams.get("project-name"), "setall");
+  assert.equal(searchParams.get("repository-name"), "setall");
   assert.deepEqual(JSON.parse(searchParams.get("stores")), [
     { type: "integration", integrationSlug: "neon", productSlug: "neon", protocol: "storage" },
     { type: "integration", integrationSlug: "aws", productSlug: "aws-s3", protocol: "storage", envVarPrefix: "WAKA" },

@@ -58,9 +58,13 @@ async function checkInboxSetup(t, base) {
   const team = await t.team(user, "Operations");
   const page = await t.page(user, { viewport: { width: 1280, height: 900 } });
   await page.goto(base + "/reminders");
-  t.assert.equal(await link(page, "Browse templates").getAttribute("href"), "/templates");
   await page.getByText("No automations yet").waitFor();
   const dialog = page.getByRole("dialog");
+  // The templates open here, on the side of the form that starts a setup.
+  await button(page, "Browse templates").click();
+  await dialog.getByRole("tab", { name: "Templates", exact: true, selected: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   const tab = name => dialog.getByRole("tab", { name, exact: true }).click();
   const open = () => button(page, "New automation").first().click();
   await open();
@@ -91,7 +95,7 @@ async function checkInboxSetup(t, base) {
   await button(dialog, "Set up automation").click();
   // This server builds the chat page only now.
   await page.waitForURL(url => url.pathname === "/chat", { timeout: 120_000 });
-  const draft = page.getByRole("textbox", { name: "Message Waka" });
+  const draft = page.getByRole("textbox", { name: "Message Setall" });
   await t.waitFor(async () => /Morning inbox triage/.test(await draft.inputValue()), { message: "the setup message in web chat", timeout: 60_000 });
   await shot(t, page, "05-started", "Web chat opens with the setup message. No task has been scheduled yet.");
   await page.goto(base + "/reminders");
@@ -109,7 +113,7 @@ async function checkInboxSetup(t, base) {
   await shot(t, page, "05b-rerun", "An installed template offers another setup without changing any existing task.");
   await button(dialog, "Rerun setup").click();
   await page.waitForURL(base + "/chat");
-  const input = page.getByRole("textbox", { name: "Message Waka" });
+  const input = page.getByRole("textbox", { name: "Message Setall" });
   await t.waitFor(async () => /Morning inbox triage.*sources.*time zone.*deliver.*schedule_task.*personal/s.test(await input.inputValue()),
     { message: "the setup message in web chat", timeout: 60_000 });
   await page.getByText("Ready to help.").waitFor({ timeout: 60_000 });
@@ -211,7 +215,7 @@ test("templates: preserve custom drafts, rerun setup and create a team task only
     await page.goto(web.url + "/templates/weekly-market-watch");
     await link(page, "Install").click();
     await button(page, "Set up automation").click();
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     await page.getByText("Ready to help.").waitFor({ timeout: 60_000 });
     t.assert.match(await input.inputValue(), /schedule_task.*"org"/);
     await button(page, "Send").click();

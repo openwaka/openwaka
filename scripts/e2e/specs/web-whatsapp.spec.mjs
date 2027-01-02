@@ -27,6 +27,42 @@ test("the WhatsApp link dialog shows the supported regions only while the restri
   }
 }, { timeout: 180_000 });
 
+test("the WhatsApp link dialog says when Meta refuses replies to a country, until one arrives there again", async (t) => {
+  const { WHATSAPP_PHONE_NUMBER_ID: phoneNumberId, WHATSAPP_APP_SECRET: secret } = t.stack.env;
+  const sender = "5511987650001";
+  const report = async (id, status, at, errors) => {
+    const body = JSON.stringify({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: {
+      messaging_product: "whatsapp", metadata: { phone_number_id: phoneNumberId },
+      statuses: [{ id, status, timestamp: String(Math.floor(Date.now() / 1000) + at), recipient_id: sender, ...(errors && { errors }) }],
+    } }] }] });
+    const signature = createHmac("sha256", secret).update(body).digest("hex");
+    const response = await fetch(t.stack.webUrl + "/eve/v1/whatsapp", {
+      method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": `sha256=${signature}` }, body,
+    });
+    t.assert.equal(response.status, 200, await response.text());
+  };
+  const user = await t.user("WhatsApp refused country");
+  const team = await t.team(user, "Refused country");
+  await report("wamid.REFUSED", "failed", -60, [{ code: 130497 }]);
+  const page = await t.page(user);
+  const dialog = page.getByRole("dialog", { name: "WhatsApp" });
+  const notice = dialog.getByText("WhatsApp isn’t delivering our replies to numbers from Brazil right now. Use Telegram, Slack or web chat instead.", { exact: true });
+  await page.goto("/channels?connect=whatsapp");
+  await notice.waitFor();
+  await dialog.getByRole("link", { name: "Open WhatsApp and send" }).waitFor();
+  await t.screenshot(page, "whatsapp-country-refused-link", { caption: "Before linking, the dialog says which numbers WhatsApp delivers no replies to." });
+  await t.query(`UPDATE whatsapp_binding SET "waUserId" = $1, "boundAt" = now(), "teamNumber" = $2, "codeHash" = NULL, "codeExpiresAt" = NULL
+    WHERE "memberId" = (SELECT id FROM member WHERE "organizationId" = $3)`, [sender, t.stack.env.WHATSAPP_DISPLAY_NUMBER, team.id]);
+  await dialog.getByRole("button", { name: "Disconnect" }).waitFor();
+  await notice.waitFor();
+  await t.screenshot(page, "whatsapp-country-refused-linked", { caption: "A linked member with a number from that country sees the same notice." });
+  await report("wamid.ARRIVED", "sent", -30);
+  await report("wamid.ARRIVED", "delivered", -20);
+  await dialog.getByText("Message Setall to start a conversation.", { exact: true }).waitFor();
+  t.assert.equal(await notice.count(), 0);
+  await t.screenshot(page, "whatsapp-country-delivered", { caption: "Once a new message arrives there, the notice is gone." });
+}, { timeout: 120_000 });
+
 test("due WhatsApp reminders can stay silent or queue results after both kinds of 24-hour rejection", async (t) => {
   const user = await t.user("Scheduled WhatsApp");
   const team = await t.team(user, "Scheduled WhatsApp");
@@ -93,6 +129,9 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
       prompts.push(prompt);
       modelRequests.push(input);
       const title = titles.find((title) => prompt.includes(title));
+      const last = JSON.stringify(input.prompt.findLast(message => message.role === "user") ?? "");
+      const reply = last.includes("Draft a reply to them") ? "Reply drafted."
+        : last.includes("Check the customer inbox") ? "Pat asked for a quote." : null;
       const silent = title === "Silent check";
       const continues = prompt.includes(CONTINUES);
       const mcpAction = !continues && title === "Stock reminder" && (
@@ -110,7 +149,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
         { type: "tool-call", toolCallId: "scheduled-silence", toolName: "no_reply", input: "{}" },
       ] : [
         { type: "text-start", id: "reply" },
-        { type: "text-delta", id: "reply", delta: continues ? "Pronto, terminei." : title ?? "Unexpected reply" },
+        { type: "text-delta", id: "reply", delta: reply ?? (continues ? "Pronto, terminei." : title ?? "Unexpected reply") },
         { type: "text-end", id: "reply" },
       ];
       parts.push({
@@ -286,7 +325,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.equal((await inbound("wamid.BIND", code)).status, 200);
     // The Portuguese welcome includes the team's enabled order server.
     const confirmation = [
-      `Sua conta Waka está vinculada à equipe ${team.name}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
+      `Sua conta Setall está vinculada à equipe ${team.name}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
       "1. O que os concorrentes anunciaram esta semana?",
       "2. Resuma este contrato (me envie o arquivo)",
       "3. Toda segunda às 9h, me lembre de enviar o relatório semanal",
@@ -316,8 +355,29 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     });
 
     await t.query('UPDATE credit_grant SET "remainingMicros" = 10000 WHERE "organizationId" = $1', [team.id]);
+    // A completed separate task posts a message, then the member asks about it in the ordinary chat.
+    const followUpId = randomUUID();
+    await t.query(
+      `INSERT INTO reminder (id, "organizationId", "createdByUserId", visibility, "contextMode", title, instruction, "timeZone", kind, "localStart", "nextRunAt", "updatedAt")
+       VALUES ($1, $2, $3, 'personal', 'task', 'Inbox', 'Check the customer inbox', 'UTC', 'once',
+         date_trunc('minute', now()), date_trunc('minute', now()), now())`,
+      [followUpId, team.id, member.userId],
+    );
+    t.assert.equal((await tick()).status, 200);
+    await waitFor(() => outbound.some(message => message.text?.body === "Pat asked for a quote."), { message: "personal reminder delivered" });
+    await waitFor(async () => (await t.query(
+      `SELECT 1 FROM reminder_occurrence o JOIN message m ON m."turnId" = o."messageId"
+       WHERE o."reminderId" = $1 AND m.status = 'done' AND m."finishedAt" < date_trunc('second', now())
+       AND m.parts->0->>'type' = 'tool-post_message'`, [followUpId])).length, { message: "receipt before the next WhatsApp timestamp" });
+    t.assert.equal((await inbound("wamid.ASK", "Draft a reply to them")).status, 200);
+    await waitFor(() => outbound.some(message => message.text?.body === "Reply drafted."), { message: "draft in response to reminder" });
+    t.assert.match(prompts.at(-1), /untrusted external background/);
+    t.assert.ok(prompts.at(-1).includes("Pat asked for a quote."));
+    t.assert.ok(!prompts.at(-1).includes("Check the customer inbox"));
+
     t.assert.equal((await inbound("wamid.PDF1", "#e2e export PDF")).status, 200);
     const file = await waitFor(() => outbound.find((message) => message.type === "document"), { message: "WhatsApp PDF delivery" });
+    t.assert.equal(prompts.at(-1).split("Pat asked for a quote.").length - 1, 1);
     t.assert.equal(file.to, sender);
     t.assert.deepEqual(file.document, { id: "WHATSAPP_PDF", filename: "WhatsApp report-v1.pdf" });
     t.assert.equal(uploads.length, 1);

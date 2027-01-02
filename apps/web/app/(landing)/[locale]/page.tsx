@@ -24,16 +24,14 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
       {
         "@type": "WebSite",
         "@id": `${SITE_ORIGIN}/#website`,
-        name: "Waka",
-        alternateName: "OpenWaka",
+        name: "Setall",
         url: `${SITE_ORIGIN}/`,
         inLanguage: htmlLanguage(locale),
         description: t("description"),
         about: {
           "@type": "Brand",
           "@id": `${SITE_ORIGIN}/#brand`,
-          name: "OpenWaka",
-          alternateName: "Waka",
+          name: "Setall",
           sameAs: OPENWAKA_SOCIAL_PROFILES.map(({ href }) => href),
         },
         publisher: { "@type": "Organization", name: "AIsa", url: "https://aisa.one" },

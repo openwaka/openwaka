@@ -7,7 +7,7 @@ import type { SVGProps } from "react";
  */
 export function WakaMark({ blink = false, ...props }: SVGProps<SVGSVGElement> & { blink?: boolean }) {
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" {...props} role="img" aria-label="Waka">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" {...props} role="img" aria-label="Setall">
       <circle cx="32" cy="32" r="32" fill="#1029D6" />
       <circle className={blink ? "waka-blink" : undefined} cx="23" cy="32" r="6.5" fill="#FFFFFF" />
       <path d="M35 33.5 Q41.5 25.5 48 33.5" fill="none" stroke="#FFFFFF" strokeWidth="5.5" strokeLinecap="round" />

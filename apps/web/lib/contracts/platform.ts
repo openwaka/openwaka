@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { API_VERSIONS } from "../api/versioning";
-import { applicationLine, applicationSchema, applicationSourcePage } from "../early-access-form";
+import { applicationLine, applicationRegion, applicationSchema, applicationSourcePage, requireOtherText } from "../early-access-form";
 
 export const PlatformErrorSchema = z.union([
   z.object({
@@ -146,6 +146,10 @@ const PlatformEarlyAccessApplicationSchema = z.object({
   id: z.string(), email: z.string(), company: z.string(), role: z.string(), companySize: z.string(), companyKind: z.string(),
   chatApps: z.array(z.string()), tools: z.array(z.string()), firstTask: z.string(), locale: z.string(), sourcePage: z.string(),
   contactApp: z.string().nullable(), contactHandle: z.string().nullable(), website: z.string().nullable(),
+  /** Where the application was sent from. Null when unknown. */
+  region: z.string().nullable(),
+  /** Alpha-2 codes, or only "global". Empty when not answered. */
+  targetMarkets: z.array(z.string()),
   status: EarlyAccessStatusSchema, createdAt: timestamp, reviewedAt: timestamp.nullable(),
   approvalEmailSentAt: timestamp.nullable(), expiresAt: timestamp.nullable(), deletesAt: timestamp.nullable(), claimedAt: timestamp.nullable(),
   organization: z.object({ id: z.string(), name: z.string() }).strict().nullable(),
@@ -162,6 +166,8 @@ export const GetPlatformEarlyAccessResponseSchema = z.object({ application: Plat
 export type GetPlatformEarlyAccessResponse = z.infer<typeof GetPlatformEarlyAccessResponseSchema>;
 export const ReviewPlatformEarlyAccessBodySchema = z.object({
   action: z.enum(["approve", "decline", "resend"]), expectedStatus: EarlyAccessStatusSchema,
+  /** The `createdAt` the reviewer last read. Every accepted submission changes it, so a decision never applies to unseen answers. */
+  expectedCreatedAt: timestamp.transform(value => Date.parse(value)).optional(),
 }).strict();
 export const ReviewPlatformEarlyAccessResponseSchema = z.object({
   application: PlatformEarlyAccessApplicationSchema, emailSent: z.boolean(),
@@ -178,7 +184,13 @@ export const CreatePlatformEarlyAccessRequestBodySchema = z.object({
   website: z.hostname().max(253).nullable(), firstTask: answers.firstTask,
   contactApp: z.enum(["Slack", "WhatsApp", "Telegram"]), contactHandle: applicationLine.pipe(z.string().min(1)),
   locale: answers.locale, sourcePage: applicationSourcePage,
-}).strict();
+  role: answers.role.optional(), roleOther: answers.roleOther, companySize: answers.companySize.optional(),
+  chatApps: answers.chatApps.optional(), chatAppsOther: answers.chatAppsOther,
+  tools: answers.tools.optional(), toolsOther: answers.toolsOther,
+  targetMarkets: answers.targetMarkets,
+  /** The country of the service's visitor. This request's own headers describe the service's server. */
+  region: applicationRegion.nullish(),
+}).strict().superRefine(requireOtherText("role", "chatApps", "tools"));
 export const GetPlatformEarlyAccessRequestQuerySchema = z.object({ email: answers.email }).strict();
 export const PlatformEarlyAccessRequestResponseSchema = z.object({
   request: z.object({ status: EarlyAccessStatusSchema, claimed: z.boolean(), contactApp: z.string().nullable() }).strict().nullable(),

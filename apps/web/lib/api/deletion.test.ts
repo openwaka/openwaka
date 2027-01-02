@@ -146,10 +146,31 @@ describe("self-service account and team deletion", () => {
     });
     void createMemoryScope;
     for (const slot of ["organization", "personal", "channel", "task"] as const) {
-      const eveNs = conversationNamespace({ appRoot: "/any/build/path", node: "__root__", slot });
+      const eveNs = conversationNamespace({ appRoot: "/any/build/path", node: "inline:web", slot });
       const fromDb = eveMemoryObjectKey(slot, ["org_1", "m_1"], process.env);
       const fromExplicitNs = eveMemoryObjectKey(slot, ["org_1", "m_1"], process.env, eveNs);
       assert.equal(fromDb, fromExplicitNs, `Namespace mismatch for slot ${slot}`);
+    }
+  });
+
+  it("checks the team path, session and JSON in order and never caches errors", async () => {
+    setDeletionDepsForTests({ sessionResolver: makeSessionResolver(new Map([["valid", { userId: randomUUID(), sessionCreatedAt: new Date() }]])) });
+    const org = (request: Request, orgId = "test-org") => deleteOrg(request, { params: Promise.resolve({ orgId }) });
+    const check = async (response: Response, status: number, error: string) => {
+      assert.equal(response.status, status);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("content-type"), "application/json");
+      assert.deepEqual(await response.json(), { error });
+    };
+    const url = "http://localhost/api/me?orgId=x";
+    await check(await org(req(url, "", "DELETE"), "x"), 400, "invalid_org");
+    await check(await getPreview(req(url, "")), 401, "unauthorized");
+    await check(await getPreview(req(url, "valid")), 400, "invalid_org");
+    for (const route of [sendCode, deleteMe, org]) {
+      const method = route === sendCode ? "POST" : "DELETE";
+      await check(await route(req(url, "", method)), 401, "unauthorized");
+      await check(await route(req(url, "valid", method)), 400, "invalid_json");
+      for (const body of [null, []]) await check(await route(req(url, "valid", method, body)), 400, "invalid_input");
     }
   });
 
@@ -202,6 +223,7 @@ describe("self-service account and team deletion", () => {
     const notices = captureNotices(t);
     const site = await testSite(t, orgId, userId);
     await site.publish();
+    process.env.RESEND_API_KEY = "re_test"; // The Site fixture publishes without email.
     const verifyRemoval = await watchSubscription(t, orgId, userId);
     const delRes = await deleteMe(req("http://localhost/api/me", "solo", "DELETE", {
       code,
@@ -213,7 +235,7 @@ describe("self-service account and team deletion", () => {
     assert.deepEqual(delBody.deletedOrgIds, [orgId]);
     await verifyRemoval();
     assert.deepEqual(site.calls.removed, ["api.vercel.com", "console.neon.tech"]);
-    assert.deepEqual(notices, [`Your Waka account was deleted -> ${email}`]);
+    assert.deepEqual(notices, [`Your Setall account was deleted -> ${email}`]);
 
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
     assert.equal(await db.$count(tables.session, eq(tables.session.userId, userId)), 0);
@@ -530,6 +552,7 @@ describe("self-service account and team deletion", () => {
     const notices = captureNotices(t);
     const site = await testSite(t, orgId, adminId);
     await site.publish();
+    process.env.RESEND_API_KEY = "re_test"; // The Site fixture publishes without email.
 
     const [slackConn] = await db.insert(tables.slackConnection).values({
       organizationId: orgId,
@@ -543,6 +566,8 @@ describe("self-service account and team deletion", () => {
     await db.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value)
       VALUES ('skill-refine:', ${orgId}, '2026-10-10'),
+             ('plugin-update-check', ${orgId + ":stale:archive"}, '{}'),
+             ('plugin-update-preview', ${orgId + ":review"}, '{}'),
              ('skill-refine-file:', ${orgId + ":team:/skills/brief/SKILL.md"}, 'processed'),
              ('openwaka:slack-thread', ${`${slackConn!.id}:C123:1700000000.000100`}, '{}'),
              ('openwaka:stopped-request', ${`${orgId}:session`}, ${JSON.stringify({ orgId, userId: adminId })}),
@@ -669,6 +694,8 @@ describe("self-service account and team deletion", () => {
     const cacheLeft = await db.execute<{ c: bigint }>(sql`
       SELECT count(*)::bigint AS c FROM chat_state_cache
       WHERE (key_prefix = 'skill-refine:' AND cache_key = ${orgId})
+         OR (key_prefix = 'plugin-update-check' AND cache_key = ${orgId + ":stale:archive"})
+         OR (key_prefix = 'plugin-update-preview' AND cache_key = ${orgId + ":review"})
          OR (key_prefix = 'skill-refine-file:' AND cache_key = ${orgId + ":team:/skills/brief/SKILL.md"})
          OR (key_prefix = 'openwaka:slack-thread' AND cache_key LIKE ${`${slackConn!.id}:%`})
          OR (key_prefix = 'openwaka:stopped-request' AND cache_key = ${`${orgId}:session`})

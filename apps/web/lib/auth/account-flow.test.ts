@@ -165,7 +165,7 @@ describe("email code sign-in", () => {
     assert.equal(updated.emailVerified, true);
   });
 
-  it("tells the Waka app which ways to sign in the login page offers and what the person agrees to, without a session", async (t) => {
+  it("tells the Setall app which ways to sign in the login page offers and what the person agrees to, without a session", async (t) => {
     const legal = { terms: "https://example.com/terms", privacy: null };
     const env: NodeJS.ProcessEnv = {
       ...process.env, SLACK_CLIENT_ID: "", GOOGLE_CLIENT_ID: "", AISA_OAUTH_CLIENT_ID: "", TEAMS_SIGN_IN: "", APPLE_CLIENT_ID: "", WAKA_TERMS_URL: legal.terms, WAKA_PRIVACY_URL: "",
@@ -214,7 +214,7 @@ describe("email code sign-in", () => {
     return { email, cookie, issue, redeem: (code: string, using = verifier) => post("/native-app/session", { code, verifier: using }) };
   }
 
-  it("gives the Waka app a session of its own, only for the code and verifier it asked with", async () => {
+  it("gives the Setall app a session of its own, only for the code and verifier it asked with", async () => {
     const { email, cookie, issue, redeem } = await nativeSignIn("native-app");
     const team = await createInvitingTeam();
     const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
@@ -274,7 +274,7 @@ describe("email code sign-in", () => {
     assert.equal((await redeem(second.digits)).status, 200);
   });
 
-  it("opens the Waka app only to someone in a team that has it", async (t) => {
+  it("opens the Setall app only to someone in a team that has it", async (t) => {
     t.after(() => { process.env.WAKA_FLAG_NATIVE_CLIENT = "1"; });
     const { email, cookie } = await nativeSignIn("native-flag");
     const ask = async (flag: string) => {
@@ -807,14 +807,14 @@ describe("email code sign-in", () => {
     assert.equal((await post("/sign-in/email", credentials)).status, 404);
     const codeEmail = newEmail("discovered-sender");
     assert.equal((await post("/email-otp/send-verification-otp", { email: codeEmail, type: "sign-in" })).status, 200);
-    assert.deepEqual(from, ["Waka <noreply@discovered.example>"]);
+    assert.deepEqual(from, ["Setall <noreply@discovered.example>"]);
 
     unavailable = true;
     now += 5 * 60_000;
     assert.equal((await post("/sign-in/email", credentials)).status, 404);
     assert.equal((await post("/sign-up/email", { ...credentials, name: "Test" })).status, 404);
     assert.equal((await post("/email-otp/send-verification-otp", { email: codeEmail, type: "sign-in" })).status, 200);
-    assert.deepEqual(from, Array(2).fill("Waka <noreply@discovered.example>"));
+    assert.deepEqual(from, Array(2).fill("Setall <noreply@discovered.example>"));
     assert.equal(await emailSenderFromEnv({ RESEND_API_KEY: "another-key" }), null);
     now += 60_000;
     unavailable = false;
@@ -1466,9 +1466,9 @@ describe("account language (user.locale)", () => {
       assert.equal((await post("/email-otp/send-verification-otp", { email, type: "sign-in" }, { cookie: "waka_locale=en" })).status, 200);
     });
     assert.equal(fromChinesePage.length, 1);
-    assert.match(fromChinesePage[0]!.subject, /^\d{6} 是你的 Waka 验证码$/);
-    assert.match(fromBrowserLanguage[0]!.subject, /^\d{6} 是你的 Waka 验证码$/);
-    assert.match(fromEnglishPage[0]!.subject, /^\d{6} is your Waka sign-in code$/);
+    assert.match(fromChinesePage[0]!.subject, /^\d{6} 是你的 Setall 验证码$/);
+    assert.match(fromBrowserLanguage[0]!.subject, /^\d{6} 是你的 Setall 验证码$/);
+    assert.match(fromEnglishPage[0]!.subject, /^\d{6} is your Setall sign-in code$/);
     assert.ok(!hasChinese(fromEnglishPage[0]!.text));
   });
 
@@ -1478,12 +1478,12 @@ describe("account language (user.locale)", () => {
     const sent = await captureEmails(async () => {
       assert.equal((await post("/email-otp/send-verification-otp", { email, type: "sign-in" }, { "accept-language": "ja" })).status, 200);
     });
-    assert.match(sent[0]!.subject, /是你的 Waka 验证码$/);
+    assert.match(sent[0]!.subject, /是你的 Setall 验证码$/);
     const newcomer = newEmail("code-new");
     const english = await captureEmails(async () => {
       assert.equal((await post("/email-otp/send-verification-otp", { email: newcomer, type: "sign-in" })).status, 200);
     });
-    assert.match(english[0]!.subject, /is your Waka sign-in code$/);
+    assert.match(english[0]!.subject, /is your Setall sign-in code$/);
   });
 
   it("keeps BIGINT billing settings private in organization endpoints", async () => {
@@ -1530,12 +1530,12 @@ describe("account language (user.locale)", () => {
       });
     const zh = await invite(`zh-${randomUUID()}@example.com`, { "accept-language": "en" });
     assert.equal(zh.length, 1);
-    assert.match(zh[0]!.subject, /邀请你加入 Waka 上的团队「Tea <Co>」$/);
+    assert.match(zh[0]!.subject, /邀请你加入 Setall 上的团队「Tea <Co>」$/);
     assert.ok(!/invited/.test(zh[0]!.text));
 
     await post("/update-user", { locale: "en" }, { cookie });
     const en = await invite(`en-${randomUUID()}@example.com`, { cookie: `${cookie}; waka_locale=zh` });
-    assert.match(en[0]!.subject, /invited you to join Tea <Co> on Waka$/);
+    assert.match(en[0]!.subject, /invited you to join Tea <Co> on Setall$/);
     assert.ok(!hasChinese(en[0]!.text));
 
     // The inviter has no account language. Use the language of the page that sent the invitation request.

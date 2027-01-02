@@ -263,7 +263,7 @@ test("deleting an account takes its open questions with it, and no one else's", 
   t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, other.cacheKey)));
   await deleteUserDatabaseRecords({
     userId: f.askerUserId, email: f.askerUserId + "@example.test", waUserIds: [],
-    keptMemberships: [{ organizationId: f.orgId, memberId: f.askerId, waUserId: null }],
+    keptMemberships: [{ organizationId: f.orgId, memberIds: [f.askerId], waUserId: null }],
   });
   assert.deepEqual((await openSlackRelays(f.connection.id, "USENDER")).map(row => row.id), [kept]);
 });

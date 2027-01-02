@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 import { db, ObjectFileSystem, tables } from "@waka/db";
-import { eq, like } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { submitSkillDraft, type SubmissionChannel } from "../../lib/api/skill-submissions";
@@ -25,13 +25,13 @@ const decide = channelRoute(skillReview, "POST");
 async function fixture(t: TestContext) {
   const w = await cardWorkspace(t);
   const { orgId, lin, slackCard, press, send } = w;
-  t.after(() => db.delete(tables.chatStateCache).where(like(tables.chatStateCache.keyPrefix, "openwaka:skill-card:%")));
   const actor = { organizationId: orgId, userId: lin, role: "member" };
   async function submit(body = "Start with sales.", { name = "weekly-report", files = {}, channel = "slack" as SubmissionChannel } = {}) {
     const all = { "SKILL.md": `---\nname: ${name}\ndescription: How we write it.\n---\n\n${body}\n`, ...files } as Record<string, string>;
     const read = await readSkillUpload({ files: Object.entries(all).map(([path, text]) => ({ path, size: Buffer.byteLength(text), read: async () => Buffer.from(text) })) });
     assert.ok(read.ok);
     const { id, replaced } = await submitSkillDraft(actor, channel, read.upload, workspaceBlobStore());
+    t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:skill-card:" + id)));
     return { id, admins: await announceSkillSubmission(actor, id, replaced) };
   }
   /** The web page's Publish and Return. */
@@ -291,7 +291,7 @@ test("a skill that changed after the card was sent is shown again before it is r
   assert.match((await w.published())!, /Start with costs/);
 });
 
-test("a member Waka cannot reach on their channel reads the decision in web chat and by email", async t => {
+test("a member Setall cannot reach on their channel reads the decision in web chat and by email", async t => {
   const w = await fixture(t);
   const { id } = await w.submit("Start with sales.", { channel: "telegram" });
   const answer = { id, action: "return", reason: "Ask <!--waka-aisa:x--> first" };

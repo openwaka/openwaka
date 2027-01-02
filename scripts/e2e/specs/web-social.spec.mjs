@@ -5,39 +5,10 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { test } from "../harness.mjs";
+import { hasToolResult, lastUserText, reply, toolCall, toolResultText } from "../model-messages.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.6";
 const AISA_KEY = "e2e-fake-aisa-key";
-
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const finish = (toolCalls) => ({
-  type: "finish",
-  finishReason: { unified: toolCalls ? "tool-calls" : "stop" },
-  providerMetadata: { gateway: { cost: "0.000080" } },
-  usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-});
-const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
-const toolCall = (id, name, input) => sse({ type: "tool-call", toolCallId: id, toolName: name, input: JSON.stringify(input) }) + sse(finish(true));
-
-function lastUserText(prompt) {
-  const user = prompt.filter((m) => m.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
-  return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
-}
-
-function toolResultText(prompt, toolCallId) {
-  for (const message of prompt) {
-    if (message.role !== "tool") continue;
-    for (const part of message.content) {
-      if (part.toolCallId === toolCallId) return JSON.stringify(part.output ?? part);
-    }
-  }
-  return "";
-}
-
-function hasToolResult(prompt, toolCallId) {
-  return prompt.some((m) => m.role === "tool" && m.content.some((p) => p.toolCallId === toolCallId));
-}
 
 const pricing = {
   kind: "metered_event", meter: "social.post.published",
@@ -76,7 +47,7 @@ const openapi = {
   },
 };
 
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const SCHEDULE = {
   content: "Holiday sale starts Friday", mediaItems: [{ url: "https://cdn.example.test/holiday_front.png", type: "image" }, { url: "https://cdn.example.test/holiday_back.png", type: "image" }],
   scheduledFor: "2026-12-24T09:00:00", timezone: "America/New_York",
@@ -189,7 +160,7 @@ test("web: social posts stay inside the team's accounts and wait for the request
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const postCalls = () => socialCalls.filter((call) => call.method === "POST" && call.path === "/apis/v1/social/posts" && !call.headers["x-aisa-cost-mode"]);
     const showAtBottom = (locator) => locator.evaluate((element) => element.scrollIntoView({ block: "end", behavior: "instant" }));
 
@@ -220,7 +191,7 @@ test("web: social posts stay inside the team's accounts and wait for the request
     const scheduled = replies.filter({ hasText: "Scheduled for Dec 24, 9:00 New York time on X and LinkedIn." });
     await scheduled.waitFor({ timeout: 60_000 });
     await showAtBottom(scheduled);
-    await t.screenshot(page, "social-scheduled", { caption: "After Approve, the post is scheduled under the team's profile and Waka confirms it in chat." });
+    await t.screenshot(page, "social-scheduled", { caption: "After Approve, the post is scheduled under the team's profile and Setall confirms it in chat." });
 
     const posts = postCalls();
     t.assert.equal(posts.length, 1);
@@ -234,6 +205,13 @@ test("web: social posts stay inside the team's accounts and wait for the request
     await billing.goto(web.url + "/billing");
     await billing.getByText(/^You can use \S+ now\. The rest is on hold for work still running, such as a video, or for scheduled posts\.$/).waitFor({ timeout: 60_000 });
     await t.screenshot(billing, "social-credits-on-hold", { caption: "The scheduled post holds its price: Billing shows what the team can use now." });
+    const spendable = (await billing.getByText(/^You can use \S+ now\./).innerText()).match(/^You can use (\S+) now\./)?.[1];
+    t.assert.ok(spendable);
+    await billing.getByRole("button", { name: "Account menu", exact: true }).click();
+    const menu = billing.getByRole("menu", { name: "Account menu" });
+    const credits = menu.getByRole("menuitem", { name: /^Available credits/ });
+    await credits.getByText(spendable, { exact: true }).waitFor();
+    await t.screenshot(billing, "social-credits-menu", { caption: "The account menu and Billing agree on the credits available while the post is scheduled." });
     await billing.close();
 
     // 3. A team admin connects an account under the team's profile. The page they approve it on never comes back to Waka.

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import cuid from "cuid";
 import { eq, sql } from "drizzle-orm";
@@ -443,15 +443,19 @@ describe("packages/db deletion primitives", () => {
       await deletePrefixObjects(objects, `${orgId}/member/${memberUser}/`);
       await deleteObjectKeys(objects, collectMemberMemoryKeys({
         orgId,
-        memberId: regularMemberId,
+        memberIds: snap.memberIds,
         personalReminders: snap.personalReminders,
         chats: snap.chats,
       }));
+      const tenant = randomUUID(), oid = randomUUID();
+      const directory = createHash("sha256").update(JSON.stringify([tenant, oid])).digest("hex") + "@teams.invalid";
+      await db.insert(tables.teamsConnection).values({ organizationId: orgId, teamsTenantId: tenant });
+      await db.insert(tables.account).values({ id: randomUUID(), userId: memberUser, providerId: "microsoft", accountId: tenant + ":" + oid });
       const checkEmail = await seedEmailState(orgId, memberUser, regularMemberId);
       const res = await deleteUserDatabaseRecords({
         userId: memberUser,
         email: memberEmail,
-        keptMemberships: [{ organizationId: orgId, memberId: regularMemberId, waUserId: snap.waUserId }],
+        keptMemberships: [snap],
         waUserIds: [],
       });
       assert.equal(res.deleted, true);
@@ -461,6 +465,7 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, adminSentPrefix)), 1);
       await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, adminSentPrefix));
 
+      assert.ok(await db.query.slackAutoJoinBlock.findFirst({ where: { organizationId: orgId, email: directory } }));
       assert.ok(await db.query.slackAutoJoinBlock.findFirst({ where: { organizationId: orgId, email: memberEmail.toLowerCase() } }));
 
       await checkWeb();
@@ -705,12 +710,17 @@ describe("packages/db deletion primitives", () => {
       await db.insert(tables.skillSubmission).values(submissions);
       const cardPrefixes = submissions.map(({ id }) => "openwaka:skill-card:" + id);
       await db.insert(tables.chatStateCache).values(cardPrefixes.map(keyPrefix => ({ keyPrefix, cacheKey: "slack:admin", value: "sealed" })));
+      const colleague = await seedUser(`colleague-${randomUUID()}@example.test`, "Colleague"), lastUsed = new Date("2026-01-02T03:04:05Z");
+      await db.insert(tables.session).values({ id: randomUUID(), token: randomUUID(), userId: colleague, activeOrganizationId: orgA, updatedAt: lastUsed, expiresAt: new Date(Date.now() + 60_000) });
       const orgRes = await deleteOrganizationDatabaseRecords(orgA, {
         memberIds: [],
         waUserIds: [],
         slackPlaceholderUserIds: [],
       });
       assert.equal(orgRes.deleted, true);
+      const kept = await db.query.session.findFirst({ where: { userId: colleague }, columns: { activeOrganizationId: true, updatedAt: true } });
+      assert.deepEqual(kept, { activeOrganizationId: null, updatedAt: lastUsed }, "a deleted team is no use of a colleague's device");
+      await dropTestUsers([colleague]);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, noticePrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, uploadPrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, draftPrefix)), 0);

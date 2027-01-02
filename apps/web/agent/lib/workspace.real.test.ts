@@ -46,6 +46,7 @@ test("Eve's Vercel image provides office tools and workspace mounts", {
     "/usr/bin/python3 -c 'import openpyxl, xlsxwriter, docx, pptx, pypdf, reportlab, fitz, pymupdf, zxingcpp'",
     "python3 -c 'import cv2, pandas, numpy, fitz, zxingcpp, markitdown'",
     "for tool in s3fs soffice pandoc pdftoppm gs ffmpeg convert markitdown npm pnpm yarn bun; do command -v \"$tool\" || exit 1; done",
+    "for lib in libatk-1.0.so.0 libatk-bridge-2.0.so.0 libatspi.so.0 libXcomposite.so.1 libXdamage.so.1; do /sbin/ldconfig -p | grep -Fq \"$lib\" || { echo \"missing $lib\" >&2; exit 1; }; done",
     "mountpoint -q /team && mountpoint -q /member && mountpoint -q /linked-member",
     "printf team >/team/workspace/test.txt",
     "printf member >/member/workspace/test.txt",

@@ -3,7 +3,6 @@
 import { ChannelLogo } from "@/components/brand-icons";
 import { CHANNEL_NAMES, ChannelConnected } from "@/components/channel-card";
 import { DisconnectButton } from "@/components/disconnect-button";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { unbindOrgChannel } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -17,7 +16,7 @@ export function ChatAppDialog({ id, orgId, error, connected, disconnectHint, not
   id: "whatsapp" | "telegram" | "imessage";
   orgId: string;
   error?: string | null;
-  connected?: { detail?: string; hint: string } | null;
+  connected?: { detail?: string; hint: React.ReactNode } | null;
   disconnectHint: string;
   note?: React.ReactNode;
   onDisconnected(): void;
@@ -52,13 +51,12 @@ export function ChatAppDialog({ id, orgId, error, connected, disconnectHint, not
         {note}
         {connected ? null : children}
 
-        <DialogFooter>
-          {connected ? (
+        {connected ? (
+          <DialogFooter>
             <DisconnectButton app={CHANNEL_NAMES[id]} variant="destructive" hint={disconnectHint}
               request={() => unbindOrgChannel(orgId, id)} onDisconnected={onDisconnected} />
-          ) : null}
-          <Button type="button" variant="outline" onClick={onClose}>{t("close")}</Button>
-        </DialogFooter>
+          </DialogFooter>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

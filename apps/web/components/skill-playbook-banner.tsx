@@ -5,9 +5,10 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy, FileText } from "lucide-react";
+import { cn } from "cn";
 
 import { SkillChannelLinks } from "@/components/skill-channel-links";
-import { SkillVisualPreview } from "@/components/skill-visual-preview";
+import { SkillCover } from "@/components/skill-cover";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useLocale } from "@/lib/i18n";
 import {
@@ -53,22 +54,24 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
   return (
     <section aria-label={card.title} className="border-b border-border bg-sidebar/60 px-4 py-6 md:px-8">
       <div className="mx-auto flex max-w-[780px] flex-col gap-4">
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_320px] lg:items-center">
+        <div className={cn("grid grid-cols-1 items-start gap-6", card.cover && "lg:grid-cols-[1fr_320px] lg:items-center")}>
           <div className="flex min-w-0 flex-col gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground/80">
               <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${enabled ? "bg-success-dot" : "bg-subtle-foreground"}`} />
               {setupLabel}
+              {/* What to type in chat to use it. */}
+              <span className="font-mono font-normal text-muted-foreground">{skillCommandText(name)}</span>
             </span>
             <h2 className="text-2.5xl leading-tight font-semibold tracking-[-0.02em] text-foreground">{card.title}</h2>
             <p className="max-w-[56ch] text-sm leading-[1.6] text-muted-foreground">{card.tagline}</p>
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <FileText className="size-3.5 shrink-0" aria-hidden />
-              <span>{t("skillsDeliversLabel", { deliverable: card.deliverable })}</span>
-            </p>
+            {card.deliverable ? (
+              <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                <FileText className="mt-px size-3.5 shrink-0" aria-hidden />
+                <span>{t("skillsDeliversLabel", { deliverable: card.deliverable })}</span>
+              </p>
+            ) : null}
           </div>
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <SkillVisualPreview name={name} source={source} locale={locale} cover={card.cover} compact className="border-b-0" />
-          </div>
+          {card.cover ? <div className="overflow-hidden rounded-xl border border-border"><SkillCover cover={card.cover} compact /></div> : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

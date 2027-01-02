@@ -16,10 +16,12 @@ import jobTask from "../instructions/job-task";
 import proactive from "../instructions/proactive";
 import relayNote from "../instructions/slack-relay";
 import noReply from "../tools/no_reply";
+import { installSample } from "./plugin-skills-fixture";
 import { placeholderEmail } from "./slack-member";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { rememberProactivePost, rememberSlackRelay } from "./slack-proactive-cache";
 import { slackWorkspace } from "./slack-room-fixture";
+import { selectTaskTools } from "./task-rollout";
 import { webGoalRoom } from "./web-conversation";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -86,6 +88,8 @@ test("a shared room keeps the same system prompt and tools when another member s
   const userId = randomUUID();
   const email = userId + "@example.test";
   const f = await workspace(t, { UOTHER: email });
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  await installSample(workspaceBlobStore().objects(), f.orgId, "store");
   await db.insert(tables.user).values({ id: userId, name: "Peer", email, emailVerified: true, locale: "zh", timeZone: "Asia/Shanghai" });
   await makeTestMember(f.orgId, userId);
   t.after(() => dropTestUsers([userId]));
@@ -101,6 +105,7 @@ test("a shared room keeps the same system prompt and tools when another member s
       second.session.auth.current = memberAuth("waka-slack", { orgId: f.orgId, userId, memberId },
         { ...first.session.auth.current.attributes, slackUserId: "UOTHER" });
       const before = await promptPrefix(first);
+      assert.ok(before["team.ts:store--count"]);
       assert.ok(before["slack_search.ts:search_slack"]);
       for (const action of ["create", "read", "edit"]) assert.ok(before[`slack_canvas.ts:${action}_slack_canvas`]);
       assert.ok(before["slack_form.ts:send_slack_form"]);
@@ -123,8 +128,11 @@ test("a shared room keeps the same system prompt and tools when another member s
 
 test("a conversation keeps the same system prompt and tools with or without a mention, and after a settings edit", async t => {
   const f = await workspace(t);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  await installSample(workspaceBlobStore().objects(), f.orgId, "store");
   const first = f.makeContext("CROOM");
   const before = await promptPrefix(first);
+  assert.ok(before["team.ts:store--ship"]);
   const { current } = first.session.auth;
   const actor = { app: "slack" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId,
     teamId: first.channel.metadata.teamId, threadId: "CROOM:123.456" };
@@ -170,11 +178,16 @@ test("private web goal prompt returns unchanged, shared speakers have the same t
   const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
   const first = f.makeContext("CROOM");
   const initiator = memberAuth("waka-web", f, { webThreadId: threadId });
-  async function prefix(identity: typeof f | { orgId: string; userId: string; memberId: string }) {
+  async function prefix(identity: typeof f | { orgId: string; userId: string; memberId: string }, unified = false) {
     const room = await webGoalRoom(identity, threadId);
     const current = memberAuth("waka-web", identity, { webThreadId: threadId,
       ...(room && { webAudience: room.audience, webGoalOwner: room.owner }), ...(room?.participant && { webParticipant: "true" }) });
-    return promptPrefix({ ...first, session: { ...first.session, auth: { current, initiator } }, channel: { metadata: { threadId } } });
+    const ctx = { ...first, session: { ...first.session, auth: { current, initiator } }, channel: { metadata: { threadId } } };
+    if (!unified) return promptPrefix(ctx);
+    return contextStorage.run(new ContextContainer(), async () => {
+      await selectTaskTools(ctx.turn.id, ctx.session.auth);
+      return readPrefix({ ...ctx, view: emptySessionView() });
+    }) as Promise<Record<string, unknown>>;
   }
   const original = await prefix(f);
   await setGoalPeople(actor, row.id, [memberId]);
@@ -186,6 +199,10 @@ test("private web goal prompt returns unchanged, shared speakers have the same t
   // What the owner wrote to Waka in other chat apps stays out of a conversation that colleagues read.
   assert.ok(original["other_chats.ts:read_other_chat"] && !owner["other_chats.ts:read_other_chat"]);
   assert.deepEqual(Object.keys(owner).filter(key => /:delete_doc|:manage_doc|:publish_site|:use_browser|:schedule_task|:list_scheduled_tasks|:create_event_trigger|:list_app_triggers|:connector_manage_account/.test(key)), []);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = f.orgId;
+  const combined = await prefix(f, true);
+  assert.ok(combined["tasks.ts:tasks"] && combined["tasks.ts:goal"]);
+  assert.deepEqual(await prefix({ orgId: f.orgId, userId, memberId }, true), combined);
   await setGoalPeople(actor, row.id, []);
   assert.deepEqual(await prefix(f), original);
 });
@@ -245,6 +262,7 @@ test("the web introduction has the same system prompt and tools as the first mes
     ["user_settings", "user_settings", { action: "update", name: "Changed" }],
     ["user_settings", "user_settings", { action: "remember_context", preference: "Prefer bullets." }],
     ["user_settings", "user_settings", { action: "remove_signed_in_website", website: "example.com" }],
+    ["user_settings", "user_settings", { action: "change_conversation", conversation: { archived: true } }],
     ["usage_balance", "usage_balance", {}],
     ["sites", "publish_site", { path: "site", title: "Portal" }],
     ["sites", "site_preview", { action: "discard", docId }],

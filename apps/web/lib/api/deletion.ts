@@ -11,6 +11,7 @@ import {
   deleteOrganizationDatabaseRecords,
   deleteUserDatabaseRecords,
   fileScopePrefix,
+  formerTeamIds,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
   tables,
@@ -32,6 +33,7 @@ import { clearSlackThreadCache } from "../../agent/lib/slack-thread-cache";
 import { appleRevocation } from "../auth/apple";
 import { getAuth } from "../auth/auth";
 import { sendNotice } from "../notification-emails";
+import { withPlaidProject } from "../plaid/connector";
 import { sendDeletionCodeEmail } from "../auth/deletion-code-email";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, isWhatsappPlaceholderEmail } from "../auth/placeholder-email";
 import { resolveRequestUserId } from "../auth/session-user";
@@ -185,7 +187,7 @@ function resolveProjectClient(): DeletionProjectClient | null {
   if (testDeps && "projectClient" in testDeps) return testDeps.projectClient ?? null;
   const config = oomolProjectConfigFromEnv();
   if (!config) return null;
-  return new OomolProjectClient(config);
+  return withPlaidProject(new OomolProjectClient(config));
 }
 
 async function resolveEmailSender(): Promise<EmailSender | null> {
@@ -789,11 +791,16 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
   }
 
   await db.execute(sql`DELETE FROM chat_state_cache WHERE
+    (key_prefix IN ('plugin-update-preview', 'plugin-update-check') AND starts_with(cache_key, ${orgId + ":"})) OR
     (key_prefix = 'skill-refine:' AND cache_key = ${orgId}) OR
     (key_prefix = 'skill-refine-file:' AND split_part(cache_key, ':', 1) = ${orgId})`);
 
   // Keep the storage targets with the deletion, so a failed sweep or interrupted request can be retried.
-  const memberIds = snapshot.members.map((m) => m.id);
+  // Memberships that ended before left data behind too. Their private chats still name them.
+  const memberIds = [...new Set([
+    ...snapshot.members.map((m) => m.id),
+    ...snapshot.chats.flatMap(({ chatType, threadRootId }) => chatType === "p2p" && threadRootId ? [threadRootId] : []),
+  ])];
   const res = await deleteOrganizationDatabaseRecords(snapshot.id, {
     memberIds,
     waUserIds: snapshot.waUserIds,
@@ -1042,9 +1049,11 @@ export async function deleteAccountForUser(input: {
       });
       for (const member of remainingMemberships) await syncTeamSites(member.organizationId, db, user.id);
       for (const member of remainingMemberships) await detachMemberApps(member.organizationId, [{ id: member.id, userId: user.id }]);
-      const keptSnapshots = await Promise.all(
-        remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),
-      );
+      // Leaving a team keeps the private data in it, so clean up those teams too. The two steps above already ran on leaving.
+      const keptSnapshots = await Promise.all([
+        ...remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),
+        ...(await formerTeamIds(user.id, user.email)).map((organizationId) => loadKeptMemberCleanupSnapshot(organizationId, null, user.id)),
+      ]);
       // Doc deletion checks the creator's live membership, so discard pending reviews before removing the user.
       for (const snap of keptSnapshots) await clearMemberSlackReviews(snap.organizationId, user.id);
 
@@ -1056,7 +1065,7 @@ export async function deleteAccountForUser(input: {
       await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'skill-refine-file:'
         AND split_part(cache_key, ':', 2) = 'user' AND split_part(cache_key, ':', 3) = ${user.id}`);
 
-      await clearWaitingApprovals({ userId: user.id });
+      const sessionIds = await clearWaitingApprovals({ userId: user.id });
       await clearStoppedRuns({ userId: user.id });
       await clearStoppedRequests({ userId: user.id });
 
@@ -1071,12 +1080,9 @@ export async function deleteAccountForUser(input: {
       const { storageCleanupIds } = await deleteUserDatabaseRecords({
         userId: user.id,
         email: user.email,
-        keptMemberships: keptSnapshots.map((s) => ({
-          organizationId: s.organizationId,
-          memberId: s.memberId,
-          waUserId: s.waUserId,
-        })),
+        keptMemberships: keptSnapshots,
         waUserIds,
+        sessionIds,
         storageCleanup: {
           prefixes: keptSnapshots.flatMap(({ organizationId }) => [
             fileScopePrefix({ kind: "user", organizationId, userId: user.id }),
@@ -1084,7 +1090,7 @@ export async function deleteAccountForUser(input: {
           ]),
           memoryKeys: keptSnapshots.flatMap((snap) => collectMemberMemoryKeys({
             orgId: snap.organizationId,
-            memberId: snap.memberId,
+            memberIds: snap.memberIds,
             personalReminders: snap.personalReminders,
             webhooks: snap.webhooks,
             chats: snap.chats,
@@ -1096,14 +1102,14 @@ export async function deleteAccountForUser(input: {
       await revokeApple();
 
       // Also block the Slack accounts behind this email in the teams the account leaves (best effort, after commit).
-      for (const snap of keptSnapshots) {
+      for (const snap of keptSnapshots.filter(({ left }) => !left)) {
         await setSlackAccountBlock(snap.organizationId, user.email.toLowerCase(), true).catch(() => {
           console.error(JSON.stringify({ event: "waka.slack_block.failed", orgId: snap.organizationId }));
         });
       }
 
       // Best-effort drain of personal OOMOL revocations enqueued by connection DELETE trigger.
-      await drainConnectorRevocationsForSubjects(keptSnapshots.map((s) => s.memberId)).catch(() => {});
+      await drainConnectorRevocationsForSubjects(keptSnapshots.flatMap((s) => s.memberIds)).catch(() => {});
 
       await sendNotice(user, { kind: "account_deleted" });
       return { ok: true, deletedUserId: user.id, deletedOrgIds };

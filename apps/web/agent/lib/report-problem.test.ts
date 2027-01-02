@@ -7,6 +7,7 @@ import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { setEventSink, type EventSink } from "../../lib/event-log";
+import { goalWakeIssuerPrefix, MESSAGE_FIRST } from "./goal-auth";
 import silentReply from "../tools/no_reply";
 import reportProblem from "../tools/report_problem";
 
@@ -80,7 +81,7 @@ test("only a verified recovery re-enables a silent result after a problem", asyn
   }
 });
 
-test("a scheduled run stays silent only when nobody wrote to Waka during it", async () => {
+test("a scheduled run stays silent only when nobody wrote to Setall during it", async () => {
   const run = async (...joined: Record<string, string>[]) => {
     const { auth } = session({ scheduledOccurrenceId: "occ" });
     const ctx = { session: { auth: { ...auth, steeredBy: joined.length ? joined.map(attributes => ({ attributes })) : undefined } } };
@@ -92,4 +93,35 @@ test("a scheduled run stays silent only when nobody wrote to Waka during it", as
   await run({ slackFollow: "true" });
   await assert.rejects(run({}), /final reply/);
   await assert.rejects(run({ slackFollow: "true" }, { slackThreadId: "CROOM:1.2" }), /final reply/);
+});
+
+test("a goal can yield to a new message without treating its own withdrawal as a human answer", async () => {
+  const turn = { id: "turn" }, interactionId = "open-question";
+  const webThreadId = "web:member:goal-" + "a".repeat(24);
+  const owner = { orgId: "org", userId: "owner", memberId: "member", webThreadId };
+  const attributes = { ...owner, threadId: webThreadId, scheduledOccurrenceId: "run", scheduledSegmentId: "segment", scheduledContextMode: "conversation", goalId: "goal" };
+  const member = { principalId: owner.userId, principalType: "user", authenticator: "waka-web", attributes: owner };
+  const current = { ...member, attributes, issuer: goalWakeIssuerPrefix(attributes) + "run" };
+  const withdrawal = { ...member, attributes: { ...owner, goalWithdrawalId: interactionId } };
+  const message = { ...member, attributes: { ...owner, webMessageId: "new" } };
+  const silent = async (text: string, ...steeredBy: (typeof member & { attributes: Record<string, string> })[]) => {
+    const events = [
+      { type: "interaction.opened", data: { interactionId, subject: { turnId: turn.id }, request: { kind: "question", prompt: "Ready?" } } },
+      { type: "interaction.settled", data: { interactionId, outcome: "accepted", response: { text } } },
+    ] as const;
+    const view = foldEvents(emptySessionView(), events.map((event, i) => ({ ...event, scope: { turnId: turn.id },
+      meta: { position: { line: i, index: 0 }, at: new Date().toISOString(), endOfLine: true },
+    })));
+    const ctx = { session: { auth: { current, steeredBy } }, view, turn };
+    const tool = dynamicEvaluate(silentReply)(ctx as unknown as DynamicContext) as Tool;
+    return tool.execute({}, ctx as unknown as ToolContext);
+  };
+  await silent(MESSAGE_FIRST, withdrawal);
+  await assert.rejects(silent(MESSAGE_FIRST, message), /final reply/);
+  await assert.rejects(silent(MESSAGE_FIRST, withdrawal, message), /final reply/);
+  await assert.rejects(silent(MESSAGE_FIRST, { ...withdrawal, principalId: "other" }), /final reply/);
+  await assert.rejects(silent(MESSAGE_FIRST, { ...member, attributes: { ...owner, goalWithdrawalId: "different" } }), /final reply/);
+  await assert.rejects(silent(MESSAGE_FIRST, { ...member, attributes: { ...withdrawal.attributes, webThreadId: "elsewhere" } }), /final reply/);
+  await assert.rejects(silent(MESSAGE_FIRST, { ...member, attributes: { ...withdrawal.attributes, webMessageId: "new" } }), /final reply/);
+  await assert.rejects(silent("Yes", withdrawal), /final reply/);
 });

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { LockKeyhole } from "lucide-react";
+import { ArrowLeft, LockKeyhole } from "lucide-react";
+import { cn } from "cn";
 import { useEffect, useState } from "react";
 
 import { Markdown } from "@/components/markdown";
@@ -11,7 +12,7 @@ import { useLocale } from "@/lib/i18n";
 
 type Preferences = { disabled: true } | { disabled?: false; entries: string[] | null; notes: string | null };
 
-export function MyPreferences({ orgId }: { orgId: string }) {
+export function MyPreferences({ orgId, backToSkills }: { orgId: string; backToSkills?: boolean }) {
   const { t } = useLocale();
   const [data, setData] = useState<Preferences>();
   const [attempt, setAttempt] = useState(0);
@@ -38,7 +39,17 @@ export function MyPreferences({ orgId }: { orgId: string }) {
     </div>
   );
 
-  let content = <Skeleton className="mt-6 h-36 w-full" />;
+  let content = (
+    <div aria-busy="true">
+      {([["prefMemory", "w-4/5"], ["prefProfile", "w-3/5"]] as const).map(([title, width]) => (
+        <section key={title} className="space-y-3 border-b border-border py-6 last:border-0">
+          <h2 className="text-lg font-semibold">{t(title)}</h2>
+          <Skeleton className={cn("h-3.5", width)} />
+          <Skeleton className="h-3.5 w-2/5" />
+        </section>
+      ))}
+    </div>
+  );
   if (data?.disabled) content = <p className="py-6">{t("prefDisabled")}</p>;
   else if (data) {
     const { entries, notes } = data;
@@ -70,8 +81,11 @@ export function MyPreferences({ orgId }: { orgId: string }) {
   }
 
   return (
-    <div className="ph-no-capture mx-auto w-full max-w-[980px] px-4 pt-6 pb-12 text-sm leading-relaxed md:px-10 md:pt-12" data-ph-no-capture="">
+    <div className="ph-no-capture mx-auto w-full max-w-[1040px] px-4 pt-6 pb-12 text-sm leading-relaxed sm:px-8 md:pt-12" data-ph-no-capture="">
       <div className="max-w-3xl divide-y divide-border">
+        {backToSkills && <Link href="/skills" className="mb-4 inline-flex items-center gap-1 border-0 text-muted-foreground hover:text-foreground">
+          <ArrowLeft aria-hidden className="size-4" />{t("skillsDetailBack")}
+        </Link>}
         <header className="flex flex-col gap-2 pb-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-2.5xl leading-tight font-semibold tracking-[-0.02em]">{t("prefTab")}</h1>

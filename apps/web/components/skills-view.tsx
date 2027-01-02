@@ -1,6 +1,7 @@
 "use client";
 
 import { trackProductEvent } from "@/lib/analytics/product-client";
+import { EmptyState } from "@/components/empty-state";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
 
@@ -10,21 +11,22 @@ import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, FileText, MessageSquareText, Upload } from "lucide-react";
 import { cn } from "cn";
 
+import { SkillDirectory } from "@/components/skill-directory";
 import { MyPreferences } from "@/components/my-preferences";
-import { PageLoadError } from "@/components/page-header";
+import { PageHeader, PageLoadError } from "@/components/page-header";
 import { SkillChannelLinks } from "@/components/skill-channel-links";
-import { SkillVisualPreview } from "@/components/skill-visual-preview";
+import { SkillCover } from "@/components/skill-cover";
 import { useSkillsWorkspace } from "@/components/skills-workspace";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { PLAYBOOK_CATEGORIES, PLAYBOOK_CATEGORY_COPY, type PlaybookCategory } from "@/lib/skill-categories";
 import {
   isGalleryManagedSkill,
   showcaseForSkill,
   skillChatHref,
+  skillTitle,
   sortShowcaseCards,
   type ConnectedSkillChannel,
   type SkillShowcaseCard,
@@ -36,9 +38,11 @@ type CategoryFilter = "all" | PlaybookCategory;
 
 /** `/skills`: the gallery, or the member's own preferences with `?tab=preferences`. */
 export function SkillsView() {
-  const { orgId } = useWorkbenchOrg();
-  if (useSearchParams().get("tab") !== "preferences") return <SkillsHome />;
-  return orgId ? <MyPreferences key={orgId} orgId={orgId} /> : null;
+  const { orgId, pluginPreview } = useWorkbenchOrg();
+  if (useSearchParams().get("tab") === "preferences") {
+    return orgId ? <MyPreferences key={orgId} orgId={orgId} backToSkills={pluginPreview} /> : null;
+  }
+  return pluginPreview ? <SkillDirectory key={orgId} /> : <SkillsHome />;
 }
 
 /** The Skills home: an editorial Playbook Gallery with 1-click chat launch and admin creation/import actions. */
@@ -81,15 +85,8 @@ function SkillsHome() {
   useCatalogSearch("skills", orgId, "", activeCategory === "all" ? null : activeCategory, state.status === "ready" ? visibleCards.length : null);
 
   return (
-    <div className="mx-auto flex w-full max-w-[980px] flex-col gap-8 px-4 pt-6 pb-12 md:px-10 md:pt-12">
-      <header className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-2.5xl leading-tight font-semibold tracking-[-0.02em] text-foreground">
-            {t("skillsHomeTitle")}
-          </h1>
-          <p className="max-w-[640px] text-sm leading-[1.65] text-muted-foreground">{t("skillsHomeLead")}</p>
-        </div>
-      </header>
+    <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-4 pt-4 pb-12 sm:px-8 md:pt-12">
+      <PageHeader title={t("skillsHomeTitle")} description={t("skillsHomeLead")} />
 
       {isAdmin ? (
         <section aria-label={t("skillsTeachTitle")} className="grid gap-6 lg:grid-cols-2">
@@ -107,8 +104,8 @@ function SkillsHome() {
             {state.data.recent.map(({ name, count }, index) => (
               <Link key={name} href={skillHref(name)} onNavigate={() => openCatalogItem("skills", index, "browse", orgId)}
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-w-full")}>
-                <FileText aria-hidden /><span className="truncate">{name}</span>
-                <Badge variant="secondary" className="tabular-nums">{count}</Badge>
+                <FileText aria-hidden /><span className="truncate">{skillTitle(name, "team", locale)}</span>
+                <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
               </Link>
             ))}
           </div>
@@ -116,7 +113,7 @@ function SkillsHome() {
       ) : null}
 
       {state.status === "error" ? (
-        <PageLoadError message={t("syncError", { error: t(errorCopyKey(state.error)) })} onRetry={reload} />
+        <PageLoadError error={state.error} onRetry={reload} />
       ) : null}
 
       {state.status === "loading" ? (
@@ -151,16 +148,14 @@ function SkillsHome() {
                   )}
                 >
                   {label}
-                  <span className="ml-1.5 text-xs text-subtle-foreground tabular-nums">{count}</span>
+                  <span className="ml-1.5 text-muted-foreground tabular-nums">{count}</span>
                 </button>
               );
             })}
           </nav>
 
           {visibleCards.length === 0 ? (
-            <p className="rounded-xl border border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">
-              {t("skillsGalleryEmptyCategory")}
-            </p>
+            <EmptyState title={t("skillsGalleryEmptyCategory")} />
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {visibleCards.map((card, index) => (
@@ -183,7 +178,7 @@ function PlaybookCard({
   card: SkillShowcaseCard;
   connectedChannels: readonly ConnectedSkillChannel[];
 }) {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const detailUrl = skillHref(card.name, undefined, card.source === "managed");
   const primaryPrompt = card.prompts[0];
   const setupText = card.setup === "aisa"
@@ -199,9 +194,11 @@ function PlaybookCard({
         !card.enabled && "bg-sidebar/50 opacity-80",
       )}
     >
-      <Link onNavigate={onOpen} href={detailUrl} tabIndex={-1} className="block focus:outline-none">
-        <SkillVisualPreview name={card.name} source={card.source} locale={locale} cover={card.cover} />
-      </Link>
+      {card.cover ? (
+        <Link onNavigate={onOpen} href={detailUrl} tabIndex={-1} aria-hidden className="block cursor-default border-b border-border focus:outline-none">
+          <SkillCover cover={card.cover} />
+        </Link>
+      ) : null}
 
       <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
         <div className="flex flex-1 flex-col gap-2">
@@ -222,7 +219,7 @@ function PlaybookCard({
 
           <div className="flex flex-col gap-1">
             <h2 className="text-lg leading-snug font-semibold tracking-[-0.015em] text-foreground">
-              <Link onNavigate={onOpen} href={detailUrl} className="hover:text-primary">
+              <Link onNavigate={onOpen} href={detailUrl} className="cursor-default hover:text-primary">
                 {card.title}
               </Link>
             </h2>
@@ -237,9 +234,9 @@ function PlaybookCard({
             </div>
           ) : null}
 
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <FileText className="size-3 shrink-0" aria-hidden />
-            <span className="truncate">
+          <p className="flex items-start gap-1.5 text-xs leading-[1.5] text-muted-foreground">
+            <FileText className="mt-0.5 size-3 shrink-0" aria-hidden />
+            <span className="line-clamp-2">
               {primaryPrompt
                 ? t("skillsDeliversLabel", { deliverable: card.deliverable })
                 : `/${card.name} · ${t("skillsPackageFiles", { count: String(card.filesCount) })}`}
@@ -255,14 +252,14 @@ function PlaybookCard({
                 </Link>
               ) : card.enabled ? (
                 <>
-                  <Link onClick={() => trackProductEvent("waka_skill_selected", { origin: "skill_card", source_kind: card.source })} href={skillChatHref(card.name, primaryPrompt)} className={buttonVariants({ size: "sm" })}>
+                  <Link onClick={() => trackProductEvent("waka_skill_selected", { origin: "skill_card", source_kind: card.source })} href={skillChatHref(card.name, primaryPrompt)} className={buttonVariants({ variant: "outline", size: "sm" })}>
                     {t("skillsTryInChat")}
                     <ArrowUpRight className="size-3.5" aria-hidden />
                   </Link>
                   <SkillChannelLinks channels={connectedChannels} name={card.name} prompt={primaryPrompt} source={card.source} origin="skill_card" />
                 </>
               ) : (
-                <Button size="sm" disabled>
+                <Button variant="outline" size="sm" disabled>
                   {t("skillsTryInChat")}
                   <ArrowUpRight className="size-3.5" aria-hidden />
                 </Button>
@@ -294,7 +291,7 @@ function PlaybookCard({
 function TeachCard({ title, body, icon, href, onClick }: {
   title: string; body: string; icon: React.ReactNode; href?: string; onClick?: () => void;
 }) {
-  const className = "flex min-w-0 items-start gap-3 rounded-xl border border-border bg-card p-4 text-left hover:border-foreground/30 focus-visible:outline-ring";
+  const className = "flex min-w-0 cursor-default items-start gap-3 rounded-xl border border-border bg-card p-4 text-left hover:border-foreground/30 focus-visible:outline-ring";
   const content = (
     <>
       <span className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:size-5">{icon}</span>

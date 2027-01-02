@@ -1,16 +1,21 @@
-import { db, publishDoc, requireRow, reserveSiteDoc, sealChannelSecret, tables } from "@waka/db";
+import { db, ensureChat, publishDoc, requireRow, reserveSiteDoc, sealChannelSecret, tables } from "@waka/db";
 import { MemoryBlobStore } from "@waka/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, afterEach, before, test, type TestContext } from "node:test";
 
-import { placeholderEmail } from "../../agent/lib/slack-member";
+import { placeholderEmail, scheduledSlackMember } from "../../agent/lib/slack-member";
 import { GET as readDoc } from "../../app/api/docs/[docId]/route";
 import { GET as readSlackWorkspace } from "../../app/api/docs/[docId]/slack-workspace/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
+import { workspaceBlobStore } from "../api/blob-runtime";
 import { invalidateSlackConnections } from "../slack-connection";
 import { getAuth, resetAuthForTests } from "./auth";
+import { mintSignInCode } from "./sign-in-code";
 
 const base = "https://app.example.test";
 const saved = { ...process.env };
@@ -19,6 +24,7 @@ const slackUserId = "UMEMBER";
 const userIds = new Set<string>();
 const emails = new Set<string>();
 const teamIds = new Set<string>();
+let blobs: string;
 
 function newEmail(label: string) {
   const email = `${label}-${randomUUID()}@example.test`;
@@ -47,6 +53,33 @@ async function addTeam({ connected = true } = {}) {
   await addMember(id, adminId, "admin");
   if (connected) await connect(id, adminId);
   return { id, adminId, adminEmail };
+}
+
+/** Someone who has only used Waka in Slack, with a weekly task and a file. */
+async function addSlackOnly(organizationId: string) {
+  const userId = randomUUID();
+  userIds.add(userId);
+  await db.insert(tables.user).values({ id: userId, name: "Mia Member", email: placeholderEmail(slackTeamId, slackUserId), emailVerified: false });
+  const [{ id: memberId }] = await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId, role: "member" }).returning();
+  const chat = await ensureChat({ organizationId, platform: "slack", chatType: "p2p", channelId: "DMIA", threadRootId: memberId });
+  const reminderId = randomUUID();
+  await db.insert(tables.reminder).values({ id: reminderId, organizationId, createdByUserId: userId, chatId: chat.id, title: "Weekly report",
+    instruction: "Send it", kind: "weekly", weekdays: [1], minuteOfDay: 540, timeZone: "UTC", visibility: "personal" });
+  await workspaceBlobStore().objects().put(`${organizationId}/member/${userId}/notes.txt`, Buffer.from("Slack notes"));
+  return { userId, memberId, reminderId };
+}
+
+/** The Slack-only account is gone, and its task can still find its creator in Slack, which every delivery there checks. */
+async function assertMerged(team: string, from: { userId: string; reminderId: string }, to: { userId: string; memberId: string; email: string }) {
+  assert.equal(await db.query.user.findFirst({ where: { id: from.userId } }), undefined);
+  const reminder = await db.query.reminder.findFirst({ where: { id: from.reminderId }, with: { chat: true } }).then(requireRow);
+  assert.deepEqual([reminder.createdByUserId, reminder.chat?.threadRootId], [to.userId, to.memberId]);
+  assert.equal((await scheduledSlackMember("xoxb-team", slackTeamId, team, to.email))?.id, to.memberId);
+}
+
+async function assertNotMerged(from: { userId: string; memberId: string; reminderId: string }, message: string) {
+  assert.equal((await db.query.member.findFirst({ where: { id: from.memberId } }))?.userId, from.userId, message);
+  assert.equal((await db.query.reminder.findFirst({ where: { id: from.reminderId } }))?.createdByUserId, from.userId, message);
 }
 
 async function connect(organizationId: string, createdById: string) {
@@ -127,10 +160,11 @@ async function assertStaysOut(email: string, message = "joins no team") {
   assert.deepEqual({ activeTeam, teams }, { activeTeam: null, teams: [] }, message);
 }
 
-before(() => {
+before(async () => {
+  blobs = await mkdtemp(join(tmpdir(), "slack-sign-in-"));
   Object.assign(process.env, {
     CHANNEL_SECRET_KEY: "slack-sign-in-team-test-key", BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: "local-test-secret-at-least-32-chars",
-    SLACK_CLIENT_ID: "local-client", SLACK_CLIENT_SECRET: "local-secret", WAKA_MULTI_TEAM: "1",
+    SLACK_CLIENT_ID: "local-client", SLACK_CLIENT_SECRET: "local-secret", WAKA_MULTI_TEAM: "1", WAKA_LOCAL_BLOB_DIR: blobs,
   });
   delete process.env.DUB_API_KEY;
   resetAuthForTests();
@@ -148,6 +182,7 @@ after(async () => {
   for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name];
   Object.assign(process.env, saved);
   resetAuthForTests();
+  await rm(blobs, { recursive: true, force: true });
   await db.$client.end();
 });
 
@@ -284,6 +319,96 @@ test("an existing admin keeps the admin role", async (t) => {
   await events.none();
 });
 
+test("signing in with Slack merges what the person did in Slack before they had an account", async (t) => {
+  for (const alreadyMember of [false, true]) {
+    const team = await addTeam();
+    const from = await addSlackOnly(team.id);
+    const email = newEmail("merged");
+    const userId = await addUser(email);
+    if (alreadyMember) await addMember(team.id, userId, "admin");
+    const own = await db.query.member.findFirst({ where: { organizationId: team.id, userId } });
+    const objects = workspaceBlobStore().objects();
+    const file = (path: string) => `${team.id}/member/${userId}/${path}`;
+    await objects.put(file("notes.txt"), Buffer.from("web notes"));
+
+    slackApi(t, email);
+    const signedIn = await signInWithSlack(email);
+    assert.deepEqual([signedIn.userId, signedIn.activeTeam], [userId, team.id]);
+    assert.deepEqual(signedIn.teams, [{ organizationId: team.id, role: alreadyMember ? "admin" : "member" }]);
+    await assertMerged(team.id, from, { userId, memberId: own?.id ?? from.memberId, email });
+    assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, team.id)), 2);
+    const text = async (path: string) => Buffer.from((await objects.get(file(path)))!.bytes).toString();
+    assert.deepEqual([await text("notes.txt"), await text("from-slack/notes.txt")], ["web notes", "Slack notes"]);
+    for await (const left of objects.list(`${team.id}/member/${from.userId}/`)) assert.fail(left.key);
+    await db.delete(tables.organization).where(eq(tables.organization.id, team.id));
+    // The Slack login stays with the account it opened, so the next round needs a new one.
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+    invalidateSlackConnections();
+  }
+});
+
+test("joining by invitation or link merges the Slack-only account without a Slack sign-in", async (t) => {
+  const auth = await getAuth();
+  for (const way of ["invitation", "link"]) {
+    const team = await addTeam();
+    const from = await addSlackOnly(team.id);
+    const email = newEmail(way);
+    slackApi(t, email);
+    const response = await auth.api.signInEmailOTP({ body: { email, otp: await mintSignInCode(email), name: "Mia" }, asResponse: true });
+    const userId = (await db.query.user.findFirst({ where: { email } }).then(requireRow)).id;
+    if (way === "link") await auth.api.addMember({ body: { organizationId: team.id, userId, role: "member" } });
+    else {
+      const invitationId = randomUUID();
+      await db.insert(tables.invitation).values({ id: invitationId, organizationId: team.id, email, role: "member", status: "pending",
+        inviterId: team.adminId, expiresAt: new Date(Date.now() + 60_000) });
+      await auth.api.acceptInvitation({ body: { invitationId }, headers: new Headers({ cookie: cookies(response) }) });
+    }
+    const member = await db.query.member.findFirst({ where: { organizationId: team.id, userId } }).then(requireRow);
+    await assertMerged(team.id, from, { userId, memberId: member.id, email });
+    await db.delete(tables.organization).where(eq(tables.organization.id, team.id));
+    invalidateSlackConnections();
+  }
+});
+
+test("a Slack-only account stays apart until Slack confirms the same person, and the team still opens", async (t) => {
+  const team = await addTeam();
+  const from = await addSlackOnly(team.id);
+  const email = newEmail("apart");
+  const userId = await addUser(email);
+  await addMember(team.id, userId);
+  const logged = t.mock.method(console, "error", () => {});
+  for (const [reason, answers] of Object.entries({
+    "different email": { user: { profile: { email: "someone-else@example.test" } } },
+    "unconfirmed email": { user: { is_email_confirmed: false } },
+    "guest": { user: { is_restricted: true } },
+    "Slack failure": { usersInfo: () => Response.json({ ok: false, error: "internal_error" }) },
+  } satisfies Record<string, SlackAnswers>)) {
+    slackApi(t, email, answers);
+    const signedIn = await signInWithSlack(email);
+    assert.deepEqual([signedIn.userId, signedIn.activeTeam], [userId, team.id], reason);
+    await assertNotMerged(from, reason);
+  }
+  assert.deepEqual(logged.mock.calls.map(({ arguments: [line] }) => JSON.parse(String(line)).event), ["waka.slack_merge.failed"]);
+});
+
+test("someone who may not join keeps their Slack-only account as it is", async (t) => {
+  const team = await addTeam();
+  const from = await addSlackOnly(team.id);
+  const email = newEmail("removed-with-slack-only");
+  await db.insert(tables.slackAutoJoinBlock).values({ organizationId: team.id, email });
+  slackApi(t, email);
+  await assertStaysOut(email);
+  await assertNotMerged(from, "removed");
+
+  await db.delete(tables.slackAutoJoinBlock).where(eq(tables.slackAutoJoinBlock.organizationId, team.id));
+  const users = Array.from({ length: 99 }, () => { const id = randomUUID(); return { id, name: id, email: `${id}@example.test`, emailVerified: true }; });
+  for (const { id } of users) userIds.add(id);
+  await db.insert(tables.user).values(users);
+  await db.insert(tables.member).values(users.map(({ id: userId }) => ({ id: randomUUID(), organizationId: team.id, userId, role: "member" })));
+  await assertStaysOut(email);
+  await assertNotMerged(from, "no free seat");
+});
+
 test("only a full member of the workspace with the same confirmed email joins", async (t) => {
   await addTeam();
   for (const [reason, answers] of Object.entries({
@@ -397,4 +522,27 @@ test("joining through Slack updates the team's Sites without waiting for hosting
   });
   assert.equal((await signInWithSlack(email)).activeTeam, team.id);
   assert.equal(await synced.promise, "waka-site-" + site.id);
+});
+
+test("sign-in keeps the callback address registered in Slack after a domain change", async (t) => {
+  t.mock.property(process, "env", { ...process.env, WAKA_OAUTH_CALLBACK_ORIGIN: "https://old.example.org" });
+  resetAuthForTests();
+  t.after(resetAuthForTests);
+  const email = `moved-${randomUUID()}@example.test`;
+  emails.add(email);
+  slackApi(t, email);
+  const answer = globalThis.fetch;
+  const sent: (string | null)[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/openid.connect.token")) sent.push(new URLSearchParams(await request.clone().text()).get("redirect_uri"));
+    return answer(request);
+  });
+  const auth = await getAuth();
+  const started = await auth.handler(new Request(`${base}/api/auth/sign-in/social`, {
+    method: "POST", headers: { "content-type": "application/json", origin: base }, body: JSON.stringify({ provider: "slack", callbackURL: "/login" }),
+  }));
+  sent.push(new URL((await started.json()).url).searchParams.get("redirect_uri"));
+  await signInWithSlack(email);
+  assert.deepEqual(sent, Array(2).fill("https://old.example.org/api/auth/callback/slack"));
 });

@@ -39,20 +39,20 @@ export const manageInput = z.object({
 }).strict();
 
 export function actionSource(id: string) {
-  const prefix = /^(ads|social|mcp|api):/.exec(id)?.[1];
-  return prefix === "api" ? "custom_api" : (prefix ?? "oomol") as Exclude<z.infer<typeof source>, "custom_api">;
+  const prefix = /^(ads|social|mcp|api|asaas):/.exec(id)?.[1];
+  return prefix === "api" ? "custom_api" : (prefix ?? "oomol") as Exclude<z.infer<typeof source>, "custom_api"> | "asaas";
 }
 
 const apiRequest = z.object({
   path: z.string(), query: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]).transform(String)).optional(), body: z.unknown().optional(),
 }).strict();
 
-/** A team's own MCP tool or REST API. The action ID names the server or API, so nothing else chooses an account. */
+/** A team or personal MCP tool or REST API. The action ID names the server or API, so nothing else chooses an account. */
 function customExecution(source: "mcp" | "custom_api", raw: z.infer<typeof executeInput>) {
-  const { actionId, targetId, scope, language, askFirst, input = {}, query, body, ...other } = raw;
+  const { actionId, targetId, scope: _scope, language, askFirst, input = {}, query, body, ...other } = raw;
   const id = actionId!.split(":")[1];
-  if ((targetId && targetId !== id) || scope === "personal" || Object.values(other).some(value => value !== undefined)) {
-    throw new Error("The actionId already names the team's server or API. Pass only actionId, input, askFirst and language.");
+  if ((targetId && targetId !== id) || Object.values(other).some(value => value !== undefined)) {
+    throw new Error("The actionId already names the server or API. Pass only actionId, input, askFirst and language.");
   }
   if (source === "mcp") {
     if (query || body) throw new Error("Put every argument of an MCP tool in input.");
@@ -63,6 +63,15 @@ function customExecution(source: "mcp" | "custom_api", raw: z.infer<typeof execu
   const { body: content, ...rest } = request.data;
   return { name: "custom_api_execute", input: { actionId, askFirst, language, ...rest,
     ...(content !== undefined && { body: typeof content === "string" ? content : JSON.stringify(content) }) } };
+}
+
+/** Services that mean the team's Asaas account. Not in the public `source` list, because only some teams have it. */
+export const isAsaasService = (service?: string) => !!service && /^(asaas|pix)$/i.test(service);
+
+/** The team has one Asaas account. Its changes always ask, so askFirst adds nothing. */
+function asaasExecution({ actionId, input, language, askFirst: _, scope, ...other }: z.infer<typeof executeInput>) {
+  if (scope === "personal" || Object.values(other).some(value => value !== undefined)) throw new Error("Pass only actionId, input and language for an Asaas action.");
+  return { name: "asaas_execute", input: { action: actionId!.slice("asaas:".length), input, language } };
 }
 
 export function execution(raw: unknown) {
@@ -77,6 +86,7 @@ export function execution(raw: unknown) {
   if (!actionId) throw new Error("Provide actionId or items.");
   const source = actionSource(actionId);
   if (source === "mcp" || source === "custom_api") return customExecution(source, parsed);
+  if (source === "asaas") return asaasExecution(parsed);
   if (source === "oomol") {
     if (targetId || actionId.startsWith("aisa.")) throw new Error("Use account and scope for connected apps. Use aisa_search for AIsa data.");
     return { name: "connector_execute_action", input: { ...args, actionId } };
@@ -86,18 +96,19 @@ export function execution(raw: unknown) {
 }
 
 export const notConfigured = "Social and ad integrations are not configured on this deployment.";
-export type ConnectionAvailability = { aisaConfigured?: boolean; social?: boolean; ads?: boolean; oomol?: boolean };
+export type ConnectionAvailability = { aisaConfigured?: boolean; social?: boolean; ads?: boolean; oomol?: boolean; asaas?: boolean };
 
 export function connection(raw: unknown, available: ConnectionAvailability = { aisaConfigured: true, social: true, ads: true, oomol: true }) {
   const { action, service, platform, targetId, source, reconnectAccountId, draft, ...args } = connectInput.parse(raw);
-  if (source === "mcp") throw new Error("Only a team admin can add an MCP server, sign in to it or remove it, on the Integrations page in the web console. Nothing here can do it.");
+  if (source === "mcp") throw new Error("Add an MCP server, sign in to it or remove it on the Integrations page in the web console (admins add team servers; members can add personal servers there when enabled). Nothing here can do it.");
   if (source === "custom_api") {
-    if (action !== "connect") throw new Error("A team admin replaces the key of a REST API or removes it on the Integrations page in the web console.");
+    if (action !== "connect") throw new Error("Replace the key of a REST API or remove it on the Integrations page in the web console (admins for team APIs, or the owner for personal APIs).");
     if (!draft) throw new Error("Pass draft with name, baseUrl, allowedMethods and authType. Never include credentials.");
-    return { name: "create_custom_api", input: draft };
+    return { name: "create_custom_api", input: { ...draft, ...(args.scope && { scope: args.scope }) } };
   }
   if (draft) throw new Error("Use draft only with source custom_api.");
   const id = platform ?? service ?? "";
+  if (available.asaas && !source && isAsaasService(id)) return { name: "asaas_connect", input: { action } };
   const route = preferredPlatform(id, source);
   const sameApp = source === "oomol" && (args.missingPermission || args.another);
   let provider = action === "connect" && !sameApp ? route.source : source ?? route.source;
@@ -148,6 +159,13 @@ export function management(raw: unknown) {
 /** Event selectors see the public name and the original input, including on other workers. */
 export function underlyingName(call?: { name?: string; input?: unknown } | null) {
   try {
+    if (call?.name === "tasks") {
+      const input = call.input as { key?: string; action?: string };
+      if (input.action === "read") return "tasks";
+      if (input.key?.startsWith("event:")) return "manage_event_trigger";
+      if (input.key?.startsWith("once:") && input.action === "complete") return "cancel_scheduled_task";
+      if (input.key?.startsWith("schedule:") || input.key?.startsWith("once:")) return "update_scheduled_task";
+    }
     if (call?.name === "integration_execute") return execution(call.input).name;
     if (call?.name === "integration_connect") return connection(call.input).name;
     if (call?.name === "integration_manage") {

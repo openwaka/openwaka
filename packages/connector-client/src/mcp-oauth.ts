@@ -1,8 +1,8 @@
 /**
  * OAuth for custom team MCP servers, following the MCP authorization spec: discover the protected resource and its authorization
  * server, get a client (Waka's client ID metadata document, or dynamic registration), run the authorization code flow with PKCE
- * and a resource indicator, and refresh tokens. Servers whose authorization server supports neither way of registering are not
- * supported: Waka does not take client IDs registered by hand. Every request goes through mcpFetch: public HTTPS only with DNS
+ * and a resource indicator, and refresh tokens. Plugin setup may supply a team admin's registered client instead.
+ * Every request goes through mcpFetch: public HTTPS only with DNS
  * checked on connect, the response size cap, and a timeout.
  *
  * The state is stored encrypted in mcp_server.oauthCiphertext (@waka/db sealMcpOAuth). This module only reads and returns it;
@@ -120,6 +120,8 @@ export async function beginMcpAuthorization(input: {
   redirectUrl: string;
   state: string;
   current: McpOAuthState;
+  /** Optional registration supplied by the admin outside the package. */
+  registeredClient?: { clientId: string; clientSecret: string };
   clientMetadataUrl?: string;
   clientUri?: string;
   logoUri?: string;
@@ -150,16 +152,21 @@ export async function beginMcpAuthorization(input: {
   const scope = scopes && scopes.length > 0 ? scopes.join(" ") : undefined;
 
   let client: OAuthClientInformationMixed;
-  if (input.clientMetadataUrl && metadata?.client_id_metadata_document_supported === true) {
+  if (input.registeredClient) {
+    if (!metadata || !input.registeredClient.clientId.trim() || !input.registeredClient.clientSecret.trim()) {
+      throw new McpOAuthError("registration_failed", "Check the service's metadata and client registration.");
+    }
+    client = { client_id: input.registeredClient.clientId, client_secret: input.registeredClient.clientSecret };
+  } else if (input.clientMetadataUrl && metadata?.client_id_metadata_document_supported === true) {
     client = { client_id: input.clientMetadataUrl };
   } else if (metadata && !metadata.registration_endpoint) {
-    throw new McpOAuthError("registration_unsupported", "The authorization server supports neither dynamic client registration nor Waka's client ID metadata document.");
+    throw new McpOAuthError("registration_unsupported", "The authorization server supports neither dynamic client registration nor Setall's client ID metadata document.");
   } else {
     try {
       client = await registerClient(info.authorizationServerUrl, {
         metadata,
         clientMetadata: {
-          client_name: "Waka",
+          client_name: "Setall",
           ...(input.clientUri ? { client_uri: input.clientUri } : {}),
           ...(input.logoUri ? { logo_uri: input.logoUri } : {}),
           redirect_uris: [input.redirectUrl],
@@ -177,7 +184,7 @@ export async function beginMcpAuthorization(input: {
 
   const started = await startAuthorization(info.authorizationServerUrl, {
     metadata,
-    clientInformation: client,
+    clientInformation: input.registeredClient ? { client_id: client.client_id } : client,
     redirectUrl: input.redirectUrl,
     state: input.state,
     resource: new URL(resource),
@@ -282,7 +289,7 @@ export async function finishMcpAuthorization(input: {
  * again, and this throws not_authorized.
  */
 export async function freshMcpAccessToken(input: {
-  lock: <T>(fn: (current: McpOAuthState) => Promise<{ value: T; next?: McpOAuthState }>) => Promise<T>;
+  lock: <T>(fn: (current: McpOAuthState) => Promise<{ value: T; next?: McpOAuthState; tokenRefresh?: true }>) => Promise<T>;
   rejected?: string;
   options?: McpConnectOptions;
   now?: () => number;
@@ -309,7 +316,7 @@ export async function freshMcpAccessToken(input: {
       throw oauthFailure(error, "token_failed", "Refreshing the MCP access token failed.", input.options?.signal);
     }
     const fresh = toTokens(tokens, now(), grant.tokens.refreshToken);
-    return { value: fresh.accessToken, next: { ...state, grant: { ...grant, tokens: fresh } } };
+    return { value: fresh.accessToken, next: { ...state, grant: { ...grant, tokens: fresh } }, tokenRefresh: true };
   });
   if (!token) throw new McpOAuthError("not_authorized", "A team admin needs to authorize this MCP server again.");
   return token;

@@ -10,14 +10,16 @@ import { PageLoadError } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { revokeTaskApproval } from "@/lib/api/real-client";
 import type { TaskApproval } from "@/lib/api/task-approvals";
+import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { dayText } from "@/lib/dates";
 import { useLocale } from "@/lib/i18n";
-import { shortDay } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import type { ReminderItem } from "@/lib/state";
 
 /** What this task's runs do without asking. Nothing is shown while a task has no approvals, which is almost always. */
 export function TaskApprovals({ organizationId, item }: { organizationId: string; item: ReminderItem }) {
   const { t, locale } = useLocale();
+  const timeZone = useMemberTimeZone();
   const { data, error, reload } = useOrgResource(orgResources.taskApprovals(organizationId, item.id));
   // The dialog keeps its text while it closes.
   const [target, setTarget] = React.useState<TaskApproval | null>(null);
@@ -59,7 +61,7 @@ export function TaskApprovals({ organizationId, item }: { organizationId: string
                 {approval.details.map((line, index) => <p key={index} className="whitespace-pre-line text-foreground">{line}</p>)}
               </div>
               <p className="text-muted-foreground">
-                {t("taskApprovalsBy", { name: approval.approvedBy ?? t("remindersCreatorUnknown"), date: shortDay(new Date(approval.approvedAt), item.timeZone, locale) })}
+                {t("taskApprovalsBy", { name: approval.approvedBy ?? t("remindersCreatorUnknown"), date: dayText(approval.approvedAt, locale, { timeZone }) })}
               </p>
               {approval.state === "ended" ? <p className="text-destructive">{t("taskApprovalsEnded")}</p> : null}
               {approval.state === "automatic" ? <p className="text-foreground">{t("taskApprovalsAutomatic")}</p> : null}

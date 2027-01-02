@@ -25,7 +25,7 @@ const readOtherChat = defineTool({
     const auth = ctx.session.auth.current;
     const member = auth?.authenticator === "waka-web" && !ctx.session.parent
       ? await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth)) : null;
-    if (!member || member.sharedRoom) throw new Error("Other chats can be read only in the person's own Waka chat.");
+    if (!member || member.sharedRoom) throw new Error("Other chats can be read only in the person's own Setall chat.");
     const { chats, unreadable } = await readPrivateChats({ orgId: member.organizationId, userId: member.userId, memberId: member.id }, app);
     captureProductEvent("waka_other_chat_read", agentActor(auth, ctx.callId), {
       ...agentDimensions(auth), app: app ?? "any", outcome: chats.length ? "found" : unreadable ? "unreadable" : "none",

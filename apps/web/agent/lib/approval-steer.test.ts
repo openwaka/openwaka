@@ -156,6 +156,15 @@ for (const [reason, change] of Object.entries(blocked)) test("show the card for 
   assert.deepEqual(f.cards, ["b"]);
 });
 
+test("a private task discussion always shows the repeated card", async t => {
+  const f = await fixture(t);
+  f.auth.attributes.webThreadId = "web:member:discuss-one";
+  await f.steer();
+  await f.open();
+  assert.deepEqual(f.submitted, []);
+  assert.deepEqual(f.cards, ["b"]);
+});
+
 test("a typed yes answers an unchanged repeat that asks first again", async t => {
   const f = await fixture(t);
   for (const call of [f.before, f.repeat]) Object.assign(call.input, { askFirst: true });

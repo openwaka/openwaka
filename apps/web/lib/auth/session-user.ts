@@ -26,6 +26,13 @@ export function setSessionResolverForTests(resolver?: SessionUserResolver) {
   sessionResolver = resolver ?? betterAuthSessionUserId;
 }
 
+/** Resolve only the signed app session, independently of any cookies in the web view. */
+export function resolveAppSessionUserId(request: Request) {
+  const authorization = request.headers.get("authorization");
+  if (!authorization || !/^Bearer +\S+$/i.test(authorization)) return null;
+  return sessionResolver(new Request(request.url, { headers: { authorization } }));
+}
+
 export type ActiveOrganizationResolver = (request: Request) => Promise<string | null>;
 
 async function betterAuthActiveOrganizationId(request: Request): Promise<string | null> {
@@ -33,6 +40,16 @@ async function betterAuthActiveOrganizationId(request: Request): Promise<string 
     const session = await (await getAuth()).api.getSession({ headers: request.headers });
     const id = session?.session?.activeOrganizationId;
     return typeof id === "string" && id.length > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The session of the request itself. Its id signs nobody in, unlike its token, which stays here. */
+export async function resolveSession(request: Request): Promise<{ id: string; userId: string } | null> {
+  try {
+    const signedIn = await (await getAuth()).api.getSession({ headers: request.headers });
+    return signedIn && { id: signedIn.session.id, userId: signedIn.user.id };
   } catch {
     return null;
   }

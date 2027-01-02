@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { SkillUploadDialog } from "@/components/skill-upload-dialog";
 import {
@@ -16,13 +16,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useLocale } from "@/lib/i18n";
-import { isSkillsPath, skillHref } from "@/lib/use-skills";
+import { isSkillsPath, skillHref, skillNameFromPath, skillFileHref } from "@/lib/use-skills";
 
 type Guard = { discard: () => void };
 
 type SkillsWorkspace = {
-  /** The drawer of a narrow screen shows the skills list instead of the main navigation. */
+  /** The drawer and the full sidebar show the skills list instead of the main navigation. */
   skillsNav: boolean;
+  skillOverview: boolean;
   /** The back row was used: the main navigation shows even though the page is a skills page. */
   showMainNav: () => void;
   /** The Skills item of the main navigation was used: the skills list is back. */
@@ -50,13 +51,14 @@ export function useSkillsWorkspace(): SkillsWorkspace {
  */
 export function useOpenSkillFile() {
   const router = useRouter();
+  const { pluginPreview } = useWorkbenchOrg();
   return React.useCallback(
     (name: string, file?: string, managed = false) => {
-      const href = skillHref(name, file, managed);
+      const href = pluginPreview && file ? skillFileHref(name, file, managed) : skillHref(name, file, managed);
       if (window.location.pathname === skillHref(name)) window.history.pushState(null, "", href);
       else router.push(href);
     },
-    [router],
+    [router, pluginPreview],
   );
 }
 
@@ -77,7 +79,10 @@ export function useUnsavedGuard(dirty: boolean, discard: () => void) {
 export function SkillsWorkspaceProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
-  const { role } = useWorkbenchOrg();
+  const { role, pluginPreview } = useWorkbenchOrg();
+  const query = useSearchParams();
+  const skillOverview = pluginPreview && !!skillNameFromPath(pathname) && !query?.get("file") &&
+    !query?.get("submission");
   const onSkillsPage = isSkillsPath(pathname);
   const [mainNav, setMainNav] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
@@ -86,7 +91,7 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
   const guardRef = React.useRef<Guard | null>(null);
   const bypass = React.useRef(false);
 
-  // Leaving the skills pages resets the drawer: coming back shows the skills list.
+  // Leaving the skills pages resets it: coming back shows the skills list.
   const [wasOnSkillsPage, setWasOnSkillsPage] = React.useState(onSkillsPage);
   if (wasOnSkillsPage !== onSkillsPage) {
     setWasOnSkillsPage(onSkillsPage);
@@ -141,6 +146,7 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
 
   const value = React.useMemo<SkillsWorkspace>(
     () => ({
+      skillOverview,
       skillsNav: onSkillsPage && !mainNav,
       showMainNav: () => setMainNav(true),
       showSkillsNav: () => setMainNav(false),
@@ -149,7 +155,7 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
       confirmLeave,
       setGuard,
     }),
-    [onSkillsPage, mainNav, role, confirmLeave, setGuard],
+    [onSkillsPage, mainNav, role, skillOverview, confirmLeave, setGuard],
   );
 
   const settle = (discard: boolean) => {
@@ -165,14 +171,17 @@ export function SkillsWorkspaceProvider({ children }: { children: React.ReactNod
       {children}
       <SkillUploadDialog open={uploading} onOpenChange={setUploading} />
       <AlertDialog open={pending !== null} onOpenChange={(open) => (open ? undefined : settle(false))}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          className={skillOverview ? "w-[calc(100%-2rem)] data-[size=default]:sm:max-w-[480px]" : undefined}
+          finalFocus={() => document.getElementById("skill-editor") ?? true}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{t("skillsDiscardTitle")}</AlertDialogTitle>
             <AlertDialogDescription>{t("skillsDiscardBody")}</AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("skillsKeepEditing")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => settle(true)}>{t("skillsDiscard")}</AlertDialogAction>
+          <AlertDialogFooter className={skillOverview ? "flex-col sm:flex-row-reverse sm:justify-start" : undefined}>
+            <AlertDialogCancel variant={skillOverview ? "default" : "outline"}>{t("skillsKeepEditing")}</AlertDialogCancel>
+            <AlertDialogAction variant={skillOverview ? "destructive" : "default"} onClick={() => settle(true)}>{t("skillsDiscard")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -6,7 +6,9 @@ import { createRequire, registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
-import { MAX_REPLY_WAIT_MS } from "@waka/protocol/web-chat";
+import { batchRows, webBatchCard } from "@waka/protocol/batch-selection";
+import { withScript } from "@waka/protocol/script-approval";
+import { MAX_REPLY_WAIT_MS, parseApprovalCardContent, parseChatPromptOptions, withoutNarration } from "@waka/protocol/web-chat";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -36,7 +38,7 @@ after(async () => {
 const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)
   VALUES ('web', ${key}, ${JSON.stringify(value)}) ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = excluded.value`);
 
-test("history names the message Waka is working on, until its turn waits, ends or is too old to be alive", async (t) => {
+test("history names the message Setall is working on, until its turn waits, ends or is too old to be alive", async (t) => {
   // tsx loads the channel as CommonJS. Chat SDK exposes only its import condition.
   const hook = registerHooks({
     resolve(specifier, context, next) {
@@ -49,7 +51,80 @@ test("history names the message Waka is working on, until its turn waits, ends o
     },
   });
   t.after(() => hook.deregister());
-  const { default: web } = await import("../channels/web");
+  const { default: web, replyText } = await import("../channels/web");
+  await t.test("live steps share one part, ignore nested calls and end before text or on cancellation", async () => {
+    const request = (callId: string, name: string, extra = {}) => ({
+      type: "call.requested", scope: { turnId },
+      data: { callId, capability: { kind: "tool", name, label: "SECRET" }, owner: { runId: "run" }, ...extra },
+    });
+    const settle = (callId: string, outcome = "completed") => ({ type: "call.settled", scope: { turnId }, data: { callId, outcome } });
+    const reply = async (room: { owner?: string; threadId: string } | undefined, ...events: object[]) => {
+      const delivery = { sessionId, deliveryId: "sent", async *stream() {
+        yield { type: "delivery.consumed", data: { deliveryId: "sent", turnId } };
+        yield* events;
+      } };
+      return Array.fromAsync(replyText(delivery as never, { ...member, name: "Member", role: "member", locale: "zh" }, false, false, room));
+    };
+    const render = (...events: object[]) => reply(undefined, ...events);
+    const text = (delta: string) => ({ type: "content.delta", scope: { turnId }, data: { kind: "text", partId: "example", delta } });
+    const example = "Show <!-- notes --> here";
+    const completed = { type: "content.completed", scope: { turnId },
+      data: { kind: "text", partId: "example", phase: "reply", value: example } };
+    for (const split of [0, 6, 7, 8, 9, example.length]) {
+      const head = text(example.slice(0, split));
+      const tail = text(example.slice(split));
+      for (const events of [[head, tail, completed], [head, completed]]) {
+        const answer = withoutNarration((await render(...events)).join(""));
+        assert.equal(answer, "Show <!- - notes --> here");
+      }
+    }
+    const mail = String.raw`Send 2 emails?
+- First<br>Thanks &amp; regards
+- Second<br>\<!-- notes --\> &lt;!--`;
+    const batch = (await render({ type: "interaction.opened", scope: { turnId },
+      data: { interactionId: "mail", request: { kind: "approval", prompt: mail,
+        options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] } } })).join("");
+    const preview = webBatchCard(parseChatPromptOptions(withoutNarration(batch))!.body);
+    assert.ok(preview);
+    assert.deepEqual(preview.rows, batchRows(mail)!.rows);
+    assert.ok(!batch.includes("<!-- notes"));
+    const source = "label = '<!-- notes -->'\nprint(label, '&lt;!--', '<!- -')  # 保留原文";
+    const approval = { kind: "approval", prompt: withScript("Review <!-- notes -->?", source),
+      options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+    const card = (await render({ type: "interaction.opened", scope: { turnId },
+      data: { interactionId: "review", request: approval } })).join("");
+    const { parseMarkdown, stringifyMarkdown } = await import("chat");
+    for (const message of [card, stringifyMarkdown(parseMarkdown(card))]) {
+      const prompt = parseChatPromptOptions(withoutNarration(message))!;
+      assert.equal(prompt.kind, "approval");
+      assert.deepEqual(prompt.options.map(o => o.answer?.optionId), ["approve", "deny"]);
+      assert.ok(!prompt.body.includes("<!--"));
+      const visible = parseApprovalCardContent(prompt.body);
+      assert.equal(visible.heading, "Review <!- - notes -->?");
+      assert.ok(visible.intro.includes(source));
+    }
+    const start = request("a", "publish_site");
+    const chunks = await render(start,
+      request("b", "private_agent", { capability: { name: "private_agent", kind: "agent" } }),
+      request("nested", "read_file", { owner: { callId: "b" } }),
+      request("hidden", "read_file", { capability: { name: "read_file", kind: "tool", hidden: true } }),
+      request("control", "wait", { capability: { name: "wait", kind: "control" } }),
+      settle("nested"), settle("b", "failed"), settle("a"),
+      { type: "content.delta", scope: { turnId }, data: { kind: "text", partId: "answer", delta: "Done" } });
+    const steps = chunks.filter(chunk => typeof chunk !== "string");
+    assert.deepEqual(steps.map(step => step.title), ["正在搭建网站…", "正在处理子任务…", "正在搭建网站…", "思考中…", ""]);
+    assert.ok(steps.every(step => step.type === "task_update" && step.id === "progress"));
+    assert.equal(steps.at(-1)?.status, "complete");
+    assert.equal(chunks.at(-1), "Done");
+    assert.ok(!JSON.stringify(chunks).includes("SECRET"));
+    for (const outcome of ["failed", "cancelled"]) {
+      const stopped = await render(start, { type: "turn.settled", data: { turnId, outcome } });
+      assert.deepEqual(stopped.filter(chunk => typeof chunk !== "string"), [steps[0], steps.at(-1)]);
+    }
+    // In a goal the card is read from history. An open step would look like a cut connection.
+    const asked = await reply({ threadId }, start, { type: "interaction.opened", scope: { turnId }, data: { interactionId: "ask", request: { kind: "approval" } } });
+    assert.deepEqual(asked, [steps[0], steps.at(-1)]);
+  });
   const call = (method: string, query = "", args = {}) => Reflect.get(web.routes.find(route => route.method === method)!, "handler")(
     new Request(`https://waka.example/eve/v1/web${query}`, { method }), args as never) as Promise<Response>;
   const read = async () => (await call("GET")).json() as Promise<{

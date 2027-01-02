@@ -375,7 +375,7 @@ test("the notice says why in each language, with a link; continuing is offered o
   for (const reason of ["credits_exhausted", "low_balance_busy", "web_send_failed"]) {
     for (const way of [undefined, "thread", "chat", "mention"] as const) {
       const { text } = await notice(reason, undefined, way);
-      assert.doesNotMatch(text, /continue it|Reply|@Waka/, reason);
+      assert.doesNotMatch(text, /continue it|Reply|@Setall/, reason);
       assert.match(text, /View this run: https/);
     }
   }
@@ -730,11 +730,12 @@ test("a message that continues a run answers no request that is still open in th
     return { answers: result.answers?.map((answer: { interactionId: string; optionId: string }) => [answer.interactionId, answer.optionId]), message: result.message, context: result.context, state };
   };
   assert.deepEqual((await decide(await post("Approve"))).answers, [["i", "approve"]]);
-  assert.deepEqual((await decide(await post("1."))).answers, [["i", "approve"]], "Eve reads this as a number");
+  assert.deepEqual((await decide(await post("1"))).answers, [["i", "approve"]], "Eve accepts a plain position");
+  assert.equal((await decide(await post("1."))).answers, undefined, "a punctuated number is not an approval");
   for (const text of [ASK, "Approve", "1", "1."]) {
     const result = await decide(await post(text, { run: run.runId }));
     assert.deepEqual([result.answers, result.message, result.context?.length], [undefined, text, 1], text);
-    assert.equal("wakaReply" in result.state, false, "nor may it approve the same request when Waka asks again");
+    assert.equal("wakaReply" in result.state, false, "nor may it approve the same request when Setall asks again");
   }
   // Nor does it answer the time-limit card of another task in this chat, whose buttons can be typed in any language.
   const respond = t.mock.method(sessions, "respond", async () => ({ sessionId: "other", deliveryId: "answer" }));

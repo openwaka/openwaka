@@ -50,7 +50,7 @@ test("edits and resumes check the requested change and explain when a card is ne
   const intervalStart = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00";
   const withStart = await edit({ schedule: { kind: "interval", everyMinutes: 120, at: intervalStart } });
   assert.equal(await withStart.request(), "approved");
-  assert.match(states[6], new RegExp(`"newSchedule":"Every 2h, starting ${intervalStart.replace(" ", "T")} \\(UTC\\)"`));
+  assert.match(states[6], new RegExp(`"newSchedule":"Every 2 h, starting ${intervalStart.replace(" ", "T")} \\(UTC\\)"`));
   assert.equal((await withStart.unapproved()).ok, true);
   assert.equal((await row())?.instruction, "Summarize orders");
   assert.equal((await row())?.status, "active");
@@ -139,7 +139,7 @@ test("one approval saves the task with exactly the actions its card named", asyn
   const card = await s.create([report]);
   const text = await card.approve();
   assert.match(text, heading);
-  assert.ok(text.endsWith("• Gmail · Send an email · work@example.test (personal)\nTo: boss@example.test\nSubject: Weekly report\nWaka fills in on each run: Message"), text);
+  assert.ok(text.endsWith("• Gmail · Send an email · work@example.test (personal)\nTo: boss@example.test\nSubject: Weekly report\nSetall fills in on each run: Message"), text);
   const { task } = await card.execute() as { task: { id: string } };
   assert.deepEqual(await s.held(task.id), [{ fixed: report.fixed, variable: ["body"], connectionId: id, connectedAccountId: "grant-" + id, actionId: send, approvedByUserId: s.f.userId }]);
   await assert.rejects(card.execute(), /fresh/, "one click saves once");
@@ -713,7 +713,7 @@ test("the task list shows approved actions to who may see the task, ready to be 
   assert.equal(outside.tasks.some(row => row.actions), false);
 });
 
-test("a card too long for the chat tells Waka what to offer", async t => {
+test("a card too long for the chat tells Setall what to offer", async t => {
   const s = await setup(t);
   await s.account("work@example.test", "personal");
   Object.assign(process.env, { WHATSAPP_PHONE_NUMBER_ID: "100", WHATSAPP_DISPLAY_NUMBER: "100",
@@ -766,7 +766,7 @@ test("the task page shows what was approved and takes one approval away", async 
   const [mail, draftStep, ...more] = await list(teammate);
   assert.equal(more.length, 0);
   assert.equal(mail!.title, "Gmail · Send an email · team@example.test (team)");
-  assert.deepEqual(mail!.details, ["To: boss@example.test", "Subject: Weekly report", "Waka fills in on each run: Message"]);
+  assert.deepEqual(mail!.details, ["To: boss@example.test", "Subject: Weekly report", "Setall fills in on each run: Message"]);
   assert.deepEqual([mail!.approvedBy, mail!.state], ["Member", "approved"]);
   assert.ok(Math.abs(Date.now() - Date.parse(mail!.approvedAt)) < 60_000);
   assert.match(draftStep!.title, /Create email draft/i, "named by the service's own tool");

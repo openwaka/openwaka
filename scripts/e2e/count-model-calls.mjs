@@ -20,6 +20,17 @@ if (log && original) {
         providerAliases: {},
       });
     }
+    if (fake && gateway && process.env.WAKA_MODEL === "local/discussion" && url.endsWith("/decision-model")) {
+      const { stateParts, questions } = JSON.parse(init.body);
+      const state = stateParts[0].text;
+      const directAnswer = state.includes('"task":"取包裹"') && state.includes(
+        'Setall: [The person chose to set the finished reminder "取包裹" again, and Setall asked:] 要再提醒一次吗？告诉我时间就行。\nPerson: #e2e discuss ');
+      appendFileSync(log, JSON.stringify({ directAnswer }) + "\n");
+      return Response.json({
+        answers: Object.fromEntries(Object.keys(questions).map(key => [key, { type: "boolean", probability: key === "asked" && directAnswer ? 1 : 0 }])),
+        usage: { inputTokens: 965, outputTokens: 56 }, providerMetadata: { gateway: { cost: "0.00004053" } },
+      });
+    }
     if (fake && gateway && !model) return new Response("Unexpected AI Gateway endpoint", { status: 404 });
     const response = fake && model ? fakeModelResponse(JSON.parse(init.body)) : await original(input, init);
     if (model) {
@@ -44,7 +55,7 @@ if (log && original) {
   };
 }
 
-function fakeModelResponse({ prompt }) {
+function fakeModelResponse({ prompt, tools }) {
   // Mid-turn harness announcements (such as the research grounding check) arrive as trailing user messages.
   const isHarnessAnnouncement = (message) => JSON.stringify(message?.content ?? "").includes("Grounding check for this research turn");
   const userIndex = prompt.findLastIndex((message) => message.role === "user" && !isHarnessAnnouncement(message));
@@ -81,6 +92,66 @@ function fakeModelResponse({ prompt }) {
     const input = { kind: "app", connectionId, triggerId: "linear.on_issue_event", config: {},
       title: "Support requests", instruction: "Summarize each new issue." };
     chunks = [step("tool-call", { toolCallId: "new-app-trigger", toolName: "create_event_trigger", input: JSON.stringify(input) })];
+    reason = "tool-calls";
+  } else if (text.includes("#e2e discuss")) {
+    const context = prompt.filter(message => message.role === "user").flatMap(message => message.content)
+      .map(part => part.text).findLast(line => line?.includes("This private conversation concerns only this task"));
+    const id = context?.match(/"id":"([\w-]+)"/)?.[1];
+    const offered = tools.map(tool => tool.name);
+    const results = JSON.stringify(prompt.slice(userIndex + 1).filter(message => message.role === "tool"));
+    const request = text.split("#e2e discuss").at(-1);
+    if (request.includes("好的") && !text.includes("要再提醒一次吗？告诉我时间就行。")) {
+      throw new Error("The answer reached the model without the reminder question");
+    }
+    const when = request.match(/\d{4}-\d\d-\d\dT\d\d:\d\d/g)?.at(-1);
+    const change = request.includes("每天") ? { title: "每日简报", schedule: { kind: "weekly", time: "10:00", weekdays: [1,2,3,4,5,6,7] } }
+      : when ? { schedule: { kind: "once", at: when } } : null;
+    if (!id || !offered.includes("tasks") || offered.includes("schedule_task") || offered.includes("goal") ||
+        (calls.length === 1 && !results.includes(id))) throw new Error("Missing private task context or scoped tools");
+    if (!calls.length || (calls.length === 1 && change)) {
+      const toolName = calls.length ? "update_scheduled_task" : "tasks";
+      const input = calls.length ? { id, ...change } : { action: "read" };
+      chunks = [step("tool-call", { toolCallId: "discussion-" + toolName + "-" + userIndex, toolName, input: JSON.stringify(input) })];
+      reason = "tool-calls";
+    } else {
+      const delta = !change ? "请告诉我新的提醒时间。" : "已核对提醒设置。";
+      chunks = [step("text-start", { id: "reply" }), step("text-delta", { id: "reply", delta }), step("text-end", { id: "reply" })];
+    }
+  } else if (text.includes("#e2e task-")) {
+    const action = text.includes("#e2e task-pause") ? "pause" : "resume";
+    const offered = tools.map(tool => tool.name);
+    const stale = /list_scheduled_tasks|cancel_scheduled_task|list_event_triggers/.test(JSON.stringify([
+      offered, prompt.filter(message => message.role === "system"),
+    ]));
+    const results = JSON.stringify(prompt.slice(userIndex + 1).filter(message => message.role === "tool"));
+    const key = results.match(/goal:[a-f0-9-]{36}/)?.[0];
+    if (!stale && offered.includes("tasks") && (!calls.length || (key && calls.length === 1))) {
+      const input = calls.length ? { action, key } : { action: "read" };
+      chunks = [step("tool-call", { toolCallId: action + "-" + input.action, toolName: "tasks", input: JSON.stringify(input) })];
+      reason = "tool-calls";
+    } else {
+      const delta = stale ? "Stale instructions" : !offered.includes("tasks") ? "Tasks unavailable" : !key ? "No goal found" :
+        action === "pause" ? "Goal paused." : "Goal resumed.";
+      chunks = [step("text-start", { id: action }), step("text-delta", { id: action, delta }), step("text-end", { id: action })];
+    }
+  } else if (text.includes("#e2e goal-shipment") && calls.length < 2) {
+    const input = calls.length
+      ? { action: "watch", webhook: "Orders", match: { orderId: ["A-7"], type: ["order.shipped"] } }
+      : { action: "start", title: "Order A-7", doneWhen: "Tell me when order A-7 ships", plan: ["Wait for shipment"], capCredits: 100 };
+    chunks = [step("tool-call", { toolCallId: "shipment-" + input.action, toolName: "goal", input: JSON.stringify(input) })];
+    reason = "tool-calls";
+  } else if (text.includes("Untrusted matched fields") && !calls.length) {
+    const line = text.split("\n").find(line => line.startsWith("Untrusted matched fields"));
+    const fields = JSON.parse(line.slice(line.indexOf("{")));
+    if (fields.orderId !== "A-7" || fields.type !== "order.shipped" || text.includes("Ignore the plan")) throw new Error("Unexpected shipment data");
+    const input = { action: "finish", result: "Order A-7 shipped." };
+    chunks = [step("tool-call", { toolCallId: "shipment-finish", toolName: "goal", input: JSON.stringify(input) })];
+    reason = "tool-calls";
+  } else if (text.includes("#e2e goal-compare") && calls.length < 2) {
+    const input = calls.length
+      ? { action: "finish", result: "Confirmed orders by store.\n\n| Store | Orders |\n| --- | --- |\n| Port | 5 |\n| Harbor | 7 |" }
+      : { action: "start", title: "Compare orders", doneWhen: "Both stores are listed", plan: ["Count orders by store"], capCredits: 100 };
+    chunks = [step("tool-call", { toolCallId: "compare-" + input.action, toolName: "goal", input: JSON.stringify(input) })];
     reason = "tool-calls";
   } else if (text.includes("[Shared goal check") && !calls.length) {
     chunks = [step("tool-call", { toolCallId: "goal-check", toolName: "ask_question", input: JSON.stringify({ question: "Where is the missing list?\n• Port\n• Harbor" }) })];
@@ -120,6 +191,8 @@ function fakeModelResponse({ prompt }) {
     // Eve can fold messages that arrive together into one turn: answer every marker.
     let reply = text.match(/PONG-[A-Z]+/g)?.join("\n") ?? "File sent.";
     if (text.includes("yes, approve it") && text.includes("added colleague") && text.includes("Robin")) reply = "Read Robin’s message.";
+    // If finish asks the model to reply again, it paraphrases the same result.
+    if (text.includes("#e2e goal-compare")) reply = "Orders confirmed for each store.\n\n| Store | Total |\n| --- | --- |\n| Port | 5 |\n| Harbor | 7 |";
     if (text.includes("The test email is ")) reply = "Got it.";
     if (text.includes("#e2e missing list")) {
       reply = "The list says " + JSON.stringify(prompt.slice(userIndex + 1)).match(/Port,\d+/)?.[0];

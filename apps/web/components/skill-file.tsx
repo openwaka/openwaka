@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Download, File as FileIcon, Info, Loader2, Lock, MoreHorizontal, Pencil, Power, PowerOff, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { toast } from "sonner";
 
+import { Breadcrumb } from "@/components/page-header";
+import { SkillAccounts } from "@/components/skill-accounts";
 import { SkillPlaybookBanner } from "@/components/skill-playbook-banner";
 import { CodeViewer, MarkdownArticle } from "@/components/skill-viewers";
 import { useSkillsWorkspace, useUnsavedGuard } from "@/components/skills-workspace";
@@ -19,6 +20,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { SkillSourceDialog } from "@/components/skill-source-dialog";
+import { TeamSkillOverview } from "@/components/team-skill-overview";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,13 +30,14 @@ import { deleteSkill, fetchOrgSkillFile, orgSkillExportUrl, orgSkillFileUrl, sav
 import type { SkillDetail } from "@/lib/api/skill-types";
 import { errorCopyKey } from "@/lib/error-copy";
 import { skillErrorText } from "@/lib/skill-error-text";
+import { skillTitle } from "@/lib/skill-showcase";
 import { useLocale } from "@/lib/i18n";
 import { useInvalidateSkills } from "@/lib/org-data";
 import { formatBytes, isMarkdownPath, readsLabel, SKILL_FILE, skillFolderPath } from "@/lib/skills-model";
 import { useCopy } from "@/lib/use-copy";
 import { skillHref } from "@/lib/use-skills";
 
-type FileContent =
+export type FileContent =
   | { status: "text"; text: string; etag: string | null }
   | { status: "binary" }
   | { status: "error"; error: string };
@@ -46,31 +50,38 @@ type Edit = { baseText: string; etag: string | null; draft: string };
  */
 export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file: { path: string; size: number }; shadowing?: boolean }) {
   const { t, locale } = useLocale();
-  const { orgId } = useWorkbenchOrg();
-  const { isAdmin, confirmLeave } = useSkillsWorkspace();
+  const { orgId, pluginPreview } = useWorkbenchOrg();
+  const { isAdmin, confirmLeave, skillOverview } = useSkillsWorkspace();
   const invalidateSkills = useInvalidateSkills();
-  const { path } = file;
+  const overview = skillOverview && file.path === SKILL_FILE;
+  const [source, setSource] = React.useState<{ path: string; edit: boolean } | null>(null);
+  const path = source?.path ?? file.path;
   const isSkillFile = path === SKILL_FILE;
+  const [edit, setEdit] = React.useState<Edit | null>(null);
 
   // ---- the file's content, read again whenever the skill changed (a save, or a change made in chat) ----
   const [content, setContent] = React.useState<FileContent | null>(null);
   React.useEffect(() => {
-    if (!orgId) return;
+    if (!orgId || (overview && !source)) return;
     const controller = new AbortController();
     void fetchOrgSkillFile(orgId, skill.name, path, controller.signal).then((res) => {
       if (controller.signal.aborted) return;
       if (res.error) setContent({ status: "error", error: res.error });
       else if (res.text === null) setContent({ status: "binary" });
-      else setContent({ status: "text", text: res.text, etag: res.etag });
+      else {
+        const text = res.text;
+        setContent({ status: "text", text, etag: res.etag });
+        // A background refresh must never replace an open draft or its original version.
+        if (source?.edit && isAdmin) setEdit(current => current ?? { baseText: text, etag: res.etag, draft: text });
+      }
     });
     return () => controller.abort();
-  }, [orgId, skill.name, path, skill.updatedAt]);
+  }, [orgId, skill.name, path, skill.updatedAt, overview, source, isAdmin]);
 
   // ---- copying ----
   const { copied, copy } = useCopy();
 
   // ---- editing ----
-  const [edit, setEdit] = React.useState<Edit | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [conflict, setConflict] = React.useState(false);
@@ -83,13 +94,28 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
   useUnsavedGuard(dirty, closeEditor);
 
   function startEdit() {
-    if (content?.status !== "text") return;
+    if (!isAdmin || content?.status !== "text") return;
     setEdit({ baseText: content.text, etag: content.etag, draft: content.text });
     setInfo(false);
   }
 
+  function changeDraft(draft: string) {
+    if (!edit || saving) return;
+    setError(null);
+    setEdit({ ...edit, draft });
+  }
+
+  function changeSource(next: typeof source) {
+    if (saving) return;
+    confirmLeave(() => {
+      closeEditor();
+      setContent(null);
+      setSource(next);
+    });
+  }
+
   async function save() {
-    if (!edit || !orgId || !dirty || saving) return;
+    if (!edit || !orgId || !isAdmin || !dirty || saving) return;
     setSaving(true);
     setError(null);
     const res = await saveSkillFile(orgId, skill.name, path, edit.draft, edit.etag ?? "");
@@ -99,6 +125,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
       await invalidateSkills(orgId, skill.name);
       setSaving(false);
       closeEditor();
+      setSource(null);
       return;
     }
     setSaving(false);
@@ -186,32 +213,54 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
 
   const exportHref = orgId ? orgSkillExportUrl(orgId, skill.name) : undefined;
 
+  const deleteDialog = (
+    <AlertDialog open={confirmDelete} onOpenChange={(open) => (busy === "delete" ? undefined : setConfirmDelete(open))}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("skillsDeleteTitle", { name: skill.name })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("skillsDeleteBody")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy === "delete"}>{t("cancel")}</AlertDialogCancel>
+          <Button variant="destructive" disabled={busy === "delete"} onClick={() => void remove()}>
+            {busy === "delete" ? <Loader2 className="animate-spin" /> : null}
+            {t("skillsDelete")}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+
+  if (overview) {
+    return (
+      <>
+        <TeamSkillOverview skill={skill} shadowing={shadowing} exportHref={exportHref}
+          busy={busy !== null} openSource={(edit) => changeSource({ path: SKILL_FILE, edit })}
+          toggle={() => void toggle(!skill.enabled)} confirmDelete={() => setConfirmDelete(true)} />
+        {source && (
+          <SkillSourceDialog
+            skill={skill} path={path} exportHref={exportHref} content={content}
+            draft={edit?.draft} dirty={dirty} saving={saving} error={error} conflict={conflict}
+            onClose={() => changeSource(null)}
+            onSelect={(filePath) => changeSource({ path: filePath, edit: !!edit || source.edit })}
+            onEdit={startEdit} onChange={changeDraft}
+            onSave={() => void save()}
+            onKeep={() => setConflict(false)}
+            onReload={() => {
+              setConflict(false);
+              changeSource({ path, edit: true });
+            }}
+          />
+        )}
+        {deleteDialog}
+      </>
+    );
+  }
+
   return (
     <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col bg-card md:min-h-svh">
       <div className="sticky top-12 z-10 flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2 md:top-0 md:pr-5 md:pl-8">
-        <nav aria-label={t("skillsBreadcrumb")} className="min-w-0 text-sm text-muted-foreground">
-          <ol className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <li>
-              <Link href="/skills" className="hover:text-foreground">
-                {t("skillsRoot")}
-              </Link>
-            </li>
-            <li aria-hidden className="text-subtle-foreground">
-              /
-            </li>
-            <li>
-              <Link href={skillHref(skill.name)} className="hover:text-foreground">
-                {skill.name}
-              </Link>
-            </li>
-            <li aria-hidden className="text-subtle-foreground">
-              /
-            </li>
-            <li aria-current="page" className="font-medium break-all text-foreground">
-              {path}
-            </li>
-          </ol>
-        </nav>
+        <Breadcrumb items={[{ href: "/skills", label: t("skillsRoot") }, { href: skillHref(skill.name), label: skillTitle(skill.name, "team", locale) }]} current={path} />
         {edit ? (
           <div className="ml-auto flex flex-none items-center gap-2">
             <Button variant="ghost" disabled={saving} className="text-foreground/80" onClick={() => confirmLeave(closeEditor)}>
@@ -304,15 +353,16 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
         <Editor
           path={path}
           draft={edit.draft}
+          saving={saving}
           error={error}
           conflict={conflict}
-          onChange={(draft) => setEdit({ ...edit, draft })}
+          onChange={changeDraft}
           onSave={() => void save()}
           onCopyDraft={() => void copy(edit.draft, "draft")}
           copiedDraft={copied === "draft"}
           onReload={reload}
         />
-      ) : isSkillFile ? (
+      ) : isSkillFile && !pluginPreview ? (
         <>
           <SkillPlaybookBanner
             name={skill.name}
@@ -321,8 +371,8 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
             enabled={skill.enabled}
             files={skill.files.map((entry) => entry.path)}
           />
-          {skill.ignoredFields?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: skill.ignoredFields.join(", ") })}</p> : null}
-          {skill.connectors?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsConnectorList", { fields: skill.connectors.join(", ") })}</p> : null}
+          {skill.ignoredFields?.length ? <p className="mx-auto w-full max-w-[844px] px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: skill.ignoredFields.join(", ") })}</p> : null}
+          {skill.connectors?.length ? <SkillAccounts providers={skill.connectors} /> : null}
           <MarkdownArticle lead={skill.description} source={skill.instructions} />
         </>
       ) : !content ? (
@@ -346,27 +396,13 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
             </a>
           ) : null}
         </div>
-      ) : isMarkdownPath(path) ? (
+      ) : !isSkillFile && isMarkdownPath(path) ? (
         <MarkdownArticle source={content.text} />
       ) : (
         <CodeViewer path={path} text={content.text} />
       )}
 
-      <AlertDialog open={confirmDelete} onOpenChange={(open) => (busy === "delete" ? undefined : setConfirmDelete(open))}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("skillsDeleteTitle", { name: skill.name })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("skillsDeleteBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy === "delete"}>{t("cancel")}</AlertDialogCancel>
-            <Button variant="destructive" disabled={busy === "delete"} onClick={() => void remove()}>
-              {busy === "delete" ? <Loader2 className="animate-spin" /> : null}
-              {t("skillsDelete")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {deleteDialog}
     </div>
   );
 }
@@ -374,6 +410,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
 function Editor({
   path,
   draft,
+  saving,
   error,
   conflict,
   onChange,
@@ -384,6 +421,7 @@ function Editor({
 }: {
   path: string;
   draft: string;
+  saving: boolean;
   error: string | null;
   conflict: boolean;
   onChange: (draft: string) => void;
@@ -426,6 +464,7 @@ function Editor({
         autoFocus
         spellCheck={false}
         value={draft}
+        readOnly={saving}
         aria-describedby="skill-editor-help skill-editor-error"
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
@@ -434,7 +473,7 @@ function Editor({
             onSave();
           }
         }}
-        className="min-h-80 w-full flex-1 resize-none rounded-none border-0 bg-card px-4 pt-6 pb-12 font-mono text-2sm leading-[1.75] text-foreground [tab-size:2] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-8"
+        className="min-h-80 w-full flex-1 resize-none rounded-none border-0 bg-card px-4 pt-6 pb-12 font-mono text-2sm leading-[1.75] text-foreground [tab-size:2] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-8"
       />
     </div>
   );
@@ -479,7 +518,7 @@ function InfoPopover({
           <button
             type="button"
             onClick={copyPath}
-            className="mt-2 inline-flex items-center gap-1.5 text-2sm text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="mt-2 inline-flex items-center gap-1.5 text-2sm text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {copiedPath ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
             {copiedPath ? t("skillsCopied") : t("skillsCopyPath")}

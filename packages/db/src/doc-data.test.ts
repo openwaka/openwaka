@@ -120,6 +120,23 @@ test("tabular spreadsheet rows use the first row as headers, ignore unselected c
   assert.equal(JSON.stringify(acme.rows).includes("Northwind"), false);
 });
 
+test("fields named like built-in object members stay on their own row", () => {
+  const names = ["toString", "valueOf", "hasOwnProperty"] as const;
+  const row = Object.fromEntries(names.map(name => [name, { label: name }]));
+  const fields = names.map(name => `${name}.label`);
+  assert.ok(isDocDataSelection({ rows: "", fields }));
+  const { rows, data, missing } = selectDocRows([row, {}], { rows: "", fields });
+  for (const name of names) assert.ok(!Object.hasOwn(Object.prototype[name], "label"), name);
+  assert.equal(data, JSON.stringify([row, {}]));
+  assert.deepEqual(rows, [row, {}]);
+  assert.deepEqual(missing, []);
+  const nested = { counts: { toString: { total: 2, today: 1 } } };
+  assert.deepEqual(selectDocRows([nested], { rows: "", fields: ["counts.toString.total", "counts.toString.today"] }).rows, [nested]);
+  const plain = Object.fromEntries(names.map(name => [name, 1]));
+  assert.deepEqual(selectDocRows([plain], { rows: "", fields: [...names] }).rows, [plain]);
+  assert.deepEqual(selectDocRows([[...names], [1, 1, 1]], { rows: "", fields: [...names] }).rows, [plain]);
+});
+
 test("a selection is a list of plain field names", () => {
   const valid = (fields: string[], rows = "") => isDocDataSelection({ rows, fields });
   assert.ok(valid(["id", "owner.name", "owner.team", "Deal Name"], "data.items"));
@@ -168,7 +185,7 @@ test("the page API calls back on load and on every refresh from the reader only"
   const [, json, script] = /^<meta http-equiv="x-dns-prefetch-control" content="off"[^>]*><script type="application\/json"[^>]*>(\{\})<\/script><script[^>]*>([\s\S]*)<\/script>$/.exec(DOC_DATA_HEAD)!;
   assert.equal(json, "{}");
   const states: unknown[] = [], parent = { postMessage: (data: unknown) => states.push(data) }, notices: string[] = [];
-  type Policy = Record<"createHTML" | "createScript", (value: string, type: string, sink: string) => string | null>;
+  type Policy = Record<"createHTML" | "createScript" | "createScriptURL", (value: string, type?: string, sink?: string) => string | null>;
   let policy: Policy | undefined;
   const trustedTypes = { createPolicy: (name: string, rules: Policy) => { assert.equal(name, "default"); policy = rules; } };
   let message: (event: unknown) => void = () => {};
@@ -176,6 +193,7 @@ test("the page API calls back on load and on every refresh from the reader only"
   const window: Record<string, unknown> = { parent, RTCPeerConnection: class {}, webkitRTCPeerConnection: class {}, WebTransport: class {}, MediaMetadata: class {}, trustedTypes };
   const calls: unknown[] = [], made: unknown[] = [];
   class Document {
+    write() {} writeln() {}
     static parseHTML() {} static parseHTMLUnsafe() {}
     createElement(...args: unknown[]) { made.push(args); } createElementNS(...args: unknown[]) { made.push(args); }
   }
@@ -196,6 +214,17 @@ test("the page API calls back on load and on every refresh from the reader only"
     assert.equal(window[name], undefined);
     assert.equal(Object.getOwnPropertyDescriptor(window, name)?.configurable, false);
   }
+  for (const method of ["write", "writeln"] as const) {
+    assert.equal(Document.prototype[method], undefined);
+    const descriptor = Object.getOwnPropertyDescriptor(Document.prototype, method);
+    assert.equal(descriptor?.writable, false);
+    assert.equal(descriptor?.configurable, false);
+  }
+  for (const create of [policy!.createHTML, policy!.createScript, policy!.createScriptURL]) {
+    assert.equal(create("example"), null);
+    assert.equal(create("example", "type", ""), null);
+  }
+  assert.equal(policy!.createScriptURL("example.js", "TrustedScriptURL", "HTMLScriptElement src"), "example.js");
   // No way to an element that loads by itself or holds a fresh window; ordinary page code is untouched.
   for (const [html, sink] of [["<p>", "Document write"], ["<IFrame src=x>", "Element innerHTML"], ["a<LINK\nrel=x>", "Element innerHTML"], ["<link/rel=x>", "Element outerHTML"], ["<x:link rel='x'/>", "DOMParser parseFromString"], ["<fencedframe>", "Element innerHTML"], ["<!ENTITY x '&#105;frame'>", "DOMParser parseFromString"]] as const) {
     assert.equal(policy!.createHTML(html, "TrustedHTML", sink), "", html);

@@ -156,7 +156,7 @@ test("phone: a colleague invited in Slack says where they work, connects a tool 
     await phone.goto(site.invitationLink("UMIA"));
     await phone.getByRole("heading", { name: "What's your role?" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await colleagues(), [], "opening the link adds nobody to the team");
-    await shot(t, phone, "role", "Get started in Waka's Slack message opens this page. Mia needs no Waka account. First she says where she works.");
+    await shot(t, phone, "role", "Get started in Setall's Slack message opens this page. Mia needs no Setall account. First she says where she works.");
     await phone.getByRole("button", { name: "Marketing", exact: true }).click();
     await phone.getByRole("heading", { name: "Connect a tool" }).waitFor();
     const [mia, ...others] = await colleagues();
@@ -191,10 +191,10 @@ test("phone: a colleague invited in Slack says where they work, connects a tool 
     await other.goto(site.invitationLink("ULEO"));
     await other.getByRole("heading", { name: "你做哪方面的工作？" }).waitFor({ timeout: 60_000 });
     await shot(t, other, "role-zh", "The same page in Chinese at 375 px, for Leo.");
-    await other.getByRole("button", { name: "不再接收 Waka 的消息", exact: true }).click();
+    await other.getByRole("button", { name: "不再接收 Setall 的消息", exact: true }).click();
     await other.getByRole("heading", { name: "好的" }).waitFor();
     t.assert.equal((await colleagues()).length, 1, "stopping adds nobody to the team");
-    await shot(t, other, "stopped-zh", "Leo wants no messages. Waka no longer writes to him by itself, and he can take that back.");
+    await shot(t, other, "stopped-zh", "Leo wants no messages. Setall no longer writes to him by itself, and he can take that back.");
     await other.getByRole("button", { name: "撤销", exact: true }).click();
     // He skips the question. It does not come back, and he can still stop the messages.
     await other.getByRole("button", { name: "先跳过", exact: true }).click();
@@ -203,7 +203,7 @@ test("phone: a colleague invited in Slack says where they work, connects a tool 
     await other.goto(site.invitationLink("ULEO"));
     await other.getByRole("heading", { name: "连接一个工具" }).waitFor();
     await shot(t, other, "skipped-zh", "Leo skipped the question, so tools that suit every job come first. He is not asked again.");
-    await other.getByRole("button", { name: "不再接收 Waka 的消息", exact: true }).click();
+    await other.getByRole("button", { name: "不再接收 Setall 的消息", exact: true }).click();
     await other.getByRole("heading", { name: "好的" }).waitFor();
     t.assert.deepEqual([...phone.errors, ...other.errors], []);
   } finally {
@@ -216,7 +216,7 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
   const written = Promise.withResolvers();
   const requests = [];
   const site = await startSite(t, { email, reply: async (prompt) => {
-    if (!prompt.includes("Answer with the report and nothing else")) return "Hello from Waka.";
+    if (!prompt.includes("Answer with the report and nothing else")) return "Hello from Setall.";
     requests.push(prompt);
     await written.promise;
     return prompt.includes("Read the emails") ? EMAILS : VISITORS;
@@ -226,7 +226,7 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
     await site.approves(phone);
     await phone.goto(site.url + "/for/shops");
     await phone.getByRole("link", { name: "Continue with email" }).waitFor({ timeout: 60_000 });
-    await shot(t, phone, "ad", "An ad for shops opens this page. Continue with Slack makes the account and the team and adds Waka to Slack in one step.");
+    await shot(t, phone, "ad", "An ad for shops opens this page. Continue with Slack makes the account and the team and adds Setall to Slack in one step.");
     await phone.getByRole("link", { name: "Continue with Slack" }).click();
     await phone.getByRole("link", { name: "Allow", exact: true }).click({ timeout: 60_000 });
     await phone.getByRole("heading", { name: "Connect a tool your company uses" }).waitFor({ timeout: 90_000 });
@@ -236,11 +236,11 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
       (await phone.getByRole("listitem").allInnerTexts()).map((row) => row.split("\n")[0]),
       ["Google Analytics", "GitHub", "Gmail", "Google Calendar", "Competitor prices"], "tools by name, and last what needs none",
     );
-    await shot(t, phone, "pick", "Daniel connects a tool that his company uses. Each one says what Waka will tell him.");
+    await shot(t, phone, "pick", "Daniel connects a tool that his company uses. Each one says what Setall will tell him.");
     await phone.getByRole("button", { name: /^Google Analytics/ }).click();
     await phone.getByRole("heading", { name: "Getting your first update" }).waitFor({ timeout: 60_000 });
     await waitFor(() => requests.length, { timeout: 60_000, message: "the request for the report" });
-    await shot(t, phone, "working", "He signed in to Google Analytics, and Waka reads the numbers.");
+    await shot(t, phone, "working", "He signed in to Google Analytics, and Setall reads the numbers.");
     written.resolve();
 
     const reports = () => site.written("UDANIEL", "2,140 visitors");
@@ -264,7 +264,7 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
 
     await phone.getByRole("link", { name: "Continue", exact: true }).click();
     await phone.getByText("Everyone, 2 people").waitFor({ timeout: 60_000 });
-    await shot(t, phone, "invite", "Then he can have Waka write to colleagues. Everyone is chosen at first.");
+    await shot(t, phone, "invite", "Then he can have Setall write to colleagues. Everyone is chosen at first.");
     await phone.getByRole("button", { name: "Invite all 2 people" }).waitFor();
     await phone.getByRole("button", { name: /^Everyone, 2/ }).click();
     const all = phone.getByRole("checkbox", { name: "All 2" });
@@ -275,10 +275,10 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
     await shot(t, phone, "people", "He chooses who gets a message.");
     await phone.getByRole("button", { name: "Done, 2 people" }).click();
     await phone.getByRole("button", { name: "See it" }).click();
-    await phone.getByText(/^Hi Leo, I'm Waka/).waitFor();
+    await phone.getByText(/^Hi Leo, I'm Setall/).waitFor();
     await shot(t, phone, "message", "He sees the message before it goes out.");
     await phone.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-    t.assert.deepEqual([site.written("UMIA", "I'm Waka"), site.written("ULEO", "I'm Waka")], [[], []]);
+    t.assert.deepEqual([site.written("UMIA", "I'm Setall"), site.written("ULEO", "I'm Setall")], [[], []]);
     await phone.getByRole("button", { name: "Invite all 2 people" }).click();
     await phone.getByRole("heading", { name: "You're all set" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual([site.written("UMIA", "Get started").length, site.written("ULEO", "Get started").length], [1, 1]);
@@ -290,7 +290,7 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
     await inside.goto(site.url + "/start");
     await inside.getByRole("button", { name: /^Gmail/ }).click({ timeout: 60_000 });
     const leave = await inside.getByRole("link", { name: /^Open in Safari/ }).getAttribute("href");
-    await shot(t, inside, "leave", "Inside Instagram, Google signs nobody in. Waka offers to go on in Safari.");
+    await shot(t, inside, "leave", "Inside Instagram, Google signs nobody in. Setall offers to go on in Safari.");
     const link = new URL(leave).searchParams.get("url");
     const safari = await t.page(null, { viewport: PHONE, touch: true, userAgent: SAFARI });
     await site.approves(safari);
@@ -313,14 +313,14 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
 
 test("phone: while new teams need an approved application, an ad leads to the form and nothing behind it makes a team", async (t) => {
   const email = `e2e-daniel-${t.uid()}@example.test`;
-  const site = await startSite(t, { email, reply: () => "Hello from Waka." });
+  const site = await startSite(t, { email, reply: () => "Hello from Setall." });
   try {
     const phone = await t.page(null, { viewport: PHONE, touch: true, userAgent: SAFARI });
     await phone.goto(site.url + "/for/shops");
     const apply = phone.getByRole("link", { name: "Apply for early access", exact: true });
     await apply.waitFor({ timeout: 60_000 });
     t.assert.equal(await phone.getByText("Continue with").count(), 0);
-    await shot(t, phone, "apply", "While Waka is in early access, the ad's page leads to the application.");
+    await shot(t, phone, "apply", "While Setall is in early access, the ad's page leads to the application.");
     await apply.click();
     await phone.waitForURL(site.url + "/apply?from=for-shops", { timeout: 60_000 });
 
@@ -328,7 +328,7 @@ test("phone: while new teams need an approved application, an ad leads to the fo
     await phone.goto(site.url + "/api/slack/install?from=start");
     await phone.getByRole("link", { name: "Allow", exact: true }).click();
     await phone.waitForURL(site.url + "/apply", { timeout: 60_000 });
-    t.assert.equal(site.operations.at(-1), "/api/apps.uninstall", "Waka leaves the workspace");
+    t.assert.equal(site.operations.at(-1), "/api/apps.uninstall", "Setall leaves the workspace");
     t.assert.deepEqual(await t.query(`SELECT id FROM "user" WHERE email = $1`, [email]), []);
 
     await phone.goto(site.url + "/start");
@@ -336,7 +336,7 @@ test("phone: while new teams need an approved application, an ad leads to the fo
     const after = t.mailCursor();
     await phone.getByRole("button", { name: "Continue with email" }).click();
     await phone.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(email, { after }));
-    const notice = phone.getByRole("heading", { name: "Your team isn’t on Waka yet." });
+    const notice = phone.getByRole("heading", { name: "Your team isn’t on Setall yet." });
     await notice.waitFor({ timeout: 60_000 });
     await shot(t, phone, "no-team", "Someone who signs in without an approved application has no team, and reads how to get one.");
     await phone.goto(site.url + "/for/shops");
@@ -355,7 +355,7 @@ for (const earlyAccess of [false, true]) test(`web: someone signed in with anoth
   if (earlyAccess) await t.query(`UPDATE "user" SET "createdAt" = '2019-01-01' WHERE email = $1`, [own.email]);
   const team = await t.team(own, "Northshore");
   const hidden = await t.user("Daniel");
-  const site = await startSite(t, { email: own.email, reply: () => "Hello from Waka." });
+  const site = await startSite(t, { email: own.email, reply: () => "Hello from Setall." });
   const teams = async () => (await t.query(`SELECT u.email, m."organizationId" FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = ANY($1)`, [[own.email, hidden.email]]))
     .map((row) => [row.email, row.organizationId]);
   try {
@@ -364,14 +364,14 @@ for (const earlyAccess of [false, true]) test(`web: someone signed in with anoth
       const page = await t.page(hidden, { viewport });
       await page.goto(site.url + "/api/slack/install" + query);
       await page.getByRole("link", { name: "Allow", exact: true }).click();
-      const notice = page.getByText("Your Slack email already has a Waka account. Sign in with that email first, then add Waka to Slack.");
+      const notice = page.getByText("Your Slack email already has a Setall account. Sign in with that email first, then add Setall to Slack.");
       await notice.waitFor({ timeout: 60_000 });
       // The page stays, and nothing made a team on the way to it.
-      await page.getByRole("heading", { name: earlyAccess ? "Your team isn’t on Waka yet." : "Create your team" }).waitFor();
+      await page.getByRole("heading", { name: earlyAccess ? "Your team isn’t on Setall yet." : "Create your team" }).waitFor();
       await shot(t, page, query ? "refused-ad" : "refused", "Slack was not added: the page says which account to use.");
       t.assert.equal(new URL(page.url()).pathname, "/onboarding/org");
       t.assert.deepEqual(await teams(), [[own.email, team.id]]);
-      t.assert.equal(site.operations.at(-1), "/api/apps.uninstall", "Waka leaves the workspace");
+      t.assert.equal(site.operations.at(-1), "/api/apps.uninstall", "Setall leaves the workspace");
 
       if (!query) continue;
       // Signing out leads to sign-in, and the right account opens its own team.

@@ -563,6 +563,20 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(links.map((call) => call.body?.providerConfigId), [shared?.id, shared?.id]);
       assert.notEqual(links[0]?.body?.userId, links[1]?.body?.userId, "each team authorizes as itself");
 
+      // The app keeps its registered callback after a domain change, so both the address and the shared config stay.
+      const address = process.env.BETTER_AUTH_URL;
+      Object.assign(process.env, { BETTER_AUTH_URL: "https://new.example.com", WAKA_OAUTH_CALLBACK_ORIGIN: address });
+      try {
+        const moved = await listServiceAccounts(actor(), "bling");
+        assert.ok(!("ok" in moved));
+        assert.equal(moved.oauthSettings?.callbackUrl, callback);
+        assert.ok((await startCatalogOAuth(actor(), "bling", { scope: "team" })).ok);
+        assert.equal((await fixture.projectClient().listProviderConfigs()).length, 1);
+      } finally {
+        process.env.BETTER_AUTH_URL = address;
+        delete process.env.WAKA_OAUTH_CALLBACK_ORIGIN;
+      }
+
       fixture.markConnected(teamA.connectionRequestId, `bling-team-${randomUUID()}`);
       const connected = await listServiceAccounts(actor(), "bling");
       assert.ok(!("ok" in connected));
@@ -1447,6 +1461,49 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       methods.forEach((name, index) => {
         console[name] = previous[index]!;
       });
+      await fixture.close();
+      await resetOrg(orgA);
+    }
+  });
+
+  it("returns only useful, bounded credential refusal reasons to the submitting form", async (t) => {
+    const events = captureProductEvents(t);
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    setSessionResolverForTests(async () => admin);
+    const submit = async (message: string, custom = false, status = 403) => {
+      const service = custom ? "notification_app" : "notification_webhook";
+      const input = custom ? { values: { appId: "sample-id", appSecret: "sample-secret" } }
+        : { apiKey: "sample-key", extra: { signingSecret: "sample-extra" } };
+      fixture.failNextPost(custom ? "/connected-accounts/custom-credential" : "/connected-accounts/api-key", "provider_error", message, status);
+      const response = await (custom ? saveCustom : saveApiKey)(
+        new Request("http://localhost/connectors/" + service, { method: "POST", body: JSON.stringify({ scope: "team", ...input }) }),
+        { params: Promise.resolve({ orgId: orgA, service }) },
+      );
+      const credential = status < 500;
+      assert.equal(response.status, credential ? 422 : status);
+      const started = await events.next();
+      const failed = await events.next();
+      assert.deepEqual([started.event, failed.event, failed.properties.reason],
+        ["waka_connection_started", "waka_connection_failed", credential ? "credential" : "provider"]);
+      assert.doesNotMatch(JSON.stringify([started, failed]), /Invalid API key|Missing permission|sample-(key|extra|id|secret)/);
+      return response.json();
+    };
+    const refused = { error: "credential_rejected" };
+    try {
+      for (const message of ["", "   ", "401", "HTTP 403 Forbidden", "Request failed with status code 403", "Request failed.", "Connector request failed.", "provider_error"]) {
+        assert.deepEqual(await submit(message), refused);
+      }
+      for (const value of ["sample-key", "sample-extra", "sample-id", "sample-secret"]) {
+        assert.deepEqual(await submit(`Rejected ${value}`, value === "sample-id" || value === "sample-secret"), refused);
+      }
+      // A mistyped account address, such as a Freshdesk domain, answers 404.
+      for (const message of ["", "Not Found", "HTTP 404: Not Found"]) assert.deepEqual(await submit(message, false, 404), refused);
+      assert.deepEqual(await submit("Upstream unavailable", false, 502), { error: "provider_error" });
+      assert.deepEqual(await submit("Invalid API key"), { ...refused, detail: "Invalid API key" });
+      const reason = "Missing permission: " + "a".repeat(600);
+      assert.deepEqual(await submit(reason.replace(": ", ":\r\n  "), true), { ...refused, detail: reason.slice(0, 500) });
+    } finally {
       await fixture.close();
       await resetOrg(orgA);
     }
@@ -2391,32 +2448,34 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       }
 
       // Legacy connected account stays visible so an admin/owner can disconnect it, without allowing new connections or reconnects.
-      const legacyId = randomUUID();
-      await db.insert(tables.connection).values({
-        id: legacyId, organizationId: orgA, provider: "slack", accountLabel: "Old Slack", status: "active",
-        connectedByUserId: admin, remoteUserId: "u-old", connectedAccountId: "acct-old",
-        providerConfigId: "cfg-old", remoteProjectId: project.projectClient().projectId,
-      });
-      const legacyCatalog = await listConnectorCatalog(actor());
-      assert.ok(!("ok" in legacyCatalog));
-      if ("ok" in legacyCatalog) return;
-      assert.deepEqual(legacyCatalog.services.map((s) => s.service), ["gmail", "slack"]);
+      for (const service of hiddenIds) {
+        const legacyId = randomUUID();
+        await db.insert(tables.connection).values({
+          id: legacyId, organizationId: orgA, provider: service, accountLabel: "Old account", status: "active",
+          connectedByUserId: admin, remoteUserId: "u-old", connectedAccountId: "acct-old",
+          providerConfigId: "cfg-old", remoteProjectId: project.projectClient().projectId,
+        });
+        const legacyCatalog = await listConnectorCatalog(actor());
+        assert.ok(!("ok" in legacyCatalog));
+        if ("ok" in legacyCatalog) return;
+        assert.deepEqual(legacyCatalog.services.map((s) => s.service), ["gmail", service]);
 
-      const legacyPage = await listServiceAccounts(actor(), "slack");
-      assert.ok(!("ok" in legacyPage));
-      if ("ok" in legacyPage) return;
-      assert.deepEqual(legacyPage.service.modes, ["unavailable"]);
-      assert.equal(legacyPage.service.oauthSetup?.configurable, false);
-      assert.equal(legacyPage.oauthSettings, null);
-      assert.equal(legacyPage.accounts.length, 1);
+        const legacyPage = await listServiceAccounts(actor(), service);
+        assert.ok(!("ok" in legacyPage));
+        if ("ok" in legacyPage) return;
+        assert.deepEqual(legacyPage.service.modes, ["unavailable"]);
+        assert.equal(legacyPage.service.oauthSetup?.configurable, false);
+        assert.equal(legacyPage.oauthSettings, null);
+        assert.equal(legacyPage.accounts.length, 1);
 
-      const disconnected = await disconnectServiceAccount(actor(), "slack", legacyId);
-      assert.deepEqual(disconnected, { ok: true });
-      assert.deepEqual(await listServiceAccounts(actor(), "slack"), { ok: false, status: 404, error: "not_found" });
-      const afterDisconnect = await listConnectorCatalog(actor());
-      assert.ok(!("ok" in afterDisconnect));
-      if ("ok" in afterDisconnect) return;
-      assert.deepEqual(afterDisconnect.services.map((s) => s.service), ["gmail"]);
+        const disconnected = await disconnectServiceAccount(actor(), service, legacyId);
+        assert.deepEqual(disconnected, { ok: true });
+        assert.deepEqual(await listServiceAccounts(actor(), service), { ok: false, status: 404, error: "not_found" });
+        const afterDisconnect = await listConnectorCatalog(actor());
+        assert.ok(!("ok" in afterDisconnect));
+        if ("ok" in afterDisconnect) return;
+        assert.deepEqual(afterDisconnect.services.map((s) => s.service), ["gmail"]);
+      }
     } finally {
       setOomolTeamClientForTests(undefined);
       setOomolProjectClientForTests(undefined);

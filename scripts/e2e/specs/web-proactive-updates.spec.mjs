@@ -23,11 +23,11 @@ const fits = page => page.evaluate(() => document.documentElement.scrollWidth <=
 
 test("admins turn on, pause and resume system routines, members only read them", async t => {
   const admin = await t.user("Robin"), team = await t.team(admin, "Paper Kite"), member = await joinAsMember(t, admin, team);
-  const open = async (page, scope = "Filter by trigger", option = "System routines") => {
+  // A team without automations has no filter: the way to its system routines is under the empty page.
+  const open = async page => {
     await page.goto("/reminders");
-    await page.getByRole("combobox", { name: scope, exact: true }).click();
-    await page.getByRole("option", { name: option }).click();
-    const list = page.getByRole("list", { name: option });
+    await page.getByRole("button", { name: "System routines" }).click();
+    const list = page.getByRole("list", { name: "System routines" });
     await list.waitFor();
     return list;
   };
@@ -47,7 +47,7 @@ test("admins turn on, pause and resume system routines, members only read them",
   await list.getByRole("button", { name: "Turn on Workflow Discovery" }).click();
   await page.getByText("System routine turned on", { exact: true }).waitFor();
   t.assert.equal(await list.getByText(/^Next check /).count(), 2);
-  await shot(t, page, "system-routines", "System routines show what Waka checks, when it checks next, and Pause.");
+  await shot(t, page, "system-routines", "System routines show what Setall checks, when it checks next, and Pause.");
   await list.getByRole("button", { name: "Pause Heartbeat" }).click();
   await page.getByText("System routine paused", { exact: true }).waitFor();
   await list.getByText("Paused by an admin").waitFor();
@@ -87,12 +87,12 @@ test("admins turn on out-of-office cover, members see why they cannot", async t 
 
   const phone = await t.page(member, { viewport: PHONE }), locked = await open(phone);
   t.assert.equal(await locked.isDisabled(), true);
-  await phone.getByText("Ask a team admin to let Waka cover questions aimed at out-of-office teammates.").waitFor();
+  await phone.getByText("Ask a team admin to let Setall cover questions aimed at out-of-office teammates.").waitFor();
   t.assert.ok(await fits(phone));
   await shot(t, phone, "ooo-toggle-mobile", "A member sees the state and whom to ask on a 375 px screen.");
 });
 
-test("the page says when Waka is in no Slack channel it can read, and links admins to adding one", async t => {
+test("the page says when Setall is in no Slack channel it can read, and links admins to adding one", async t => {
   const admin = await t.user("Robin"), team = await t.team(admin, "Paper Kite"), member = await joinAsMember(t, admin, team);
   const active = { status: "active", pauseReason: null, lastRunAt: null, nextEligibleAt: "2027-01-04T08:00:00.000Z" };
   const open = async (user, viewport) => {
@@ -103,10 +103,9 @@ test("the page says when Waka is in no Slack channel it can read, and links admi
         { kind: "workflow_discovery", title: "Workflow Discovery", description: "Looks for repeated work.", ...active, status: "paused", pauseReason: "not_enabled", nextEligibleAt: null }],
     } }));
     await page.goto("/reminders");
-    await page.getByRole("combobox", { name: "Filter by trigger", exact: true }).click();
-    await page.getByRole("option", { name: "System routines" }).click();
+    await page.getByRole("button", { name: "System routines" }).click();
     const list = page.getByRole("list", { name: "System routines" });
-    await list.getByText("Waka has not joined a public Slack channel of your team yet").waitFor();
+    await list.getByText("Setall has not joined a public Slack channel of your team yet").waitFor();
     t.assert.ok(await fits(page));
     return { page, links: list.getByRole("link", { name: "Add to channels" }) };
   };
@@ -114,9 +113,9 @@ test("the page says when Waka is in no Slack channel it can read, and links admi
     const { page, links } = await open(admin, viewport);
     t.assert.equal(await links.count(), 1, "only the routine that runs needs channels");
     t.assert.equal(await links.getAttribute("href"), "/channels/slack");
-    await shot(t, page, name, "Waka is in no channel these checks can read. The link leads to Add to channels.");
+    await shot(t, page, name, "Setall is in no channel these checks can read. The link leads to Add to channels.");
   }
   const { page, links } = await open(member, PHONE);
-  t.assert.equal(await links.count(), 0, "only admins can add Waka to channels");
+  t.assert.equal(await links.count(), 0, "only admins can add Setall to channels");
   await shot(t, page, "system-routines-no-channels-member", "A member reads the same sentence, without the link.");
 });

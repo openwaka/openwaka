@@ -13,7 +13,7 @@ test("the paused tray retains file-only messages and allows manual sending after
       <ChatQueue items={items} paused canSend canEdit onAction={() => {}} />
     </LocaleProvider>,
   );
-  assert.match(html, /队列已暂停/);
+  assert.match(html, /已暂停发送/);
   assert.match(html, /plan\.txt/);
   assert.match(html, /<\/svg>2<\/span>/);
   assert.match(html, /立即发送/);

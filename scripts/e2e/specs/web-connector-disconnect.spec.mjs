@@ -4,40 +4,11 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { test } from "../harness.mjs";
+import { hasToolResult, lastUserText, reply, toolCall, toolResultText } from "../model-messages.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const finish = (toolCalls) => ({
-  type: "finish",
-  finishReason: { unified: toolCalls ? "tool-calls" : "stop" },
-  providerMetadata: { gateway: { cost: "0.000080" } },
-  usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-});
-const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
-const toolCall = (id, name, input) => sse({ type: "tool-call", toolCallId: id, toolName: name, input: JSON.stringify(input) }) + sse(finish(true));
-
-function lastUserText(prompt) {
-  const user = prompt.filter((m) => m.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
-  return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
-}
-
-function toolResultText(prompt, toolCallId) {
-  for (const message of prompt) {
-    if (message.role !== "tool") continue;
-    for (const part of message.content) {
-      if (part.toolCallId === toolCallId) return JSON.stringify(part.output ?? part);
-    }
-  }
-  return "";
-}
-
-function hasToolResult(prompt, toolCallId) {
-  return prompt.some((m) => m.role === "tool" && m.content.some((p) => p.toolCallId === toolCallId));
-}
-
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 
 test("web: disconnect_connector requires confirmation, restricts team disconnects to admins, and revokes remote auth", async (t) => {
   const admin = await t.user("Tom Admin");
@@ -152,7 +123,7 @@ test("web: disconnect_connector requires confirmation, restricts team disconnect
     await memberPage.goto(web.url + "/chat");
     const memberReplies = memberPage.locator(".is-assistant");
     await memberReplies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const memberInput = memberPage.getByRole("textbox", { name: "Message Waka" });
+    const memberInput = memberPage.getByRole("textbox", { name: "Message Setall" });
 
     await memberInput.fill("Disconnect team Linear (as member)");
     await memberInput.press("Enter");
@@ -176,7 +147,7 @@ test("web: disconnect_connector requires confirmation, restricts team disconnect
     await adminPage.goto(web.url + "/chat");
     const adminReplies = adminPage.locator(".is-assistant");
     await adminReplies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const adminInput = adminPage.getByRole("textbox", { name: "Message Waka" });
+    const adminInput = adminPage.getByRole("textbox", { name: "Message Setall" });
 
     await adminInput.fill("Disconnect team Linear (as admin)");
     await adminInput.press("Enter");

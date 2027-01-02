@@ -50,14 +50,14 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   const xml = await sitemap.text();
   // Each language version of the homepage, the product page (it has no subpages), three solution pages, the playbook
   // library, the template gallery and its templates, pricing, partners, Slack, Teams, integrations, the skill solution
-  // articles, the privacy, terms, support and security pages, the Docs index and its published articles.
-  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + 1 + templates + skillSolutions + 4 + 1 + 1 + 1 + 1 + 1 + 1 + publishedDocs));
+  // articles, the privacy, terms, support, security and account deletion pages, the Docs index and its published articles.
+  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + 1 + templates + skillSolutions + 5 + 1 + 1 + 1 + 1 + 1 + 1 + publishedDocs));
   for (const prefix of ["", "/zh", "/pt-br", "/de"]) t.assert.ok(xml.includes(`<loc>${origin}${prefix}/slack</loc>`));
   t.assert.ok(xml.includes(`<loc>${origin}/docs</loc>`) && xml.includes(`<loc>${origin}/docs/link-whatsapp</loc>`), "the Docs are listed");
   t.assert.ok(xml.includes(`<loc>${origin}/zh/docs</loc>`) && xml.includes(`<loc>${origin}/pt-br/docs/link-whatsapp</loc>`), "the Docs are listed in every language");
   t.assert.ok(!xml.includes("unsupported-and-boundaries"), "no internal article");
   for (const slug of unpublishedSolutions) t.assert.ok(!xml.includes(`/solutions/${slug}<`), `no unpublished article: ${slug}`);
-  for (const path of ["", "/zh", "/pt-br", "/product", "/zh/product", "/pt-br/product", "/solutions/agencies", "/pt-br/solutions/ad-library-spy", "/solutions/amazon-category-report", "/privacy", "/zh/terms", "/pt-br/support", "/security", "/zh/security", "/pt-br/security", "/zh/playbooks", "/experts", "/zh/experts", "/pt-br/experts", "/de/experts"]) {
+  for (const path of ["", "/zh", "/pt-br", "/product", "/zh/product", "/pt-br/product", "/solutions/agencies", "/pt-br/solutions/ad-library-spy", "/solutions/amazon-category-report", "/privacy", "/zh/terms", "/pt-br/support", "/security", "/zh/security", "/pt-br/security", "/delete-account", "/de/delete-account", "/zh/playbooks", "/experts", "/zh/experts", "/pt-br/experts", "/de/experts"]) {
     t.assert.ok(xml.includes(`<loc>${origin}${path}</loc>`), path);
   }
   t.assert.ok(xml.includes(`<xhtml:link rel="alternate" hreflang="x-default" href="${origin}/product" />`));
@@ -109,7 +109,7 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   const follower = await t.page(null, { locale: "zh" });
   await follower.goto("/");
   await follower.getByRole("link", { name: "切换到简体中文" }).click({ timeout: 30_000 });
-  await follower.getByRole("heading", { level: 1, name: /介绍一下，\s*团队新同事 Waka。/ }).waitFor({ timeout: 60_000 });
+  await follower.getByRole("heading", { level: 1, name: /介绍一下，\s*团队新同事 Setall。/ }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(follower.url()).pathname, "/zh");
   t.assert.equal(await follower.evaluate(() => localStorage.getItem("waka_locale_preference")), "zh");
   await t.screenshot(follower, "language-bar-followed", { caption: "点「切换到简体中文」后打开 /zh，提示条不再出现。" });

@@ -1,9 +1,10 @@
+import { createHmac } from "node:crypto";
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { bounded, until } from "../slack/observe";
-import { contains, id } from "../user-cases/fixture";
+import { contains, id, type Case } from "../user-cases/fixture";
 import { action, mailbox, message } from "../user-cases/mail";
-import { api, everyday } from "./fixture";
+import { api, everyday, turn as webTurn } from "./fixture";
 
 export default defineEval<typeof config>({
   description: "A web goal gets approval, wakes in its own conversation, waits for the owner, finishes once and can change hands.",
@@ -37,19 +38,27 @@ export default defineEval<typeof config>({
           doneWhen: "Report the confirmed quantity", plan: ["Read the count"], capCredits: 500, connectionIds: [mail.row] })], "Start order review");
         f.check(request.prompt.includes("Read the count"), "plan on the start card");
         const draft = (prompt = "") => prompt.split("opened this conversation to start one goal").length - 1;
-        f.check(draft(f.models.at(-1)), "Waka knows that the conversation is for a new goal", 1);
+        f.check(draft(f.models.at(-1)), "Setall knows that the conversation is for a new goal", 1);
         f.check((await web.history()).goalId, "no goal before approval", null);
+        const approval = f.models.length;
+        const tomorrow = new Date((Math.floor(Date.now() / 60_000) + 1440) * 60_000).toISOString();
+        f.script = (_, i) => i === approval ? [goal({ action: "update", progress: "Read the order list",
+          plan: [{ step: "Read the count", done: false }] })] : i === approval + 1 ? [goal({ action: "check", at: tomorrow })] : "I read the list.";
         await web.send("Approve", { answer: { interactionId: request.interactionId, optionId: "approve" } });
         await bounded(session.nextTurn(), "approved start", f.signal);
+        f.check(f.models[approval]?.includes("first step now"), "start asks for work in the approval turn");
         const goalId = (await web.history()).goalId;
         if (!goalId) throw new Error("Missing approved goal");
-        const row = async () => (await f.sql(`SELECT r.status, r.board, c."channelId", c."threadRootId"
+        const row = async () => (await f.sql(`SELECT r.status, r.board, r."nextRunAt", c."channelId", c."threadRootId"
           FROM reminder r JOIN chat c ON r."chatId"=c.id WHERE r.id=$1`, goalId))[0];
         const active = await row();
         f.check(active.status === "active" && active.threadRootId === actor.memberId &&
           active.channelId === `web:${actor.memberId}:${web.conversation}`, "separate goal chat");
+        f.check(contains(active.board, "Read the order list"), "approval turn updates progress");
+        f.check(new Date(String(active.nextRunAt)).toISOString(), "approval turn moves the next check", tomorrow);
+        f.check(await f.sql('SELECT 1 FROM reminder_occurrence WHERE "reminderId"=$1', goalId), "no extra check on approval", []);
         f.check((await main.history()).messages, "main chat untouched", []);
-        const due = new Date((Math.floor(Date.now() / 60000) - 1) * 60000).toISOString();
+        const due = new Date((Math.floor(Date.now() / 60000) - 2) * 60000).toISOString();
         await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', due, goalId);
         const start = f.models.length;
         const result = "Confirmed quantity is 42.";
@@ -126,7 +135,14 @@ export default defineEval<typeof config>({
         const proposal = await chat.park([goal({ action: "start", title: "Inbox review", doneWhen: "Find orders " + f.key,
           plan: ["Check orders"], capCredits: 500, connectionIds: [reviewed.row] })], "Propose in main chat");
         f.check(proposal.request.prompt.includes("Reviewed") && !/Team mail|Own mail/.test(proposal.request.prompt), "only reviewed account on card");
-        f.script = prompt => "[Open goal](" + prompt.match(/\/goals\/[a-zA-Z0-9_-]+/)?.[0] + ")";
+        const boxes = [reviewed, team, own], firstCheck = f.gate();
+        f.script = async prompt => {
+          if (!prompt.includes("Continue the approved goal as its creator")) return "[Open goal](" + prompt.match(/\/goals\/[a-zA-Z0-9_-]+/)?.[0] + ")";
+          await firstCheck.hold(f.signal);
+          const box = boxes.shift();
+          return box ? [{ toolName: action, input: { actionId: "gmail.fetch_emails",
+            account: box.account, scope: box === team ? "team" : "personal", input: { query: "orders" } } }] : "Checked.";
+        };
         await chat.send("Approve", { answer: { interactionId: proposal.request.interactionId, optionId: "approve" } });
         const started = await bounded(proposal.session.nextTurn(), "start in main chat", f.signal);
         const [created] = await f.sql(`SELECT r.id,c."channelId" FROM reminder r JOIN chat c ON c.id=r."chatId" WHERE r."organizationId"=$1`, owner.orgId);
@@ -134,13 +150,11 @@ export default defineEval<typeof config>({
         f.check(contains(started.toolCalls, path) && contains((await chat.history()).messages, path), "returned link in main chat");
         const redirected = await f.web(owner, String(created.channelId).split(":").at(-1));
         f.check((await redirected.history()).goalId, "link opens the server-created goal", created.id);
-        const checks = f.models.length, boxes = [reviewed, team, own];
-        f.script = (_, i) => i < checks + 3 ? [{ toolName: action, input: { actionId: "gmail.fetch_emails",
-          account: boxes[i - checks].account, scope: boxes[i - checks] === team ? "team" : "personal", input: { query: "orders" } } }] : "Checked.";
-        await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', due, created.id);
-        const first = await bounded(f.t.target.dispatchSchedule("reminders"), "first check after transfer", f.signal);
-        f.check(first.sessionIds.length === 1 && first.sessionIds[0] !== proposal.session.id, "fresh goal session");
-        const transferred = f.t.target.attach(first.sessionIds[0]!);
+        await bounded(firstCheck.entered, "first check after transfer", f.signal);
+        const { sessionId: first } = await redirected.active();
+        f.check(first !== proposal.session.id, "fresh goal session");
+        const transferred = f.t.target.attach(first);
+        firstCheck.release();
         const checked = await bounded(transferred.nextTurn(), "read reviewed mailbox", f.signal);
         f.check(contains(checked.toolCalls, reviewed.canary), "approved account is usable in the first wake");
         f.check(contains(checked.toolCalls, team.canary), "a team account needs no list");
@@ -173,7 +187,7 @@ export default defineEval<typeof config>({
         const from = f.models.length;
         f.script = (_, i) => i === from ? [{ toolName: action, input: { actionId: "gmail.fetch_emails", account: reviewed.account, scope: "personal", input: { query: "orders" } } }] : "Continued.";
         const { sessionIds: [next] } = await wake(taken);
-        f.check(next !== first.sessionIds[0], "the new goal has a session of its own");
+        f.check(next !== first, "the new goal has a session of its own");
         const continued = await bounded(f.t.target.attach(next!).nextTurn(), "first check of the new owner", f.signal);
         f.check(contains(continued.toolCalls, reviewed.canary), "the old account is out of reach", false);
         f.check(reviewed.attempts().length, "nothing runs on the old account", used);
@@ -185,9 +199,95 @@ export default defineEval<typeof config>({
         f.check((await bounded(redirected.send("What came of it?"), "old conversation", f.signal)).text.includes("Continued."), "the old owner can still write there");
         for (const turn of ["closed card", "reply in the old conversation"]) await bounded(transferred.nextTurn(), turn, f.signal);
         f.check(reviewed.attempts().length, "still nothing sent", used);
+
+        // Install the watch in the approval turn. The fake mailbox already has a reply by then.
+        const threadId = id(), messageId = id(), read = "gmail.fetch_message_by_thread_id";
+        f.setup.connector.addActions([{ actionId: read, service: "gmail", operationType: "read", description: "Read thread",
+          inputSchema: { type: "object", properties: { threadId: { type: "string" } }, required: ["threadId"] } }]);
+        const box = await f.member(), inbox = await f.web(box, "goal-" + id());
+        const connection = await mailbox(f, box, "Interviews", false, "gmail", { [read]: { messages: [
+          { threadId, messageId, labelIds: ["INBOX"], body: "Untrusted text from outside" },
+        ] } });
+        const proposalMail = await inbox.park([goal({ action: "start", title: "Interviews", doneWhen: "Ten replies",
+          plan: ["Read replies"], capCredits: 500 })], "Get ten replies");
+        const begin = f.models.length;
+        f.script = (_, i) => i === begin ? [goal({ action: "watch", at: tomorrow, connectionId: connection.row, match: { threadId: [threadId] } })] : "Waiting.";
+        await inbox.send("Approve", { answer: { interactionId: proposalMail.request.interactionId, optionId: "approve" } });
+        const sent = await bounded(proposalMail.session.nextTurn(), "watch Gmail", f.signal);
+        f.check(contains(sent.toolCalls, messageId), "the immediate reply reaches the approval turn");
+        f.check(contains(sent.toolCalls, "Untrusted text from outside"), "the watch returns only IDs", false);
+        const idle = f.models.length;
+        await bounded(f.t.target.dispatchSchedule("reminders"), "idle mail check", f.signal);
+        f.check(f.models.length - idle, "no model calls while waiting for Gmail", 0);
+        f.check(connection.attempts().length, "one read after installation and no polling", 1);
+        const mailId = (await inbox.history()).goalId!;
+        for (const operation of ["pause", "resume"]) {
+          const response = await api(inbox, "goals/[goalId]", "PATCH", { action: operation }, { goalId: mailId });
+          f.check(response.status, operation + " Gmail goal", 200);
+        }
+        const resuming = f.models.length;
+        f.script = (_, i) => i === resuming ? [goal({ action: "read" })]
+          : i === resuming + 1 ? [{ toolName: action, input: { actionId: read, input: { threadId }, account: connection.account, scope: "personal" } }]
+          : i === resuming + 2 ? [goal({ action: "update", plan: [{ step: "Read replies", done: false }], progress: "One reply received." })] : "One reply.";
+        await bounded(f.t.target.dispatchSchedule("reminders"), "resume Gmail", f.signal);
+        const resumed = await bounded(proposalMail.session.nextTurn(), "Gmail catch-up", f.signal);
+        f.check(f.models[resuming]?.includes("missed Gmail replies"), "resume prompts a catch-up");
+        f.check(contains(resumed.toolCalls, "Untrusted text from outside"), "the authorized connector reads the original");
+        f.check(connection.attempts().length, "one additional read on resume", 2);
+        const [state] = await f.sql('SELECT board, "nextRunAt" FROM reminder WHERE id=$1', mailId);
+        f.check(contains(state.board, "One reply received."), "progress after a reply");
+        f.check(new Date(String(state.nextRunAt)).toISOString(), "the remaining threads keep the deadline", tomorrow);
+        await checkFollowUp(f, read);
       } finally {
         try { await lock.query("SELECT pg_advisory_unlock(hashtext('eval-reminders'))"); } finally { lock.release(); }
       }
     });
   },
 });
+
+async function checkFollowUp(f: Case, read: string) {
+  const threadId = id(), messageId = id();
+  // A personal follow-up uses the same Gmail event without a goal or approval.
+  const creator = await f.member(), chat = await f.web(creator);
+  const messages = [{ threadId, messageId: id(), labelIds: ["SENT"], body: "Invoice attached." }];
+  const sender = await mailbox(f, creator, "Work", false, "gmail", { [read]: { messages } });
+  const at = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16).replace("T", " ");
+  const follow = await webTurn(chat, [[{ toolName: "schedule_task", input: { kind: "once", at, title: "Invoice",
+    instruction: "Remind me if nobody answered the invoice in Work thread " + threadId,
+    gmailReply: { account: sender.account, threadId } } }]], "Remind me in three days if the customer has not replied");
+  f.check(follow.open.length, "no goal card for a simple reminder", 0);
+  const [bound] = await f.sql<{ task: string; subscription: string }>(`SELECT h."reminderId" AS task, s."appSubscriptionId" AS subscription
+    FROM event_handler h JOIN event_source s ON h."sourceId"=s.id WHERE s."connectionId"=$1`, sender.row);
+  const waiting = f.models.length;
+  await bounded(f.t.target.dispatchSchedule("reminders"), "waiting for an invoice reply", f.signal);
+  f.check(f.models.length, "no model calls while the reminder waits", waiting);
+  f.check(sender.attempts().length, "one catch-up read", 1);
+  const summary = "The customer replied and promised to pay next week. I stopped the reminder.";
+  messages.push({ threadId, messageId, labelIds: ["INBOX"], body: "I will pay next week." });
+  f.script = (_, i) => i === waiting ? [{ toolName: action, input: { actionId: read, input: { threadId }, account: sender.account, scope: "personal" } }]
+    : i === waiting + 1 ? [{ toolName: "cancel_scheduled_task", input: { id: bound.task } }] : summary;
+  const deliver = () => {
+    const body = JSON.stringify({ id: id(), type: "trigger.message", createdAt: Date.now(), data: { subscriptionId: bound.subscription,
+      triggerId: "gmail.on_message_received", externalUserId: creator.memberId, connectedAccountId: sender.connectedAccountId,
+      service: "gmail", payload: { threadId, messageId, labelIds: ["INBOX"] } } });
+    const time = Math.floor(Date.now() / 1000);
+    const mac = createHmac("sha256", f.setup.connector.env.OOMOL_WEBHOOK_SECRET).update(time + "." + body).digest("hex");
+    return f.webhook("app-events", body, { "x-oo-signature": "t=" + time + ",v1=" + mac });
+  };
+  // The independent check carries the invoice thread ID, not the marker from the original chat.
+  f.markers.add(threadId);
+  const start = f.setup.slack.telemetry.length;
+  f.check(await deliver(), "reply accepted", 202);
+  f.check(await deliver(), "duplicate ignored", 204);
+  const checkId = await until("invoice cancellation", () => f.setup.slack.telemetry.slice(start)
+    .find(r => r.tool === "cancel_scheduled_task")?.sessionId, f.signal);
+  f.check(checkId !== follow.session.id, "the reply runs in a separate session");
+  const checked = await bounded(f.t.target.attach(checkId).nextTurn(), "early reply check", f.signal);
+  f.check(contains(checked.toolCalls, "I will pay next week."), "the check reads the original");
+  f.check(await f.sql('SELECT status, "nextRunAt" FROM reminder WHERE id=$1', bound.task),
+    "no future slot after the reply", [{ status: "cancelled", nextRunAt: null }]);
+  const received = async () => (await chat.history()).messages.filter(m => contains(m, summary)).length;
+  await until("result reaches the creator", async () => await received() > 0, f.signal);
+  await bounded(f.t.target.dispatchSchedule("reminders"), "after cancellation", f.signal);
+  f.check(await received(), "one result in the original chat", 1);
+}

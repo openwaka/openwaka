@@ -21,7 +21,7 @@ export async function bundle(host = "") {
         export const useSearchParams = () => new URLSearchParams(location.search);
         export const usePathname = () => location.pathname;
         export const useRouter = () => ({});
-        export const useWorkbenchOrg = () => ({ orgId: window.surface.org });
+        export const useWorkbenchOrg = () => ({ orgId: window.surface.org, organizations: [] });
         export const useDemo = () => ({ organizationId: window.surface.org, state: { reminderTargets: [] },
           channelViews: [], channelsReady: false, reloadWorkbench: async () => {} });
       ` }));

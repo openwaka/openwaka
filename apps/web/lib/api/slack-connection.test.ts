@@ -484,7 +484,7 @@ test("installing while connected accepts only the connected workspace and change
   assert.deepEqual(await policies(), kept);
   assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_PURGE_PREFIX, cacheKey: { like: orgId + ":%" } } }), undefined, "no purge is scheduled");
   assert.deepEqual(fetch.mock.calls.slice(calls).map(call => [new URL(String(call.arguments[0])).pathname, new Headers(call.arguments[1]?.headers).get("authorization")]).slice(1),
-    [["/api/apps.uninstall", "Bearer xoxb-other"]], "Waka leaves the workspace chosen by mistake, not the connected one");
+    [["/api/apps.uninstall", "Bearer xoxb-other"]], "Setall leaves the workspace chosen by mistake, not the connected one");
 
   await finish(await start(), "connected", { query: { code: "reinstall" } });
   assert.equal(await resolveSlackBotToken({ teamId: "TPRIMARY" }), "xoxb-new");
@@ -760,7 +760,7 @@ test("Slack welcomes the installer once, shares deduplication with first DMs and
   t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
     const op = new URL(input).pathname;
     if (op.endsWith("/oauth.v2.access")) {
-      return Response.json({ ...fixture, authed_user: { id: installer } });
+      return Response.json({ ...fixture, team: { ...fixture.team, name: "Primary workspace & <@UOTHER>" }, authed_user: { id: installer } });
     }
     const fields = new URLSearchParams(String(init?.body));
     if (op.endsWith("/conversations.history")) {
@@ -776,7 +776,9 @@ test("Slack welcomes the installer once, shares deduplication with first DMs and
       throw new Error("offline");
     }
     if (recipient === "UINSTALL") {
-      assert.match(fields.get("text")!, /Primary workspace/);
+      assert.match(fields.get("text")!, /Primary workspace &amp; &lt;@UOTHER&gt;/);
+      assert.match(fields.get("text")!, /<@UBOT>/);
+      assert.equal(fields.get("mrkdwn"), "true");
       welcome.resolve();
     }
     return Response.json({ ok: true });

@@ -37,6 +37,7 @@ import {
 } from "../connect-link";
 import { isDepartment, type Department } from "../departments";
 import { requestLocale } from "../locale";
+import { PLAID_SERVICE } from "../plaid/service";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import { isStartUpdate, updateHref } from "../start-updates";
 import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
@@ -222,12 +223,13 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
   // link goes only to them, and they could as well connect a personal account and share it with the team.
   const reconnectsOwn = link.scope === "team" && Boolean(summary.account?.connectedByRequester);
   const addsToTeam = link.kind !== "channel" && link.scope === "team" && !link.connectionId;
-  // AIsa's accounts are for admins only, and its page takes whoever opens it.
+  // AIsa's accounts are for admins only.
   const adminRequired = byAisa ? !isOrgAdminRole(summary.actor.role) : link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
-  // WhatsApp and iMessage go on in a dialog of the signed-in console (/channels?connect=…), so the link's own user must be signed in.
-  const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage"))) && sessionUserId !== link.userId;
+  // A signed-in browser must match the intended recipient, including personal links and reconnects.
+  const signedInAsOther = sessionUserId !== null && sessionUserId !== link.userId;
+  const needsConsole = link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage");
+  const signInRequired = signedInAsOther || (!sessionUserId && (needsConsole || ((reconnectsOwn || addsToTeam) && !summary.chatOnly)));
   const notForAdmin = adminRequired && !isOrgAdminRole(summary.actor.role);
-  const signedInAsOther = (adminRequired || signInRequired) && Boolean(sessionUserId) && sessionUserId !== link.userId;
   return { ok: true, link, summary, adminRequired, notForAdmin, signInRequired, signedInAsOther };
 }
 
@@ -239,6 +241,7 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
  * and a forwarded link have no such session, so they still get the read-only page and the link stays unused.
  */
 export function connectsDirectly(read: ChatConnectRead, sessionUserId: string | null): boolean {
+  if (read.link.kind !== "channel" && read.link.service === PLAID_SERVICE) return false; // The page says where bank data goes.
   const nothingToChoose = read.link.kind === "channel" || isAisaProduct(read.link.kind) || Boolean(read.link.connectionId);
   return nothingToChoose && sessionUserId === read.link.userId && !read.adminRequired && !read.signInRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0 && !read.link.missingAccess;
 }
@@ -269,7 +272,7 @@ export function directStartPath(token: string): string {
  * to another account goes back to the page, which says whose link it is.
  */
 function signInFirst(read: ChatConnectRead, token: string, label?: string): string {
-  const chosen = read.link.chooseScope ? new URLSearchParams({ scope: "team", ...(label ? { name: label } : {}) }) : null;
+  const chosen = read.link.chooseScope ? new URLSearchParams({ scope: read.link.scope, ...(label ? { name: label } : {}) }) : null;
   const page = `/connect/${token}`;
   if (read.signedInAsOther) return `${page}?${chosen ?? "stay=1"}`;
   return `/login?next=${encodeURIComponent(chosen ? `${page}?${chosen}` : page)}`;
@@ -297,8 +300,6 @@ export async function startChatConnect(request: Request, later?: Later): Promise
   const sessionUserId = await resolveRequestUserId(request);
   const read = await readChatConnect(token, sessionUserId, scope === "team" || scope === "personal" ? scope : undefined);
   if (!read.ok) return redirect(donePath("expired"));
-  // The page is open to whoever holds the link. Someone else's browser must not agree for the person who asked.
-  if (sessionUserId && sessionUserId !== read.link.userId) delete read.link.roomSession;
   return beginChatConnect(request, read, typeof use === "string" && use ? use : null, token, typeof label === "string" ? label : undefined, later);
 }
 
@@ -543,7 +544,7 @@ async function startForUpdate(request: Request, update: string, service: FormDat
  * learns which account was connected. Answers with the page to show next, or an error that leaves the link usable.
  */
 export async function saveChatCredentials(request: Request): Promise<Response> {
-  const answer = (body: { location: string } | { error: string }, status = 200) => Response.json(body, { status, headers: NO_STORE });
+  const answer = (body: { location: string } | { error: string; detail?: string }, status = 200) => Response.json(body, { status, headers: NO_STORE });
   if (!sameOrigin(request)) return answer({ error: "forbidden" }, 403);
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const { token, scope, label, method } = body ?? {};
@@ -567,7 +568,7 @@ export async function saveChatCredentials(request: Request): Promise<Response> {
     : await saveCatalogCustom(summary.actor, link.service, values!, target, { fromChat: true });
   if (!saved.ok) {
     await releaseLink(link);
-    return answer({ error: saved.error }, saved.status);
+    return answer({ error: saved.error, detail: saved.detail }, saved.status);
   }
   // Someone else's browser must not agree for the person who asked.
   if (!sessionUserId || sessionUserId === link.userId) await agreeToRoomReads(link, saved.connectionId);

@@ -5,7 +5,7 @@
   radar.py report posts.json themes.json -o spec.json [--title TEXT] [--match REGEX]
   python3 ../references/build_xlsx.py spec.json outputs/social-trend-radar.xlsx
 
-RUN.json is either an `aisa_run` result saved by Waka ({"calls": [{"tool", "ok", "costUsd", "data"}]})
+RUN.json is either an `aisa_run` result saved by Setall ({"calls": [{"tool", "ok", "costUsd", "data"}]})
 or `aisa call --json` output ({"results": [{"tool", "successful", "customer_cost_micros_usd", "data"}]}).
 themes.json is [{"theme": "Name", "patterns": ["regex", ...]}, ...]; patterns are case-insensitive and the
 first matching theme wins, so list specific themes before broad ones. Unmatched posts land in "Other".

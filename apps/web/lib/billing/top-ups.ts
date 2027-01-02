@@ -251,7 +251,7 @@ export async function chargeTopUp(
       ...(input.requestId && { waka_request_id: input.requestId, waka_price_id: pack.priceId }),
       ...(input.budget && { periodLimitMicros: input.budget.limit.toString(), priorSpendMicros: input.budget.spent.toString() }),
     },
-  }, { pricing: { price: pack.priceId }, description: "Waka credits" }, scope, input.draft);
+  }, { pricing: { price: pack.priceId }, description: "Setall credits" }, scope, input.draft);
   if (!pix && invoice.status === "open" && method) {
     try {
       invoice = await stripe.invoices.pay(invoice.id, { off_session: source === "auto_top_up" }, purchaseRequest(scope, "pay"));

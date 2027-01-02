@@ -1,0 +1,50 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index ca387e63e9dcdf0201b724102adaf1c54ae67484..1c879785a1cc6a861b4c19522d334d47cd47414a 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -76,6 +76,8 @@ interface WhatsAppAdapterConfig {
+     apiVersion?: string;
+     /** Meta App Secret for webhook HMAC-SHA256 signature verification. Defaults to WHATSAPP_APP_SECRET env var. */
+     appSecret?: string;
++    /** Override fetch for Graph API requests. */
++    fetch?: typeof globalThis.fetch;
+     /** Logger instance for error reporting */
+     logger?: Logger;
+     /**
+diff --git a/dist/index.js b/dist/index.js
+index 8a89140a0be51878dcd03cf19a9f8805e2a2f986..b1376f0b1ad17f87a1f5f9943bebad86c47f869c 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -684,6 +684,7 @@ var WhatsAppAdapter = class {
+   phoneNumberId;
+   verifyToken;
+   graphApiUrl;
++  graphFetch;
+   chat = null;
+   logger;
+   onStatus;
+@@ -704,6 +705,7 @@ var WhatsAppAdapter = class {
+     const apiVersion = config.apiVersion ?? DEFAULT_API_VERSION;
+     const baseUrl = config.apiUrl ?? "https://graph.facebook.com";
+     this.graphApiUrl = `${baseUrl}/${apiVersion}`;
++    this.graphFetch = config.fetch;
+   }
+   /**
+    * Initialize the adapter and fetch business profile info.
+@@ -2258,7 +2260,7 @@ var WhatsAppAdapter = class {
+   async graphFetchJson(url, init, label, context) {
+     let response;
+     try {
+-      response = await fetch(url, init);
++      response = await (this.graphFetch ?? fetch)(url, init);
+     } catch (error) {
+       this.logger.error(label, { ...context, error });
+       throw new NetworkError(
+@@ -2334,6 +2336,7 @@ function createWhatsAppAdapter(config) {
+     apiUrl: config?.apiUrl ?? process.env.WHATSAPP_API_URL,
+     apiVersion: config?.apiVersion,
+     appSecret,
++    fetch: config?.fetch,
+     phoneNumberId,
+     verifyToken,
+     userName,

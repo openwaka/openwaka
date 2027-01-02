@@ -1,6 +1,5 @@
 import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, goalStartedBy, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type ConnectionAccount, type GoalActor, type GoalRow } from "@waka/db";
 import { defineState } from "eve/context";
-import { callSlackApi } from "eve/channels/slack";
 import { interaction, openInteractions, type InteractionRequest, type SessionView } from "eve/events";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
@@ -13,7 +12,12 @@ import { chatAudience } from "./chat-audience";
 import { connectorFingerprint } from "./connector-batch";
 import { memberLocale } from "./connector-sign-in";
 import { adminsForCredits } from "./credit-notice";
-import { isGoalWake } from "./goal-auth";
+import { deliverFinalReply, RefusedDelivery, slackRefused } from "./final-reply";
+import { buildSlackReplyPayload, linkifySlackMarkdown } from "./slack-markdown";
+import type { SlackGoalLoss } from "./slack-event-access";
+import { tellGoalOwner } from "./slack-run-notice";
+import { requestSlack } from "./slack-webhook";
+import { goalWakeStatus, isGoalWake } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { slackThreadTarget } from "./slack-auth";
 import { finishScheduledRun } from "./scheduled-result";
@@ -236,7 +240,7 @@ export type WebGoal = NonNullable<Awaited<ReturnType<typeof webGoalWithOwner>>>;
 export async function notifyWebGoal(id: string, state: "waiting" | "paused" | "finished", reason?: keyof typeof pauseNotice) {
   try {
     const goal = await webGoalWithOwner(id);
-    if (!goal) return;
+    if (!goal || (state === "waiting" && goal.status !== "active")) return;
     const { board, owner, present } = goal;
     if (!present) await sendNotice(goal.user, { kind: "goal", title: goal.title, state, path: goalLinkPath(owner.organizationId, id) });
     if (board?.postTo && (!present || state === "finished")) {
@@ -272,39 +276,56 @@ export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "t
   const connection = await slackConnectionForTeam(actor.teamId, true);
   if (connection?.organizationId !== actor.organizationId) throw new Error("slack_not_configured");
   const { channelId, threadTs } = slackThreadTarget(actor.threadId);
-  const response = await callSlackApi({ botToken: connection.botToken, operation: "chat.postMessage",
-    body: { channel: channelId, thread_ts: threadTs, markdown_text: text } });
-  if (!response.ok) throw new Error("slack_send_failed");
+  const markdown = linkifySlackMarkdown(text);
+  const table = buildSlackReplyPayload(markdown);
+  await deliverFinalReply("slack", async () => {
+    const response = await requestSlack(connection, "chat.postMessage", {
+      channel: channelId, thread_ts: threadTs,
+      ...table ? { blocks: table.blocks, text: table.markdown } : { markdown_text: markdown },
+    });
+    if (slackRefused(response)) throw new RefusedDelivery("Slack refused the goal reply.");
+    if (!response.ok || !response.ts) throw new Error("Slack goal delivery unconfirmed.");
+  }, undefined, undefined, "rate-limit");
 }
 
-/** Say in the goal's thread why it is paused. */
-export async function postGoalPaused(id: string, reason: keyof typeof pauseNotice) {
+/** A lost Slack destination cannot reliably carry its own notice. */
+export async function postGoalPaused(id: string, reason: keyof typeof pauseNotice, loss?: SlackGoalLoss) {
   try {
     const goal = await db.query.reminder.findFirst({ where: { id }, columns: { organizationId: true, createdByUserId: true, title: true, scheduleVersion: true },
-      with: { chat: { columns: { channelId: true, platform: true } } } });
+      with: { chat: { columns: { channelId: true, platform: true, threadRootId: true } } } });
     if (!goal?.chat) return;
     const { organizationId } = goal;
     const threadId = goal.chat.channelId;
     const locale = goal.createdByUserId ? await goalCardLocale(goal.createdByUserId, goal.title) : "en";
     const messageId = `pause:${id}:${goal.scheduleVersion}`;
     const admins = reason === "credits" ? await adminsForCredits(organizationId, locale) : "";
-    const notice = pauseNotice[reason][locale].replace("{admins}", () => admins);
+    let notice = pauseNotice[reason][locale].replace("{admins}", () => admins);
     if (goal.chat.platform === "web") {
       await postGoalReply({ app: "web", organizationId, threadId }, notice, messageId);
       await notifyWebGoal(id, "paused", reason);
       return;
     }
     const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });
-    const text = [notice, ...reason === "access" && !threadId.startsWith("D") ? [startAgain[locale]] : []].join("\n\n");
-    if (connection) await postGoalReply({ app: "slack", organizationId, teamId: connection.slackTeamId, threadId }, text, messageId);
+    if (reason === "access") {
+      const userId = goal.createdByUserId, memberId = goal.chat.threadRootId;
+      if (!userId || !await db.query.member.findFirst({ where: { organizationId, userId, id: memberId }, columns: { id: true } })) {
+        if (threadId.startsWith("D")) return;
+        if (!connection) return console.warn("Goal pause notice delivery failed.");
+        notice += "\n\n" + startAgain[locale];
+      } else if (loss || !threadId.startsWith("D")) {
+        await tellGoalOwner({ organizationId, memberId, userId }, goal.title, threadId, messageId, locale, connection?.slackTeamId, loss);
+        return;
+      }
+    }
+    if (connection) await postGoalReply({ app: "slack", organizationId, teamId: connection.slackTeamId, threadId }, notice, messageId);
   } catch {
     console.warn("Goal pause notice delivery failed.");
   }
 }
 
 /** Pause a goal the system cannot continue. Only the pause that takes effect posts the notice. */
-export async function pauseGoalWithNotice(organizationId: string, id: string, reason: keyof typeof pauseNotice, cap?: bigint) {
-  if (await pauseGoal(organizationId, id, cap)) await postGoalPaused(id, reason);
+export async function pauseGoalWithNotice(organizationId: string, id: string, reason: "access" | "cap" | "credits", cap?: bigint, loss?: SlackGoalLoss) {
+  if (await pauseGoal(organizationId, id, { cap, reason: reason === "cap" ? "credits" : reason })) await postGoalPaused(id, reason, loss);
 }
 
 /** Schedule the next check after a wake that chose none, later after each failure in a row. */
@@ -313,7 +334,7 @@ export async function retryGoal(organizationId: string, id: string, segmentId: s
 }
 
 // Re-check after Eve dequeues the turn, including after an approval. Never cancel an interactive turn.
-export async function goalMayRun(auth: MemberAuth) {
+export async function goalMayRun(auth: MemberAuth, continuing = false) {
   const current = auth.current;
   if (!current || !isGoalWake(current)) return true;
   const { orgId, goalId, scheduledChatId, scheduledSegmentId } = current.attributes as Record<string, string>;
@@ -329,7 +350,7 @@ export async function goalMayRun(auth: MemberAuth) {
   else {
     const row = await db.query.reminder.findFirst({
       where: { id: goalId, chatId: scheduledChatId, organizationId: orgId, createdByUserId: actor.userId,
-        capMicros: { isNotNull: true }, status: "active" },
+        capMicros: { isNotNull: true }, ...goalWakeStatus(auth, continuing) },
     });
     if (row?.capMicros) {
       if (!billingEnabled() || await goalSpend(orgId, goalId) < row.capMicros) return true;

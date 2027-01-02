@@ -90,7 +90,7 @@ test("the card shows the exact account, read, fields and viewers, and one answer
     assert.equal(await review.approve(), [
       "Publish this Site with live data?", "Order board", "Who can see it · Everyone in the team",
       "• orders · crm · Main store (team account)", `Reads · crm.list\\_orders {"status":"open","limit":50}`, "Fields shown · items: id, owner.name", "Refreshes every · 60 min",
-      "Waka keeps reading this without asking again. Viewers get only these fields, never the account.",
+      "Setall keeps reading this without asking again. Viewers get only these fields, never the account.",
     ].join("\n"));
     assert.deepEqual(reads, ["crm.list_orders"], "one read before anyone is asked");
     const published = await review.execute();
@@ -341,7 +341,7 @@ test("adding people in chat names the live data they will see, and only its owne
     const review = share(docId);
     const text = await review.approve();
     assert.match(text, /\nNow · The creator, workspace admins\nAfter · The creator, workspace admins, Ann Lee \(.*\)\n• orders · crm · Main store \(team account\)\nReads · /);
-    assert.match(text, /Fields shown · items: id, owner\.name\n.*\nWaka keeps reading/);
+    assert.match(text, /Fields shown · items: id, owner\.name\n.*\nSetall keeps reading/);
     // Another sign-in to the account is not what was reviewed.
     await db.update(tables.connection).set({ connectedAccountId: randomUUID() }).where(eq(tables.connection.id, account.id));
     await assert.rejects(async () => review.execute(), /changed in the meantime/);
@@ -349,7 +349,7 @@ test("adding people in chat names the live data they will see, and only its owne
     await again.approve();
     assert.equal((await again.execute()).visibility, "specific");
     // Fewer readers need no look at the data.
-    assert.doesNotMatch(await share(docId, { action: "remove_people" }).approve(), /Main store|Waka keeps reading/);
+    assert.doesNotMatch(await share(docId, { action: "remove_people" }).approve(), /Main store|Setall keeps reading/);
 
     const mail = { ...orders, source: { type: "connector", service: "mail", account: "My inbox", actionId: "mail.search" } };
     const inbox = await publish({ title: "Inbox", html: page("one"), data: [mail], visibility: "private" }) as { docId: string };

@@ -48,12 +48,12 @@ export function NotFoundView({ buttonClassName, secondaryButtonClassName }: { bu
   }, [locale]);
 
   const copy = zh
-    ? { title: "页面不存在", description: "链接可能有误，或者页面已经移走了。", primary: "返回工作台", secondary: "回到首页", help: "还是不行？", support: "联系支持" }
+    ? { title: "页面不存在", description: "链接可能有误，或者页面已经移走了。", primary: "返回 Setall", secondary: "回到首页", help: "还是不行？", support: "联系支持" }
     : locale === "pt-BR"
-      ? { title: "Página não encontrada", description: "O link pode estar errado ou a página mudou de lugar.", primary: "Voltar ao painel", secondary: "Ir para a página inicial", help: "Ainda com problemas?", support: "Fale com o suporte" }
+      ? { title: "Página não encontrada", description: "O link pode estar errado ou a página mudou de lugar.", primary: "Voltar à Setall", secondary: "Ir para a página inicial", help: "Ainda com problemas?", support: "Fale com o suporte" }
       : locale === "de"
-        ? { title: "Seite nicht gefunden", description: "Der Link ist möglicherweise falsch, oder die Seite wurde verschoben.", primary: "Zurück zur Konsole", secondary: "Zur Startseite", help: "Weiterhin Probleme?", support: "Support kontaktieren" }
-      : { title: "Page not found", description: "The link may be wrong, or the page has moved.", primary: "Back to workbench", secondary: "Go to homepage", help: "Still stuck?", support: "Contact support" };
+        ? { title: "Seite nicht gefunden", description: "Der Link ist möglicherweise falsch, oder die Seite wurde verschoben.", primary: "Zurück zu Setall", secondary: "Zur Startseite", help: "Weiterhin Probleme?", support: "Support kontaktieren" }
+      : { title: "Page not found", description: "The link may be wrong, or the page has moved.", primary: "Back to Setall", secondary: "Go to homepage", help: "Still stuck?", support: "Contact support" };
 
   return (
     <StatusPage

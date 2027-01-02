@@ -38,7 +38,7 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
       input: JSON.stringify({ title: "Launch notes", markdown: "# Checklist\n\n- Test the release" }),
     }] : [
       { type: "text-start", id: "r" },
-      { type: "text-delta", id: "r", delta: url ? `Published [Launch notes](${url}).` : "Hi from Waka." },
+      { type: "text-delta", id: "r", delta: url ? `Published [Launch notes](${url}).` : "Hi from Setall." },
       { type: "text-end", id: "r" },
     ];
     parts.push({
@@ -63,11 +63,11 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     const shareOrigin = web.url.replace("localhost", "127.0.0.1");
     const page = await t.page(author);
     await page.goto(web.url + "/pages");
-    await page.getByText("Ask Waka in chat to write a doc for your team.", { exact: true }).waitFor();
+    await page.getByText("Ask Setall in chat to write a doc for your team.", { exact: true }).waitFor();
     await page.goto(web.url + "/chat");
-    await page.locator(".is-assistant").getByText("Hi from Waka.").waitFor({ timeout: 60_000 });
+    await page.locator(".is-assistant").getByText("Hi from Setall.").waitFor({ timeout: 60_000 });
     await page.getByRole("button", { name: "Send", exact: true }).waitFor();
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     await input.fill("#e2e publish");
     await input.press("Enter");
     const reply = page.locator(".is-assistant").filter({ hasText: "Published Launch notes." });
@@ -93,12 +93,20 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
       await page.waitForURL(`${web.url}/chat`);
     }
 
+    // Older links that requested an inline file should also download the original.
+    for (const query of ["version=1", "version=1&inline=1"]) {
+      const download = await page.request.get(`${web.url}/api/docs/${doc.id}/file?${query}`);
+      t.assert.equal(download.status(), 200);
+      t.assert.match(download.headers()["content-disposition"] ?? "", /^attachment;/);
+      t.assert.match(await download.text(), /Test the release/);
+    }
+
     const pdfPath = `/api/docs/${doc.id}/pdf`;
     const visitor = await t.page(null);
     t.assert.equal((await visitor.request.get(web.url + pdfPath)).status(), 404);
     await page.getByRole("button", { name: "Send", exact: true }).waitFor();
     await input.fill("Send me Launch notes as a PDF #e2e export PDF");
-    await t.screenshot(page, "chat-pdf-request", { caption: "在网页聊天里请 Waka 把文档发成 PDF（结尾的 #e2e 标记让假模型调用 export_doc_pdf 工具）。" });
+    await t.screenshot(page, "chat-pdf-request", { caption: "在网页聊天里请 Setall 把文档发成 PDF（结尾的 #e2e 标记让假模型调用 export_doc_pdf 工具）。" });
     await input.press("Enter");
     const exportLink = page.locator(".is-assistant").getByRole("link", { name: "Launch notes-v1.pdf" });
     await exportLink.waitFor({ timeout: 60_000 });
@@ -190,8 +198,15 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     await checkLink(web.url, "Team link");
     await t.screenshot(page, "team-link", { caption: "Team links open on the app host and require a team account." });
     await dialog.getByRole("radio", { name: "Public link" }).check();
-    await dialog.getByRole("button", { name: "Enable public sharing" }).click();
-    await checkLink(shareOrigin, "Public link");
+    // Until it is on, the public link opens nothing for the people it is sent to, so it is not shown and copying turns it on first.
+    t.assert.equal(await dialog.getByRole("textbox", { name: "Public link" }).inputValue(), "");
+    t.assert.equal(await dialog.getByRole("button", { name: "Copy link" }).count(), 0);
+    await t.screenshot(page, "public-link-off", { caption: "Before public sharing is on, the only copy button also turns it on." });
+    await dialog.getByRole("button", { name: "Enable and copy" }).click();
+    await dialog.getByText("Link copied to clipboard.").waitFor();
+    await dialog.getByRole("button", { name: "Copied", exact: true }).waitFor();
+    t.assert.equal(await page.evaluate(() => navigator.clipboard.readText()), shareOrigin + readerPath);
+    t.assert.equal(await dialog.getByRole("textbox", { name: "Public link" }).inputValue(), shareOrigin + readerPath);
     await t.screenshot(page, "public-link", { caption: "Enabling public sharing changes both the displayed and copied link." });
     await dialog.getByRole("button", { name: "Done" }).click();
     await page.reload();
@@ -232,6 +247,9 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
 test("docs search waits for typing to pause and keeps the list on screen", async (t) => {
   const ada = await t.user("Ada");
   const team = await t.team(ada, "Ada Team");
+  const id = t.uid("doc-");
+  await t.query('INSERT INTO doc (id, "organizationId", "createdByUserId", title) VALUES ($1, $2, $3, $4)', [id, team.id, ada.userId, "Launch notes"]);
+  await t.query('INSERT INTO doc_version (id, "docId", number, size, sha256, "sourceSha256", "createdByUserId") VALUES ($1, $2, 1, 1, $3, $3, $4)', [t.uid("ver-"), id, "0".repeat(64), ada.userId]);
   const page = await t.page(ada);
   const queries = [];
   page.on("request", (request) => {
@@ -239,15 +257,16 @@ test("docs search waits for typing to pause and keeps the list on screen", async
     if (url.pathname === `/api/orgs/${team.id}/docs`) queries.push(url.searchParams.get("query"));
   });
   await page.goto("/pages");
-  await page.getByText("No docs yet").waitFor({ timeout: 60_000 });
-  // Count skeletons that appear from here on.
-  await page.evaluate(() => {
+  await page.getByRole("link", { name: "Launch notes" }).waitFor({ timeout: 60_000 });
+  // The recent chats sidebar can still be loading independently of the Docs list.
+  const docs = page.getByRole("main");
+  await docs.evaluate((root) => {
     window.__skeletons = 0;
     new MutationObserver(() => {
-      if (document.querySelector('[aria-busy="true"]')) window.__skeletons += 1;
-    }).observe(document.body, { subtree: true, childList: true });
+      if (root.querySelector('[aria-busy="true"]')) window.__skeletons += 1;
+    }).observe(root, { subtree: true, childList: true, attributeFilter: ["aria-busy"] });
   });
-  await page.getByRole("searchbox", { name: "Search docs" }).pressSequentially("report", { delay: 40 });
+  await docs.getByRole("searchbox", { name: "Search docs" }).pressSequentially("report", { delay: 40 });
   await page.getByText("No matching docs").waitFor({ timeout: 30_000 });
   await page.waitForTimeout(500);
   t.assert.deepEqual(queries, ["", "report"], "one request for the page and one for the finished word");
@@ -274,10 +293,12 @@ test("docs search keeps the current list on screen while the next results load",
   const held = new Promise((resolve) => { release = resolve; });
   const search = /\/docs\?query=report&/;
   await page.route(search, async (route) => { await held; await route.continue(); });
+  const docs = page.getByRole("main");
   const sent = page.waitForRequest(search);
-  await page.getByRole("searchbox", { name: "Search docs" }).pressSequentially("report", { delay: 40 });
+  await docs.getByRole("searchbox", { name: "Search docs" }).pressSequentially("report", { delay: 40 });
   await sent;
-  t.assert.equal(await page.locator('[aria-busy="true"]').count(), 0);
+  t.assert.equal(await docs.locator('[aria-busy="true"]').count(), 0);
+  t.assert.ok(await docs.getByRole("link", { name: "Hiring plan" }).isVisible());
   await t.screenshot(page, "docs-search-loading", { caption: "打完「report」停顿 250 毫秒才发一次请求；结果还没回来时，上一次的列表留在原处，不闪骨架屏。" });
   release();
   await page.getByRole("link", { name: "Hiring plan" }).waitFor({ state: "detached", timeout: 30_000 });
@@ -285,6 +306,44 @@ test("docs search keeps the current list on screen while the next results load",
   await t.screenshot(page, "docs-search-results", { caption: "结果回来后，列表换成匹配的「Weekly report」。" });
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
 }, { timeout: 120_000 });
+
+test("a site with sign-in and connected data never polls the embedded reader, even on an older version", async t => {
+  const owner = await t.user("Sam Rivera"), team = await t.team(owner, "Client Services");
+  const id = t.uid("portal-"), title = "Connected client portal";
+  const [{ id: memberId }] = await t.query('SELECT id FROM member WHERE "userId" = $1 AND "organizationId" = $2', [owner.userId, team.id]);
+  const connectionId = t.uid("crm-"), dataRequests = [];
+  await t.query(`INSERT INTO connection (id, "organizationId", provider, "accountLabel", "remoteUserId", "updatedAt")
+    VALUES ($1, $2, 'crm', 'Sales', $3, now())`, [connectionId, team.id, memberId]);
+  async function publish(number) {
+    const version = t.uid("ver-");
+    await t.query(`INSERT INTO doc_version (id, "docId", number, size, sha256, "sourceSha256", "createdByUserId", source_format)
+      VALUES ($1, $2, $3, 1, $4, $4, $5, 'app')`, [version, id, number, "0".repeat(64), owner.userId]);
+    await t.query(`INSERT INTO doc_version_source ("versionId", name, "memberId", "connectionId", operation, input, selection, "refreshMinutes", "nextAttemptAt")
+      VALUES ($1, 'orders', $2, $3, 'crm.list', '{}', '{"rows":"","fields":["id"]}', 60, now() + interval '1 hour')`, [version, memberId, connectionId]);
+  }
+  async function noReaderData(page) {
+    t.assert.equal(await page.getByText(/Updating data…|Live data unavailable|Live data shows only in the latest version/).count(), 0);
+    t.assert.deepEqual(dataRequests, []);
+  }
+  await t.query('INSERT INTO doc (id, "organizationId", "createdByUserId", title) VALUES ($1, $2, $3, $4)', [id, team.id, owner.userId, title]);
+  await publish(1);
+  await publish(2);
+  const page = await visitorPage(t, owner);
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === `/api/docs/${id}/data`) dataRequests.push(request.method());
+  });
+  await page.goto("/p/" + id);
+  await page.getByRole("link", { name: "Open site" }).waitFor({ timeout: 60_000 });
+  await page.getByText(/v2 · /).waitFor();
+  await noReaderData(page);
+  await t.screenshot(page, "site-data-reader", { caption: "Only the site itself reads its connected data." });
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Version history" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^v1/ }).click();
+  await page.getByText("Viewing v1. The live site runs v2.").waitFor();
+  await noReaderData(page);
+  await t.screenshot(page, "site-data-history", { caption: "Version history shows the live site version without an embedded data warning." });
+});
 
 // This stack has no hosting service. The Doc and its versions are real rows, and the browser is told that they are a site with
 // sign-in. Restoring and deleting would reach the hosting service, so the browser answers those too.
@@ -356,12 +415,12 @@ test("a site with sign-in opens at its own address, keeps its data on restore an
   t.assert.equal(await page.evaluate(() => navigator.clipboard.readText()), siteUrl);
 
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  await dialog.getByText("Teammates sign in with their Waka email. To add a client, ask Waka in chat.").waitFor();
+  await dialog.getByText("Teammates sign in with their Setall email. To add a client, ask Setall in chat.").waitFor();
   t.assert.deepEqual(await dialog.getByRole("radio").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label"))), ["Specific people", "Team members"]);
   t.assert.equal(await address.inputValue(), siteUrl);
   await dialog.getByRole("radio", { name: "Specific people" }).check();
   await dialog.getByRole("checkbox", { name: /Alex Chen/ }).check();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.getByText("Sharing saved.").waitFor();
   t.assert.equal((await t.query("SELECT visibility FROM doc WHERE id = $1", [id]))[0].visibility, "specific");
   await t.screenshot(page, "site-share", { caption: "Share offers specific people and the team, never a public link, and says how clients are added." });

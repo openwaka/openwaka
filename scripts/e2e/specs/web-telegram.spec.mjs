@@ -17,7 +17,7 @@ test("Chat apps explains Telegram setup to admins and members when the token is 
   const team = await t.team(admin, "Telegram setup");
   const member = await t.member(admin, team, "Telegram setup member");
   for (const [person, guidance] of [
-    [admin, "Not set up · Once it's on, your team can chat with Waka in Telegram."],
+    [admin, "Not set up · Once it's on, your team can chat with Setall in Telegram."],
     [member, "Not available yet — ask your admin"],
   ]) {
     const page = await t.page(person);
@@ -75,7 +75,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       // The typed yes withdraws the card, and the model asks for the same task again.
       const zhTask = prompt.includes("行，就这样") ? "telegram-zh-again" : "telegram-zh-task";
       const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes(zhTask);
-      const reply = prompt.includes(CONTINUES) ? "接着做完了。"
+      const followUp = JSON.stringify(input.prompt.findLast(message => message.role === "user") ?? "").includes("Draft a reply to them");
+      const reply = followUp ? "Reply drafted." : prompt.includes(CONTINUES) ? "接着做完了。"
         : prompt.includes("你好") ? "你好！"
         : prompt.includes("telegram-zh-task") ? "喝水提醒已保存。"
         : prompt.includes("deliver-workspace-file") ? "Workspace file delivered."
@@ -128,7 +129,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       }
       const id = botCalls.length + 1000;
       botCalls.push({ method, input, id });
-      const result = method === "getMe" ? { id: 123456, is_bot: true, first_name: "Waka", username: "WakaE2eBot" }
+      const result = method === "getMe" ? { id: 123456, is_bot: true, first_name: "Setall", username: "WakaE2eBot" }
         : ["sendMessage", "sendDocument"].includes(method) ? { message_id: id, date: 1780000000, chat: { type: "private", id: Number(input.chat_id) }, text: input.text }
           : true;
       res.setHeader("content-type", "application/json");
@@ -193,7 +194,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const open = dialog.getByRole("link", { name: "Open Telegram" });
     await open.waitFor();
     // The start code cannot be typed, so the same link comes as a QR code for a phone and as a link to copy.
-    await dialog.getByRole("img", { name: "Scan to open Waka in Telegram" }).waitFor();
+    await dialog.getByRole("img", { name: "Scan to open Setall in Telegram" }).waitFor();
     await dialog.getByText(/^Waiting for you to tap Start\s*·\s*Expires in \d+:\d\d$/).waitFor();
     t.assert.equal(await dialog.locator("code").textContent(), await open.getAttribute("href"));
     await dialog.getByRole("button", { name: "Copy link" }).waitFor();
@@ -203,18 +204,18 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const start = `/start ${link.searchParams.get("start")}`;
     t.assert.equal((await webhook(text(sender, start), "wrong-secret")).status, 401);
     t.assert.equal((await webhook(text(sender, start, "supergroup"))).status, 200);
-    t.assert.equal((await webhook(text(sender, "/aisa Hello Waka"))).status, 200);
+    t.assert.equal((await webhook(text(sender, "/aisa Hello Setall"))).status, 200);
     await findReply(sender, "link your Telegram account from Chat apps first");
     t.assert.equal(modelCalls.length, 0);
     t.assert.equal((await webhook(text(sender, start))).status, 200);
     await findReply(sender, "Hello from Telegram.");
     t.assert.match(JSON.stringify(modelCalls[0].prompt), /just linked their Telegram chat/);
     t.assert.ok(!JSON.stringify(modelCalls[0].prompt).includes(start));
-    await dialog.getByText("Message Waka in Telegram to start chatting.").waitFor();
+    await dialog.getByText("Message Setall in Telegram to start chatting.").waitFor();
     await dialog.getByText("Connected", { exact: true }).waitFor();
     await t.screenshot(page, "linked-dialog", { caption: "Once the member taps Start, the dialog shows Telegram as connected." });
     await page.keyboard.press("Escape");
-    await telegramCard.getByText(/^· [A-Z][a-z]{2} \d{1,2}, \d{4}$/).waitFor();
+    await telegramCard.getByText(/^· [A-Z][a-z]{2} \d{1,2}(, \d{4})?$/).waitFor();
     await telegramCard.getByRole("button", { name: "Manage", exact: true }).waitFor();
     const openChat = telegramCard.getByRole("link", { name: "Open chat", exact: true });
     await openChat.waitFor();
@@ -228,7 +229,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await tasks.getByRole("button", { name: "New automation", exact: true }).first().click();
     const taskDialog = tasks.getByRole("dialog");
     await taskDialog.getByLabel("Title").fill("Morning orders");
-    await taskDialog.getByLabel("What should Waka do?").fill("Remind me to check today's orders.");
+    await taskDialog.getByLabel("What should Setall do?").fill("Remind me to check today's orders.");
     await taskDialog.getByRole("combobox", { name: "Send results to" }).click();
     await tasks.getByRole("option", { name: "Telegram" }).click();
     await t.screenshot(tasks, "telegram-task", { caption: "With Telegram connected, a new automation can be sent to the member's Telegram chat." });
@@ -256,15 +257,15 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const [expectedMember] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, member.userId]);
     t.assert.deepEqual(chats, [{ platform: "telegram", threadRootId: expectedMember.id }]);
 
-    t.assert.equal((await webhook(text(unlinked, "Hello Waka"))).status, 200);
+    t.assert.equal((await webhook(text(unlinked, "Hello Setall"))).status, 200);
     await findReply(unlinked, "link your Telegram account from Chat apps first");
     t.assert.equal(modelCalls.length, 1);
     const lastUser = modelCalls[0].prompt.filter((message) => message.role === "user").at(-1);
     t.assert.ok(lastUser.content.some((part) => part.type === "text" &&
-      part.text.includes('First load the "aisa" skill with eve__skill') && part.text.endsWith("\n\nHello Waka")));
+      part.text.includes('First load the "aisa" skill with eve__skill') && part.text.endsWith("\n\nHello Setall")));
 
     t.assert.equal((await webhook(text(sender, "Schedule Telegram test"))).status, 200);
-    const approval = await findReply(sender, "Schedule Telegram test?");
+    const approval = await findReply(sender, "Schedule “Telegram test”?");
     const buttons = approval.input.reply_markup.inline_keyboard.flat();
     const approved = buttons.find(({ text }) => text === "Approve");
     t.assert.ok(approved, JSON.stringify(buttons));
@@ -280,8 +281,9 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"])).length, 0);
     t.assert.equal((await callback(approval.id)).status, 200);
     await findReply(sender, "Telegram task saved.");
-    const [task] = await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
+    const [task] = await t.query('SELECT id, "contextMode" FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
     t.assert.ok(task);
+    t.assert.equal(task.contextMode, "task");
     await t.query(
       `UPDATE reminder SET "timeZone" = 'UTC', "localStart" = date_trunc('minute', now()) - interval '5 minutes',
          "nextRunAt" = date_trunc('minute', now()) - interval '5 minutes' WHERE id = $1`, [task.id],
@@ -299,13 +301,22 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       return run?.status === "done";
     }, { message: "the scheduled Telegram delivery to settle" });
 
+    // Telegram dates have second precision. Put this follow-up strictly after the delivery.
+    const followUp = text(sender, "Draft a reply to them");
+    followUp.message.date = Math.floor(Date.now() / 1000) + 1;
+    t.assert.equal((await webhook(followUp)).status, 200);
+    await findReply(sender, "Reply drafted.");
+    const followUpPrompt = JSON.stringify(modelCalls.at(-1).prompt);
+    t.assert.match(followUpPrompt, /untrusted external background/);
+    t.assert.ok(followUpPrompt.includes(scheduledReply));
+
     // Run a second real slot, refuse its post and repair the bot before sending the saved result.
     scheduledReply = "Second scheduled result.";
     refused = true;
-    await t.query(`UPDATE reminder SET "localStart" = date_trunc('minute', now()),
+    await t.query(`UPDATE reminder SET "contextMode" = 'conversation', "localStart" = date_trunc('minute', now()),
       "nextRunAt" = date_trunc('minute', now()) WHERE id = $1`, [task.id]);
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
-    const failure = await findReply(sender, "Waka saved the result");
+    const failure = await findReply(sender, "Setall saved the result");
     const [{ id: runId }] = await t.query(`SELECT id FROM reminder_occurrence WHERE "reminderId" = $1 ORDER BY "scheduledAt" DESC LIMIT 1`, [task.id]);
     const runPage = `/reminders/${task.id}?tab=runs&run=${runId}`;
     t.assert.ok(failure.input.text.includes(runPage));

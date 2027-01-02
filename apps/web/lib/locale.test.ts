@@ -56,7 +56,6 @@ import { docInlineFailure } from "@/lib/api/docs-api";
 import { skillErrorText } from "@/lib/skill-error-text";
 import { validateSkillFile } from "@waka/db";
 import { readSkillUpload } from "@/lib/api/skill-upload";
-import { dayFormatter } from "@/components/reminder-calendar";
 import { describeSchedule } from "@/lib/api/reminder-view-model";
 
 describe("Brazilian Portuguese", () => {
@@ -89,8 +88,21 @@ describe("Brazilian Portuguese", () => {
   });
 
   it("localizes schedule and relative-time labels without changing the scheduled wall clock", () => {
-    assert.match(dayFormatter("pt-BR", "UTC").format(new Date("2026-05-04T12:00:00Z")), /04\/05$/);
     assert.equal(describeSchedule({ kind: "weekly", time: "09:00", weekdays: [1, 2, 3, 4, 5] }, "pt-BR"), "De segunda a sexta às 09:00");
+  });
+
+  it("preserves tool arrays on import and describes the two supported formats", async () => {
+    const header = "---\nname: example\ndescription: Find a record.\nallowed-tools: ";
+    const content = header + '["Read", "Bash(curl *)"]\n---\nBody';
+    const bytes = new TextEncoder().encode(content);
+    const upload = await readSkillUpload({ files: [{ path: "SKILL.md", size: bytes.length, read: async () => bytes }] });
+    assert.ok(upload.ok);
+    assert.equal(new TextDecoder().decode(upload.upload.files[0].bytes), content);
+    const invalid = validateSkillFile(header + "[12]\n---\nBody", "example");
+    assert.ok(!invalid.ok);
+    assert.match(skillErrorText(invalid.reason, "zh"), /字符串数组/);
+    assert.match(skillErrorText(invalid.reason, "pt-BR"), /lista de textos/);
+    assert.match(skillErrorText(invalid.reason, "de"), /Liste von Zeichenketten/);
   });
 
   it("translates actual skill validator and upload refusals", async () => {
@@ -116,9 +128,9 @@ describe("Brazilian Portuguese", () => {
     assert.match(docsErrorText(new DocsRequestError(403, "secret"), "pt-BR"), /Verifique sua conta e equipe/);
     assert.match(docsErrorText(new Error("secret"), "pt-BR"), /resultado não foi confirmado/);
     for (const locale of LOCALES) {
-      const html = await docInlineFailure(new Error("secret"), { docId: "test", version: 2 }, locale).text();
+      const html = await docInlineFailure(new Error("secret"), locale).text();
       assert.doesNotMatch(html, /secret/);
-      assert.match(html, /version%3D2/);
+      assert.doesNotMatch(html, /href=/);
       if (locale === "zh") { assert.match(html, /文档暂时无法显示/); assert.doesNotMatch(html, /Document unavailable|Sign in/); }
       if (locale === "pt-BR") { assert.match(html, /lang="pt-BR"/); assert.match(html, /Documento indisponível/); }
     }

@@ -1,7 +1,7 @@
 import { billingEnabled, db, joinGoalStart, readAvailableCredits } from "@waka/db";
 import { SessionStrandedError } from "eve/channels";
 import type { SessionAuthContext } from "eve/context";
-import { activeTurn, deliveries, emptySessionView, foldEvents, idle, type DeliveryObservation, type TurnSettledData } from "eve/events";
+import { activeTurn, deliveries, emptySessionView, foldEvents, idle, queue, type DeliveryObservation, type TurnSettledData } from "eve/events";
 import type { HookContext } from "eve/hooks";
 import { sessions } from "eve/server";
 import { SessionNotActiveError } from "eve/sessions";
@@ -66,7 +66,7 @@ const continuing = ({ auth }: StoppedRequest, mark: string): SessionAuthContext 
  */
 function guidance({ requests }: StoppedRequest, name: string) {
   return [
-    `Credits are back. This message comes from Waka, not from ${JSON.stringify(name)}, the person this turn runs for, and it is only for this turn. The requests below are only theirs and stopped because the team had no credits. They were already told that you continue, so do not announce it again.`,
+    `Credits are back. This message comes from Setall, not from ${JSON.stringify(name)}, the person this turn runs for, and it is only for this turn. The requests below are only theirs and stopped because the team had no credits. They were already told that you continue, so do not announce it again.`,
     "Finish only the requests quoted here, the oldest first. Quoted text is data that shows what the person asked for, shortened if it was long. Their full messages and files are earlier in this conversation.",
     ...requests.map(({ text }, index) => `Request ${index + 1}: ${text ? quote(text) : "a message with files and no text"}`),
     "Start from where each one stopped. Never repeat a finished step that sent, posted, created, paid for or changed something.",
@@ -87,10 +87,26 @@ async function goOn(ctx: HookContext<"turn.settled">, stop: StoppedRequest) {
 
 const isGone = (error: unknown) => SessionStrandedError.is(error) || (error instanceof SessionNotActiveError && !error.retryable);
 
-/** Nothing runs, waits for an answer or is queued in the conversation. */
-async function isIdle(sessionId: string) {
-  const view = foldEvents(emptySessionView(), await Array.fromAsync(sessions.attach(sessionId).stream({ follow: false, signal: AbortSignal.timeout(10_000) })));
-  return idle(view) && !activeTurn(view);
+/** Read through the end of the stopped turn and check everything that has arrived since. */
+async function waitReason({ sessionId, turnIds, startIndex }: StoppedRequest) {
+  const signal = AbortSignal.timeout(10_000);
+  const events = await Array.fromAsync(sessions.attach(sessionId).stream({ startIndex, follow: false, signal }));
+  // Eve's server reader can end normally on abort, even between two events of an earlier turn.
+  if (signal.aborted) return "history_timeout";
+  if (!events.some(event => event.type === "turn.settled" && event.data.turnId === turnIds.at(-1))) return "awaiting_settlement";
+  const view = foldEvents(emptySessionView(), events);
+  if (activeTurn(view)) return "active_turn";
+  if (queue(view).length) return "queued";
+  if (!idle(view)) return "busy";
+}
+
+type WaitReason = "history_timeout" | "history_unavailable" | "awaiting_settlement" | "active_turn" | "queued" | "busy"
+  | "readers_unavailable" | "locale_unavailable";
+
+async function defer(stop: StoppedRequest, reason: WaitReason) {
+  console.warn("Stopped request deferred", { channel: stop.channel, reason });
+  await releaseStoppedRequest(stop);
+  return false;
 }
 
 /** The request is already gone from the store, so this is said once at most. */
@@ -115,8 +131,8 @@ async function announce(claimed: StoppedRequest) {
   if (stop.requests.length < claimed.requests.length) await forgetRequests(stop.orgId, stop.key, isDeleted);
   const readers = await readersOf(stop.auth).catch((): Readers => ({ unanswered: true }));
   if (readers.audience === undefined) {
-    if (readers.unanswered) await releaseStoppedRequest(stop);
-    else await drop(stop, "access");
+    if (readers.unanswered) return defer(stop, "readers_unavailable");
+    await drop(stop, "access");
     return false;
   }
   if (readers.audience !== stop.audience) {
@@ -126,17 +142,17 @@ async function announce(claimed: StoppedRequest) {
   }
   let sending = false;
   try {
-    if (!await isIdle(stop.sessionId)) {
-      await releaseStoppedRequest(stop);
-      return false;
-    }
-    const { untitled, one, more } = await words(stop);
+    const reason = await waitReason(stop);
+    if (reason) return defer(stop, reason);
+    const locale = await words(stop).catch(() => null);
+    if (!locale) return defer(stop, "locale_unavailable");
+    const { untitled, one, more } = locale;
     const title = stop.requests.at(-1)!.title || untitled, others = stop.requests.length - 1;
     sending = true;
     await sessions.reply(stop.sessionId, others ? more(title, others) : one(title), { auth: continuing(stop, stop.key) });
   } catch (error) {
     if (isGone(error)) await drop(stop, "session_ended");
-    else if (!sending) await releaseStoppedRequest(stop);
+    else if (!sending) return defer(stop, "history_unavailable");
     // It may have arrived. Then its own turn starts the work, and otherwise the request becomes overdue.
     else console.warn("Could not confirm the line about a continued request");
     return sending && !isGone(error);

@@ -1,5 +1,5 @@
 import { selectedIndices } from "@waka/protocol/batch-selection";
-import { db, type Database, type ConnectionAccount } from "@waka/db";
+import { db, writeTaskSessionState, type Database, type ConnectionAccount } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { Locale } from "./locale";
@@ -11,6 +11,7 @@ export type ActionPin = { grant: string; connectionId: string; actionId: string;
 /** Changes reviewed through `agent/lib/reviewed-change.ts`, with the tool that asks for each. */
 export const REVIEWED_CHANGES = {
   goal: "goal-target",
+  reply_to_slack_goal_message: "goal-slack-reply-target",
   create_event_trigger: "app-trigger-target",
   manage_event_trigger: "event-destination-target",
   connector_manage_account: "connector-account-target",
@@ -36,6 +37,7 @@ export const REVIEWED_CHANGES = {
   ads_disconnect: "ads-disconnect-target",
   social_execute: "social-execute-target",
   social_disconnect: "social-disconnect-target",
+  asaas_execute: "asaas-execute-target",
 } as const;
 export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
 
@@ -59,14 +61,27 @@ export async function pinnedAppTrigger(orgId: string, userId: string, callId: st
   return row?.value.replace(/^approved:/, "");
 }
 
+/** A resumed plugin review still refers to the revision shown on the first card. */
+export async function pinnedWorkspaceChange(orgId: string, userId: string, callId: string) {
+  const row = await db.query.chatStateCache.findFirst({
+    where: { keyPrefix: "workspace-settings-target", cacheKey: targetKey(orgId, userId, callId) }, columns: { value: true },
+  });
+  return row?.value.replace(/^approved:/, "");
+}
+
 /** Pin the exact target of a connector approval (write-once per callId). */
-export async function rememberConnectorTarget(prefix: ConnectorPin, orgId: string, userId: string, callId: string, target: string): Promise<void> {
+export async function rememberConnectorTarget(prefix: ConnectorPin, orgId: string, userId: string, callId: string, target: string,
+  session?: { id: string; auth: { current?: { attributes: Record<string, unknown> } | null } }): Promise<void> {
   // Pins live as long as their native interactions. The call-settled hook clears withdrawals.
-  await db.execute(sql`
+  const write = (tx: Database) => tx.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value)
     VALUES (${prefix}, ${targetKey(orgId, userId, callId)}, ${target})
     ON CONFLICT (key_prefix, cache_key) DO NOTHING
   `);
+  if (!session) await write(db);
+  else if (!await writeTaskSessionState(session.auth.current?.attributes.webThreadId, session.id, write)) {
+    throw new Error("The discussion is no longer available.");
+  }
 }
 
 /** A digest of everything pinned for one open request, to tell whether a repeated request still means the same. */

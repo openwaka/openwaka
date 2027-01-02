@@ -13,18 +13,18 @@ ownerDoc: docs/billing.md
 
 ## What it does
 
-Top-ups add credits to the team's balance between plan renewals. Top-up credits never expire, and Waka spends them after rolled-over and plan credits.
+Top-ups add team credits between plan renewals. Top-up credits never expire, and Setall spends them after rolled-over and plan credits.
 
-There are three ways to add credits, all on the Billing page:
+On **Billing**, choose one of three options:
 
 - Top up: buy one credit pack now.
-- Auto top-up (teams paying by card): choose a balance threshold, a pack and a spending limit per billing period. Waka buys one pack when spending takes the balance from above the threshold to or below it.
-- Top-up reminder (teams paying with Pix): instead of charging automatically, Waka emails the admins a Pix code for the chosen pack.
+- Auto top-up (teams paying by card): choose a balance threshold, a pack and a spending limit per billing period. Setall buys one pack when spending takes the balance from above the threshold to or below it.
+- Top-up reminder (teams paying with Pix): instead of charging automatically, Setall emails the admins a Pix code for the chosen pack.
 
 ## Availability and prerequisites
 
 - Only team admins can buy credits or change these settings. Members can use Ask an admin for more on the Billing page, which emails the admins.
-- Top-ups and auto top-up come with the Team plan and need it to be active and paid. On Free, the Billing page offers Upgrade to Team instead, and Waka pauses when the free credits run out.
+- Top-ups and auto top-up come with the Team plan and need it to be active and paid. On Free, the Billing page offers Upgrade to Team instead, and Setall pauses when the free credits run out.
 - The Top up button appears only where the installation offers one-time top-ups.
 - Packs and their prices are shown on the Billing page, in US dollars or, for teams in Brazil, Brazilian reais. The top-up window also shows roughly what 1,000 credits cost as a top-up and as part of a plan.
 
@@ -37,12 +37,13 @@ There are three ways to add credits, all on the Billing page:
 
 ## Limits and boundaries
 
-- A chat request that stopped without credits continues by itself in the same conversation if the balance rises above US$0.50 within 24 hours (22 in WhatsApp). Waka says so first, keeps finished steps and still asks for approvals. To cancel, send `!stop` or a new request there, or delete your message in Slack. If Waka’s notice says to ask it to continue, do that instead, for example if a step was still running or outsiders can read the chat. Automations and goals never continue this way.
+- If a reply uses the last credits, Setall keeps it for follow-up questions and won’t redo it after a top-up.
+- Stopped requests resume in the same chat if credits exceed US$0.50 within 24 hours (22 in WhatsApp). Setall tells you first, keeps finished steps and asks for approvals. Cancel with `!stop`, a new request there or by deleting your Slack message. Ask Setall to continue if prompted, as when a step was running or outsiders can read the chat. Automations and goals don’t resume this way.
 - The threshold must be lower than the credits in the pack. Saving changed settings also buys one pack or sends one Pix invoice if the balance is already at or below the threshold. Further spending while the balance stays low does not repeat the purchase or reminder.
 - The billing-period limit must cover at least one pack. Card admins get an email at 80% of the limit. When the next pack would exceed the limit, they get a pause notice instead. Automatic purchases can resume in the next period or if an admin raises the limit.
-- Waka emails admins when the team has used 70% and 90% of the credits it had after the last top-up or renewal, and when credits run out. Adding credits starts the count over. A charge that crosses several levels alerts at the highest. With an available auto top-up or reminder pack configured, admins get the usage alert only when credits run out.
-- Waka also sends these usage and budget alerts to admins by Slack DM, even without email delivery. Waka selects up to five admins with verified email addresses, earliest members first. Your email must match an active full account in the team’s connected Slack workspace. Members and channels never get these alerts.
-- The usage email and DM start with what Waka did since credits were last added: how many requests it handled and for how many people, docs it wrote and automations it ran. This part is left out when there is little to report. Then they show the credits left and about how long those last. They name no members or automations.
+- Setall emails admins when the team has used 70% and 90% of the credits it had after the last top-up or renewal, and when credits run out. Adding credits starts the count over. A charge that crosses several levels alerts at the highest. With an available auto top-up or reminder pack configured, admins get the usage alert only when credits run out.
+- Setall also sends these usage and budget alerts to admins by Slack DM, even without email delivery. Setall selects up to five admins with verified email addresses, earliest members first. Your email must match an active full account in the team’s connected Slack workspace. Members and channels never get these alerts.
+- The usage email and DM start with what Setall did since credits were last added: how many requests it handled and for how many people, docs it wrote and automations it ran. This part is left out when there is little to report. Then they show the credits left and about how long those last. They name no members or automations.
 - In the DM, See usage opens the full breakdown of what used the credits. The other buttons open Billing to add credits or manage auto top-up. Receiving the DM costs no credits.
 - If any selected admin misses the DM at 70%, 90% or when auto top-up pauses at its limit, the next reply to an admin in web chat or a direct message (WhatsApp, Telegram, iMessage or Slack) includes the balance and a Billing link once. Adding credits first cancels the warning.
 - The largest pack is not offered for auto top-up; buy it with Top up.
@@ -55,4 +56,4 @@ There are three ways to add credits, all on the Billing page:
 - "Top-up credits expire like plan credits." No. Top-up credits never expire.
 - "Auto top-up has no ceiling." It never spends more than the billing-period limit an admin set.
 - "Members can top up." Only admins can. Members can ask an admin from the Billing page.
-- "Waka can buy credits when asked in chat." No. Credits are bought on the Billing page.
+- "Setall can buy credits when asked in chat." No. Credits are bought on the Billing page.

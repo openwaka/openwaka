@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { looksLikeIana } from "../../lib/time-zone";
+import { catalogText, operationInputs, parseParam, type CatalogOperation, type Param } from "./aisa-catalog";
 import { cardFields, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";
 
@@ -14,8 +15,6 @@ import { record } from "./tool-support";
 type SocialScope = "social:read" | "social:draft" | "social:publish";
 type SocialEffect = "read" | "change";
 
-type Param = { name: string; in: "path" | "query"; required: boolean; description?: string; schema: Record<string, unknown> | null };
-
 /** What AIsa charges for one call, from `x-aisa-pricing`. `per_post` is charged per platform once a post is published. */
 export type SocialPricing =
   | { kind: "free" }
@@ -23,19 +22,10 @@ export type SocialPricing =
   | { kind: "per_post"; xMicros: number; xUrlMicros: number; otherMicros: number }
   | { kind: "unknown" };
 
-export type SocialOperation = {
-  operationId: string;
-  method: string;
-  path: string;
-  summary: string;
-  description: string;
-  capability: string | null;
+export type SocialOperation = CatalogOperation & {
   scope: SocialScope;
   /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it. */
   adminOnly: "identity" | "default" | null;
-  params: Param[];
-  body: Record<string, unknown> | null;
-  bodyRequired: boolean;
   pricing: SocialPricing;
 };
 
@@ -68,23 +58,6 @@ const ANCHORS = ["accountId", "accountIds", "profileId", "postId"];
 const AISA_ID = /^(acc|pst|prf|med)_[0-9A-Za-z]{1,100}$/;
 const POST_PATH = /^\/apis\/v1\/social\/posts(?:\/\{postId\})?$/;
 const X_REMOVAL = "social.twitter_engagement.unpublish_x_post@1";
-
-function text(value: unknown) {
-  return typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim() : null;
-}
-
-function clip(value: string, limit: number) {
-  return value.length <= limit ? value : value.slice(0, limit - 1) + "…";
-}
-
-function parseParam(value: unknown): Param[] {
-  const param = record(value);
-  if (typeof param?.name !== "string" || (param.in !== "path" && param.in !== "query")) return [];
-  return [{
-    name: param.name, in: param.in, required: param.required === true,
-    ...(text(param.description) && { description: text(param.description)! }), schema: record(param.schema),
-  }];
-}
 
 function dollars(value: string | undefined) {
   const amount = value === undefined ? NaN : Number(value);
@@ -140,7 +113,7 @@ export function buildSocialCatalog(doc: Record<string, unknown>): SocialCatalog 
       if (capability === X_REMOVAL && pricing.kind === "fixed") xRemovalMicros = pricing.micros;
       operations.push({
         operationId: op.operationId, method: method.toUpperCase(), path,
-        summary: text(op.summary) ?? op.operationId, description: text(op.description) ?? "",
+        summary: catalogText(op.summary) ?? op.operationId, description: catalogText(op.description) ?? "",
         capability, scope, adminOnly: scope === "social:read" ? null : IDENTITY_PATH.test(path) ? "identity" : method === "put" && DEFAULT_PATH.test(path) ? "default" : null,
         params, body, bodyRequired: record(op.requestBody)?.required === true, pricing,
       });
@@ -189,10 +162,45 @@ function scalarList(value: unknown) {
   });
 }
 
-function visitStrings(value: unknown, visit: (text: string, key: string | null) => void, key: string | null = null) {
-  if (typeof value === "string") visit(value, key);
-  else if (Array.isArray(value)) for (const item of value) visitStrings(item, visit, key);
-  else if (record(value)) for (const [name, item] of Object.entries(record(value)!)) visitStrings(item, visit, name);
+function checkSocialId(value: string, key: string) {
+  const kind = value.match(AISA_ID)?.[1];
+  if (key === "accountId" || key === "accountIds") {
+    if (kind !== "acc") throw new Error(`Use the exact acc_ ID from integration_search for ${key}.`);
+  } else if (key === "postId") {
+    // Some platforms use their own post IDs. A service ID must never be treated as one of those.
+    if (!value || value !== value.trim() || (/^(?:acc|pst)_/i.test(value) && kind !== "pst")) {
+      throw new Error("Use the exact postId from the list of posts.");
+    }
+  } else if (/ids?$/i.test(key) && /^(?:acc|pst)_/i.test(value.trim()) && !kind) {
+    throw new Error(`Use the exact ID for ${key}.`);
+  }
+  return kind;
+}
+
+function visitBody(value: unknown, schema: Record<string, unknown> | null, visit: (text: string, key: string) => void, key = "") {
+  if (typeof value === "string") return visit(value, key);
+  if (value === null && (schema?.nullable === true || (Array.isArray(schema?.type) && schema.type.includes("null")))) return;
+  if (key === "accountId" || (key === "accountIds" && !Array.isArray(value))) {
+    throw new Error(`Use the exact acc_ ID from integration_search for ${key}.`);
+  }
+  if (key === "postId") {
+    if (typeof value === "number" && Number.isSafeInteger(value)) return visit(String(value), key);
+    throw new Error("Use the exact postId from the list of posts.");
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) visitBody(item, record(schema?.items), visit, key);
+  } else if (record(value)) {
+    // Nested, platform-specific option maps may deliberately omit a fixed property list.
+    const fields = record(schema?.properties);
+    const extra = schema?.additionalProperties;
+    const extraSchema = record(extra);
+    const open = extra === true || extraSchema || (extra === undefined && key && !fields);
+    for (const [name, item] of Object.entries(record(value)!)) {
+      const declared = fields && Object.hasOwn(fields, name);
+      if (!declared && !open) throw new Error(`Unknown body field "${name}". Check this operation's input fields.`);
+      visitBody(item, declared ? record(fields[name]) : extraSchema, visit, name);
+    }
+  }
 }
 
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?$/i;
@@ -254,11 +262,12 @@ export function prepareSocialCall(op: SocialOperation, input: SocialCallInput, p
     if (!value) throw new Error(`Pass the path parameter "${name}".`);
     // encodeURIComponent keeps dot segments, which URL parsing would resolve into another endpoint.
     if (value === "." || value === "..") throw new Error(`The path parameter "${name}" cannot be "${value}".`);
+    if (value !== String(raw)) checkSocialId(String(raw), name);
     pathParams[name] = value;
     return encodeURIComponent(value);
   });
 
-  const notProfile = "Do not pass profileId: Waka adds the team's profile.";
+  const notProfile = "Do not pass profileId: Setall adds the team's profile.";
   const declared = new Map(op.params.filter((param) => param.in === "query" && param.name !== "profileId").map((param) => [param.name, param]));
   const takesProfile = op.params.some((param) => param.in === "query" && param.name === "profileId");
   const query = new URLSearchParams();
@@ -298,9 +307,9 @@ export function prepareSocialCall(op: SocialOperation, input: SocialCallInput, p
   const accountIds = new Set<string>();
   const postIds = new Set<string>();
   let nativePostId = false;
-  const collect = (value: string, key: string | null) => {
-    for (const part of key === "accountIds" ? value.split(/\s*,\s*/) : [value]) {
-      const kind = part.match(AISA_ID)?.[1];
+  const collect = (value: string, key: string) => {
+    for (const part of key === "accountIds" ? value.split(",") : [value]) {
+      const kind = checkSocialId(part, key);
       if (kind === "acc") accountIds.add(part);
       else if (kind === "pst") postIds.add(part);
       else if (kind === "prf" && part !== profileId) throw new Error(notProfile);
@@ -310,7 +319,7 @@ export function prepareSocialCall(op: SocialOperation, input: SocialCallInput, p
   };
   for (const [key, value] of Object.entries(pathParams)) collect(value, key);
   for (const [key, value] of query.entries()) collect(value, key);
-  if (body) visitStrings(body, collect);
+  if (body) visitBody(body, op.body, collect);
 
   const kind = postKind(op);
   const post = kind ? { kind, delivery: postDelivery(kind, body ?? {}) } : null;
@@ -602,42 +611,9 @@ export function searchSocialOperations(catalog: SocialCatalog, q: string, option
     }));
 }
 
-const SCHEMA_KEYS = ["type", "format", "enum", "const", "default", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems", "maxItems", "required"];
-
-function trimSchema(value: unknown, depth: number): unknown {
-  const schema = record(value);
-  if (!schema) return value;
-  const out: Record<string, unknown> = {};
-  for (const key of SCHEMA_KEYS) {
-    if (Object.hasOwn(schema, key)) out[key] = key === "enum" && Array.isArray(schema.enum) ? schema.enum.slice(0, 40) : schema[key];
-  }
-  const description = text(schema.description);
-  if (description) out.description = clip(description, depth <= 1 ? 300 : 160);
-  if (depth >= 5) return out;
-  const properties = record(schema.properties);
-  if (properties) out.properties = Object.fromEntries(Object.entries(properties).map(([key, item]) => [key, trimSchema(item, depth + 1)]));
-  if (schema.items) out.items = trimSchema(schema.items, depth + 1);
-  for (const key of ["oneOf", "anyOf", "allOf"]) {
-    if (Array.isArray(schema[key])) out[key] = (schema[key] as unknown[]).slice(0, 8).map((item) => trimSchema(item, depth + 1));
-  }
-  if (typeof schema.additionalProperties === "boolean") out.additionalProperties = schema.additionalProperties;
-  else if (record(schema.additionalProperties)) out.additionalProperties = trimSchema(schema.additionalProperties, depth + 1);
-  return out;
-}
-
 export function socialOperationDetail(op: SocialOperation) {
-  let body: Record<string, unknown> | null = null;
-  if (op.body) {
-    body = trimSchema(op.body, 0) as Record<string, unknown>;
-    const properties = record(body.properties);
-    if (properties) delete properties.profileId;
-    if (Array.isArray(body.required)) body.required = body.required.filter((name) => name !== "profileId");
-  }
-  const param = ({ name, required, description, schema }: Param) => ({
-    name, required, ...(description && { description: clip(description, 300) }), ...(schema && { schema: trimSchema(schema, 1) }),
-  });
   const notes = [
-    "Name accounts by accountId (acc_...) from integration_search and posts by their pst_ id. Never pass profileId: Waka adds the team's profile.",
+    "Name accounts by accountId (acc_...) from integration_search and posts by their pst_ id. Never pass profileId: Setall adds the team's profile.",
     op.scope === "social:read"
       ? "Read: runs without approval."
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",
@@ -660,9 +636,6 @@ export function socialOperationDetail(op: SocialOperation) {
   return {
     operationId: op.operationId, method: op.method, path: op.path, summary: op.summary,
     ...(op.capability && { capability: op.capability }), effect: effectLabel(op),
-    description: clip(op.description, 2_000),
-    pathParams: op.params.filter((item) => item.in === "path").map(param),
-    query: op.params.filter((item) => item.in === "query" && item.name !== "profileId").map(param),
-    body, bodyRequired: op.bodyRequired, notes,
+    ...operationInputs(op, "profileId"), notes,
   };
 }

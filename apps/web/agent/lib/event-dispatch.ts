@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { claimTeamsEvent, db, enqueueEvent, finishEventRun, goalEventIds, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
@@ -8,7 +9,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
 import { telegramBotToken } from "../../lib/telegram-bot";
 import { postGoalPaused } from "./goals";
-import { dispatchScheduledTurn, scheduledAuth } from "./scheduled-run";
+import { dispatchScheduledTurn, scheduledAuth, type SlackGoalMessage } from "./scheduled-run";
 import { failureCopy, finishScheduledRun } from "./scheduled-result";
 import { recordScheduledReply } from "./scheduled-delivery";
 import { eventChannelTarget } from "./event-destination";
@@ -17,7 +18,8 @@ import { postSlackChannelMessage, reviewSlackPost } from "./slack-external-revie
 import { authenticatedPayload, eventPrompt } from "./event-payload";
 import { runEventScript } from "./event-script";
 import { openEventDm, postEventDm } from "./slack-dm";
-import { readableSlackSource, slackEventMessage } from "./slack-event-access";
+import { checkSlackWatches } from "./slack-goal-access";
+import { slackEventMessage } from "./slack-event-access";
 import { record } from "./tool-support";
 import { patientTeamsCheck } from "./teams-channel-members";
 import { teamsChannelReaders, teamsEventMessage } from "./teams-event-access";
@@ -112,7 +114,7 @@ const failures: Record<string, string> = {
   whatsapp_window_closed: "The WhatsApp reply window is closed.",
   imessage_not_linked: "iMessage is no longer linked. Check Chat apps.",
   imessage_not_configured: "iMessage is not configured.",
-  teams_recipient_unavailable: "Could not check the Teams conversation, or this result can no longer go there. Make sure Teams is connected, the creator and Waka are in it, and no one from outside is.",
+  teams_recipient_unavailable: "Could not check the Teams conversation, or this result can no longer go there. Make sure Teams is connected, the creator and Setall are in it, and no one from outside is.",
   teams_send_failed: "Teams refused the result.",
   teams_delivery_unknown: "Teams did not confirm that the result arrived. Check the conversation.",
   slack_installation_changed: "Slack was reinstalled. Select the channel again.",
@@ -120,7 +122,7 @@ const failures: Record<string, string> = {
   slack_member_unavailable: "Could not verify the creator’s Slack account.",
   slack_channel_unavailable: "The selected Slack channel is unavailable or has changed.",
   channel_archived: "The Slack channel is archived.",
-  not_in_channel: "Check that Waka and the creator still belong to the Slack channel.",
+  not_in_channel: "Check that Setall and the creator still belong to the Slack channel.",
   slack_task_audience_unavailable: "Could not verify Slack channel access or membership.",
   slack_unavailable: "Slack did not answer the check of who can read the channel. This is usually temporary.",
   slack_external_paused: "Posting to external Slack channels is paused.",
@@ -273,21 +275,22 @@ function parseEvent(body: string): unknown {
 }
 
 export async function dispatchEvents(
-  to: Send, runs: readonly { id: string }[], payload: string, { runScript: run = runEventScript }: { runScript?: typeof runEventScript } = {},
+  to: Send, runs: readonly { id: string }[], payload: string,
+  { runScript: run = runEventScript, slack, webhookAuth }: { runScript?: typeof runEventScript; slack?: SlackGoalMessage; webhookAuth?: "hmac_sha256" | "shared_token" } = {},
 ) {
+  const event = parseEvent(payload);
   await Promise.all(runs.map(async ({ id }) => {
     try {
-      const job = await startEventRun(id, syncSubscription);
+      const job = await startEventRun(id, syncSubscription, event);
       if (!job) return;
       if (job.pausedGoalId !== undefined) return await postGoalPaused(job.pausedGoalId, "access");
       if ("scheduled" in job && job.scheduled) {
         const { reminderSender } = await import("../schedules/reminders");
-        const event = parseEvent(payload);
         const app = job.sourceKind === "app" ? event as { triggerId?: string; payload?: unknown } : null;
-        const ids = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received");
+        const { ids, omitted } = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received", job.matched);
         const sent = await dispatchScheduledTurn(reminderSender(to), job.scheduled, job, {
-          sourceId: job.item.sourceId, trigger: app?.triggerId ?? job.sourceKind, ...ids,
-        });
+          ids: { sourceId: job.item.sourceId, trigger: app?.triggerId ?? job.sourceKind, ...ids }, omitted, matched: job.matched, webhookAuth,
+        }, job.sourceKind === "slack_channel" && slack ? { ...slack, runId: id } : undefined);
         // The handler's work ends on queue admission, even when the conversation is waiting for approval.
         await settle(id, sent ? "completed" : "skipped");
         return;
@@ -314,12 +317,14 @@ export async function receiveWebhook(request: Request, { params, to, waitUntil }
     columns: { organizationId: true, status: true, webhookSecretSealed: true, webhookAuthMode: true },
   });
   if (!source?.webhookSecretSealed || !source.webhookAuthMode) return new Response(null, { status: 404 });
-  const body = await authenticatedPayload(request, source.webhookAuthMode, openChannelSecret(source.webhookSecretSealed));
+  const eventId = request.headers.get("x-waka-event-id") || request.headers.get("x-github-delivery") || undefined;
+  const rawDigest = eventId ? undefined : createHash("sha256");
+  const body = await authenticatedPayload(request, source.webhookAuthMode, openChannelSecret(source.webhookSecretSealed), rawDigest);
   if (body instanceof Response) return body;
   if (source.status !== "active") return new Response(null, { status: 409 });
   const { runs, status } = await enqueueEvent(source.organizationId, params.sourceId, Buffer.byteLength(body), undefined,
-    request.headers.get("x-waka-event-id") || request.headers.get("x-github-delivery") || undefined, parseEvent(body));
-  if (runs.length) waitUntil(dispatchEvents(to, runs, body).catch(() => console.warn("Event dispatch unavailable")));
+    eventId, parseEvent(body), rawDigest?.digest("hex"));
+  if (runs.length) waitUntil(dispatchEvents(to, runs, body, { webhookAuth: source.webhookAuthMode }).catch(() => console.warn("Event dispatch unavailable")));
   return new Response(null, { status, headers: status === 429 ? { "Retry-After": "60" } : undefined });
 }
 
@@ -332,19 +337,22 @@ export async function receiveSlackMessage(
   const threadTs = record(event)?.thread_ts;
   const message = { ...incoming, threadId: typeof threadTs === "string" ? threadTs : incoming.ts };
   const s = tables.eventSource;
-  const matches = await db.select({ id: s.id, memberId: s.ownerMemberId, types: s.slackEventTypes }).from(s).where(and(
+  const matches = await db.select({ id: s.id, memberId: s.ownerMemberId, channel: s.slackChannelId, types: s.slackEventTypes }).from(s).where(and(
     eq(s.organizationId, organizationId), eq(s.status, "active"), eq(s.kind, "slack_channel"), eq(s.slackTeamId, slackTeamId),
     or(eq(s.slackChannelId, message.channel), isNull(s.slackChannelId)),
   ));
-  const checks = new Map<string, ReturnType<typeof readableSlackSource>>();
+  if (!matches.length) return;
+  const checks = new Map<string, ReturnType<typeof checkSlackWatches>>();
   const payload = JSON.stringify(message);
-  await Promise.all(matches.map(async ({ id, memberId, types }) => {
+  await Promise.all(matches.map(async ({ id, memberId, channel, types }) => {
     if (!memberId || !types?.includes("message")) return;
-    const access = checks.get(memberId) ?? readableSlackSource(organizationId, memberId, message.channel, slackTeamId, { useCache: true });
+    const access = checks.get(memberId) ?? checkSlackWatches(organizationId, memberId, message.channel, slackTeamId);
     checks.set(memberId, access);
     if (!await access.catch(() => null)) return;
     const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, JSON.stringify([message.channel, message.ts]), message);
-    await dispatchEvents(to, runs, payload);
+    await dispatchEvents(to, runs, payload, {
+      slack: channel ? { teamId: slackTeamId, channel, ts: message.ts, threadId: message.threadId } : undefined,
+    });
   }));
 }
 

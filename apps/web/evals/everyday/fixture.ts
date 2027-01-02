@@ -36,7 +36,7 @@ export async function room(f: Case, run: (s: Slack) => Promise<void>, prefix = "
       await bounded(Promise.all(s.observers), "Slack observer drain", s.signal);
     } finally {
       s.setup.slack.cases.delete(s.token);
-      s.seeds.clear();
+      await s.clearSeeds();
       s.files.clear();
       s.callbacks.clear();
     }
@@ -44,15 +44,15 @@ export async function room(f: Case, run: (s: Slack) => Promise<void>, prefix = "
 }
 
 // Unlike Web.park, a refusal or schema rejection is also a valid boundary.
-export async function turn(web: Web, tools: Tool[][] | Case["script"], label: string, files: Record<string, unknown>[] = []) {
+export async function turn(web: Web, tools: Tool[][] | Case["script"], label: string, files: Record<string, unknown>[] = [], metadata: Record<string, unknown> = {}) {
   const f = web.f, start = f.models.length;
   f.script = typeof tools === "function" ? tools : (_, i) => tools[i - start] ?? "Done.";
-  const result = await web.send(label + " " + f.key, {}, files);
+  const result = await web.send(label + " " + f.key, metadata, files);
   f.check(result.status, label + " accepted", 200);
-  const { webThreadId } = await import("@waka/db");
+  const { webConversationThreadId } = await import("@waka/db");
   const [receipt] = await f.sql<{ value: string }>(
     "SELECT value FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1",
-    "receipt:" + webThreadId(web.actor.memberId) + ":" + result.messageId);
+    "receipt:" + webConversationThreadId(web.actor.memberId, web.conversation) + ":" + result.messageId);
   if (!receipt) throw new Error("Missing Web receipt");
   const [sessionId] = (JSON.parse(receipt.value) as string).split(":");
   const session = f.sessions.get(sessionId) ?? f.t.target.attach(sessionId);

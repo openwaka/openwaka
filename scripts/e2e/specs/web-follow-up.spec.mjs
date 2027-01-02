@@ -4,29 +4,9 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 
 import { test, waitFor } from "../harness.mjs";
+import { answered, lastUserText, reply, toolCall as call } from "../model-messages.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const finish = (toolCalls) => ({
-  type: "finish",
-  finishReason: { unified: toolCalls ? "tool-calls" : "stop" },
-  providerMetadata: { gateway: { cost: "0.000080" } },
-  usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-});
-const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
-const call = (toolCallId, toolName, input) => sse({ type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) }) + sse(finish(true));
-
-function lastUserText(prompt) {
-  const user = prompt.filter((message) => message.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
-  return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
-}
-
-/** Whether the tool call has a result in this turn, after the latest user message. */
-function answered(prompt, id) {
-  const start = prompt.findLastIndex((message) => message.role === "user");
-  return prompt.slice(start + 1).some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === id));
-}
 
 /** Add minutes to a "YYYY-MM-DDTHH:MM" wall time and return "YYYY-MM-DD HH:MM". */
 function addMinutes(wall, minutes) {
@@ -34,16 +14,17 @@ function addMinutes(wall, minutes) {
   return at.toISOString().slice(0, 16).replace("T", " ");
 }
 
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const SAVED = "I'll check CI for PR 482 again in 30 minutes.";
 const MOVED = "【跟进】CI for PR 482 is still running. I'll look again in two hours.";
 const DONE = "【跟进】CI for PR 482 passed.";
 const INSTRUCTION = "Check whether CI for PR 482 finished and tell the person the result.";
 
-test("web: Waka saves its own follow-up without asking, and the follow-up's run moves or cancels only itself", async (t) => {
+test("web: Setall saves its own follow-up without asking, and the follow-up's run moves or cancels only itself", async (t) => {
   const owner = await t.user("Follow-up Owner");
   const team = await t.team(owner, "Follow-up Team");
   const runs = [];
+  let run = 0;
   let localNow = "";
 
   const gateway = createServer(async (req, res) => {
@@ -76,8 +57,6 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
     // A run of the follow-up: the first moves itself two hours later, the second cancels itself.
     const names = tools.map((tool) => tool.name);
     const id = said.match(/This task's id is ([^;.\s]+)/)?.[1];
-    // Conversation mode: each run's trigger is a new user message in the same chat session.
-    const run = input.prompt.filter((message) => message.role === "user" && JSON.stringify(message.content).includes(INSTRUCTION)).length;
     runs[run - 1] ??= { names };
     if (answered(input.prompt, "follow-up-move")) return void res.end(reply("moved", MOVED));
     if (answered(input.prompt, "follow-up-cancel")) return void res.end(reply("done", DONE));
@@ -99,7 +78,7 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
 
     const page = await t.page(owner);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
     await page.getByRole("button", { name: "Send" }).waitFor();
@@ -107,12 +86,13 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
     await input.press("Enter");
     await replies.filter({ hasText: SAVED }).waitFor({ timeout: 60_000 });
     t.assert.equal(await page.getByRole("button", { name: "Approve" }).count(), 0, "a follow-up saves without an approval card");
-    await t.screenshot(page, "follow-up-saved", { caption: "Waka 自己安排了 30 分钟后的跟进，聊天里没有出现审批卡片。" });
+    await t.screenshot(page, "follow-up-saved", { caption: "Setall 自己安排了 30 分钟后的跟进，聊天里没有出现审批卡片。" });
 
     const tasksPath = `/api/orgs/${team.id}/reminders`;
     const task = (await t.api(owner, tasksPath)).items.find((item) => item.title === "PR 482 CI");
     t.assert.ok(task, "the follow-up was saved");
     t.assert.equal(task.visibility, "personal");
+    t.assert.equal(task.contextMode, "task");
     t.assert.equal(task.status, "active");
     t.assert.equal(task.channel, "web");
 
@@ -121,6 +101,8 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
     const due = async (count) => {
       await t.query(`UPDATE reminder SET status = 'active', "localStart" = date_trunc('minute', now() AT TIME ZONE "timeZone") - interval '${count * 10} minutes',
         "nextRunAt" = date_trunc('minute', now() AT TIME ZONE 'UTC') - interval '${count * 10} minutes' WHERE id = $1`, [task.id]);
+      // Each run has its own context. Count scheduler triggers, not messages or model calls within a run.
+      run = count;
       const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
       t.assert.equal(tick.status, 200, await tick.text());
       await waitFor(async () => {

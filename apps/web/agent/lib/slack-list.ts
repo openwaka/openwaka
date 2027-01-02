@@ -30,7 +30,7 @@ async function request(chat: Chat, operation: string, body: object, signal: Abor
   if (code === "missing_scope") throw await missingScope(chat.connection.botToken);
   if (code === "ratelimited") throw new Error(LIMITED);
   if (code === "lists_disabled_user_team" || code.startsWith("free_team")) {
-    throw new Error("Slack Lists need a paid Slack plan and must be enabled in this workspace. Offer a Waka Doc or a table instead.");
+    throw new Error("Slack Lists need a paid Slack plan and must be enabled in this workspace. Offer a Setall Doc or a table instead.");
   }
   if (operation === "files.info" || code === "list_not_found" || code === "permission_denied") throw new Error(UNAVAILABLE);
   if (code.startsWith("restricted_action")) throw new Error("Slack workspace policy blocks this action.");
@@ -123,7 +123,7 @@ async function cell(column: Column, value: Values[string], member: ReturnType<ty
       if (matches.length !== 1) throw new Error(`Choose one of the following for ${name}: ${choices.map(c => c.label).join(", ")}.`);
       return { select: [matches[0].value] };
     }
-    default: throw new Error(`Waka cannot write to ${name} (${type}).`);
+    default: throw new Error(`Setall cannot write to ${name} (${type}).`);
   }
   throw new Error(`Invalid ${type} value for ${name}.`);
 }

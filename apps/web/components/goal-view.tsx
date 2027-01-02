@@ -5,39 +5,50 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "cn";
-import type { UIMessage } from "ai";
 
-import { authorOf, ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
+import { ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
+import { useGoalChange, useGoalChatPolicy, useNewGoalDraft } from "@/components/goal-conversation";
 import { GoalHeader, GoalPageContext, GoalPane, type GoalPageValue } from "@/components/goal-pane";
-import { goalEnded, goalRests } from "@/components/goal-parts";
 import { PageLoadError } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { GoalPaneSkeleton } from "@/components/workbench-loading";
-import { useGoals } from "@/hooks/use-goals";
+import { goalRefreshInterval, useGoals, WATCH_GOAL } from "@/hooks/use-goals";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
-import { errorCopyKey } from "@/lib/error-copy";
-import { endGoalDraft, goalDraft, isGoalConversation, keepDraft, startOver } from "@/lib/goal-draft";
+import { isGoalConversation } from "@/lib/goal-draft";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
+import { resolveGoalLegacyRedirect, resolveNewGoalLegacyRedirect } from "@/lib/unified-goals";
 
 const GoalConversation = (chat: ChatParts) => <GoalPane chat={chat} />;
-
-/** A goal works while nobody looks, so an open page reads it again now and then. */
-const WATCH = { revalidateOnFocus: true, refreshInterval: 30_000 };
 
 /** The page of one goal, with its conversation. A goal from Slack has its conversation there, so others get the overview. */
 export function GoalView({ goalId }: { goalId: string }) {
   const { orgId } = useWorkbenchOrg();
-  return orgId ? <GoalById key={`${orgId}:${goalId}`} orgId={orgId} goalId={goalId} /> : <GoalPaneSkeleton />;
+  return orgId ? (
+    <React.Suspense fallback={<GoalPaneSkeleton />}>
+      <GoalById key={`${orgId}:${goalId}`} orgId={orgId} goalId={goalId} />
+    </React.Suspense>
+  ) : (
+    <GoalPaneSkeleton />
+  );
 }
 
 function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
   const { t } = useLocale();
-  const { data, error, reload } = useOrgResource(orgResources.goal(orgId, goalId), WATCH);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { unifiedGoals } = useWorkbenchOrg();
+  const { data, error, reload } = useOrgResource(orgResources.goal(orgId, goalId), { revalidateOnFocus: true });
   const goal = data?.goal as GoalDetail | undefined;
+  const searchKey = searchParams.toString();
+  const hash = typeof window !== "undefined" ? window.location.hash : "";
+  const redirectTarget = unifiedGoals && goal ? resolveGoalLegacyRedirect(goal, searchKey, hash) : null;
+  React.useEffect(() => {
+    if (redirectTarget) router.replace(redirectTarget);
+  }, [redirectTarget, router]);
+  if (redirectTarget) return <GoalPaneSkeleton />;
   if (error instanceof LoadError && error.status === 404) {
     return (
       <GoalFrame>
@@ -49,73 +60,68 @@ function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
   }
   if (!goal) {
     if (!error) return <GoalPaneSkeleton />;
-    return <GoalFrame><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalFrame>;
+    return <GoalFrame><PageLoadError error={loadErrorText(error)} onRetry={() => void reload()} /></GoalFrame>;
   }
   return <GoalTalk orgId={orgId} conversation={goal.conversation} goalId={goalId} />;
 }
 
 /** The talk about a new goal. When it starts, the address becomes the goal's and the conversation stays where it is. */
 export function NewGoalView({ inline = false }: { inline?: boolean }) {
-  const { orgId } = useWorkbenchOrg();
+  const { orgId, unifiedGoals } = useWorkbenchOrg();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   // Going back to a goal that started here brings back this page, under the address of the goal.
   const [startedId] = React.useState(() => /^\/goals\/(?!new$)([^/]+)$/.exec(pathname)?.[1]);
   // Activity links to the talk whose plan waits, also when it began on another device.
-  const talk = useSearchParams().get("talk");
-  const { data } = useGoals();
+  const talk = searchParams.get("talk");
+  const searchKey = searchParams.toString();
+  const { data, error, reload } = useGoals();
   // Teams without goals in web chat have nothing to begin here.
   const off = !startedId && !inline && data?.webGoals === false;
+  const redirectToSideChat = !startedId && !inline && unifiedGoals && data?.webGoals === true;
+  const hash = typeof window !== "undefined" ? window.location.hash : "";
+  const sideChatTarget = redirectToSideChat ? resolveNewGoalLegacyRedirect(searchKey, hash) : null;
   React.useEffect(() => {
     if (off) router.replace("/goals");
-  }, [off, router]);
+    else if (sideChatTarget) router.replace(sideChatTarget);
+  }, [off, router, sideChatTarget]);
   if (startedId) return <GoalView goalId={startedId} />;
-  if (!orgId || off) return <GoalPaneSkeleton draft />;
+  // The address keeps its link, so a retry that works still opens the draft it leads to.
+  if (orgId && !inline && unifiedGoals && !data && error) {
+    return <GoalFrame><PageLoadError error={loadErrorText(error)} onRetry={() => void reload().catch(() => undefined)} /></GoalFrame>;
+  }
+  // When unified-goals is enabled, wait until webGoals settles so /goals/new redirects cleanly without flashing the legacy form.
+  if (!orgId || off || sideChatTarget || (!inline && unifiedGoals && !data)) return <GoalPaneSkeleton draft />;
   return <NewGoal key={orgId} orgId={orgId} inline={inline} linked={isGoalConversation(talk) ? talk : null} />;
 }
 
 function NewGoal({ orgId, inline, linked }: { orgId: string; inline: boolean; linked: string | null }) {
-  const { t } = useLocale();
-  const [conversation, setConversation] = React.useState(() => linked ?? goalDraft(orgId));
-  const [goalId, setGoalId] = React.useState<string | null>(null);
-  const opened = React.useRef(false);
-  const again = () => {
-    opened.current = false;
-    if (linked) window.history.replaceState(null, "", "/goals/new");
-    setConversation(startOver(orgId));
-  };
-  const startAgain = () => {
-    again();
-    // Nobody finds the dropped talk again, so nothing goes on waiting there.
-    const drop = () => void fetch(historyUrl(conversation), { method: "DELETE" }).catch(() => undefined);
-    toast(t("goalsStartedOver"), {
-      action: { label: t("skillsUndo"), onClick: () => {
-        keepDraft(orgId, conversation);
-        setConversation(conversation);
-      } },
-      onAutoClose: drop,
-      onDismiss: drop,
-    });
-  };
+  const router = useRouter();
+  const { unifiedGoals } = useWorkbenchOrg();
+  const { reload: reloadList } = useGoals();
+  const { conversation, startedGoalId, startAgain, onHistory } = useNewGoalDraft({
+    orgId,
+    linked,
+    onClearLinked: () => window.history.replaceState(null, "", "/goals/new"),
+    onStarted: (newGoalId) => {
+      if (unifiedGoals) {
+        void reloadList().catch(() => undefined);
+        router.replace(`/goals?chat=${encodeURIComponent(newGoalId)}`);
+        return;
+      }
+      window.history.replaceState(null, "", `/goals/${newGoalId}`);
+    },
+  });
   return (
     <GoalTalk
       key={conversation}
       orgId={orgId}
       conversation={conversation}
-      goalId={goalId}
+      goalId={startedGoalId}
       inline={inline}
       onStartOver={startAgain}
-      onHistory={(history, messages) => {
-        const first = !opened.current;
-        opened.current = true;
-        // The goal started in another tab or as this page was left, so a new goal is another talk. A link leads to the goal instead.
-        if (first && history.goalId && conversation !== linked) return again();
-        if (first && !history.goalId) trackProductEvent("waka_goal_draft_opened", { org_id: orgId, resumed: messages > 0 });
-        if (!history.goalId || goalId) return;
-        endGoalDraft(orgId, conversation);
-        window.history.replaceState(null, "", `/goals/${history.goalId}`);
-        setGoalId(history.goalId);
-      }}
+      onHistory={onHistory}
     />
   );
 }
@@ -126,18 +132,13 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
   onStartOver?: () => void; onHistory?: (history: { goalId?: string }, messages: number) => void;
 }) {
   const { t } = useLocale();
-  const { data, reload } = useOrgResource(goalId ? orgResources.goal(orgId, goalId) : null, WATCH);
+  const { data, reload } = useOrgResource(goalId ? orgResources.goal(orgId, goalId) : null, WATCH_GOAL);
   const goal = data?.goal as GoalDetail | undefined ?? null;
   const { reload: reloadList } = useGoals();
   const { busy, change } = useGoalChange(orgId, goalId, reload);
+  const { guest, colleague, closed, placeholder } = useGoalChatPolicy(goal);
   const sendingRef = React.useRef<GoalPageValue["sendingRef"]["current"]>(null);
   const sent = React.useRef(false);
-  const guest = !!goal && !goal.mine;
-  const people = goal?.people;
-  const colleague = React.useCallback((message: UIMessage) => {
-    const author = authorOf(message);
-    return message.role === "user" && (guest ? !author || !!people?.some(({ memberId }) => memberId === author.memberId) : !!author);
-  }, [guest, people]);
 
   // An answer that comes after the person went to another page must not change the address there.
   const here = React.useRef(true);
@@ -171,12 +172,13 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
     Layout: GoalConversation,
     loading: <GoalPaneSkeleton draft={!goalId} inline={inline} />,
     failed: (retry) => <GoalFrame title={goal?.title}><PageLoadError message={t("chatLoadError")} onRetry={retry} /></GoalFrame>,
-    placeholder: (approval) => t(approval && !(goal && goalRests(goal)) ? "goalsChangePlaceholder" : "chatPlaceholder"),
+    placeholder,
     onHistory: heard,
+    historyInterval: goal ? goalRefreshInterval(goal) : undefined,
     onRefused: refused,
     guest,
     colleague,
-    closed: !guest ? null : goal.takeOver ? t("goalsClosedLeft") : goalEnded(goal) ? t("goalsClosedEnded") : goal.access === "team" ? t("goalsClosedTeam", { name: goal.owner.name }) : goal.state === "paused" ? t("goalsClosedPaused", { name: goal.owner.name }) : null,
+    closed,
     onSend: (kind) => {
       sendingRef.current?.(kind);
       if (goalId || sent.current) return;
@@ -189,32 +191,6 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
       {place ? <ChatView chatApps={[]} place={place} /> : goal ? <GoalPane /> : <GoalPaneSkeleton />}
     </GoalPageContext.Provider>
   );
-}
-
-function useGoalChange(orgId: string, goalId: string | null, reload: () => Promise<unknown>) {
-  const router = useRouter();
-  const { reload: reloadList } = useGoals();
-  const [busy, setBusy] = React.useState(false);
-  const change = async (...inputs: OrgGoalChange[]): Promise<string | null> => {
-    setBusy(true);
-    let refused: string | null = null;
-    for (const input of inputs) {
-      const { status, body } = await changeOrgGoal(orgId, goalId!, input);
-      if (status === 200) {
-        // Whoever takes a goal over goes on in the new one.
-        if (typeof body.goalId === "string") router.push(`/goals/${body.goalId}`);
-        continue;
-      }
-      refused = typeof body.error === "string" ? body.error : `HTTP ${status}`;
-      break;
-    }
-    // A refusal means the goal changed elsewhere, so show its state either way.
-    await reload().catch(() => undefined);
-    void reloadList().catch(() => undefined);
-    setBusy(false);
-    return refused;
-  };
-  return { busy, change };
 }
 
 /** The goal page's frame around something short: an error, or a goal that is not there. */

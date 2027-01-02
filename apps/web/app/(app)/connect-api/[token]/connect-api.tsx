@@ -12,18 +12,30 @@ import { useLocale } from "@/lib/i18n";
 
 type Setup = { api: CustomApiView; expiresAt: string };
 
+export function connectApiErrorKey(status: number, error?: string | null) {
+  if (status === 410) return "apiExpired" as const;
+  if (status === 403) return error === "member_custom_tools_disabled" ? "mcpErrorPersonalDisabled" as const : "apiForbidden" as const;
+  return "connectorLoadError" as const;
+}
+
 export function ConnectApi({ token }: { token: string }) {
   const { t, locale } = useLocale();
   const url = "/api/connect-api/" + encodeURIComponent(token);
   const [data, setData] = useState<Setup>();
   const [status, setStatus] = useState<number>();
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [chatGoesOn, setChatGoesOn] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void sendJson(url, "GET").then(({ status, body }) => {
       if (cancelled) return;
-      if (status === 200) setData(body as Setup);
+      if (status === 200) {
+        setData(body as Setup);
+        setErrorCode(null);
+      } else {
+        setErrorCode(typeof body?.error === "string" ? body.error : null);
+      }
       setStatus(status);
     });
     return () => { cancelled = true; };
@@ -35,13 +47,14 @@ export function ConnectApi({ token }: { token: string }) {
     const response = await sendJson(url, "POST", Object.fromEntries(new FormData(event.currentTarget)));
     setSaving(false);
     setChatGoesOn((response.body as { chatGoesOn?: boolean } | null)?.chatGoesOn === true);
+    setErrorCode(response.status === 200 ? null : typeof response.body?.error === "string" ? response.body.error : null);
     setStatus(response.status === 200 ? 201 : response.status);
   }
   return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-5 px-5 py-10 text-sm">
     <WakaMark className="size-9" />
     {status === undefined ? <Skeleton className="h-56" /> :
       status === 401 ? <Link className={buttonVariants()} href={`/login?next=${encodeURIComponent("/connect-api/" + token)}`}>{t("connectSignInToContinue")}</Link> :
-      status === 403 || status === 410 || !data ? <h1 className="text-xl font-semibold">{t(status === 410 ? "apiExpired" : status === 403 ? "apiForbidden" : "connectorLoadError")}</h1> :
+      status === 403 || status === 410 || !data ? <h1 className="text-xl font-semibold">{t(connectApiErrorKey(status, errorCode))}</h1> :
       status === 201 ? <>
         <h1 className="text-xl font-semibold">{t("apiConnected", { name: data.api.name })}</h1>
         <p>{t(chatGoesOn ? "connectChatGoesOn" : "connectChatEnded")}</p>

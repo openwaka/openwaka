@@ -29,7 +29,7 @@ export function WhatsappSkin({ copy, scene, live, shown, pick }: SkinProps<Demo[
       <div className="flex min-w-0 flex-col">
         <div className="flex h-[56px] items-center gap-3 border-b border-[#E3E7E4] bg-[#EEF2EF] px-4">
           <WakaMark aria-hidden className="size-9 shrink-0" />
-          <b className="text-[16px] font-medium">Waka</b>
+          <b className="text-[16px] font-medium">Setall</b>
         </div>
         <SceneChips scenes={copy.scenes} scene={scene} pick={pick} active="border-[#D9FDD3] bg-[#D9FDD3] text-[#008069]" />
         <div className="flex-1" style={WHATSAPP_WALLPAPER}>
@@ -94,7 +94,7 @@ export function TelegramSkin({ copy, scene, live, shown, pick }: SkinProps<Demo[
       <ChatList title={copy.chats} scenes={copy.scenes} scene={scene} pick={pick} active="bg-[#3390EC] text-white [&_.preview]:text-white/80" />
       <div className="flex min-w-0 flex-col">
         <div className="flex h-[56px] flex-col justify-center border-b border-[#E7E7E7] px-4">
-          <b className="text-[15px] font-semibold">Waka</b>
+          <b className="text-[15px] font-semibold">Setall</b>
           <span className="text-[13px] text-[#707579]">{copy.bot}</span>
         </div>
         <SceneChips scenes={copy.scenes} scene={scene} pick={pick} active="border-[#3390EC] bg-[#3390EC] text-white" />

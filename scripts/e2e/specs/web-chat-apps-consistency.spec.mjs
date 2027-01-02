@@ -31,7 +31,7 @@ async function withAllApps(t, team, run) {
   const telegram = createServer((req, res) => {
     req.resume();
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ ok: true, result: req.url.endsWith("/getMe") ? { id: 1, is_bot: true, first_name: "Waka", username: "WakaE2eBot" } : true }));
+    res.end(JSON.stringify({ ok: true, result: req.url.endsWith("/getMe") ? { id: 1, is_bot: true, first_name: "Setall", username: "WakaE2eBot" } : true }));
   }).listen(0, "127.0.0.1");
   await once(telegram, "listening");
   // Teams needs an HTTPS deployment. This local server models one behind a TLS terminator.
@@ -162,17 +162,17 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
         else t.assert.equal(await reconnect.count(), 0);
       } else {
         await place.getByText("Connected", { exact: true }).waitFor();
-        t.assert.deepEqual(await place.locator("[data-slot=dialog-footer] button").allTextContents(), ["Disconnect", "Close"]);
+        t.assert.deepEqual(await place.locator("[data-slot=dialog-footer] button").allTextContents(), ["Disconnect"], "the only Close is the one in the corner");
       }
       await disconnect.click();
       const confirm = page.getByRole("alertdialog", { name: `Disconnect ${app}?` });
-      await confirm.getByText(/^(Waka|This removes) /).waitFor();
+      await confirm.getByText(/^(Setall|This removes) /).waitFor();
       if (path) t.assert.match(await confirm.textContent(), /channel triggers.*(deleted|cleared|clears)|clears channel triggers/, "it names what the whole team loses");
       await t.screenshot(page, `disconnect-${app.toLowerCase().replaceAll(" ", "-")}`, { fullPage: false, caption: `${app}: Disconnect asks first and says what stops.` });
       await confirm.getByRole("button", { name: "Cancel" }).click();
       await confirm.waitFor({ state: "detached" });
       if (path) await main.getByRole("link", { name: "Chat apps", exact: true }).click();
-      else await place.getByRole("button", { name: "Close", exact: true }).last().click();
+      else await place.getByRole("button", { name: "Close", exact: true }).click();
       await row(app).getByText("Manage", { exact: true }).waitFor();
     }
     t.assert.deepEqual(page.writes.filter((write) => write.startsWith("DELETE")), []);
@@ -191,6 +191,8 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
     t.assert.deepEqual(await channel.locator("[data-slot=dialog-footer] button").allTextContents(), ["Close"]);
     await who(/^\+ External/).click();
     t.assert.equal(await ask.getByRole("listitem").count(), 2, "it opens prompts and direct replies, not new posts");
+    await ask.getByText(/Guests can manage only Docs they create here/).waitFor();
+    await t.screenshot(page, "external-docs", { fullPage: false, caption: "The administrator sees who can use Docs before enabling external questions." });
     await ask.getByRole("button", { name: "Cancel", exact: true }).click();
     await ask.waitFor({ state: "detached" });
     t.assert.equal(await who(/^Members only/).isChecked(), true, "cancelling keeps the old choice");
@@ -198,7 +200,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
     t.assert.equal(await who(/^Members only/).isChecked(), true);
     await who(/^\+ External/).click();
     await ask.getByRole("button", { name: "Allow", exact: true }).click();
-    await page.locator('[data-sonner-toast][data-type="success"]').filter({ hasText: "Saved" }).waitFor();
+    await channel.getByRole("status").filter({ hasText: "Saved" }).waitFor();
     t.assert.equal(await who(/^\+ External/).isChecked(), true, "the dialog stays open on the new choice");
     await channel.locator("[data-slot=dialog-footer] button").click();
     await channel.waitFor({ state: "detached" });
@@ -218,16 +220,31 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
     await channel.waitFor({ state: "detached" });
 
     // Pausing every external channel is immediate. Resuming opens access again, so it asks first.
-    const external = page.getByRole("switch", { name: "Use Waka in Slack Connect channels", exact: true });
-    const resume = page.getByRole("alertdialog", { name: "Use Waka in Slack Connect channels" });
+    const external = page.getByRole("switch", { name: "Use Setall in Slack Connect channels", exact: true });
+    const resume = page.getByRole("alertdialog", { name: "Use Setall in Slack Connect channels" });
     await external.click();
     await page.waitForFunction((element) => element.getAttribute("aria-checked") === "false" && !element.hasAttribute("data-disabled"), await external.elementHandle());
     await external.click();
-    await resume.getByText("This resumes Waka in every external channel with its saved permissions.", { exact: true }).waitFor();
-    await t.screenshot(page, "resume-external", { fullPage: false, caption: "Resuming Waka in external channels asks first" });
+    await resume.getByText("This resumes Setall in every external channel with its saved permissions.", { exact: true }).waitFor();
+    await t.screenshot(page, "resume-external", { fullPage: false, caption: "Resuming Setall in external channels asks first" });
     await resume.getByRole("button", { name: "Cancel", exact: true }).click();
     await resume.waitFor({ state: "detached" });
     t.assert.equal(await external.isChecked(), false, "cancelling keeps them paused");
+
+    // Pausing only blocks editing if there is no model to choose.
+    const edit = page.getByRole("button", { name: "Edit", exact: true });
+    for (const models of [catalog, []]) {
+      if (!models.length) {
+        await page.route("**/channels/slack/channels", route => route.fulfill({ json: { ...slackChannels, catalog: [] } }), { times: 1 });
+        await page.getByRole("button", { name: "Refresh" }).click();
+        await page.getByText("This deployment uses a single custom model endpoint.").waitFor();
+      }
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        t.assert.equal(await edit.isEnabled(), models.length > 0);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
     await external.click();
     await resume.getByRole("button", { name: "Turn on", exact: true }).click();
     await page.waitForFunction((element) => element.getAttribute("aria-checked") === "true", await external.elementHandle());
@@ -269,14 +286,14 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
         await t.screenshot(view, `dialog-channel-${locale}-${width}`, { fullPage: false, caption: `One Slack channel: every choice saves at once (${locale}, ${width}px)` });
         await channelDialog.getByRole("radio", { name: outsiders }).click();
         await view.getByRole("alertdialog").waitFor();
-        await t.screenshot(view, `confirm-channel-${locale}-${width}`, { fullPage: false, caption: `Letting outsiders prompt Waka asks first (${locale}, ${width}px)` });
+        await t.screenshot(view, `confirm-channel-${locale}-${width}`, { fullPage: false, caption: `Letting outsiders prompt Setall asks first (${locale}, ${width}px)` });
       }
       t.assert.deepEqual(view.errors, []);
     }
   });
 }, { timeout: 420_000 });
 
-test("Chat apps: apps that are not connected have one button, and a failed read offers Retry in its row", async (t) => {
+test("Chat apps: apps that are not connected have one button, and failed reads are said once, with one Retry", async (t) => {
   const admin = await t.user("Morgan Lee");
   const team = await t.team(admin, "Northwind");
   await withAllApps(t, team, async ({ url, signedIn }) => {
@@ -303,15 +320,18 @@ test("Chat apps: apps that are not connected have one button, and a failed read 
       const statuses = /\/api\/orgs\/[^/]+\/channels(\/(slack|teams|telegram|imessage))?$/;
       const offline = (route) => route.abort("internetdisconnected");
       await page.route(statuses, offline);
-      await openList(page, url);
-      const failed = await rows(page);
-      t.assert.deepEqual(failed.map((row) => [row.app, row.actions]), APPS.map((app) => [app, [retry]]));
-      t.assert.equal(new Set(failed.map((row) => row.status)).size, 1, JSON.stringify(failed));
+      // Not everyone has Microsoft Teams, so its row waits for an answer.
+      const listed = APPS.filter((app) => app !== "Microsoft Teams"), unread = locale === "en" ? "Couldn't load" : "没有加载出来";
+      await page.goto(url + "/channels");
+      await page.waitForFunction(({ count, unread }) => [...document.querySelectorAll("main section[aria-label] p")].filter((status) => status.textContent === unread).length === count, { count: listed.length, unread });
+      t.assert.deepEqual((await rows(page)).map((row) => [row.app, row.status, row.actions]), listed.map((app) => [app, unread, []]));
+      t.assert.equal(await page.getByRole("main").getByRole("alert").count(), 1, "one error for all of them");
       await shot("list-error", "No status could be read");
       await page.unroute(statuses, offline);
-      for (const app of APPS) await page.getByRole("region", { name: app, exact: true }).getByRole("button", { name: retry, exact: true }).click();
-      await page.waitForFunction((count) => document.querySelectorAll("main section[aria-label] :is(a, button, form)").length >= count, APPS.length);
+      await page.getByRole("main").getByRole("button", { name: retry, exact: true }).click();
+      for (const app of APPS) await page.getByRole("region", { name: app, exact: true }).getByText(status, { exact: true }).waitFor();
       await settled(page);
+      t.assert.equal(await page.getByRole("main").getByRole("alert").count(), 0);
       t.assert.deepEqual((await rows(page)).map((row) => row.status), APPS.map(() => status));
       t.assert.deepEqual(page.errors.filter((error) => !/channels/.test(error)), []);
     }

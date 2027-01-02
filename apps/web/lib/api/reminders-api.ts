@@ -26,25 +26,30 @@ import {
   tables,
   telegramThreadId,
   toolNameOf,
+  whereSql,
+  type Database,
   type MessagePart,
   type RunStatus,
   type ScheduledTaskOutcome,
   webThreadId,
 } from "@waka/db";
-import { runNotSent } from "@waka/db/turn-outcome";
-import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type WeeklyPace } from "@waka/db/reminder-schedule";
+import { runNotSent, WHATSAPP_AWAITING_REPLY } from "@waka/db/turn-outcome";
+import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { FIRST_UPDATE_MAX } from "@waka/protocol/morning-updates";
-import { sql } from "drizzle-orm";
+import { and, desc, sql } from "drizzle-orm";
 import { deliverFinalReply } from "../../agent/lib/final-reply";
+import { taskThreadUrl } from "./goals-api";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
 import type { DeliveryChannel } from "../channels-data";
 import { captureProductEvent } from "../analytics/product-server";
 import { linkJobTask, ownJobThread } from "../jobs";
-import { quietPaces } from "../quiet-tasks";
+import { plannedSlots } from "../reminder-view-model";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { creditPricing } from "../aisa-price";
+import { isUnifiedGoalsEnabled, unifiedGoalsSince } from "../feature-flags";
+import { isOnceUnconfirmedRun, onceScheduledRun, runUnderway } from "../unified-goals";
 import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
@@ -195,6 +200,7 @@ export async function loadReminderRuns(
   limit = REMINDER_RUNS_SHOWN,
   selectedRunIds: readonly string[] = [],
   readerId?: string,
+  database: Database = db,
 ): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number>; threads: Map<string, string> }> {
   const result = new Map<string, ReminderRunView[]>();
   const totals = new Map<string, number>();
@@ -203,7 +209,7 @@ export async function loadReminderRuns(
   const ids = rows.map((row) => row.id);
   // Include the selected occurrences even when newer scheduled slots have pushed them outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
-  const picked = await db.execute<{ id: string; number: bigint; total: bigint; waiting: boolean }>(sql`
+  const picked = await database.execute<{ id: string; number: bigint; total: bigint; waiting: boolean }>(sql`
     SELECT id, number, total, id IN (
       SELECT value::jsonb #>> '{auth,attributes,scheduledOccurrenceId}' FROM chat_state_cache WHERE key_prefix = 'scheduled-budget'
     ) AS waiting FROM (
@@ -222,7 +228,7 @@ export async function loadReminderRuns(
   const waiting = new Set(picked.filter(row => row.waiting).map(row => row.id));
   const numberOf = new Map(picked.map((row) => [row.id, Number(row.number)]));
   const occurrences = picked.length
-    ? await db.query.reminderOccurrence.findMany({
+    ? await database.query.reminderOccurrence.findMany({
       where: { id: { in: picked.map((row) => row.id) } },
       with: {
         triggeredBy: { columns: { id: true, image: true, name: true } },
@@ -236,7 +242,7 @@ export async function loadReminderRuns(
   }
   const turnIds = occurrences.flatMap((row) => (row.messageId ? [row.messageId] : []));
   const turnRows = turnIds.length
-    ? await db.query.message.findMany({
+    ? await database.query.message.findMany({
       where: { turnId: { in: turnIds } },
       orderBy: { seq: "asc" },
       columns: {
@@ -332,14 +338,15 @@ type ReminderRecord = typeof tables.reminder.$inferSelect & {
 };
 
 /** API representation of a task. The schedule matches the write format so the form can send it back directly. */
-export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length, pace?: WeeklyPace) {
+export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length) {
   const schedule = scheduleFromColumns(row);
-  const nextRunAt = pace && schedule && row.nextRunAt ? weeklySlot(schedule, row.timeZone, row.nextRunAt, pace) : row.nextRunAt;
+  const nextRunAt = row.nextRunAt;
   return {
     id: row.id,
     title: row.title,
     instruction: row.instruction,
     status: row.status,
+    pausedFor: row.status === "paused" && row.capMicros === null ? row.board?.taskPausedFor ?? null : null,
     schedule: schedule ? scheduleToInput(schedule) : null,
     timeZone: row.timeZone,
     channel: reminderChannel(row.chat?.platform),
@@ -358,8 +365,8 @@ export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: Remin
     /** The creator and admins manage visible tasks. Members can also pause an active team task. */
     canManage: canManageReminder(actor, row),
     nextRunAt: nextRunAt ? nextRunAt.toISOString() : null,
-    /** From when the task runs once a week. Set while Waka's question whether it is still needed is open. */
-    weeklyFrom: pace?.from.toISOString() ?? null,
+    /** Retained for older clients. Reader activity no longer affects the schedule. */
+    weeklyFrom: null,
     createdAt: row.createdAt.toISOString(),
     runCount,
     runs: runs.map(run => run.canResend && (!canManageReminder(actor, row) || row.status === "cancelled") ? { ...run, canResend: false } : run),
@@ -370,20 +377,100 @@ export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: Remin
 export const REMINDER_LIST_FINISHED = 100;
 
 /**
- * Every unfinished (active or paused) task, which the scheduler may still run, plus the newest finished ones.
- * `hasMore`: older finished tasks were left out.
+ * SQL predicate for a finished one-time reminder that can be PROVEN to have ended strictly before `since`:
+ * 1. `kind = 'once'` and `status IN ('completed', 'cancelled')` (`capMicros IS NULL` is already enforced by visibleReminderWhere).
+ * 2. `reminder."updatedAt" < since` (every status change to completed/cancelled updates `updatedAt` via Drizzle).
+ * 3. No occurrence is still `pending`, and every `executed` occurrence has at least one assistant message and every
+ *    assistant message has `finishedAt IS NOT NULL AND finishedAt < since`. A result held until
+ *    the person writes on WhatsApp has a finish time but has not ended.
+ * 4. `failed` / `missed` / `skipped` occurrences have no separate end time and are covered by (2).
+ * Never uses `scheduledAt` or `executedAt` as an end time.
  */
-export async function listRemindersForOrg(actor: OrgActor) {
+function provenEndedOnceBeforeSql(since: Date) {
+  const cutoff = since.toISOString();
+  return sql`(
+    ${tables.reminder.kind} = 'once'
+    AND ${tables.reminder.status} IN ('completed', 'cancelled')
+    AND ${tables.reminder.updatedAt} < ${cutoff}::timestamp
+    AND NOT EXISTS (
+      SELECT 1 FROM reminder_occurrence o
+      WHERE o."reminderId" = ${tables.reminder.id} AND o.status = 'pending'
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM reminder_occurrence o
+      WHERE o."reminderId" = ${tables.reminder.id} AND o.status = 'executed'
+        AND (
+          o."messageId" IS NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM message m
+            WHERE m."turnId" = o."messageId" AND m.role = 'assistant'
+          )
+          OR EXISTS (
+            SELECT 1 FROM message m
+            WHERE m."turnId" = o."messageId" AND m.role = 'assistant'
+              AND (
+                m."finishedAt" IS NULL OR m."finishedAt" >= ${cutoff}::timestamp
+                OR m.error = ${WHATSAPP_AWAITING_REPLY}
+              )
+          )
+        )
+    )
+  )`;
+}
+
+/**
+ * Every unfinished (active or paused) task, which the scheduler may still run, plus the newest finished ones.
+ * `hasMore`: older finished tasks were left out. With a `window`, `upcoming` says when each active task runs in it.
+ * When `unified-goals` is enabled for the team and `WAKA_UNIFIED_GOALS_SINCE` has a valid entry for it, one-time tasks
+ * proven to have ended strictly before that instant are omitted without consuming the finished-task cap; direct links
+ * still load them by ID.
+ */
+export async function listRemindersForOrg(actor: OrgActor, window: { from: Date; to: Date } | null = null) {
   const unfinished = ["active", "paused"];
-  const query = { with: withRelations(actor.organizationId), orderBy: { createdAt: "desc" as const } };
+  const query = { with: withRelations(actor.organizationId), orderBy: { createdAt: "desc" as const, id: "desc" as const } };
+  const unified = await isUnifiedGoalsEnabled(actor.organizationId);
+  const since = unified ? unifiedGoalsSince(actor.organizationId) : null;
+
+  const loadFinished = async (): Promise<ReminderRecord[]> => {
+    if (!since) {
+      return db.query.reminder.findMany({
+        ...query,
+        where: { ...visibleReminderWhere(actor), status: { notIn: unfinished } },
+        limit: REMINDER_LIST_FINISHED + 1,
+      });
+    }
+    const picked = await db
+      .select({ id: tables.reminder.id })
+      .from(tables.reminder)
+      .where(
+        and(
+          whereSql("reminder", { ...visibleReminderWhere(actor), status: { notIn: unfinished } }),
+          sql`NOT ${provenEndedOnceBeforeSql(since)}`,
+        ),
+      )
+      .orderBy(desc(tables.reminder.createdAt), desc(tables.reminder.id))
+      .limit(REMINDER_LIST_FINISHED + 1);
+    if (picked.length === 0) return [];
+    const ids = picked.map((row) => row.id);
+    const loaded = await db.query.reminder.findMany({
+      ...query,
+      where: { organizationId: actor.organizationId, id: { in: ids } },
+    });
+    const byId = new Map(loaded.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+  };
+
   const [open, finished] = await Promise.all([
     db.query.reminder.findMany({ ...query, where: { ...visibleReminderWhere(actor), status: { in: unfinished } } }),
-    db.query.reminder.findMany({ ...query, where: { ...visibleReminderWhere(actor), status: { notIn: unfinished } }, limit: REMINDER_LIST_FINISHED + 1 }),
+    loadFinished(),
   ]);
   const hasMore = finished.length > REMINDER_LIST_FINISHED;
   const rows = [...open, ...finished.slice(0, REMINDER_LIST_FINISHED)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  const [{ runs, totals }, paces] = await Promise.all([loadReminderRuns(rows), quietPaces(open)]);
-  const items = rows.map((row) => toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0, paces.get(row.id)));
+  const { runs, totals } = await loadReminderRuns(rows);
+  const items = rows.map((row) => toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0));
   const targets: Array<{ platform: "web" | "whatsapp" | ChatAppTarget }> = [{ platform: "web" }];
   const [whatsappError, chatApps] = await Promise.all([
     reminderChannelError({ organizationId: actor.organizationId, creatorUserId: actor.userId, chatId: null }),
@@ -391,10 +478,15 @@ export async function listRemindersForOrg(actor: OrgActor) {
   ]);
   if (!whatsappError) targets.push({ platform: "whatsapp" });
   for (const platform of ["telegram", "imessage"] as const) if (chatApps[platform]) targets.push({ platform });
+  const now = new Date();
   return {
     items,
     empty: items.length === 0,
     hasMore,
+    ...(window && { upcoming: items.flatMap((item) => {
+      const at = plannedSlots(item, window.from, window.to, now);
+      return at.length ? [{ id: item.id, at: at.map((slot) => slot.toISOString()) }] : [];
+    }) }),
     targets,
     aisaEnabled: Boolean(process.env.AISA_API_KEY?.trim()),
     aisaTurnLimitMicros: aisaTurnLimitMicros(),
@@ -452,14 +544,17 @@ const REMINDER_DETAIL_RUNS = 50;
 export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const [{ runs, totals, threads }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []), quietPaces([row])]);
+  const { runs, totals, threads } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []);
   const list = runs.get(row.id) ?? [];
   const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
-  return toReminderView(actor, row, list.map((run) => {
+  const sourceUrl = mine && row.chat && ["slack", "teams"].includes(row.chat.platform) && await isUnifiedGoalsEnabled(actor.organizationId)
+    ? await taskThreadUrl(actor, row.chat).catch(() => undefined) : undefined;
+  const view = toReminderView(actor, row, list.map((run) => {
     const job = mine ? jobOfThread(threads.get(run.id))?.jobId : undefined;
     return { ...run, ...(kept.has(run.id) && { continuable: true as const }), ...(job && { job }) };
-  }), totals.get(row.id) ?? 0, paces.get(row.id));
+  }), totals.get(row.id) ?? 0);
+  return { ...view, ...(sourceUrl && { sourceUrl }) };
 }
 
 /** For someone who can edit a task: the shared room it posts to, and whether its instruction is locked for them. Null when the task is not visible. */
@@ -610,6 +705,23 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
     .then((row) => row ?? null);
 }
 
+// The scheduler takes the same reminder lock before admitting a turn. An admitted one-off is
+// already marked completed, even while its assistant message still has no outcome.
+class CompletionStopped extends Error {
+  constructor(readonly reason: "reminder_sending" | "already_completed" | "conflict") { super(reason); }
+}
+
+async function completionGuard(locked: typeof tables.reminder.$inferSelect, tx: Database, clearing = false) {
+  if (locked.kind !== "once") return;
+  // A stale failure action must never cancel a reminder that has since been rescheduled.
+  if (clearing && locked.status === "active") throw new CompletionStopped("conflict");
+  if (locked.status !== "completed") return;
+  const { runs } = await loadReminderRuns([locked], REMINDER_RUNS_SHOWN, [], undefined, tx);
+  const run = onceScheduledRun({ simulationHistory: runs.get(locked.id) ?? [] });
+  if (run && runUnderway(run, new Date())) throw new CompletionStopped("reminder_sending");
+  if (!isOnceUnconfirmedRun(run)) throw new CompletionStopped("already_completed");
+}
+
 /**
  * Update title, instruction, schedule, target (chatId, or null for the creator's own private chat), visibility or
  * pause status. Interpret the schedule in the task's existing time zone.
@@ -625,21 +737,26 @@ export async function updateReminderForOrg(
   reminderId: string,
   body: ReminderUpdate & SlackChoice,
   now = new Date(),
+  markComplete = false,
 ) {
   const existing = await getReminderForOrg(actor, reminderId);
   const editor = await withRoomAccess(actor, existing, body.instruction);
   const move = body.platform === "slack";
   const prepared = await (move ? prepareSlackMove : prepareReminderUpdate)(editor, existing, body, now);
   if (!prepared.ok) return { ok: false as const, error: prepared.error };
+  const checkCompletion = markComplete && body.status === "paused" && await isUnifiedGoalsEnabled(actor.organizationId);
   let updated;
   try {
     updated = await editTrackedReminder(actor, "web", move ? "slack" : reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
-      (locked, tx) => assertLockedReminderUpdateAllowed(tx, editor, locked, prepared.patch));
+      async (locked, tx) => {
+        await assertLockedReminderUpdateAllowed(tx, editor, locked, prepared.patch);
+        if (checkCompletion) await completionGuard(locked, tx);
+      });
   } catch (error) {
-    if (error instanceof LockedReminderUpdateRejection) {
-      return { ok: false as const, error: error.code };
-    }
-    throw error;
+    if (error instanceof LockedReminderUpdateRejection) return { ok: false as const, error: error.code };
+    if (!(error instanceof CompletionStopped)) throw error;
+    if (error.reason !== "already_completed") return { ok: false as const, error: error.reason };
+    updated = existing;
   }
   if (!updated) return { ok: false as const, error: "not_found" as const };
   const reloaded = await getReminderForOrg(actor, updated.id);
@@ -664,16 +781,20 @@ export async function runReminderNowForOrg(actor: OrgActor, reminderId: string) 
 }
 
 /** Only the creator or an admin can cancel. Cancellation is final and retains the task and its run history. */
-export async function cancelReminderForOrg(actor: OrgActor, reminderId: string) {
+export async function cancelReminderForOrg(actor: OrgActor, reminderId: string, markComplete = false) {
   const existing = await getReminderForOrg(actor, reminderId);
   if (!existing) return { ok: false as const, error: "not_found" as const };
   if (!canManageReminder(actor, existing)) return { ok: false as const, error: "forbidden" as const };
   let cancelled;
   try {
-    cancelled = await cancelTrackedReminder(actor, "web", reminderChannel(existing.chat?.platform), reminderId, existing.visibility);
+    const checkCompletion = markComplete && await isUnifiedGoalsEnabled(actor.organizationId);
+    cancelled = await cancelTrackedReminder(actor, "web", reminderChannel(existing.chat?.platform), reminderId, existing.visibility,
+      undefined, checkCompletion ? (locked, tx) => completionGuard(locked, tx, true) : undefined);
   } catch (error) {
     if (error instanceof LockedReminderUpdateRejection) return { ok: false as const, error: error.code };
-    throw error;
+    if (!(error instanceof CompletionStopped)) throw error;
+    if (error.reason !== "already_completed") return { ok: false as const, error: error.reason };
+    cancelled = existing;
   }
   const reloaded = cancelled && await getReminderForOrg(actor, reminderId);
   if (!reloaded) return { ok: false as const, error: "not_found" as const };

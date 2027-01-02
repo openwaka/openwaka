@@ -9,6 +9,7 @@ import {
   fetchActivityHistory,
   fetchActivityRequests,
   fetchBrowserSignIns,
+  fetchDevices,
   fetchDocRequest,
   fetchEventDestinations,
   fetchEventHandlers,
@@ -18,12 +19,14 @@ import {
   fetchOrgBillingUsage,
   fetchOrgGoal,
   fetchOrgGoals,
+  fetchOrgJobs,
   fetchOrgMembers,
   fetchOrgReminder,
   fetchReminderRoom, fetchTaskApprovals,
   reminderDetailUrl,
   reminderRoomUrl,
   fetchOrgSetup,
+  fetchMySkillSubmissions,
   fetchOrgSkill,
   fetchOrgSkillCommands,
   fetchSkillSubmission,
@@ -31,8 +34,10 @@ import {
   fetchOrgSkills,
 } from "@/lib/api/real-client";
 import type { UsageRange } from "@/lib/billing-model";
+import { placeJob } from "@/lib/conversations";
 import type { DocRequestNames, DocRequestState } from "@waka/protocol/doc-access-copy";
 import { fetchMembers, type MembersData } from "@/lib/members-data";
+import type { Job, JobList } from "@waka/protocol/api";
 import type { DocAccessRequest } from "@waka/protocol/web-chat";
 
 /**
@@ -91,6 +96,8 @@ export const orgResources = {
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
   /** The websites the member stays signed in to, for their profile. */
   browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
+  /** Where the signed-in person is signed in, in any team. */
+  devices: api("/api/me/devices", fetchDevices),
   activity: (orgId: string) => api(`${base(orgId)}/activity`, async () => {
     const reply = await fetchOrgActivity(orgId);
     // Counted in the menu of every page, like the goals below.
@@ -116,6 +123,11 @@ export const orgResources = {
     // The menu of every page counts these. A reply that was cut off has no list, so it is a failed read.
     return reply.status === 200 && !reply.body.goals ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
   }),
+  /** The member's jobs, or with `archived` the conversations they archived. */
+  jobs: (orgId: string, archived = false) => api(`${base(orgId)}/jobs${archived ? "?archived=1" : ""}`, async () => {
+    const reply = await fetchOrgJobs(orgId, archived);
+    return reply.status === 200 && !(Array.isArray(reply.body.mine) && Array.isArray(reply.body.team)) ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+  }) as OrgResource<unknown> as OrgResource<JobList>,
   /** The goals others have in Slack channels the member can open. */
   channelGoals: (orgId: string) => api(`${base(orgId)}/goals?scope=channels`, () => fetchOrgGoals(orgId, "channels")),
   /** The team's goals. Admins only. */
@@ -129,7 +141,9 @@ export const orgResources = {
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   /** The slash commands of web chat. */
   skillCommands: (orgId: string) => api(`${base(orgId)}/skill-commands`, () => fetchOrgSkillCommands(orgId)),
-  /** Members' drafts waiting for an admin. Admins only. */
+  /** Pending copies submitted by the current member. */
+  mySkillSubmissions: (orgId: string) => api(`${base(orgId)}/skill-submissions/mine`, () => fetchMySkillSubmissions(orgId)),
+  /** The entire review queue. Admins only. */
   skillSubmissions: (orgId: string) => api(`${base(orgId)}/skill-submissions`, () => fetchSkillSubmissions(orgId)),
   skillSubmission: (orgId: string, id: string) => api(`${base(orgId)}/skill-submissions/${encodeURIComponent(id)}`, () => fetchSkillSubmission(orgId, id)),
   skill: (orgId: string, name: string) => api(`${base(orgId)}/skills/${encodeURIComponent(name)}`, () => fetchOrgSkill(orgId, name)),
@@ -208,28 +222,63 @@ export function useOrgResource<T>(resource: OrgResource<T> | null, options?: SWR
   return { data: swr.data, error: swr.error, reload, update };
 }
 
+/** Puts a job where the server says it is now: in the list, among the archived ones or, with null, in neither. A read of them that began before is dropped. */
+export function usePlaceJob() {
+  const { cache, mutate } = useSWRConfig();
+  return React.useCallback((orgId: string, id: string, job: Job | null) => {
+    bumpInvalidations();
+    for (const archived of [false, true]) {
+      const { key } = orgResources.jobs(orgId, archived);
+      inflight.delete(key);
+      // One that is still being read for the first time has to be read again.
+      void (cache.get(key)?.data ? mutate<JobList>(key, (list) => placeJob(list, id, job, archived), { revalidate: false }) : mutate(key));
+    }
+  }, [cache, mutate]);
+}
+
 /** Refetch only the exact key. */
 function useRefreshOrgKey() {
   const { mutate } = useSWRConfig();
   return React.useCallback(
-    (key: string) => {
+    (key: string, clear = false) => {
       inflight.delete(key);
       bumpInvalidations();
-      return mutate(key);
+      return clear ? mutate(key, undefined, { revalidate: true }) : mutate(key);
     },
     [mutate],
   );
 }
 
-/**
- * After a skill was saved or imported: reloads the skills list and, with `name`, that skill's page. Only those two keys are
- * refreshed, not the pages of the other skills. Call it as `invalidateSkills(orgId, name)`.
- */
+/** Drop cached reminder detail responses (base and `?run=` variants) after a write so reopening a modal fetches fresh state. */
+export function useInvalidateReminder() {
+  const { mutate } = useSWRConfig();
+  return React.useCallback(
+    (orgId: string, reminderId: string) => {
+      const prefix = `${base(orgId)}/reminders/${reminderId}`;
+      const matches = (key: unknown): key is string =>
+        typeof key === "string" && (key === prefix || key.startsWith(`${prefix}?`));
+      for (const key of inflight.keys()) {
+        if (matches(key)) inflight.delete(key);
+      }
+      bumpInvalidations();
+      return mutate(matches, undefined, { revalidate: true });
+    },
+    [mutate],
+  );
+}
+
+/** Refresh the team list once and only the affected details, even after several publications. */
 export function useInvalidateSkills() {
   const refresh = useRefreshOrgKey();
   return React.useCallback(
-    (orgId: string, name?: string) =>
-      Promise.all([refresh(orgResources.skills(orgId).key), ...(name ? [refresh(orgResources.skill(orgId, name).key)] : [])]),
+    (orgId: string, name?: string | string[], options?: { clearDetail: boolean }) => {
+      const names = typeof name === "string" ? [name] : name ?? [];
+      return Promise.all([
+        refresh(orgResources.skills(orgId).key),
+        // Without a mounted detail view, a normal refetch leaves the previous text in the cache.
+        ...names.map(n => refresh(orgResources.skill(orgId, n).key, options?.clearDetail)),
+      ]);
+    },
     [refresh],
   );
 }

@@ -11,7 +11,7 @@ import { afterResponse } from "./after-response";
 import { captureProductEvent } from "./analytics/product-server";
 import { reasonParts } from "./channel-view";
 import { logEvent } from "./event-log";
-import { readJob, type JobRecord } from "./jobs";
+import { readJob, shownTitle, type JobRecord } from "./jobs";
 import { isLocale } from "./locale";
 
 const { chatStateCache: cache, pushDevice, session } = tables;
@@ -112,7 +112,7 @@ export function pushMessage(threadId: string, at: Date, markdown: string) {
     const job = jobId ? await readJob(memberId, jobId) : null;
     if (jobId && !job) return; // Deleted meanwhile.
     if ((job ? job.openedAt ?? "" : await mainChatRead(threadId)) >= at.toISOString()) return;
-    const news = newsOf(markdown, job?.title ?? "Waka");
+    const news = newsOf(markdown, job?.title ?? "Setall");
     if (news) await notify(member, phones, { ...news, thread: jobId ?? "chat", about: "message" });
   });
 }
@@ -140,7 +140,7 @@ export function pushFailure(run: { reminderId: string } | { turnId: string }, re
       .where(and(eq(cache.keyPrefix, jobPrefix(member.id)), sql`${cache.value}::jsonb ->> 'taskId' = ${task.id}`));
     await notify({ organizationId, userId }, phones, {
       thread: job?.id ?? task.id, about: "failure",
-      title: job && job.id !== task.id ? (JSON.parse(job.value) as JobRecord).title : task.title,
+      title: shownTitle(job?.id ?? task.id, job ? JSON.parse(job.value) as JobRecord : null, task),
       body: runProblemText(reasonParts(reason).code, channel, isLocale(locale) ? locale : "en"),
     });
   });

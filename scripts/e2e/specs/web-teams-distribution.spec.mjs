@@ -1,6 +1,6 @@
 import { test } from "../harness.mjs";
 
-test("Teams pilot explains installation and links to the localized guide without sign-in", async t => {
+test("Teams guide explains installation and links to the localized guide without sign-in", async t => {
   for (const [locale, prefix, width] of [["en", "", 1280], ["zh", "/zh", 390], ["pt-BR", "/pt-br", 1280], ["de", "/de", 375]]) {
     const page = await t.page(null, { locale, viewport: { width, height: 900 } });
     const path = prefix + "/teams";
@@ -18,10 +18,11 @@ test("Teams pilot explains installation and links to the localized guide without
     t.assert.equal(await main.locator("ol li").count(), 3);
     const guide = main.locator(`a[href="${prefix}/docs/channel-teams"]`).first();
     t.assert.ok(await guide.isVisible());
+    t.assert.ok(await main.locator(`a[href="${prefix}/privacy"]`).first().isVisible());
     t.assert.ok(await main.locator(`a[href="${prefix}/support"]`).first().isVisible());
     await page.evaluate(() => document.fonts.ready);
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await t.screenshot(page, "teams-" + locale, { caption: `Microsoft Teams pilot, setup and permissions in ${locale} at ${width}px.` });
+    await t.screenshot(page, "teams-" + locale, { caption: `Microsoft Teams setup and permissions in ${locale} at ${width}px.` });
     await guide.click();
     await page.waitForURL(t.base + prefix + "/docs/channel-teams");
     await page.getByRole("heading", { level: 1, name: /Teams/ }).waitFor();

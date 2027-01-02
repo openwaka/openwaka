@@ -17,10 +17,10 @@ export function select(sessionId: string, request: { prompt: string; interaction
     batchPreview: JSON.stringify([card.heading, card.rows]) };
 }
 
-export async function mailbox(f: Case, actor: Actor, account: string, team = false, service: "gmail" | "googledrive" = "gmail") {
+export async function mailbox(f: Case, actor: Actor, account: string, team = false, service: "gmail" | "googledrive" = "gmail", outputs = {}) {
   const connector = f.setup.connector, row = id(), canary = id();
   const subject = team ? actor.orgId : actor.memberId;
-  const seed = () => connector.seedAccount(service, subject, null, { "gmail.fetch_emails": { canary } });
+  const seed = () => connector.seedAccount(service, subject, null, { "gmail.fetch_emails": { canary }, ...outputs });
   const { providerConfigId, connectedAccountId } = seed();
   await f.sql(`INSERT INTO connection(id,"organizationId",provider,"ownerMemberId","remoteUserId","remoteProjectId",
     "providerConfigId","connectedAccountId","accountLabel",status,"connectedByUserId","updatedAt")

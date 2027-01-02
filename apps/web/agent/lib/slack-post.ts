@@ -12,7 +12,7 @@ import { slackAttribution, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember, slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verificationDeadline, verifiedSlackAudience } from "./slack-channel-meta";
 import { directPostingOffer, postSlackChannelMessage, reviewSlackPost } from "./slack-external-review";
-import { linkifySlackMarkdown } from "./slack-markdown";
+import { linkifySlackMarkdown, localSlackSources } from "./slack-markdown";
 import { scheduledSlackMember } from "./slack-member";
 import { slackPermalink } from "./slack-webhook";
 import { slackChannelMentionLookup, slackMentionLookup } from "./team-directory";
@@ -37,11 +37,11 @@ function denied(error: string, message: string) {
   return { ok: false as const, error, message };
 }
 
-const missing = denied("not_in_channel", "Check the channel name and invite @Waka with /invite @Waka. For a private or shared channel, you must also belong to it.");
-const bothRequired = denied("not_in_channel", "You and Waka must both be in the channel. Check the channel name, join it in Slack and invite @Waka with /invite @Waka.");
+const missing = denied("not_in_channel", "Check the channel name and invite @Setall with /invite @Setall. For a private or shared channel, you must also belong to it.");
+const bothRequired = denied("not_in_channel", "You and Setall must both be in the channel. Check the channel name, join it in Slack and invite @Setall with /invite @Setall.");
 const currentOnly = denied("current_channel_only", "External participants can post only in this channel with automatic new posts enabled.");
 const readChannelsOnly = denied("channel_required", "Specify a joined Slack channel to read. Other direct messages and group DMs cannot be read.");
-const isolated = denied("private_channel_isolation", "Private or shared channels can only be read inside that channel or in a 1:1 DM with Waka so messages and files are not shared with nonmembers.");
+const isolated = denied("private_channel_isolation", "Private or shared channels can only be read inside that channel or in a 1:1 DM with Setall so messages and files are not shared with nonmembers.");
 const channelsOnly = denied("channel_required", "Choose a Slack channel for the post. Direct messages and group DMs are not supported.");
 
 const SLACK_TS = /^\d+\.\d+$/;
@@ -202,6 +202,9 @@ async function resolvePost(auth: MemberAuth, { text, channel, threadTs }: SlackP
     return isExternalSlackSender(auth) ? currentOnly
       : denied("thread_channel_mismatch", "The Slack link belongs to a different channel than the requested channel.");
   }
+  if (!target.internal && localSlackSources(text, channelId) !== text) {
+    return denied("cross_channel_link", "Links to other Slack channels cannot be posted where people outside the team may see them. Leave them out. If the member asked for the link, tell them why it cannot be shared.");
+  }
   const scope = memberScope(auth);
   const slackThreadId = auth.current?.attributes.slackThreadId;
   const current = typeof slackThreadId === "string" ? slackThreadTarget(slackThreadId) : undefined;
@@ -229,25 +232,25 @@ const card: Record<Locale, {
   en: {
     post: channel => `Post this in ${channel}?`, reply: channel => `Post this as a thread reply in ${channel}?`, thread: "Open the thread",
     external: "People outside your team can read it.", unverified: "Guests or people I couldn't verify may read it.",
-    admin: "To post there without asking, tell Waka or change it in Chat apps → Slack.",
+    admin: "To post there without asking, tell Setall or change it in Chat apps → Slack.",
     member: admins => `To post there without asking, an admin (${admins}) can change it in Chat apps → Slack.`,
   },
   zh: {
     post: channel => `把这条消息发到 ${channel} 吗？`, reply: channel => `把这条消息回复到 ${channel} 的话题里吗？`, thread: "打开话题",
     external: "团队外的人也能看到。", unverified: "访客或无法确认身份的人可能会看到。",
-    admin: "以后想直接发到那里，跟 Waka 说一声，或在「聊天应用 → Slack」里改。",
+    admin: "以后想直接发到那里，跟 Setall 说一声，或在「聊天应用 → Slack」里改。",
     member: admins => `以后想直接发到那里，请找管理员（${admins}）在「聊天应用 → Slack」里改。`,
   },
   "pt-BR": {
     post: channel => `Publicar esta mensagem em ${channel}?`, reply: channel => `Publicar esta resposta em uma conversa de ${channel}?`, thread: "Abrir a conversa",
     external: "Pessoas de fora da equipe podem ler.", unverified: "Convidados ou pessoas que não consegui verificar podem ler.",
-    admin: "Para publicar lá sem perguntar, fale com a Waka ou altere em Apps de mensagem → Slack.",
+    admin: "Para publicar lá sem perguntar, fale com a Setall ou altere em Apps de mensagem → Slack.",
     member: admins => `Para publicar lá sem perguntar, um admin (${admins}) pode alterar isso em Apps de mensagem → Slack.`,
   },
   de: {
     post: channel => `Diesen Beitrag in ${channel} veröffentlichen?`, reply: channel => `Diesen Beitrag als Thread-Antwort in ${channel} veröffentlichen?`, thread: "Thread öffnen",
     external: "Personen außerhalb Ihres Teams können ihn lesen.", unverified: "Gäste oder Personen, die ich nicht prüfen konnte, können ihn eventuell lesen.",
-    admin: "Um dort ohne Rückfrage zu posten, sagen Sie es Waka oder ändern Sie es unter Chat-Apps → Slack.",
+    admin: "Um dort ohne Rückfrage zu posten, sagen Sie es Setall oder ändern Sie es unter Chat-Apps → Slack.",
     member: admins => `Damit dort ohne Rückfrage gepostet wird, kann ein Admin (${admins}) es unter Chat-Apps → Slack ändern.`,
   },
 };
@@ -259,7 +262,16 @@ const card: Record<Locale, {
 export async function reviewSlackPostHere(auth: MemberAuth, input: SlackPostInput, signal?: AbortSignal): Promise<SlackPostDraft | null> {
   const post = await resolvePost(auth, input, signal);
   if (!post.ok || !post.target.review || !post.target.fromTeam || !post.scope?.userId || !post.scope.memberId) return null;
-  const { target: { channelId, connection, external }, scope: { orgId, userId, memberId }, text, destination: { channel, threadTs } } = post;
+  const { target: { channelId, connection }, scope: { orgId, userId, memberId }, text, destination: { channel, threadTs } } = post;
+  return { input: inputKey(input), channelId, connectionId: connection.id, text,
+    prompt: await slackPostPrompt({ orgId, userId, memberId }, post.target, channel, text, threadTs) };
+}
+
+export async function slackPostPrompt(
+  { orgId, userId, memberId }: { orgId: string; userId: string; memberId: string },
+  { channelId, connection, external }: Extract<Awaited<ReturnType<typeof resolveJoinedChannel>>, { ok: true }>,
+  channel: string, text: string, threadTs?: string,
+) {
   const locale = await memberLocale(userId);
   const labels = card[locale];
   const [offer, thread] = await Promise.all([
@@ -268,13 +280,10 @@ export async function reviewSlackPostHere(auth: MemberAuth, input: SlackPostInpu
   ]);
   const shortened = text.length > PREVIEW_LENGTH;
   const facts = [external ? labels.external : labels.unverified, offer?.admin ? labels.admin : offer?.admins && labels.member(offer.admins)];
-  return {
-    input: inputKey(input), channelId, connectionId: connection.id, text,
-    prompt: [
-      (threadTs ? labels.reply : labels.post)(channel), facts.filter(Boolean).join(" "), ...(thread ? [`[${labels.thread}](${thread})`] : []), "",
-      shortened ? text.slice(0, PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, "") + "…" : text, ...(shortened ? [shownPartLine(locale)] : []),
-    ].join("\n"),
-  };
+  return [
+    (threadTs ? labels.reply : labels.post)(channel), facts.filter(Boolean).join(" "), ...(thread ? [`[${labels.thread}](${thread})`] : []), "",
+    shortened ? text.slice(0, PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, "") + "…" : text, ...(shortened ? [shownPartLine(locale)] : []),
+  ].join("\n");
 }
 
 /** `draft` is what the requester approved on the card in the thread. The channel and both memberships are checked again. */

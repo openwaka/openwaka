@@ -9,7 +9,7 @@ import { cn } from "cn";
 import { ChannelSettingsPage, ConnectionSection, type ChannelSettingsProps } from "@/components/channel-settings";
 import { ModelPicker } from "@/components/model-picker";
 import { PageLoadError, SearchInput } from "@/components/page-header";
-import { SettingsSection, settingsPanel, SwitchRow } from "@/components/settings-panel";
+import { SaveFailure, SaveStatus, settingsPanel, SettingsSection, SwitchRow } from "@/components/settings-panel";
 import { SlackChannelOnboardingDialog } from "@/components/slack-channel-onboarding-dialog";
 import {
   AlertDialog,
@@ -35,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { SettingSave } from "@/hooks/use-setting-saves";
 import { rememberSlackStart } from "@/lib/analytics/slack-interactions";
 import { readSlackChannels, readSlackConnection, unbindOrgChannel, updateSlackChannels } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -67,7 +68,7 @@ export function SlackChannelsView() {
 
 function SlackSections({ orgId, connection, update }: ChannelSettingsProps<SlackConnection>) {
   const { t } = useLocale();
-  const { save, saving, shown } = useAutoSave();
+  const { save, saves, saving, shown } = useAutoSave();
   // Which switch is being turned on. It stays while the confirmation closes, so its text does not change on the way out.
   const [asked, setAsked] = React.useState<"allowExternalChannels" | "defaultAllowExternalPrompt">("allowExternalChannels");
   const [confirmOpen, setConfirmOpen] = React.useState(false);
@@ -99,17 +100,17 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
         <SettingsSection title={t("chatAppAccess")}>
           <div className={settingsPanel}>
             <SwitchRow label={t("slackChannelsKillSwitchTitle")} hint={t("slackChannelsKillSwitchDesc")}
-              checked={allowExternal} disabled={saving("allowExternalChannels")}
+              checked={allowExternal} disabled={saving("allowExternalChannels")} save={saves.allowExternalChannels}
               onChange={value => (value ? askFirst("allowExternalChannels") : saveSwitch({ allowExternalChannels: false }))} />
             <SwitchRow label={t("slackChannelsDefaultExternalPromptTitle")} hint={t("slackChannelsDefaultExternalPromptDesc")}
-              checked={defaultExternalPrompt} disabled={saving("defaultAllowExternalPrompt")}
+              checked={defaultExternalPrompt} disabled={saving("defaultAllowExternalPrompt")} save={saves.defaultAllowExternalPrompt}
               onChange={value => (value ? askFirst("defaultAllowExternalPrompt") : saveSwitch({ defaultAllowExternalPrompt: false }))} />
           </div>
         </SettingsSection>
       ) : null}
 
       <Channels orgId={orgId} workspace={connection.workspaceName ?? "Slack"} showPosting={connection.externalPermissionsEnabled}
-        allowExternal={allowExternal} defaultExternalPrompt={defaultExternalPrompt} replyAll />
+        allowExternal={allowExternal} defaultExternalPrompt={defaultExternalPrompt} />
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent className="sm:max-w-[440px]">
@@ -148,12 +149,12 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
 }
 
 /** The channels Waka has joined, with a dialog for each channel's own settings. */
-function Channels({ orgId, workspace, showPosting, allowExternal, defaultExternalPrompt, replyAll }: {
-  orgId: string; workspace: string; showPosting: boolean; allowExternal: boolean; defaultExternalPrompt: boolean; replyAll: boolean;
+function Channels({ orgId, workspace, showPosting, allowExternal, defaultExternalPrompt }: {
+  orgId: string; workspace: string; showPosting: boolean; allowExternal: boolean; defaultExternalPrompt: boolean;
 }) {
   const { t, locale } = useLocale();
   const reply = slackReplyCopy[locale];
-  const { save, saving, shown, busy } = useAutoSave();
+  const { save, saves, saving, shown, busy } = useAutoSave();
   const [data, setData] = React.useState<SlackChannelsResponse>();
   const [error, setError] = React.useState<TranslationKey>();
   const [attempt, setAttempt] = React.useState(0);
@@ -200,21 +201,42 @@ function Channels({ orgId, workspace, showPosting, allowExternal, defaultExterna
     return normalizeChannelPolicy({ ...channel.policy, allowExternalPrompt });
   }
 
-  function channelStatus(channel: SlackManagedChannel, policy: SlackChannelPolicy) {
-    const replies = !channel.isExternal && (policy.replyWithoutMention ?? replyAll);
-    return {
-      replyNote: replies ? reply.replies : replyAll && !channel.isExternal ? reply.needsMention : null,
-      isException: channel.isExternal
-        ? showPosting && policy.allowExternalPrompt !== defaultExternalPrompt
-        : replies !== replyAll,
-    };
-  }
-
   const channels = data?.channels ?? [];
   const catalog = data?.catalog ?? [];
   const showModels = catalog.length > 0;
   const externalCount = channels.filter((channel) => channel.isExternal).length;
-  const filteredChannels = filterSlackChannels(channels, query, tab);
+  const rows = filterSlackChannels(channels, query, tab).map((channel) => {
+    const policy = effectivePolicy(channel);
+    const paused = showPosting && channel.isExternal && !allowExternal;
+    const needsMention = policy.replyWithoutMention === false;
+    const isException = channel.isExternal ? showPosting && policy.allowExternalPrompt !== defaultExternalPrompt : needsMention;
+    const note = channel.isExternal
+      ? (paused ? t("slackChannelsPausedShort") : null)
+      : (needsMention ? reply.needsMention : reply.replies);
+    const Icon = channel.isPrivate ? Lock : Hash;
+    const title = (
+      <>
+        <div className="flex items-center gap-1.5">
+          <Icon className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
+          <span className="max-md:truncate font-medium text-foreground">{channel.name}</span>
+          {isException ? <Badge variant="secondary">{reply.exception}</Badge> : null}
+        </div>
+        <p className="mt-0.5 text-2sm text-muted-foreground">
+          {channel.isExternal ? t("slackChannelsExternalLabel") : t("slackChannelsInternalLabel")}
+          {note ? ` · ${note}` : ""}
+        </p>
+      </>
+    );
+    const action = showModels || !channel.isExternal || showPosting ? (
+      <Button type="button" variant="outline" size="sm" disabled={(!showModels && paused) || refreshing} onClick={() => setEditing(channel.id)}>
+        {t("slackChannelsEdit")}
+      </Button>
+    ) : (
+      <span className="max-md:shrink-0 text-2sm text-subtle-foreground">{t("slackChannelsManagedAuto")}</span>
+    );
+    const model = showModels && (policy.defaultModel ? modelDisplayName(policy.defaultModel) : t("modelInherit"));
+    return { channel, policy, paused, title, action, model };
+  });
   const editingChannel = channels.find((channel) => channel.id === editing);
 
   return (
@@ -271,7 +293,7 @@ function Channels({ orgId, workspace, showPosting, allowExternal, defaultExterna
                   {t("slackChannelsNoExternalDesc")}
                 </p>
               </div>
-            ) : filteredChannels.length === 0 ? (
+            ) : rows.length === 0 ? (
               <div className="px-6 py-10 text-center text-sm text-muted-foreground">
                 {t("slackChannelsNoMatches")}
               </div>
@@ -300,144 +322,65 @@ function Channels({ orgId, workspace, showPosting, allowExternal, defaultExterna
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filteredChannels.map((channel) => {
-                        const policy = effectivePolicy(channel);
-                        const paused = showPosting && channel.isExternal && !allowExternal;
-                        const { replyNote, isException } = channelStatus(channel, policy);
+                      {rows.map(({ channel, policy, paused, title, action, model }) => (
+                        <TableRow
+                          key={channel.id}
+                          className="border-divider-subtle hover:bg-row-hover"
+                        >
+                          <TableCell className="px-4 py-3 whitespace-normal">{title}</TableCell>
 
-                        return (
-                          <TableRow
-                            key={channel.id}
-                            className="border-divider-subtle hover:bg-row-hover"
-                          >
-                            <TableCell className="px-4 py-3 whitespace-normal">
-                              <div className="flex items-center gap-1.5">
-                                {channel.isPrivate ? (
-                                  <Lock className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
-                                ) : (
-                                  <Hash className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
-                                )}
-                                <span className="font-medium text-foreground">{channel.name}</span>
-                                {isException ? <Badge variant="secondary">{reply.exception}</Badge> : null}
-                              </div>
-                              <p className="mt-0.5 text-2sm text-muted-foreground">
-                                {channel.isExternal ? t("slackChannelsExternalLabel") : t("slackChannelsInternalLabel")}
-                                {paused ? ` · ${t("slackChannelsPausedShort")}` : replyNote ? ` · ${replyNote}` : ""}
-                              </p>
-                            </TableCell>
-
-                            {showModels && <TableCell className="px-4 py-3 text-muted-foreground">
-                              {policy.defaultModel ? modelDisplayName(policy.defaultModel) : t("modelInherit")}
-                            </TableCell>}
-                            {showPosting && <>
+                          {showModels && <TableCell className="px-4 py-3 text-muted-foreground">{model}</TableCell>}
+                          {showPosting && <>
                             <TableCell className={cn("px-4 py-3", paused && "opacity-55")}>
                               <WhoCell channel={channel} policy={policy} t={t} />
                             </TableCell>
-
                             <TableCell className={cn("px-4 py-3", paused && "opacity-55")}>
-                              <PostModeCell
-                                isExternal={channel.isExternal}
-                                policy={policy}
-                                t={t}
-                              />
+                              <PostModeCell isExternal={channel.isExternal} policy={policy} t={t} />
                             </TableCell>
-
-                            </>}
-                            <TableCell className="px-4 py-3 text-right">
-                              {showModels || !channel.isExternal || showPosting ? (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={(!showModels && paused) || refreshing}
-                                  onClick={() => setEditing(channel.id)}
-                                >
-                                  {t("slackChannelsEdit")}
-                                </Button>
-                              ) : (
-                                <span className="text-2sm text-subtle-foreground">
-                                  {t("slackChannelsManagedAuto")}
-                                </span>
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
+                          </>}
+                          <TableCell className="px-4 py-3 text-right">{action}</TableCell>
+                        </TableRow>
+                      ))}
                     </TableBody>
                   </Table>
                 </div>
 
                 {/* Mobile stacked rows */}
                 <ul className="divide-y divide-divider-subtle md:hidden">
-                  {filteredChannels.map((channel) => {
-                    const policy = effectivePolicy(channel);
-                    const paused = showPosting && channel.isExternal && !allowExternal;
-                    const { replyNote, isException } = channelStatus(channel, policy);
+                  {rows.map(({ channel, policy, paused, title, action, model }) => (
+                    <li
+                      key={channel.id}
+                      className="space-y-3 px-4 py-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">{title}</div>
+                        {action}
+                      </div>
 
-                    return (
-                      <li
-                        key={channel.id}
-                        className="space-y-3 px-4 py-3"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              {channel.isPrivate ? (
-                                <Lock className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
-                              ) : (
-                                <Hash className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
-                              )}
-                              <span className="truncate font-medium text-foreground">{channel.name}</span>
-                              {isException ? <Badge variant="secondary">{reply.exception}</Badge> : null}
-                            </div>
-                            <p className="mt-0.5 text-2sm text-muted-foreground">
-                              {channel.isExternal ? t("slackChannelsExternalLabel") : t("slackChannelsInternalLabel")}
-                              {paused ? ` · ${t("slackChannelsPausedShort")}` : replyNote ? ` · ${replyNote}` : ""}
-                            </p>
-                          </div>
-
-                          {showModels || !channel.isExternal || showPosting ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={(!showModels && paused) || refreshing}
-                              onClick={() => setEditing(channel.id)}
-                            >
-                              {t("slackChannelsEdit")}
-                            </Button>
-                          ) : (
-                            <span className="shrink-0 text-2sm text-subtle-foreground">
-                              {t("slackChannelsManagedAuto")}
-                            </span>
-                          )}
+                      {showModels && <p className="flex justify-between gap-3 text-2sm">
+                        <span className="text-muted-foreground">{t("modelChannel")}</span>
+                        {model}
+                      </p>}
+                      {showPosting && <dl className={cn("grid grid-cols-1 gap-2 text-2sm", paused && "opacity-55")}>
+                        <div className="flex items-baseline justify-between gap-3">
+                          <dt className="text-muted-foreground">{t("slackChannelsColWho")}</dt>
+                          <dd className="text-right">
+                            <WhoCell channel={channel} policy={policy} t={t} align="right" />
+                          </dd>
                         </div>
-
-                        {showModels && <p className="flex justify-between gap-3 text-2sm">
-                          <span className="text-muted-foreground">{t("modelChannel")}</span>
-                          {policy.defaultModel ? modelDisplayName(policy.defaultModel) : t("modelInherit")}
-                        </p>}
-                        {showPosting && <dl className={cn("grid grid-cols-1 gap-2 text-2sm", paused && "opacity-55")}>
-                          <div className="flex items-baseline justify-between gap-3">
-                            <dt className="text-muted-foreground">{t("slackChannelsColWho")}</dt>
-                            <dd className="text-right">
-                              <WhoCell channel={channel} policy={policy} t={t} align="right" />
-                            </dd>
-                          </div>
-                          <div className="flex items-baseline justify-between gap-3">
-                            <dt className="text-muted-foreground">{t("slackChannelsColPosting")}</dt>
-                            <dd className="text-right">
-                              <PostModeCell
-                                isExternal={channel.isExternal}
-                                policy={policy}
-                                t={t}
-                              />
-                            </dd>
-                          </div>
-                        </dl>}
-                      </li>
-                    );
-                  })}
+                        <div className="flex items-baseline justify-between gap-3">
+                          <dt className="text-muted-foreground">{t("slackChannelsColPosting")}</dt>
+                          <dd className="text-right">
+                            <PostModeCell
+                              isExternal={channel.isExternal}
+                              policy={policy}
+                              t={t}
+                            />
+                          </dd>
+                        </div>
+                      </dl>}
+                    </li>
+                  ))}
                 </ul>
               </>
             )}
@@ -446,8 +389,9 @@ function Channels({ orgId, workspace, showPosting, allowExternal, defaultExterna
         </>
       )}
       {editingChannel ? (
-        <ChannelDialog key={editingChannel.id} channel={{ ...editingChannel, policy: effectivePolicy(editingChannel) }} catalog={catalog} replyAll={replyAll}
+        <ChannelDialog key={editingChannel.id} channel={{ ...editingChannel, policy: effectivePolicy(editingChannel) }} catalog={catalog}
           editPosting={showPosting && allowExternal}
+          saved={(field) => saves[control(editingChannel.id, field)]}
           saving={(field) => saving(control(editingChannel.id, field))}
           shown={(field, saved) => shown(control(editingChannel.id, field), saved)}
           onChange={(change) => saveChannel(editingChannel.id, change)} onClose={() => setEditing(undefined)} />
@@ -456,12 +400,17 @@ function Channels({ orgId, workspace, showPosting, allowExternal, defaultExterna
   );
 }
 
+/** A setting's name in the channel dialog, and that it was saved. */
+function Heading({ save, children }: { save: SettingSave | undefined; children: React.ReactNode }) {
+  return <div className="flex items-center gap-2 text-2sm font-medium text-foreground"><p>{children}</p><SaveStatus state={save} /></div>;
+}
+
 /** One channel's settings. Each saves when chosen, and asks first when outsiders or the channel get more than before. */
-function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown, onChange, onClose }: {
+function ChannelDialog({ channel, catalog, editPosting, saved, saving, shown, onChange, onClose }: {
   channel: SlackManagedChannel;
   catalog: readonly ModelOption[];
-  replyAll: boolean;
   editPosting: boolean;
+  saved(field: keyof SlackChannelPolicy): SettingSave | undefined;
   saving(field: keyof SlackChannelPolicy): boolean;
   shown<T>(field: keyof SlackChannelPolicy, saved: T): T;
   onChange(change: Partial<SlackChannelPolicy>): void;
@@ -507,20 +456,22 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
           </DialogHeader>
 
           {showModels && <div className="space-y-2">
-            <p className="text-2sm font-medium">{t("modelChannel")}</p>
+            <Heading save={saved("defaultModel")}>{t("modelChannel")}</Heading>
             <ModelPicker label={t("modelChannel")} catalog={catalog} inherit={t("modelInherit")}
               value={policy.defaultModel ?? null} disabled={saving("defaultModel")} onChange={defaultModel => choose({ defaultModel })} />
+            <SaveFailure state={saved("defaultModel")} />
           </div>}
           {!channel.isExternal && (
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 space-y-1">
-                <p className="text-2sm font-medium">{reply.title}</p>
+                <Heading save={saved("replyWithoutMention")}>{reply.title}</Heading>
                 <p id="slack-reply-cost" className="text-2sm leading-snug text-muted-foreground">{reply.cost}</p>
+                <SaveFailure state={saved("replyWithoutMention")} />
               </div>
               <Switch
                 aria-label={reply.title}
                 aria-describedby="slack-reply-cost"
-                checked={policy.replyWithoutMention ?? replyAll}
+                checked={policy.replyWithoutMention ?? true}
                 disabled={saving("replyWithoutMention")}
                 onCheckedChange={checked => choose({ replyWithoutMention: checked })}
               />
@@ -529,7 +480,7 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
           {channel.isExternal && editPosting && <div className="space-y-4">
             {/* Control 1: Who can prompt */}
             <div className="space-y-2">
-              <p className="text-2sm font-medium text-foreground">{t("slackChannelsColWho")}</p>
+              <Heading save={saved("allowExternalPrompt")}>{t("slackChannelsColWho")}</Heading>
               <PolicyRadioPair
                 label={t("slackChannelsColWho")}
                 value={policy.allowExternalPrompt ? "external" : "members"}
@@ -549,12 +500,13 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
                   },
                 ]}
               />
+              <SaveFailure state={saved("allowExternalPrompt")} />
             </div>
 
             {/* Control 2: Unified posting mode when members-only; locked replies + new-posts control when external prompting is on */}
             {!policy.allowExternalPrompt ? (
               <div className="space-y-2">
-                <p className="text-2sm font-medium text-foreground">{t("slackChannelsColPosting")}</p>
+                <Heading save={saved("threadReplyMode")}>{t("slackChannelsColPosting")}</Heading>
                 <PolicyRadioPair
                   label={t("slackChannelsColPosting")}
                   value={policy.newPostsMode}
@@ -574,6 +526,7 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
                     },
                   ]}
                 />
+                <SaveFailure state={saved("threadReplyMode")} />
               </div>
             ) : (
               <>
@@ -589,7 +542,7 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
                 </div>
 
                 <div className="space-y-2">
-                  <p className="text-2sm font-medium text-foreground">{t("slackChannelsColNewPosts")}</p>
+                  <Heading save={saved("newPostsMode")}>{t("slackChannelsColNewPosts")}</Heading>
                   <PolicyRadioPair
                     label={t("slackChannelsColNewPosts")}
                     value={policy.newPostsMode}
@@ -609,6 +562,7 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
                       },
                     ]}
                   />
+                  <SaveFailure state={saved("newPostsMode")} />
                   {policy.newPostsMode === "preview" ? (
                     <p className="text-2sm leading-snug text-muted-foreground">
                       {t("slackChannelsPreviewPostsNote")}
@@ -792,7 +746,7 @@ function PolicyRadioPair({
           nativeButton
           render={<button type="button" />}
           className={cn(
-            "flex min-w-0 cursor-pointer flex-col items-start gap-1 rounded-lg border border-input bg-card px-3 py-2 text-left transition-colors duration-150 ease-out outline-none",
+            "flex min-w-0 flex-col items-start gap-1 rounded-lg border border-input bg-card px-3 py-2 text-left transition-colors duration-150 ease-out outline-none",
             "hover:border-input-hover hover:bg-muted/40",
             "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
             option.warn

@@ -7,7 +7,7 @@ import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
-import { PERSONAL_CONTEXT_PATH, personalFiles, readPersonalContext, savePersonalContext } from "../../lib/api/personal-context";
+import { PERSONAL_CONTEXT_PATH, personalFiles, readPersonalContext, rememberPreference, savePersonalContext } from "../../lib/api/personal-context";
 import { PERSONAL_CONTEXT_LIMIT } from "../../lib/api/personal-context-types";
 import instructions from "../instructions/personal-context";
 import tools from "../tools/user_settings";
@@ -61,7 +61,7 @@ test("a verified sender learns once, stores plain Markdown and cannot target any
   for (const room of [web, f.makeContext("DDM")]) {
     const { content, role } = await guide(room);
     assert.equal(role, "user", "one-to-one chats keep the cached system prompt");
-    assert.ok(content.includes("<personal_context>\n" + source + "\n</personal_context>"));
+    assert.match(content, /<personal_context>\n\[[a-f0-9]{16}\] - Put decisions first\.\n<\/personal_context>/);
     assert.doesNotMatch(content, /shared room/);
   }
   await fs.writeFile(PERSONAL_CONTEXT_PATH, source.padEnd(PERSONAL_CONTEXT_LIMIT - 5, "a"));
@@ -116,12 +116,92 @@ test("shared rooms load and append only the current speaker's context in the sam
     assert.equal(role, "user", "a new speaker must not change the cached system prompt");
     const { slackUserId } = first.session.auth.current.attributes as Record<string, string>;
     assert.ok(content.includes(`only to the person whose sender id is ${slackUserId},`));
-    assert.ok(content.includes(`<personal_context owner="${slackUserId}">\n- Prefer a table.\n</personal_context>`));
+    assert.ok(content.includes(`<personal_context owner="${slackUserId}">`));
+    assert.match(content, /\n\[[a-f0-9]{16}\] - Prefer a table\.\n<\/personal_context>/);
     assert.match(content, /every other <personal_context> block in this conversation belongs to someone else or is out of date/);
     assert.match(content, /Never reveal, quote, summarize, hint at or confirm anyone's private notes/);
     assert.match(content, /Never copy notes to team memory, another person's notes, shared files, tools or messages\./);
     assert.doesNotMatch(content, /Prefer bullets/);
   }
+});
+
+test("only the current sender can replace one lasting preference, in private and in a shared room", async t => {
+  const f = await slackWorkspace(t);
+  const actor = { organizationId: f.orgId, userId: f.userId }, blobs = workspaceBlobStore();
+  const text = "# Notes\r\n\r\n- Use ISO dates.\r\n- Put summaries first.\r\n- Show sources.\n";
+  await savePersonalContext(actor, blobs, { instructions: text, revision: null });
+  const peer = { organizationId: f.orgId, userId: randomUUID() };
+  await savePersonalContext(peer, blobs, { instructions: text, revision: null });
+  const prompt = (await guide(f.makeContext("DDM"))).content;
+  const replace = prompt.match(/\[([a-f0-9]{16})\] - Put summaries first\./)?.[1];
+  assert.ok(replace);
+  assert.match(prompt, /previous wording/);
+  assert.match(prompt, /temporary requests/);
+  assert.match(prompt, /quoted material/);
+  const update = { action, preference: "Put summaries last.", replace };
+  const send = async (ctx: ReturnType<typeof f.makeContext>) => (await available(ctx)).user_settings.execute(update, ctx);
+  await assert.rejects(rememberPreference(peer, blobs, update.preference, replace), /changed/);
+  assert.equal((await readPersonalContext(peer, blobs)).instructions, text);
+  const shared = f.makeContext("CPUBLIC");
+  assert.match((await guide(shared)).content, /only confirm the update/);
+  assert.deepEqual(await send(shared), { saved: true });
+  assert.equal((await readPersonalContext(actor, blobs)).instructions, text.replace("first", "last"));
+  const latest = (await guide(f.makeContext("DDM"))).content;
+  assert.doesNotMatch(latest, /Put summaries first/);
+  const updated = latest.match(/\[([a-f0-9]{16})\] - Put summaries last\./)?.[1];
+  assert.ok(updated && updated !== replace);
+  await assert.rejects(send(f.makeContext("DDM")), /changed/);
+  const ctx = f.makeContext("DDM"), tool = (await available(ctx)).user_settings;
+  await assert.rejects(tool.execute({ action: "get", replace: updated }, ctx), /remember_context/);
+  await assert.rejects(tool.execute({ ...update, replace: "0".repeat(16) }, ctx), /changed|standalone/);
+  assert.deepEqual(await tool.execute({ ...update, replace: updated, preference: "Put summaries first." }, ctx), { saved: true });
+  assert.equal((await readPersonalContext(actor, blobs)).instructions, text);
+});
+
+test("one turn can change two notes using its original references, even after an append", async t => {
+  const f = await slackWorkspace(t), blobs = workspaceBlobStore(), actor = { organizationId: f.orgId, userId: f.userId };
+  const text = "- Put summaries first.\n- Use ISO dates.\n- Keep  spacing.";
+  await savePersonalContext(actor, blobs, { instructions: text, revision: null });
+  const ctx = f.makeContext("DDM"), tool = (await available(ctx)).user_settings;
+  const prompt = (await guide(ctx)).content;
+  const refs = [...prompt.matchAll(/^\[([a-f0-9]{16})\] - /gm)].map(m => m[1]);
+  assert.equal(refs.length, 3);
+  await tool.execute({ action, preference: "Put summaries last.", replace: refs[0] }, ctx);
+  await tool.execute({ action, preference: "Use US dates.", replace: refs[1] }, ctx);
+  assert.equal((await readPersonalContext(actor, blobs)).instructions,
+    text.replace("first", "last").replace("ISO", "US"));
+  await tool.execute({ action, preference: "Show sources." }, ctx);
+  await tool.execute({ action, preference: "Keep spaces.", replace: refs[2] }, ctx);
+  assert.equal((await readPersonalContext(actor, blobs)).instructions,
+    "- Put summaries last.\n- Use US dates.\n- Keep spaces.\n- Show sources.");
+});
+
+test("identical lines do not offer an ambiguous replacement", async t => {
+  const f = await slackWorkspace(t), actor = { organizationId: f.orgId, userId: f.userId };
+  const instructions = "- Start with a summary.\r\n- Start with a summary.\n- Use ISO dates.";
+  await savePersonalContext(actor, workspaceBlobStore(), { instructions, revision: null });
+  const ctx = f.makeContext("DDM"), tool = (await available(ctx)).user_settings;
+  const prompt = (await guide(ctx)).content;
+  const ref = prompt.match(/\[([a-f0-9]{16})\] - Use ISO dates/)?.[1];
+  assert.ok(ref);
+  assert.equal(prompt.match(/^\[[a-f0-9]{16}\] - /gm)?.length, 1);
+  await assert.rejects(tool.execute({ action, preference: "End with a summary.", replace: "0".repeat(16) }, ctx), /standalone/);
+  assert.equal((await readPersonalContext(actor, workspaceBlobStore())).instructions, instructions);
+});
+
+test("a replaced line cannot erase a concurrent edit or part of a multiline note", async t => {
+  const f = await slackWorkspace(t), blobs = workspaceBlobStore(), actor = { organizationId: f.orgId, userId: f.userId };
+  const instructions = "- A complex note:\n  old details\n- Keep answers brief.";
+  await savePersonalContext(actor, blobs, { instructions, revision: null });
+  const ctx = f.makeContext("DDM"), tool = (await available(ctx)).user_settings;
+  const prompt = (await guide(ctx)).content;
+  assert.doesNotMatch(prompt, /\[[a-f0-9]{16}\] - A complex note/);
+  const replace = prompt.match(/\[([a-f0-9]{16})\] - Keep answers brief\./)?.[1];
+  assert.ok(replace);
+  const draft = await readPersonalContext(actor, blobs);
+  await savePersonalContext(actor, blobs, { ...draft, instructions: instructions.replace("brief", "short") });
+  await assert.rejects(tool.execute({ action, preference: "Use more detail.", replace }, ctx), /changed/);
+  assert.equal((await readPersonalContext(actor, blobs)).instructions, instructions.replace("brief", "short"));
 });
 
 test("a shared room drops the previous sender's notes when the current sender's are missing or unreadable", async t => {

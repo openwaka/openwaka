@@ -296,6 +296,7 @@ test("a member's task runs on the level its saved instruction names, over the mo
   // A member's task may post where nobody can type !deep.
   await set({ deepModel: null });
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  f.room.members.push("USENDER");
   f.room.external = true;
   assert.deepEqual(await call(await due("!deep Compare the suppliers.")), { model: "anthropic/claude-opus-5.6", modelOptions: hour });
   await events.none();

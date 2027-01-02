@@ -168,7 +168,10 @@ export function selectDocRows(output: unknown, { rows: path, fields, accountFiel
       missing.delete(field);
       const parts = field.split("."), last = parts.pop()!;
       let target = row;
-      for (const part of parts) target = (target[part] ??= {}) as Plain;
+      for (const part of parts) {
+        if (!Object.hasOwn(target, part)) target[part] = {};
+        target = target[part] as Plain;
+      }
       target[last] = value;
     }
     return row;
@@ -245,8 +248,8 @@ export const DOC_DATA_BLOCKED_HTML = new RegExp(String.raw`<(?:[^\s<>\/]*:)?(?:$
  * Runs before anything the author wrote and closes what a content policy leaves open. It removes the constructors that reach the
  * network without asking the policy (WebRTC, media artwork), and keeps the page from ever holding a `BLOCKED_TAGS` element: every
  * method that creates an element by name refuses them, customized built-in elements are off, and the Trusted Types policy drops
- * HTML that contains them, hides them behind an XML entity or arrives in pieces (`document.write`). Newer HTML methods that
- * skip that policy are removed. `javascript:` addresses are refused, because their result replaces the page and this script.
+ * HTML that contains them or hides them behind an XML entity. The policy requires a named sink. Streaming writes and newer
+ * HTML methods outside the policy are disabled. `javascript:` addresses are refused because they can replace the page.
  * It uses builtins saved at the start, because the author can replace them. A browser without Trusted Types gets no rows.
  *
  * Then it offers `waka.data(name, callback)`. A name without rows, or without a source because its account was deleted, calls
@@ -257,12 +260,17 @@ const SCRIPT = String.raw`
 (() => {
   const { apply } = Reflect, { exec } = RegExp.prototype, text = String, supported = !!window.trustedTypes;
   const matches = (pattern, value) => apply(exec, pattern, [value]) !== null;
+  const hasSink = sink => typeof sink === "string" && sink.length > 0;
   if (supported) trustedTypes.createPolicy("default", {
-    createHTML: (html, type, sink) => matches(/write/i, sink) || matches(/<!entity/i, html) || matches(/${DOC_DATA_BLOCKED_HTML.source}/i, html) ? "" : html,
-    createScript: (code, type, sink) => matches(/location/i, sink) ? null : code,
-    createScriptURL: (url) => url,
+    createHTML: (html, type, sink) => {
+      if (!hasSink(sink)) return null;
+      return matches(/write/i, sink) || matches(/<!entity/i, html) || matches(/${DOC_DATA_BLOCKED_HTML.source}/i, html) ? "" : html;
+    },
+    createScript: (code, type, sink) => !hasSink(sink) || matches(/location/i, sink) ? null : code,
+    createScriptURL: (url, type, sink) => hasSink(sink) ? url : null,
   });
   const fix = (target, name, value) => Object.defineProperty(target, name, { value, writable: false, configurable: false });
+  for (const method of ["write", "writeln"]) fix(Document.prototype, method, undefined);
   for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "WebTransport", "MediaMetadata", "XSLTProcessor"]) {
     try { fix(window, name, undefined); } catch {}
   }

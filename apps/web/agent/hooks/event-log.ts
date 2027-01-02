@@ -1,6 +1,7 @@
 import { calls } from "eve/events";
 import { defineHook } from "eve/hooks";
 
+import { postedToolReply } from "../lib/tool-reply";
 import { eventMetricsEnabled, recordModelCost } from "../../lib/event-metrics";
 import { eventLogsEnabled } from "../../lib/event-log";
 import { modelFailed, turnSettled, turnStarted } from "../lib/turn-events";
@@ -17,7 +18,8 @@ export function alertHook(env: Record<string, string | undefined>) {
         },
         "turn.settled"(event, ctx) {
           const noReply = calls(ctx.view, { name: "no_reply" }).some((call) => call.turnId === event.data.turnId && call.state === "completed");
-          turnSettled({ ...event.data, noReply }, ctx.session.auth.current);
+          const postedReply = postedToolReply(ctx.view, event.data.turnId);
+          turnSettled({ ...event.data, noReply, reply: postedReply ? [postedReply] : event.data.reply }, ctx.session.auth.current);
         },
       }),
       ...(metrics && {

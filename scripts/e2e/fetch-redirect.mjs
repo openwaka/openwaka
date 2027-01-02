@@ -1,3 +1,4 @@
+import callbackDns from "node:dns";
 import dns from "node:dns/promises";
 import { syncBuiltinESMExports } from "node:module";
 
@@ -8,6 +9,8 @@ import { syncBuiltinESMExports } from "node:module";
 // - codeload.github.com -> the fake GitHub archive download (fake-github.mjs, WAKA_E2E_GITHUB_ORIGIN)
 // - slack.com/api, files.slack.com and hooks.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
 // - ai-gateway.vercel.sh -> the fake AI Gateway (WAKA_E2E_GATEWAY_ORIGIN)
+// - api-sandbox.asaas.com -> the fake Asaas of its spec (WAKA_E2E_ASAAS_ORIGIN). The production host is always refused.
+// - sandbox.plaid.com -> the fake Plaid (fake-plaid.mjs, WAKA_E2E_PLAID_ORIGIN)
 // The suggested next message in web chat is answered here with "no suggestion", so it neither reaches a model nor counts
 // as a model call in another spec. WAKA_E2E_NEXT_STEP=1 lets it through.
 // The product code keeps its https addresses. It is in no build output or image; NODE_ENV=production or a target that
@@ -34,6 +37,17 @@ if (vercel) {
   syncBuiltinESMExports();
 }
 
+// Specs save https://example.com as the address of a team's own API, and nothing connects to it. The check that it is a public
+// address must not depend on this machine: some proxies answer every name with an address of 198.18.0.0/15, which it refuses.
+callbackDns.lookup = new Proxy(callbackDns.lookup, {
+  apply(lookup, self, args) {
+    const [name, options] = args, callback = args.at(-1), found = { address: "93.184.215.14", family: 4 };
+    if (name !== "example.com") return Reflect.apply(lookup, self, args);
+    process.nextTick(() => options?.all ? callback(null, [found]) : callback(null, found.address, found.family));
+  },
+});
+syncBuiltinESMExports();
+
 const dub = localOrigin("WAKA_E2E_DUB_ORIGIN");
 const resend = localOrigin("WAKA_E2E_RESEND_ORIGIN");
 const github = localOrigin("WAKA_E2E_GITHUB_ORIGIN");
@@ -41,6 +55,8 @@ const telegram = localOrigin("WAKA_E2E_TELEGRAM_ORIGIN");
 const teams = localOrigin("WAKA_E2E_TEAMS_ORIGIN");
 const slack = localOrigin("WAKA_E2E_SLACK_ORIGIN");
 const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
+const asaas = localOrigin("WAKA_E2E_ASAAS_ORIGIN");
+const plaid = localOrigin("WAKA_E2E_PLAID_ORIGIN");
 
 const nextStep = process.env.WAKA_E2E_NEXT_STEP === "1";
 const noNextStep = () => Response.json({
@@ -74,7 +90,15 @@ function targetFor(url) {
     if (!teams) throw new Error("e2e Teams requires a local fake");
     return teams;
   }
+  if (host === "api.asaas.com" || host === "api-sandbox.asaas.com") {
+    if (!asaas || host === "api.asaas.com") throw new Error("e2e Asaas requires a local fake");
+    return asaas;
+  }
   if (gateway && host === "ai-gateway.vercel.sh") return gateway;
+  if (host === "sandbox.plaid.com") {
+    if (!plaid) throw new Error("e2e Plaid requires a local fake");
+    return plaid;
+  }
   return null;
 }
 

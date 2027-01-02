@@ -54,7 +54,7 @@ export function BillingInvoices({ orgId, format, data }: { orgId: string; format
                 index > 0 && "border-t border-border",
               )}
             >
-              <span className="text-foreground/80">{format.date(invoice.date)}</span>
+              <span className="text-foreground/80">{format.day(invoice.date)}</span>
               <span className="order-last col-span-3 min-w-0 truncate text-2sm sm:order-none sm:col-span-1 sm:text-sm">
                 {kind[invoice.kind] ?? invoice.kind}{credits ? <span className="text-subtle-foreground"> · {credits}</span> : null}
               </span>
@@ -64,12 +64,12 @@ export function BillingInvoices({ orgId, format, data }: { orgId: string; format
               </span>
               <span className="flex justify-end gap-3 text-2sm font-medium text-foreground">
                 {open && invoice.invoiceUrl ? (
-                  <a href={invoice.invoiceUrl} aria-label={fill(copy.payInvoiceLabel, { date: format.date(invoice.date) })} className="underline-offset-[3px] hover:underline">
+                  <a href={invoice.invoiceUrl} aria-label={fill(copy.payInvoiceLabel, { date: format.day(invoice.date) })} className="underline-offset-[3px] hover:underline">
                     {copy.payInvoice}
                   </a>
                 ) : null}
                 {invoice.pdfUrl ? (
-                  <a href={invoice.pdfUrl} aria-label={fill(copy.pdfLabel, { date: format.date(invoice.date) })} className="underline-offset-[3px] hover:underline">
+                  <a href={invoice.pdfUrl} aria-label={fill(copy.pdfLabel, { date: format.day(invoice.date) })} className="underline-offset-[3px] hover:underline">
                     {copy.pdf}
                   </a>
                 ) : null}

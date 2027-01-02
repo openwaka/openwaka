@@ -892,7 +892,7 @@ test("scheduled runs and Slack guests cannot change ads, and only admins connect
   assert.match((await ask(disconnect, member, { connectionId: "adc_A1" }, "call-disc-member") as { reason: string }).reason, /Only a team admin/);
   assert.equal(await ask(disconnect, room, { connectionId: "adc_A1", language: "de" }, "call-disc-room"), "user-approval");
   assert.equal(disconnect.approval!.prompt({ input: { connectionId: "adc_A1", language: "de" }, callId: "call-disc-room" }),
-    "Meta Ads-Verbindung „Acme Store“ des Teams trennen?\nWaka verliert den Zugriff darauf. Kampagnen laufen auf der Plattform weiter.");
+    "Meta Ads-Verbindung „Acme Store“ des Teams trennen?\nSetall verliert den Zugriff darauf. Kampagnen laufen auf der Plattform weiter.");
   assert.match((await ask(disconnect, admin, { connectionId: "adc_B1" }, "call-disc-foreign") as { reason: string }).reason, /not one of this team's/);
   await assert.rejects(() => run(disconnect, room, { connectionId: "adc_A1" }, "call-disc-room"), /confirmation/);
   const gone = await run(disconnect, room, { connectionId: "adc_A1" }, "call-disc-room", true);

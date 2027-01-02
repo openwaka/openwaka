@@ -2576,7 +2576,7 @@ def _fmt_pct(v: float | None, decimals: int = 1) -> str:
 
 
 def render_merchant_decisions_md(decisions: dict[str, Any]) -> str:
-    """Render Chapters 7-10 in GitHub Flavored Markdown with compact tables for the OpenWaka Doc reader."""
+    """Render Chapters 7-10 in GitHub Flavored Markdown with compact tables for the Setall Doc reader."""
     lines: list[str] = []
     econ = decisions["economics"]
     revs = decisions["negative_reviews"]

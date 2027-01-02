@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout } from "node:timers/promises";
 import { db } from "@waka/db";
 
+import { retryDelay, transient } from "../../lib/channel-retry";
 import { logEvent } from "../../lib/event-log";
 import { emailLocale, type Locale } from "../../lib/locale";
 
@@ -27,13 +28,8 @@ type Delivery = {
 type Notice = { userId: unknown; authorize?: () => Promise<void>; post: (text: string) => Promise<unknown> };
 const activeReply = new AsyncLocalStorage<Delivery>();
 
-/** Slack refused a message twice in a row because of its limit, so it was not sent. */
+/** Slack rate limited the post and the retry was refused or could not start. */
 export class SlackRateLimited extends Error {}
-
-function transient(failure: Failure | undefined) {
-  return failure === "network" || failure === 429 ||
-    (typeof failure === "number" && failure >= 500 && failure < 600);
-}
 
 type Actor = Parameters<typeof captureProductEvent>[1];
 
@@ -74,13 +70,16 @@ export async function deliverFinalReply<T>(channel: Channel, send: () => Promise
   }
 }
 
+/** Slack documents that a post may have partly succeeded before an internal or fatal error. */
+export function slackRefused(result: Record<string, unknown> | null) {
+  return result?.ok === false && result.error !== "internal_error" && result.error !== "fatal_error";
+}
+
 /** Slack uses HTTP 200 for API refusals. Only a published post or shared snippet counts as a receipt. */
 export function recordSlackReplyPart(operation: string, result: Record<string, unknown> | null) {
   const delivery = activeReply.getStore();
   if (delivery?.channel !== "slack") return;
-  // Slack documents that part of the request may have succeeded before these two errors.
-  const refused = result?.ok === false && result.error !== "internal_error" && result.error !== "fatal_error";
-  if (refused && delivery.retry === "scheduled") delivery.failure = 400;
+  if (slackRefused(result) && delivery.retry === "scheduled") delivery.failure = 400;
   if (result?.ok === true && (operation === "chat.postMessage" || operation === "files.completeUploadExternal")) delivery.sentParts++;
   if (result?.ok === true && operation === "chat.postMessage" && typeof result.ts === "string") delivery.slackTs ??= result.ts;
 }
@@ -111,6 +110,10 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
     // A caller that stops waiting now must not take this for a refusal: the second attempt can still arrive.
     if (delivery.retry === "scheduled") delivery.failure = undefined;
     await setTimeout(await retryDelay(result.response, delivery.channel));
+    // requestSlack's deadline includes Retry-After. Once the retry starts, a timeout is ambiguous.
+    if (delivery.channel === "slack" && delivery.retry === "rate-limit" && !delivery.sentParts && init?.signal?.aborted) {
+      throw new SlackRateLimited("Slack rate limited the final reply.");
+    }
     delivery.retries++;
     result = await attempt();
     // Eve's Slack transport retries HTTP 429 itself. Stop after our one retry, keeping the failure for the notice.
@@ -134,17 +137,4 @@ function isReplyRequest(channel: Channel, input: Parameters<typeof fetch>[0], in
   if (channel === "telegram") return pathname.endsWith("/sendMessage");
   return pathname.endsWith("/chat.postMessage") || pathname.endsWith("/files.getUploadURLExternal") ||
     pathname.endsWith("/files.completeUploadExternal") || hostname === "files.slack.com";
-}
-
-async function retryDelay(response: Response | undefined, channel: Channel) {
-  const header = response?.headers.get("retry-after")?.trim();
-  let milliseconds = header ? Number(header) * 1_000 : NaN;
-  if (header && Number.isNaN(milliseconds)) milliseconds = Date.parse(header) - Date.now();
-  if (Number.isNaN(milliseconds) && channel === "telegram" && response?.status === 429) {
-    const body = await response.json().catch(() => null);
-    if (typeof body?.parameters?.retry_after === "number") milliseconds = body.parameters.retry_after * 1_000;
-  } else {
-    void response?.body?.cancel().catch(() => {});
-  }
-  return Number.isNaN(milliseconds) ? 500 : Math.min(3_000, Math.max(0, milliseconds));
 }

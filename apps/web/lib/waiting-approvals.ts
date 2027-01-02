@@ -1,4 +1,4 @@
-import { db, settleWaitingApproval, tables, type ApprovalOutcome, type Database } from "@waka/db";
+import { db, writeTaskSessionState, settleWaitingApproval, tables, type ApprovalOutcome, type Database } from "@waka/db";
 import { and, eq, isNull, lte, sql } from "drizzle-orm";
 
 import type { ActivityChannel } from "./activity";
@@ -30,11 +30,11 @@ export type WaitingApproval = {
   direct: boolean; room: string | null; url: string | null; run?: string;
 };
 
-export async function saveWaitingApproval(card: WaitingApproval, expiresAt?: Date) {
+export async function saveWaitingApproval(card: WaitingApproval, expiresAt?: Date, webThreadId?: unknown) {
   // A date in the past makes the next sweep check the card, in case it was answered before this row existed.
-  await db.insert(cache).values({
+  await writeTaskSessionState(webThreadId, card.sessionId, tx => tx.insert(cache).values({
     keyPrefix: PREFIX, cacheKey: keyOf(card.sessionId, card.interactionId), value: JSON.stringify(card), expiresAt, updatedAt: new Date(0),
-  }).onConflictDoNothing();
+  }).onConflictDoNothing());
 }
 
 /** The session is over. `outcomeOf` says how each card that still waits ended. Without it they leave no history. */
@@ -46,18 +46,24 @@ export async function removeSessionApprovals(sessionId: string, outcomeOf: (inte
   }
 }
 
-/** For a deleted team, account or conversation at `url`, a member who left a team, or a chat app the team disconnected. */
+/**
+ * For a deleted team, account or conversation at `url`, a member who left a team, or a chat app the team disconnected. Returns
+ * the sessions of the private chats that waited. A web card counts only outside goals, because it can wait in a colleague's.
+ */
 export async function clearWaitingApprovals(
   of: { orgId: string } | { userId: string } | { orgId: string; userId: string; url?: string } | { orgId: string; channel: ActivityChannel },
   database: Pick<Database, "delete"> = db,
-) {
+): Promise<string[]> {
   const fields = Object.entries(of) as [Parameters<typeof field>[0], string][];
-  await database.delete(cache).where(and(waiting, ...fields.map(([name, value]) => eq(field(name), value))));
+  const cleared = await database.delete(cache).where(and(waiting, ...fields.map(([name, value]) => eq(field(name), value)))).returning({ value: cache.value });
   // Their owner is still here, and could no longer see or remove what is kept about a card they opened.
   if ("channel" in of) await database.delete(item).where(and(eq(item.organizationId, of.orgId), eq(item.kind, "approval"),
     eq(approvalChannel(item.channel, item.url), of.channel), isNull(item.outcome)));
   // What was asked there goes with the conversation, also once it was handled.
   if ("url" in of && of.url) await database.delete(item).where(and(eq(item.organizationId, of.orgId), eq(item.userId, of.userId), eq(item.url, of.url)));
+  return cleared.map((row) => JSON.parse(row.value) as WaitingApproval)
+    .filter((card) => card.direct && !card.run && card.sessionId !== SLACK_REVIEW_SESSION && (card.channel !== "web" || card.url?.startsWith("/chat")))
+    .map((card) => card.sessionId);
 }
 
 /** The member's own open cards, newest first. */

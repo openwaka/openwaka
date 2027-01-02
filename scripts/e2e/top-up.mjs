@@ -2,7 +2,7 @@
 import { waitFor } from "./harness.mjs";
 
 /** How the message begins that tells the model to go on. A fake model answers with the finished work when it reads this. */
-export const CONTINUES = "Credits are back. This message comes from Waka";
+export const CONTINUES = "Credits are back. This message comes from Setall";
 
 /** Set what is left of the team's credits: "empty", or "full" as after a top-up. */
 export const setCredits = (t, team, left) =>
@@ -29,7 +29,7 @@ export async function continuesAfterTopUp(t, { team, origin, ask, posts, notice,
   await setCredits(t, team, "empty");
   const before = posts().length;
   await ask();
-  await waitFor(() => posts().slice(before).some((text) => text.includes(notice)), { timeout: 60_000, message: "the notice that Waka goes on by itself" });
+  await waitFor(() => posts().slice(before).some((text) => text.includes(notice)), { timeout: 60_000, message: "the notice that Setall goes on by itself" });
   await waitFor(async () => await stoppedRequests(t, team) === 1, { message: "the request to be saved" });
   const stopped = posts().length;
   await runSchedules(t, origin);

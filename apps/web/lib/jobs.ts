@@ -1,11 +1,32 @@
-import { db, isJobId, jobOfThread, jobPrefix, tables, webThreadId } from "@waka/db";
+import { db, isJobId, jobOfThread, jobPrefix, parseWebThreadId, tables, webThreadId } from "@waka/db";
+import type { JobChange } from "@waka/protocol/api";
 import { newsOf, type News } from "@waka/protocol/news";
 import { isVerbatim, readPromptAnswers } from "@waka/protocol/web-chat";
 import type { Message } from "chat";
 import { and, eq, inArray, notExists, sql, type SQL } from "drizzle-orm";
 
+import { isUnifiedGoalsEnabled } from "./feature-flags";
+import { jobTitle } from "./job-title";
+
+/** Possession of a task ID, team visibility and admin rights grant no access to a discussion. */
+export async function webTask(speaker: { orgId: string; memberId: string | null; userId: string | null }, threadId: unknown) {
+  const web = parseWebThreadId(threadId);
+  if (!web?.taskId || web.memberId !== speaker.memberId || !speaker.userId || !await isUnifiedGoalsEnabled(speaker.orgId)) return null;
+  return await db.query.reminder.findFirst({
+    where: {
+      id: web.taskId, organizationId: speaker.orgId, createdByUserId: speaker.userId,
+      executionMode: "turn", capMicros: { isNull: true }, status: { ne: "cancelled" },
+      chat: { organizationId: speaker.orgId, platform: "web" },
+      RAW: row => sql`EXISTS (SELECT 1 FROM member m WHERE m.id = ${web.memberId}
+        AND m."userId" = ${row.createdByUserId} AND m."organizationId" = ${row.organizationId})`,
+    },
+  }) ?? null;
+}
+
 const cache = tables.chatStateCache;
-const TITLE_CHARS = 80;
+
+/** Eve counts turns within a session, so a turn's ID alone can come back in the conversation's next one. */
+export type JobTurn = { sessionId: string; turnId: string };
 
 /**
  * What Waka knows about a job's conversation besides its messages: one `chat_state_cache` row, which begins with the
@@ -13,6 +34,13 @@ const TITLE_CHARS = 80;
  */
 export type JobRecord = {
   title: string;
+  /** The member chose the title, so nothing else may change it. */
+  renamed?: true;
+  pinnedAt?: string | null;
+  /** When the member archived it. `archivedSince` tells whether it still is. */
+  archivedAt?: string | null;
+  /** The turn that archived it, when the member said so in the conversation. */
+  archivedIn?: JobTurn | null;
   service: string | null;
   /** The scheduled task that runs the job. */
   taskId: string | null;
@@ -34,12 +62,8 @@ const match = (memberId: string, jobId: string) => and(eq(cache.keyPrefix, jobPr
 const current = sql`${cache.value}::jsonb`;
 const fields = (patch: Partial<JobRecord>) => sql`${JSON.stringify(patch)}::jsonb`;
 
-/** The first line that says something, at most 80 characters. */
-export function jobTitle(...texts: (string | null | undefined)[]) {
-  const line = texts.flatMap((text) => text?.split("\n") ?? []).map((text) => text.replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
-  const chars = Array.from(line);
-  return chars.length <= TITLE_CHARS ? line : chars.slice(0, TITLE_CHARS - 1).join("").trimEnd() + "…";
-}
+/** What a person typed into a field, as one line that PostgreSQL can store. */
+export const oneLine = (text: string) => text.toWellFormed().replace(/[\s\p{Cc}]+/gu, " ").trim();
 
 /** A turn asks whether to go on long before this, so one that says nothing for longer was interrupted. */
 const WORKING_MS = 60 * 60_000;
@@ -50,6 +74,13 @@ export function conversationState({ state, at, repliedAt = "", openedAt = "" }: 
   if (state === "working") return mayStillWork(at) ? state : "failed" as const;
   return state === "idle" && repliedAt > openedAt ? "ready" as const : state;
 }
+
+/** What the member reads as the job's name. A conversation with the ID of its task goes by the task's title until they rename it. */
+export const shownTitle = (id: string, record: JobRecord | null, task: { id: string; title: string } | null) =>
+  record && (record.renamed || task?.id !== id) ? record.title : task!.title;
+
+/** Since when the conversation is archived. It comes back by itself once Waka writes there, in another turn than the one that archived it. */
+export const archivedSince = ({ archivedAt, repliedAt = "" }: JobRecord) => archivedAt && archivedAt >= repliedAt ? archivedAt : null;
 
 export async function readJob(memberId: string, jobId: string): Promise<JobRecord | null> {
   const [row] = await db.select({ value: cache.value }).from(cache).where(match(memberId, jobId));
@@ -131,6 +162,16 @@ export async function startJob(memberId: string, jobId: string, job: Pick<JobRec
   return created.length > 0;
 }
 
+/** The member renames, pins or archives the conversation, or takes that back. `turn` is where they said so. False when there is none. */
+export async function keepJob(memberId: string, jobId: string, { title, pinned, archived }: JobChange, turn: JobTurn | null = null) {
+  const now = new Date().toISOString();
+  return change(memberId, jobId, fields({
+    ...(title !== undefined && { title, renamed: true }),
+    ...(pinned !== undefined && { pinnedAt: pinned ? now : null }),
+    ...(archived !== undefined && { archivedAt: archived ? now : null, archivedIn: archived ? turn : null }),
+  }));
+}
+
 /** The member has read what Waka wrote up to this time. */
 export async function markJobOpened(memberId: string, jobId: string, openedAt: string) {
   await change(memberId, jobId, fields({ openedAt }));
@@ -138,6 +179,11 @@ export async function markJobOpened(memberId: string, jobId: string, openedAt: s
 
 /** Whether a thread still exists. One about a job is gone once the member deletes it, even while Waka works there. */
 export async function threadExists(threadId: string) {
+  const web = parseWebThreadId(threadId);
+  if (web?.taskId) {
+    const member = await db.query.member.findFirst({ where: { id: web.memberId }, columns: { organizationId: true, userId: true } });
+    return !!member && !!await webTask({ orgId: member.organizationId, memberId: web.memberId, userId: member.userId }, threadId);
+  }
   const job = jobOfThread(threadId);
   return !job || await readJob(job.memberId, job.jobId) !== null;
 }
@@ -183,13 +229,17 @@ export async function trackJob(threadId: unknown, state: JobRecord["state"], { r
 }
 
 /**
- * Note that Waka writes in a thread now. False when it was about a job that the member deleted meanwhile, so nothing may be
- * written there. Never throws.
+ * Note that Waka writes in a thread now. What it says in the turn that archived the conversation, such as that it did, leaves
+ * it archived. False when it was about a job that the member deleted meanwhile, so nothing may be written there. Never throws.
  */
-export async function trackReply(threadId: string, at: Date): Promise<boolean> {
+export async function trackReply(threadId: string, date: Date, turn?: JobTurn): Promise<boolean> {
+  if (parseWebThreadId(threadId)?.taskId) return threadExists(threadId);
   const job = jobOfThread(threadId);
   if (!job) return true;
-  return change(job.memberId, job.jobId, fields({ at: at.toISOString(), repliedAt: at.toISOString() })).catch(() => {
+  const at = date.toISOString(), written = fields({ at, repliedAt: at });
+  const stillArchived = sql`${current} ->> 'archivedAt' >= COALESCE(${current} ->> 'repliedAt', '')`;
+  return change(job.memberId, job.jobId, turn ? sql`${written} || CASE WHEN ${current} -> 'archivedIn' = ${JSON.stringify(turn)}::jsonb AND ${stillArchived}
+    THEN ${fields({ archivedAt: at })} ELSE '{}'::jsonb END` : written).catch(() => {
     console.warn("Could not update a job's record");
     return true;
   });
@@ -197,6 +247,8 @@ export async function trackReply(threadId: string, at: Date): Promise<boolean> {
 
 /** Where the console shows a web thread. */
 export function conversationPath(threadId: unknown) {
+  const taskId = parseWebThreadId(threadId)?.taskId;
+  if (taskId) return `/goals?chat=discuss-${taskId}`;
   const job = jobOfThread(threadId);
   return job ? `/chat?job=${job.jobId}` : "/chat";
 }

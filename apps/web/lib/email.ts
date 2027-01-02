@@ -1,6 +1,6 @@
 import { logEvent } from "./event-log";
 
-export type EmailMessage = { to: string; subject: string; text: string; html: string };
+export type EmailMessage = { to: string; subject: string; text: string; html: string; idempotencyKey?: string };
 export type EmailSender = (message: EmailMessage) => Promise<void>;
 
 type Env = Record<string, string | undefined>;
@@ -66,11 +66,12 @@ export async function emailSenderFromEnv(env: Env = process.env, fetchImpl: type
   if (!key) return null;
   const domain = env.RESEND_EMAIL_DOMAIN?.trim() || await verifiedDomain(key, fetchImpl);
   if (!domain) return null;
-  const from = `Waka <noreply@${domain}>`;
+  const from = `Setall <noreply@${domain}>`;
   return async (message) => {
     const response = await fetchImpl(RESEND_ENDPOINT, {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json",
+        ...(message.idempotencyKey && { "Idempotency-Key": message.idempotencyKey }) },
       body: JSON.stringify({ from, to: [message.to], subject: message.subject, text: message.text, html: message.html }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     }).catch((error: unknown) => {
@@ -85,6 +86,4 @@ export async function emailSenderFromEnv(env: Env = process.env, fetchImpl: type
 }
 
 /** Escape user input and links before including them in email HTML. */
-export function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
+export { escapeHtml } from "./escape-html";

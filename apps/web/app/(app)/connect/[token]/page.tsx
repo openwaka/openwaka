@@ -7,7 +7,8 @@ import { connectsDirectly, directStartPath, isDirectNavigation, readChatConnect,
 import { START_PATH } from "@/lib/auth/post-auth-destination";
 import { resolveRequestUserId } from "@/lib/auth/session-user";
 import { openHandoffLink } from "@/lib/connect-link";
-import { ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
+import { ACCOUNT_NAME_MAX } from "@waka/protocol/connector-account-name";
+import { PLAID_SERVICE } from "@/lib/plaid/service";
 import { isStartUpdate } from "@/lib/start-updates";
 
 import { ConnectRequestView, HandoffView } from "../connect-view";
@@ -71,6 +72,7 @@ export default async function ConnectPage({
         scope: link.scope,
         chooseScope: Boolean(link.chooseScope),
         inRoom: Boolean(link.roomSession),
+        bank: link.service === PLAID_SERVICE,
         memberName: summary.memberName,
         orgName: summary.orgName,
         service: link.service,

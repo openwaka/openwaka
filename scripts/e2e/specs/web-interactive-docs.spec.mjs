@@ -27,7 +27,7 @@ function publish(t, actor, exfilUrl) {
   const { DATABASE_URL, WAKA_LOCAL_BLOB_DIR } = t.stack.env;
   return JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "-e", `
     const { db, publishDoc, LocalDirBlobStore, sha256Hex } = require("@waka/db");
-    const { renderDocMarkdown } = require("./lib/docs-renderer/render");
+    const { renderDocMarkdown } = require("./lib/docs-renderer/isolated");
     const { actor, html, markdown, hostileHtml } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     const blobs = new LocalDirBlobStore(process.env.WAKA_LOCAL_BLOB_DIR);
     (async () => {
@@ -138,11 +138,11 @@ test("specific Docs isolate interactive filters, sharing and Markdown downloads"
   await t.screenshot(guest, "restricted-reader", { caption: "A teammate without a grant sees the unavailable page." });
   await page.bringToFront();
   await alex.check();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.getByRole("button", { name: "Done" }).waitFor();
   t.assert.equal(await access(), 200);
   await alex.uncheck();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.getByRole("button", { name: "Done" }).click();
   t.assert.equal(await access(), 404);
   await page.goto("/p/" + notes);

@@ -3,13 +3,14 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
-  changeGoal, changeVisibleGoal, db, goalSpend, grantManualCredits, listGoals, listOwnGoals,
+  changeGoal, changeVisibleGoal, db, goalSpend, grantManualCredits, listGoals, listOwnGoals, pauseGoal,
   pollDueReminders, readOwnGoal, startGoal, tables,
 } from "@waka/db";
 import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
 import { visibleReminderWhere } from "@waka/db/reminder-management";
 import { and, eq } from "drizzle-orm";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
+import slack from "../channels/slack";
 import credits from "../hooks/credits";
 import scheduled from "../hooks/scheduled";
 import goals from "../tools/goal";
@@ -28,7 +29,8 @@ import { recordAisaCallCharge, recordTurnCharge } from "./turn-credits";
 const eve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { ContextContainer, contextStorage } = eve("#context/container.js");
 const evaluate = eve("#dynamic/definition.js").dynamicEvaluate(goals);
-process.env.WAKA_FLAG_SLACK_GOALS = "1";
+delete process.env.FLAGS;
+delete process.env.WAKA_FLAG_SLACK_GOALS;
 after(() => db.$client.end());
 
 const proposal = { action: "start", title: "Interviews", doneWhen: "Ten confirmed interviews by January 15",
@@ -50,7 +52,7 @@ async function fixture(t: TestContext, billing = false) {
   for (const part of [proposal.doneWhen, ...proposal.plan, "own accounts", ...billing ? ["Credit cap", "This may not cover one check. The work right after approval counts too."] : ["Billing is off"]]) {
     assert.ok(prompt.includes(part), prompt);
   }
-  await card.execute();
+  const started = await card.execute();
   const [row] = await listGoals(actor);
   const read = async () => (await listGoals(actor, row.id))[0];
   async function tick(at = row.nextRunAt!) {
@@ -58,14 +60,43 @@ async function fixture(t: TestContext, billing = false) {
     await dispatchDueReminders(async job => { jobs.push(job); }, at, { reminderIds: [row.id] });
     return jobs;
   }
-  return { f, ctx, actor, goal, row, read, tick };
+  return { f, ctx, actor, goal, row, read, tick, started };
 }
 
-test("without the flag a team cannot start a goal, and a running one still wakes with its tool", async t => {
-  const { ctx, tick } = await fixture(t);
+test("a private Slack goal loses read-only Site access if its DM peer becomes a guest", async t => {
+  const { f, tick } = await fixture(t);
+  Object.assign(process.env, { WAKA_SITES_ORGS: f.orgId, WAKA_SITES_NEON_ORG_ID: "org", WAKA_SITES_NEON_API_KEY: "fake",
+    WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team" });
+  const [{ auth: current }] = await tick();
+  const ctx = { session: { auth: { current } } };
+  const tools = eve("#dynamic/definition.js").dynamicEvaluate((await import("../tools/sites")).default);
+  const offered = await tools(ctx);
+  assert.deepEqual(Object.keys(offered ?? {}), ["site_data"]);
+  f.room.senderGuest = true;
+  assert.equal(await tools(ctx), null);
+  await assert.rejects(async () => offered.site_data.execute({ action: "query", docId: "private", statement: "SELECT 1" }, ctx), /private goal|verify/);
+});
+
+test("Slack offers goals by default in DMs and internal channels only", async t => {
+  const { makeContext, room } = await slackWorkspace(t);
+  for (const channel of ["DCREATOR", "CPUBLIC", "CPRIVATE"]) {
+    assert.ok((await evaluate(makeContext(channel)))?.goal, channel);
+  }
+  assert.equal(await evaluate(makeContext("GGROUP")), null);
+  room.guest = true;
+  assert.equal(await evaluate(makeContext("CGUEST")), null);
+  room.guest = false;
+  room.senderGuest = true;
+  assert.equal(await evaluate(makeContext("DGUEST")), null);
+});
+
+test("turning off Slack goals blocks starts but a running goal still wakes with its tool", async t => {
+  const { ctx, f, tick } = await fixture(t);
   process.env.WAKA_FLAG_SLACK_GOALS = "another-team";
-  t.after(() => { process.env.WAKA_FLAG_SLACK_GOALS = "1"; });
   assert.equal(await evaluate(ctx), null);
+  process.env.WAKA_FLAG_SLACK_GOALS = "0";
+  assert.equal(await evaluate(ctx), null);
+  assert.equal(await evaluate(f.makeContext("CPUBLIC")), null);
   const [job] = await tick();
   assert.ok((await evaluate({ ...ctx, session: { ...ctx.session, auth: { current: job.auth, initiator: job.auth } } })).goal);
 });
@@ -136,6 +167,7 @@ test("goal cards use the language of the goal, like their buttons, over the acco
     prompts.push(card.prompt());
     await card.answer("deny");
   }
+  assert.match(prompts.at(-1)!, /X-Waka-Event-Id/);
   for (const prompt of prompts) {
     assert.match(prompt.split("\n")[0], /[\u3400-\u9fff]/);
     assert.equal(inferApprovalLocale(prompt, "en"), "zh");
@@ -145,6 +177,65 @@ test("goal cards use the language of the goal, like their buttons, over the acco
   await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, f.userId));
   const english = await approvalCard(goal, { ...proposal, title: "Make ten calls" }, ctx).approve();
   assert.match(english, /^开始这个目标？/);
+});
+
+test("a progress-only goal update keeps completed steps and the scheduled Gmail check", async t => {
+  const { goal, ctx, actor, row, read } = await fixture(t);
+  const plan = proposal.plan.map((step, i) => ({ step, done: i === 0 }));
+  await goal.execute({ action: "update", plan, progress: "Sent invitations" }, ctx);
+  const scheduled = await changeGoal(actor, row.id, { action: "check", gmail: true, at: new Date(Date.now() + 86400_000) });
+  const input = goal.inputSchema.parse({ action: "update", progress: "Two confirmed" });
+  assert.equal(await approvalCard(goal, input, ctx).request(), "not-applicable");
+  const saved = await goal.execute(input, ctx);
+  assert.deepEqual(saved.board.plan, plan);
+  assert.partialDeepStrictEqual(await read(), { nextRunAt: scheduled.nextRunAt, localStart: scheduled.localStart,
+    board: { plan, progress: input.progress, gmailCheck: true } });
+});
+
+test("a goal update with steps and at replaces the hourly fallback in one write", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T10:00:00+08:00") });
+  const { goal, ctx, row, read } = await fixture(t);
+  const plan = proposal.plan.map((step, i) => ({ step, done: i === 0 }));
+  const at = "2027-01-04T10:00:00+08:00";
+  const saved = await goal.execute({ action: "update", progress: "Two confirmed", plan, at }, ctx);
+  assert.equal(saved.nextRunAt, new Date(at).toISOString());
+  assert.partialDeepStrictEqual(await read(), { nextRunAt: new Date(at), localStart: new Date(at),
+    scheduleVersion: row.scheduleVersion + 1, board: { plan, progress: "Two confirmed" } });
+});
+
+test("a goal update with waitingFor and at keeps the plan and rounds up like check", async t => {
+  const { goal, ctx, row, actor, read } = await fixture(t);
+  await changeGoal(actor, row.id, { action: "check", gmail: true, at: row.nextRunAt! });
+  const at = new Date(row.nextRunAt!.getTime() + 1000).toISOString();
+  const input = { action: "update", progress: "Two confirmed", waitingFor: "Which time works?", at };
+  const saved = await goal.execute(input, ctx);
+  const updated = await read();
+  const check = await goal.execute({ action: "check", at }, ctx);
+  assert.equal(saved.nextRunAt, check.nextRunAt);
+  assert.equal(updated.board?.gmailCheck, undefined);
+  assert.partialDeepStrictEqual(updated.board, { plan: row.board!.plan, progress: input.progress, waitingFor: input.waitingFor });
+});
+
+test("a goal update rejects invalid or past check times without changing the board or schedule", async t => {
+  const { goal, ctx, row, read } = await fixture(t);
+  const input = { action: "update", progress: "Two confirmed", plan: [{ step: "Review", done: true }], waitingFor: "Which date?" };
+  for (const [at, reason] of [["tomorrow", /at.*ISO.*time zone/], ["2020-01-01T00:00:00Z", /future check time/]] as const) {
+    await assert.rejects(goal.execute({ action: "check", at }, ctx), reason);
+    await assert.rejects(goal.execute({ ...input, at }, ctx), reason);
+    assert.deepEqual(await read(), row);
+  }
+});
+
+test("a goal update cannot schedule a check from a subagent or on a paused goal", async t => {
+  const { goal, ctx, row, read } = await fixture(t);
+  const at = new Date(Date.now() + 86400_000).toISOString();
+  const inputs = [{ action: "check", at }, { action: "update", progress: "Two confirmed", at }];
+  for (const input of inputs) await assert.rejects(goal.execute(input, { ...ctx, session: { ...ctx.session, parent: {} } }), /verified/);
+  assert.deepEqual(await read(), row);
+  await goal.execute({ action: "pause" }, ctx);
+  const paused = await read();
+  for (const input of inputs) await assert.rejects(goal.execute(input, ctx), /Resume the goal first/);
+  assert.deepEqual(await read(), paused);
 });
 
 test("the board keeps step flags and 50 timestamped entries, while a wake sees only current progress", async t => {
@@ -170,8 +261,12 @@ test("the board keeps step flags and 50 timestamped entries, while a wake sees o
   assert.match(job.text, /Ask before the first email outside the company/, "also when the send tool is set to Auto");
   const approvedPlan = () => db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.cacheKey, row.id), eq(tables.chatStateCache.keyPrefix, "openwaka:approved-goal-plan")));
   assert.equal(await approvedPlan(), 1);
-  await goal.execute({ action: "finish", result: "Ten confirmed" }, ctx);
-  assert.equal(await approvedPlan(), 0);
+  const posts = captureSlackDms(t);
+  const finishedGoal = await goal.execute({ action: "finish", result: "Ten confirmed" }, ctx);
+  assert.deepEqual(posts.filter(([kind]) => kind === "post").map(post => post[2]), ["Ten confirmed"]);
+  assert.equal(goal.endsTurn(finishedGoal), true);
+  assert.equal(goal.endsTurn(await goal.execute({ action: "read" }, ctx)), false);
+  assert.equal(await approvedPlan(), 1, "the original approval survives completion");
   const finished = await readOwnGoal(actor, row.id);
   assert.equal(finished?.status, "completed");
   assert.equal(finished?.board?.result, "Ten confirmed");
@@ -207,6 +302,17 @@ test("creator controls work across threads, list all statuses newest first and e
   await assert.rejects(changeVisibleGoal(creator, active.id, { action: "pause" }));
 });
 
+for (const outcome of ["completed", "failed", "cancelled"]) test(`Slack goal keeps its check after a ${outcome} approval turn`, async t => {
+  const { ctx, tick, read, started } = await fixture(t);
+  assert.equal(started.nextStep, "Do the first step now in this turn. Set the next check for when you need it.");
+  assert.equal((await tick(new Date(Date.now() + 2 * 60_000))).length, 0, "no extra check while approval is working");
+  await scheduled.events["turn.settled"]!({ data: { outcome } } as never, ctx as never);
+  const { nextRunAt } = await read();
+  assert.ok(nextRunAt);
+  assert.equal((await tick(nextRunAt)).length, 1);
+  assert.equal((await tick(nextRunAt)).length, 0);
+});
+
 test("one approved DM goal continues its session without a reply and reschedules beyond ordinary follow-up limits", async t => {
   const { ctx, actor, goal, row, read, tick } = await fixture(t);
   assert.match(await approvalCard(goal, proposal, ctx).denial(), /current goal/);
@@ -229,6 +335,84 @@ test("one approved DM goal continues its session without a reply and reschedules
   }
   assert.equal(await db.$count(tables.reminderOccurrence, eq(tables.reminderOccurrence.reminderId, row.id)), 5);
 });
+
+for (const { outcome, retryAfter, check, requests, expected } of [
+  { outcome: "refused", requests: 1, expected: "refused" },
+  { outcome: "rate limited", retryAfter: "1", requests: 2, expected: "posted" },
+  { outcome: "rate limited twice", retryAfter: "0", requests: 2, expected: "refused" },
+  { outcome: "timeout", requests: 1, expected: "unknown" },
+  { outcome: "internal_error", requests: 1, expected: "unknown" },
+  { outcome: "refused check", check: true, requests: 1, expected: "refused" },
+  { outcome: "Retry-After 3 on approval", retryAfter: "3", requests: 1, expected: "refused" },
+  { outcome: "Retry-After 30 during a check", retryAfter: "30", check: true, requests: 1, expected: "refused" },
+  { outcome: "timeout after retry", retryAfter: "0", requests: 2, expected: "unknown" },
+]) {
+  test("Slack goal result: " + outcome, async t => {
+    const { ctx, goal, actor, row, tick } = await fixture(t);
+    const auth = check ? { current: (await tick())[0].auth } : ctx.session.auth;
+    const result = "| Store | Orders |\n| --- | --- |\n| Port | 137 |\n\n来源 https://example.com/orders。";
+    const previous = globalThis.fetch;
+    let attempts = 0, accepted = 0;
+    t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      if (!String(input).endsWith("/chat.postMessage")) return previous(input, init);
+      // A fetch with an expired signal never reaches Slack.
+      init?.signal?.throwIfAborted();
+      attempts++;
+      if (retryAfter && (attempts === 1 || outcome === "rate limited twice")) return new Response(null, { status: 429, headers: { "retry-after": retryAfter } });
+      if (outcome === "timeout" || outcome === "timeout after retry") throw new DOMException("Timed out", "TimeoutError");
+      if (!retryAfter) return Response.json({ ok: false, error: outcome === "internal_error" ? outcome : "invalid_blocks" });
+      const raw = String(init?.body);
+      const body = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
+      const blocks = typeof body.blocks === "string" ? JSON.parse(body.blocks) : body.blocks;
+      assert.equal(body.thread_ts, "123.456");
+      assert.equal(body.markdown_text, undefined);
+      assert.equal(blocks[0].type, "table");
+      assert.ok(blocks[1].text.includes("[https://example.com/orders](https://example.com/orders)。"));
+      accepted++;
+      return Response.json({ ok: true, ts: "1.2", channel: "DCREATOR" });
+    });
+    const input = { action: "finish", result };
+    const output = await goal.execute(input, { ...ctx, session: { ...ctx.session, auth } });
+    assert.equal(attempts, requests);
+    assert.equal(accepted, expected === "posted" ? 1 : 0);
+    assert.equal(goal.endsTurn(output), expected !== "refused");
+    assert.equal((await readOwnGoal(actor, row.id))?.board?.result, result);
+    if (expected === "refused") assert.equal(output.result, result);
+    else assert.equal(output.resultPosted, accepted === 1);
+    if (check) {
+      const turnId = ctx.turn.id, callId = "finish";
+      const events = [
+        { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "d" } } },
+        { type: "call.requested", scope: { turnId }, data: { callId, owner: { turnId }, capability: { kind: "tool", name: "goal" }, input } },
+        { type: "call.settled", scope: { turnId }, data: { callId, outcome: "completed", output } },
+      ] as const;
+      const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
+      const { snapshotOf } = eve("#protocol/session-projection/session-view.js");
+      const view = emptySessionView();
+      for (const event of events) foldLine(view, { facts: [event] }, view.position, { retention: "operational" });
+      const cancel = t.mock.fn();
+      const request = (id: string) => credits.events["model.requested"]!({ data: { owner: { turnId: id } } } as never, { session: { auth }, view: snapshotOf(view), cancel } as never);
+      await request(turnId);
+      assert.equal(cancel.mock.callCount(), 0, "the refused check can still reply");
+      const posts: unknown[] = [];
+      const adapter = Reflect.get(slack, "adapter");
+      const { channelId, threadTs, teamId } = ctx.channel.metadata;
+      const context = new ContextContainer();
+      context.set(eve("#context/keys.js").SessionKey, { sessionId: ctx.session.id, ...ctx.session, auth });
+      await contextStorage.run(context, () => adapter["content.completed"]({
+        type: "content.completed", scope: { turnId }, data: { kind: "text", phase: "reply", value: result, partId: "reply" },
+      }, {
+        session: { ...ctx.session, auth }, view, slack: ctx.channel.metadata,
+        state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId },
+        thread: { post: async (message: unknown) => { posts.push(message); return { id: "reply" }; } },
+      }));
+      assert.equal(posts.length, 1, "the ordinary Slack reply can reach the original thread");
+      assert.match(JSON.stringify(posts[0]), /Port.*137.*example.com/);
+      await request("another");
+      assert.equal(cancel.mock.callCount(), 1, "a later turn cannot resume the completed goal");
+    }
+  });
+}
 
 test("a finishing wake posts its complete result and saves the final plan, while the history keeps a short copy", async t => {
   const { ctx, actor, goal, row, tick } = await fixture(t);
@@ -263,6 +447,81 @@ test("a check that ends while the next one is due leaves that one in place", asy
   await settleGoal({ current: running.auth });
   assert.equal((await tick(next.nextRunAt!)).length, 1);
   assert.equal((await read()).nextRunAt, null);
+});
+
+test("reopening after a missed deadline schedules one future check and never replays the old one", async t => {
+  const { actor, row, tick } = await fixture(t);
+  await changeGoal(actor, row.id, { action: "finish", result: "Done" });
+  t.mock.timers.enable({ apis: ["Date"], now: +row.nextRunAt! + 60_000 });
+  const next = await changeVisibleGoal(actor, row.id, { action: "reopen" });
+  assert.ok(+next.nextRunAt! > Date.now());
+  await assert.rejects(changeVisibleGoal(actor, row.id, { action: "reopen" }));
+  assert.deepEqual(await tick(new Date()), []);
+  assert.equal((await tick(next.nextRunAt!)).length, 1);
+  assert.deepEqual(await tick(next.nextRunAt!), []);
+});
+
+for (const action of ["pause", "stop", "access", "credits"] as const) test(`a running goal check stops immediately on ${action}`, async t => {
+  const { actor, row, tick } = await fixture(t);
+  const [job] = await tick();
+  if (action === "pause" || action === "stop") await changeVisibleGoal(actor, row.id, { action });
+  else {
+    await pauseGoal(actor.organizationId, row.id, { reason: action });
+    await changeVisibleGoal(actor, row.id, { action: "complete" });
+  }
+  assert.equal(await goalMayRun({ current: job.auth }, true), false);
+  await assert.rejects(changeGoal({ ...actor, wakeId: row.id }, row.id, { action: "finish", result: "Too late" }));
+});
+
+test("losing access overrides marking a goal complete", async t => {
+  const { actor, row, tick, read } = await fixture(t);
+  const [job] = await tick();
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
+  assert.equal(await pauseGoal(actor.organizationId, row.id), true);
+  assert.equal((await read()).board?.pausedFor, "access");
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
+  assert.equal((await read()).board?.finishCurrentCheck, undefined);
+  assert.equal(await goalMayRun({ current: job.auth }, true), false);
+});
+
+for (const action of ["same deadline", "later deadline", "ordinary check"]) test("marking complete lets an in-flight check save progress without starting another check: " + action, async t => {
+  const { actor, row, tick, read } = await fixture(t);
+  const [job] = await tick();
+  const wake = { ...actor, wakeId: row.id };
+  const due = new Date(row.nextRunAt!.getTime() + 86400_000);
+  await changeGoal(wake, row.id, { action: "check", gmail: true, at: due });
+  const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
+  const { snapshotOf } = eve("#protocol/session-projection/session-view.js");
+  const view = emptySessionView(), turnId = "working";
+  foldLine(view, { facts: [
+    { type: "turn.started", data: { turnId, cause: { deliveryId: "d" } } },
+    { type: "model.requested", data: { runId: "r", owner: { turnId } } },
+    { type: "model.settled", data: { runId: "r", outcome: "completed" } },
+  ] }, view.position, { retention: "operational" });
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
+  const auth = { current: job.auth }, cancel = t.mock.fn();
+  await credits.events["model.requested"]!({ data: { owner: { turnId } } } as never, { session: { auth }, view: snapshotOf(view), cancel } as never);
+  assert.equal(cancel.mock.callCount(), 0);
+  const at = action === "later deadline" ? new Date(due.getTime() + 60_000) : due;
+  await changeGoal(wake, row.id, { action: "update", progress: "Found two", plan: [], at: action === "ordinary check" ? undefined : at });
+  if (action === "ordinary check") await changeGoal(wake, row.id, { action: "check", at });
+  await settleGoal(auth);
+  const paused = await read();
+  assert.partialDeepStrictEqual(paused, { status: "paused", nextRunAt: null, localStart: at, board: { progress: "Found two", pausedFor: "complete" } });
+  assert.equal(paused.board?.gmailCheck, action === "same deadline" ? true : undefined);
+  assert.deepEqual(await tick(at), []);
+  assert.equal(await goalMayRun(auth), false, "a queued check cannot start");
+  if (action === "ordinary check") {
+    await changeVisibleGoal(actor, row.id, { action: "pause" });
+    assert.equal(await goalMayRun(auth, true), false, "an explicit pause overrides completion");
+    return;
+  }
+  await changeVisibleGoal(actor, row.id, { action: "reopen" });
+  const reopened = await read();
+  assert.deepEqual(reopened.nextRunAt, at);
+  assert.equal(reopened.board?.gmailCheck, paused.board?.gmailCheck);
+  const [check] = await tick(at);
+  assert.equal(check.text.includes("Gmail follow-up is due"), action === "same deadline");
 });
 
 test("a goal whose check never starts gets another one", async t => {
@@ -317,6 +576,12 @@ test("marked-up model, tool, child and late charges share one cap and one notice
   assert.equal(posts.length, 1);
   assert.equal(posts[0][1], "DCREATOR");
   assert.equal((await readOwnGoal(actor, row.id))?.spentMicros, BigInt(2500));
+  await assert.rejects(goal.execute({ action: "resume" }, ctx), /cap above/);
+  assert.equal((await read()).status, "paused");
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
+  assert.equal(await goalMayRun(auth, true), false);
+  assert.equal((await read()).board?.pausedFor, "complete");
+  await assert.rejects(changeVisibleGoal(actor, row.id, { action: "reopen" }), /cap above/);
   await assert.rejects(changeVisibleGoal(actor, row.id, { action: "cap", capMicros: BigInt(2500) }));
   assert.equal((await changeVisibleGoal(actor, row.id, { action: "cap", capMicros: BigInt(5000) })).status, "active");
   await recordTurnCharge({ ...model, chargeId: "model:another", costMicrosUsd: 2000 });
@@ -332,6 +597,7 @@ test("marked-up model, tool, child and late charges share one cap and one notice
 
 test("a quiet or interrupted wake keeps its board and schedules a fallback, including on a time limit", async t => {
   const { actor, row, read, tick } = await fixture(t);
+  t.mock.timers.enable({ apis: ["Date"], now: row.nextRunAt!.getTime() });
   await changeGoal(actor, row.id, { action: "update", plan: [{ step: "Review", done: true }], progress: "Two replies" });
   const [job] = await tick();
   await settleGoal({ current: job.auth });
@@ -380,16 +646,28 @@ test("a wake that wraps up at its limit can still save progress, choose the next
   assert.equal((await read()).nextRunAt?.getTime(), at.getTime());
 });
 
-test("unlinked members cannot wake, and external rooms cannot create a goal", async t => {
+test("unlinked members cannot start or wake goals, and external rooms cannot create one", async t => {
   const { ctx, f, tick, row } = await fixture(t);
   f.room.external = true;
   assert.equal(await evaluate(f.makeContext("CEXTERNAL")), null);
   assert.equal(await evaluate({ ...ctx, session: { ...ctx.session, parent: {} } }), null);
   const posts = captureSlackDms(t);
   await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  assert.equal(await evaluate(f.makeContext("DCREATOR")), null);
   assert.deepEqual(await tick(), []);
   assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.status, "paused");
-  assert.equal(posts.length, 1);
+  assert.equal(posts.length, 0);
+  await db.update(tables.chat).set({ channelId: "CPUBLIC:123.456" }).where(eq(tables.chat.id, row.chatId!));
+  await postGoalPaused(row.id, "access");
+  assert.deepEqual(posts.map(([op, target]) => [op, target]), [["post", "CPUBLIC"]]);
+  assert.match(posts[0][2], /Anyone else here can ask me in a new thread/);
+  const warn = t.mock.method(console, "warn", () => {});
+  const previous = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+    String(input).endsWith("/chat.postMessage") ? Response.json({ ok: false, error: "not_in_channel" }) : previous(input, init));
+  await postGoalPaused(row.id, "access");
+  assert.equal(posts.length, 1, "a refused channel notice must not open a DM");
+  assert.ok(warn.mock.calls.some(call => call.arguments[0] === "Goal pause notice delivery failed."));
 });
 
 test("shared-thread starts serialize across creators, peers can read, only admins can also set a cap and only the creator resumes", async t => {
@@ -408,6 +686,10 @@ test("shared-thread starts serialize across creators, peers can read, only admin
   assert.equal((await listGoals(other))[0].id, row.id);
   assert.deepEqual(await listGoals({ ...other, threadId: "COTHER:123.456" }), []);
   await assert.rejects(listGoals({ ...other, organizationId: "other-org" }));
+  const at = new Date(Date.now() + 86400_000);
+  await assert.rejects(changeGoal(other, row.id, { action: "check", at }), /unavailable/);
+  await assert.rejects(changeGoal(other, row.id, { action: "update", progress: "Sent", at }), /unavailable/);
+  assert.deepEqual((await listGoals(owner))[0], row);
   const change = { action: "cap" as const, capMicros: BigInt(2000) };
   await assert.rejects(changeGoal(other, row.id, change));
   await changeGoal(owner, row.id, { action: "pause" });
@@ -424,6 +706,7 @@ const segmentOf = (job: Job) => String((job.auth.attributes as Record<string, un
 
 for (const status of [429, 503]) test(`a ${status} from Slack skips the wake and keeps the goal, before and after dispatch`, async t => {
   const { actor, row, read, tick } = await fixture(t);
+  t.mock.timers.enable({ apis: ["Date"], now: row.nextRunAt!.getTime() });
   const posts = captureSlackDms(t);
   const [job] = await tick();
   let down = true;
@@ -467,11 +750,13 @@ test("losing access pauses the goal and says so once, before and after dispatch"
   assert.equal(await status(), "paused");
   assert.equal(posts.length, 2);
   assert.match(posts[1][2], /已无法在这里使用/);
-  // Nobody else reads a direct message. In a channel, others can start the goal again.
+  // Only an access pause in a channel moves the notice to a private chat.
   assert.ok(posts.every(([, , text]) => !/new thread|新话题/.test(text)));
   await db.update(tables.chat).set({ channelId: "CPUBLIC:123.456" }).where(eq(tables.chat.id, row.chatId!));
   for (const reason of ["access", "asked"] as const) await postGoalPaused(row.id, reason);
-  assert.deepEqual(posts.slice(2).map(([, , text]) => /这里的其他人也可以开一个新话题/.test(text)), [true, false]);
+  assert.deepEqual(posts.slice(2).map(([, target]) => target), ["USENDER", "DCREATOR", "CPUBLIC"]);
+  assert.match(posts[3][2], /核对首页标题.*原话题/);
+  assert.match(posts[4][2], /想继续时/);
 });
 
 test("a team without credits pauses the goal with one notice", async t => {

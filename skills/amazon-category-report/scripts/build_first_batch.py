@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Deterministic first-batch Amazon market report builder (merchant-first, Waka Docs safe).
+"""Deterministic first-batch Amazon market report builder (merchant-first, Setall Docs safe).
 
 Supports two explicit evidence input modes:
-1. Primary blank-input Waka AIsa MCP mode (`--run-dir <dir>`): reads
+1. Primary blank-input Setall AIsa MCP mode (`--run-dir <dir>`): reads
    `run-manifest.json` + `raw/*.json` created by `scripts/collect_stage.py`,
    validates SHA256 integrity and keyword alignment, and refuses stale or
    cross-keyword substitution.
@@ -17,7 +17,7 @@ Outputs (all CSVs written with UTF-8 BOM for Windows Excel compatibility):
 - `first-batch-metrics.json` (structured metrics, anomalies, sensitivity, benchmarks)
 - `tables-and-charts.md` (standalone Markdown distribution tables)
 - `product-cards.md` (standalone track representative cards without redundant URL dumps)
-- `first-batch-report.md` (merchant-first Waka Docs Markdown report, zero raw HTML)
+- `first-batch-report.md` (merchant-first Setall Docs Markdown report, zero raw HTML)
 
 Zero external dependencies (Python 3 standard library only) and zero network calls.
 """
@@ -695,7 +695,7 @@ def _sha256_file(path: Path) -> str:
 
 
 def _iter_normalized_calls(payload: Any) -> list[dict[str, Any]]:
-    """Normalize either real Waka `aisa_run` output (`calls: [...]`) or batch wrapper (`response.results`)."""
+    """Normalize either real Setall `aisa_run` output (`calls: [...]`) or batch wrapper (`response.results`)."""
     if not isinstance(payload, dict):
         return []
     if isinstance(payload.get("calls"), list):
@@ -726,7 +726,7 @@ def _iter_normalized_calls(payload: Any) -> list[dict[str, Any]]:
 
 
 def load_manifest_evidence(run_dir: Path, *, explicit_profile: str = "auto") -> dict[str, Any]:
-    """Primary blank-input loader: reads `run-manifest.json` + `raw/*.json` from real Waka `aisa_run` calls."""
+    """Primary blank-input loader: reads `run-manifest.json` + `raw/*.json` from real Setall `aisa_run` calls."""
     manifest_path = run_dir / "run-manifest.json"
     if not manifest_path.exists():
         raise FileNotFoundError(
@@ -3666,7 +3666,7 @@ def main() -> int:
         else:
             raise SystemExit(
                 "Refusing to load unmanifested pre-baked JSON files without --allow-legacy-evidence. "
-                "For a fresh collection from blank input, use `scripts/collect_stage.py init` + Waka `aisa_run` + `--run-dir`."
+                "For a fresh collection from blank input, use `scripts/collect_stage.py init` + Setall `aisa_run` + `--run-dir`."
             )
 
     assumptions_override = (

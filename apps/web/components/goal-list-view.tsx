@@ -6,19 +6,20 @@ import { usePathname } from "next/navigation";
 import { Check, ChevronRight, Copy, ExternalLink, Plus } from "lucide-react";
 import { cn } from "cn";
 
-import { Clauses, GOAL_NOW, GoalTrack, goalEnded, useGoalWhen, useNow } from "@/components/goal-parts";
+import { Clauses, GOAL_NOW, GoalTrack, goalEnded, useGoalWhen } from "@/components/goal-parts";
 import { NewGoalView } from "@/components/goal-view";
 import { PageLoadError } from "@/components/page-header";
 import { useCredits } from "@/components/starter-reward";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UnifiedGoalsView } from "@/components/unified-goals-view";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
 import { GoalListSkeleton } from "@/components/workbench-loading";
 import { useChannelGoals, useGoals, useTeamGoals } from "@/hooks/use-goals";
+import { useNow } from "@/hooks/use-now";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { isOrgAdminRole } from "@/lib/api/org-role";
-import { errorCopyKey } from "@/lib/error-copy";
 import { headline, plain, waited } from "@/lib/goal-days";
 import { waitsLong, type GoalSummary, type PrivateGoals, type TeamGoal } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
@@ -29,9 +30,10 @@ import { useCopy } from "@/lib/use-copy";
 export function GoalListView() {
   const { t } = useLocale();
   const pathname = usePathname();
-  const { role } = useWorkbenchOrg();
+  const { role, unifiedGoals } = useWorkbenchOrg();
   const [requested, changeTab] = useTabParam("mine");
   const admin = isOrgAdminRole(role), listed = pathname === "/goals";
+  if (unifiedGoals && listed) return <UnifiedGoalsView />;
   const team = admin && listed && requested === "team";
   return (
     // The new goal's page is as tall as the screen, less the 60px that the switch takes.
@@ -39,7 +41,7 @@ export function GoalListView() {
       {admin && listed ? (
         // The page below starts with empty space, which would lie over the switch.
         <div className="@container/pane relative z-1">
-          <div className="mx-auto w-full max-w-[960px] px-8 pt-12 @min-[640px]/pane:-mb-6 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
+          <div className="mx-auto w-full max-w-[1040px] px-8 pt-12 @min-[640px]/pane:-mb-6 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-4">
             <Tabs value={team ? "team" : "mine"} onValueChange={changeTab}>
               <TabsList aria-label={t("navGoals")}>
                 <TabsTrigger value="mine">{t("goalsMine")}</TabsTrigger>
@@ -72,21 +74,38 @@ function OwnGoalList({ listed, admin }: { listed: boolean; admin: boolean }) {
 }
 
 function GoalsFailed({ error, reload }: { error: Error; reload: () => Promise<unknown> }) {
-  const { t } = useLocale();
-  return <GoalPageBody><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalPageBody>;
+  return <GoalPageBody><PageLoadError error={loadErrorText(error)} onRetry={() => void reload()} /></GoalPageBody>;
 }
 
 function GoalPageBody({ children }: { children: React.ReactNode }) {
-  return <div className="@container/pane"><div className="mx-auto w-full max-w-[960px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">{children}</div></div>;
+  return <div className="@container/pane"><div className="mx-auto w-full max-w-[1040px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-4">{children}</div></div>;
 }
 
 const TITLE = "min-w-0 flex-1 text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-balance";
+
+/** The page's name, what stands out under it, and what can be begun here. */
+function GoalsHead({ note, webGoals, children }: { note: string; webGoals?: boolean; children?: React.ReactNode }) {
+  const { t } = useLocale();
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0 flex-1">
+        <h1 className={TITLE}>{t("navGoals")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{note}</p>
+      </div>
+      <div className="flex gap-2">
+        {children}
+        {webGoals ? <Link href="/goals/new" className={buttonVariants()}><Plus aria-hidden strokeWidth={1.7} />{t("goalsNew")}</Link> : null}
+      </div>
+    </div>
+  );
+}
 
 /** What the team works on, in the order the server gives. Of a private goal an admin gets only its place in a number. */
 function TeamGoalList() {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const { data, error, reload } = useTeamGoals();
+  const own = useGoals();
   const long = (data?.goals.filter((goal) => waitsLong(goal)).length ?? 0) + (data?.private.reduce((sum, person) => sum + person.waitingLong, 0) ?? 0);
   const loaded = data !== undefined;
   const visit = React.useEffectEvent(() => trackProductEvent("waka_team_goals_opened", {
@@ -98,7 +117,7 @@ function TeamGoalList() {
   const count = long || open.length + data.private.reduce((sum, person) => sum + person.open, 0);
   return (
     <GoalPageBody>
-      <h1 className={TITLE}>{count ? t(long ? count === 1 ? "goalsHeadLongOne" : "goalsHeadLong" : count === 1 ? "goalsHeadOpenOne" : "goalsHeadOpen", { count }) : t("goalsHeadNone")}</h1>
+      <GoalsHead webGoals={own.data?.webGoals} note={count ? t(long ? count === 1 ? "goalsHeadLongOne" : "goalsHeadLong" : count === 1 ? "goalsHeadOpenOne" : "goalsHeadOpen", { count }) : t("goalsHeadNone")} />
       <div className="mt-8 space-y-10 @max-[640px]/pane:space-y-8">
         <GoalGroup goals={open} team />
         {data.private.length ? <Panel title={t("goalsPrivate")}>{data.private.map((person, index) => <PrivateRow key={index} person={person} />)}</Panel> : null}
@@ -121,17 +140,13 @@ function Goals({ goals, slackUrl, webGoals }: { goals: GoalSummary[]; slackUrl: 
   const ended = goals.filter(goalEnded).sort((a, b) => b.endedAt!.localeCompare(a.endedAt!));
   // A shared goal that waits for its owner is still in progress for everyone else.
   const count = waiting.length || active.length + shared.filter((goal) => goal.state !== "paused").length;
-  const title = !count ? t("goalsHeadNone")
+  const note = !count ? t("goalsHeadNone")
     : t(waiting.length ? count === 1 ? "goalsHeadWaitingOne" : "goalsHeadWaiting" : count === 1 ? "goalsHeadActiveOne" : "goalsHeadActive", { count });
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <h1 className={TITLE}>{title}</h1>
-        <div className="flex gap-2">
-          {slackUrl && mine.some((goal) => goal.app === "slack") ? <SlackButton href={slackUrl} /> : null}
-          {webGoals ? <Link href="/goals/new" className={buttonVariants()}><Plus aria-hidden strokeWidth={1.7} />{t("goalsNew")}</Link> : null}
-        </div>
-      </div>
+      <GoalsHead note={note} webGoals={webGoals}>
+        {slackUrl && mine.some((goal) => goal.app === "slack") ? <SlackButton href={slackUrl} /> : null}
+      </GoalsHead>
       {waiting.length ? <ul className="mt-5 divide-y divide-border border-y border-border @max-[640px]/pane:mt-3">{waiting.map((goal) => <WaitingRow key={goal.id} goal={goal} />)}</ul> : null}
       <div className={cn("space-y-10 @max-[640px]/pane:space-y-8", waiting.length ? "mt-10 @max-[640px]/pane:mt-8" : "mt-8")}>
         {/* Without anything from teammates one panel holds it all. */}
@@ -156,7 +171,7 @@ function WaitingRow({ goal }: { goal: GoalSummary }) {
       <Link
         href={href}
         {...warm}
-        className="group/row grid min-h-[86px] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-6 gap-y-1 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="group/row grid min-h-[86px] cursor-default grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-6 gap-y-1 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <strong className="line-clamp-3 text-lg leading-[26px] font-semibold text-balance break-words transition-colors duration-150 group-hover/row:text-primary group-active/row:text-primary-hover"><Clauses text={lead} /></strong>
         <span className="col-start-1 text-2sm break-words text-muted-foreground">
@@ -187,7 +202,7 @@ function Panel({ title, children }: { title?: string; children: React.ReactNode 
   );
 }
 
-const ROW = "grid items-center gap-x-6 px-5 py-3 text-sm @min-[640px]/pane:min-h-[71px] @max-[640px]/pane:gap-x-4 @max-[640px]/pane:px-4 @max-[640px]/pane:py-4";
+const ROW = "grid cursor-default items-center gap-x-6 px-5 py-3 text-sm @min-[640px]/pane:min-h-[71px] @max-[640px]/pane:gap-x-4 @max-[640px]/pane:px-4 @max-[640px]/pane:py-4";
 /** What has waited longer than a day stands out from the grey around it. */
 const LONG = "font-medium text-foreground";
 

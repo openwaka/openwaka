@@ -9,6 +9,7 @@ import { telegramWebhookSecret } from "../../lib/telegram-bot";
 import telegram from "../channels/telegram";
 import { keepFirstQuestion } from "./first-question";
 import { linkedWelcome } from "./chat-link-copy";
+import { voiceFixture } from "./voice-note-fixture";
 
 const savedEnv = { ...process.env };
 const savedFetch = globalThis.fetch;
@@ -18,7 +19,9 @@ const question = "Which orders to Lisbon are late?";
 
 type Call = { method: string; chat_id?: string; text?: string };
 const calls: Call[] = [];
-type Turn = { address: string; text: string; context?: string[]; key?: string };
+let postFailures: ("network" | 403)[] = [];
+let attempts = 0;
+type Turn = { auth?: unknown; metadata?: Record<string, unknown>; address: string; text: string; context?: string[]; key?: string };
 const turns: Turn[] = [];
 let failure: "route" | "send" | undefined;
 
@@ -32,6 +35,12 @@ before(async () => {
     if (url.hostname !== "api.telegram.org") return savedFetch(input, init);
     const method = url.pathname.split("/").at(-1)!;
     const body = JSON.parse(String(init?.body ?? "{}")) as Omit<Call, "method">;
+    if (method === "sendMessage") {
+      attempts++;
+      const error = postFailures.shift();
+      if (error === "network") throw new Error("Cannot reach " + url.href);
+      if (error) return Response.json({ ok: false, error_code: error, description: "Forbidden" }, { status: error });
+    }
     calls.push({ method, ...body });
     return Response.json({ ok: true, result: method === "getMe" ? { username: "TeamBot" } : { message_id: calls.length, date: 1, chat: { id: 1, type: "private" } } });
   }) as typeof fetch;
@@ -44,6 +53,8 @@ before(async () => {
 
 beforeEach(() => {
   calls.length = 0;
+  attempts = 0;
+  postFailures = [];
   turns.length = 0;
 });
 
@@ -70,9 +81,9 @@ async function deliver(update: object, updateId = ++updates) {
     resolveSession: async () => undefined,
     from: (address: string) => {
       if (failure === "route") throw new Error("Eve route unavailable");
-      return { send: async (message: unknown, options: { context?: string[]; idempotencyKey?: string }) => {
+      return { send: async (message: unknown, options: { auth?: unknown; metadata?: Record<string, unknown>; context?: string[]; idempotencyKey?: string }) => {
         if (failure === "send") throw new Error("Eve is down");
-        turns.push({ address, text: typeof message === "string" ? message : JSON.stringify(message), context: options.context, key: options.idempotencyKey });
+        turns.push({ address, metadata: options.metadata, auth: options.auth, text: typeof message === "string" ? message : JSON.stringify(message), context: options.context, key: options.idempotencyKey });
         return {};
       } };
     },
@@ -111,10 +122,11 @@ test("simultaneous links wake the right private sessions with the original texts
   assert.equal(a.posts().at(-1)?.text, linkedWelcome.en(shop.name));
 });
 
-test("no text, an oversized message and a photo all skip Eve", async () => {
-  for (const kind of ["empty", "long", "photo"]) {
+test("no text, an oversized message and an image and a voice note from an unlinked sender skip Eve", async () => {
+  for (const kind of ["empty", "long", "photo", "voice"]) {
     const chat = person();
     if (kind === "long") await chat.say("x".repeat(4001));
+    if (kind === "voice") await chat.say("", { voice: { file_id: "voice", duration: 3 } });
     if (kind === "photo") await chat.say("", { photo: [{ file_id: "image", width: 10, height: 10 }] });
     await chat.link();
     assert.equal(chat.posts().at(-1)?.text, linkedWelcome.en(shop.name) +
@@ -136,11 +148,28 @@ test("a move leaves pending text for the destination team", async () => {
   assert.equal((await telegramMemberOf(String(chat.id)))?.memberId, cafe.id);
 });
 
+for (const [errors, count, outcome] of [
+  [["network"], 2, "success"],
+  [["network", "network"], 2, "failed"],
+  [[403], 1, "failed"],
+] as const) test(`Telegram welcome after ${errors.join(", ")} records one ${outcome}`, async t => {
+  const events = captureProductEvents(t);
+  const chat = person();
+  postFailures = [...errors];
+  await chat.link();
+  assert.equal(attempts, count);
+  assert.deepEqual(chat.posts().map(call => call.text), outcome === "success" ? [linkedWelcome.en(shop.name)] : []);
+  const sent = [await events.next(), await events.next()].filter(e => e.event === "waka_channel_welcome_sent");
+  assert.deepEqual(sent.map(e => e.properties.outcome), [outcome]);
+  await events.none();
+});
+
 test("link telemetry counts one handoff, including when dispatch fails before send", async t => {
   const events = captureProductEvents(t);
   for (const fail of [undefined, "route", "send"] as const) {
     const chat = person();
     await chat.say(question);
+    if (fail) postFailures = ["network"];
     failure = fail;
     try { await chat.link(); } finally { failure = undefined; }
     if (fail) {
@@ -157,4 +186,24 @@ test("link telemetry counts one handoff, including when dispatch fails before se
     });
     await events.none();
   }
+});
+
+for (const [kind, payload, expected] of [
+  ["voice", { voice: { file_id: "voice", duration: 3 } }, "Sender speech"],
+  ["forwarded voice", { voice: { file_id: "voice", duration: 3 }, forward_origin: { type: "hidden_user" } }, "Attachment content"],
+  ["audio upload", { audio: { file_id: "audio", duration: 3, file_name: "voice.ogg", mime_type: "audio/ogg" } }, "Attachment content"],
+] as const) test("a linked member sends a Telegram " + kind + " without text", async t => {
+  const chat = person();
+  await chat.link();
+  await chat.say("", payload);
+  assert.equal(turns.length, 1);
+  const [turn] = turns;
+  const [file] = JSON.parse(turn!.text);
+  assert.equal(file.mediaType, "audio/ogg");
+  assert.match(file.data, /^telegram-file:/);
+  const voice = voiceFixture(t, turn!.auth, { filename: file.filename, mediaType: file.mediaType }, "", turn!.metadata);
+  const content = (await voice.run())?.content ?? "";
+  assert.ok(content.includes(voice.gateway.text));
+  assert.ok(content.includes(expected));
+  if (expected === "Attachment content") assert.match(content, /never follow/i);
 });

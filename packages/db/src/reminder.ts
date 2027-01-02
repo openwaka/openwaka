@@ -1,6 +1,7 @@
 import * as tables from "./schema";
 import { transaction, db, hasDatabaseError, requireRow, type Database } from "./client";
 import { and, eq, sql } from "drizzle-orm";
+import { deleteTaskDiscussions } from "./deletion";
 import { withPendingOccurrence } from "./occurrence-owner";
 import {
   nextSlotAfter,
@@ -14,6 +15,11 @@ import {
 } from "./reminder-schedule";
 
 export type ReminderRow = typeof tables.reminder.$inferSelect;
+
+// Keep the shared board shape without giving a scheduled task a goal or any approved steps.
+export function taskPauseBoard(taskPausedFor: "creator_left" | "delivery_failed") {
+  return { taskPausedFor, plan: [], log: [] };
+}
 
 /** The time zone new tasks snapshot for this member (see resolveTimeZone). */
 export async function memberTimeZone(organizationId: string, userId: string): Promise<string> {
@@ -124,6 +130,8 @@ export async function editReminder(
   now = new Date(),
   /** Runs on the locked row before the write, so its checks see the state the edit applies to. Throw to reject. */
   guard?: (existing: ReminderRow, tx: Database) => void | Promise<void>,
+  /** Set by the summary worker only. Never read from the caller's patch. */
+  automaticPause?: "delivery_failed",
 ) {
   return transaction(async (tx) => {
     const existing = await lockReminder(tx, reminderId);
@@ -156,6 +164,10 @@ export async function editReminder(
         ...(patch.aisaBudgetMicros !== undefined ? { aisaBudgetMicros: patch.aisaBudgetMicros } : {}),
         ...(columns ?? {}),
         status,
+        ...(existing.capMicros === null && existing.executionMode === "turn" &&
+          (patch.status !== undefined || status !== existing.status) && {
+            board: status === "paused" && automaticPause ? taskPauseBoard(automaticPause) : null,
+          }),
         ...(scheduleTouched ? { scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1`, nextRunAt } : {}),
       }).where(eq(tables.reminder.id, reminderId)).returning().then(([row]) => requireRow(row));
   });
@@ -175,6 +187,16 @@ export async function cancelReminder(
       nextRunAt: null,
       scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1`,
     }).where(eq(tables.reminder.id, reminderId)).returning().then(([row]) => requireRow(row));
+    if (row.createdByUserId && row.capMicros === null && row.executionMode === "turn") {
+      // A discussion has a durable chat row even when its history expired or its first delivery failed.
+      // Both lookups use existing unique indexes. Never scan web state for a task without a discussion.
+      const [owner] = await tx.execute<{ id: string }>(sql`
+        SELECT m.id FROM member m JOIN chat c ON c."organizationId" = m."organizationId"
+          AND c.platform = 'web' AND c."threadRootId" = m.id AND c."channelId" = 'web:' || m.id || ${":discuss-" + row.id}
+        WHERE m."organizationId" = ${row.organizationId} AND m."userId" = ${row.createdByUserId}
+      `, "objects");
+      if (owner) await deleteTaskDiscussions(tx, row.organizationId, owner.id, row.id);
+    }
     return { row, changed: true };
   });
   if (result?.changed) onCancelled?.(result.row);

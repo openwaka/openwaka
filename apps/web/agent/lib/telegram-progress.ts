@@ -1,8 +1,9 @@
 import { randomInt } from "node:crypto";
 import type { TelegramHandle } from "eve/channels/telegram";
-import type { CallObservation, CallProgressData, CallRequestedData, Capability, ContentCompletedData, ContentDeltaData } from "eve/events";
+import type { CallObservation, CallProgressData, CallRequestedData, ContentCompletedData, ContentDeltaData } from "eve/events";
 
 import type { Locale } from "../../lib/locale";
+import { isConnectorTool, progressLabels as labels, toolProgress } from "./tool-progress";
 
 const TELEGRAM_DRAFT_MAX_CHARS = 4000;
 const DRAFT_INTERVAL_MS = 500;
@@ -31,20 +32,6 @@ type Context = {
   auth: Auth;
   isLinked: () => Promise<boolean>;
 };
-
-const labels = {
-  thinking: { en: "Thinking…", zh: "思考中…", "pt-BR": "Pensando…", de: "Denkt nach…" },
-  web_search: { en: "Searching the web…", zh: "正在搜索网页…", "pt-BR": "Pesquisando na web…", de: "Durchsucht das Web…" },
-  web_fetch: { en: "Reading a web page…", zh: "正在阅读网页…", "pt-BR": "Lendo uma página da web…", de: "Liest eine Webseite…" },
-  bash: { en: "Running a command…", zh: "正在运行命令…", "pt-BR": "Executando um comando…", de: "Führt einen Befehl aus…" },
-  send_file: { en: "Sending a file…", zh: "正在发送文件…", "pt-BR": "Enviando um arquivo…", de: "Sendet eine Datei…" },
-  read_file: { en: "Reading a file…", zh: "正在读取文件…", "pt-BR": "Lendo um arquivo…", de: "Liest eine Datei…" },
-  write_file: { en: "Writing a file…", zh: "正在写入文件…", "pt-BR": "Gravando um arquivo…", de: "Schreibt eine Datei…" },
-  edit_file: { en: "Editing a file…", zh: "正在编辑文件…", "pt-BR": "Editando um arquivo…", de: "Bearbeitet eine Datei…" },
-  skill: { en: "Loading a skill…", zh: "正在加载技能…", "pt-BR": "Carregando uma habilidade…", de: "Lädt einen Skill…" },
-  connector: { en: "Using a connected service…", zh: "正在使用已连接的服务…", "pt-BR": "Usando um serviço conectado…", de: "Nutzt einen verbundenen Dienst…" },
-  working: { en: "Working…", zh: "处理中…", "pt-BR": "Trabalhando…", de: "Arbeitet…" },
-} satisfies Record<string, Record<Locale, string>>;
 
 export function isScheduledTelegramTurn(auth: Auth) {
   return typeof auth?.attributes?.scheduledSegmentId === "string" ||
@@ -91,15 +78,6 @@ function displayLabel(label: string | undefined, name: string, input: CallReques
   // Eve can put a command, URL, query or path in a label. Large inputs may only have an inputRef.
   if (includesArgument(text, input) || (input === undefined && /^(?:Run|Fetch|Search|Read|Write|Edit|Find)\s/u.test(text))) return undefined;
   return firstLine(text);
-}
-
-function toolStatus(capability: Capability, input: CallRequestedData["input"], locale: Locale) {
-  const label = displayLabel(capability.label, capability.name, input);
-  if (label) return label;
-  const name = capability.name;
-  if (capability.kind === "skill" || name === "eve__skill") return labels.skill[locale];
-  if (/^(?:connector|mcp)_/.test(name)) return labels.connector[locale];
-  return Object.hasOwn(labels, name) ? labels[name as keyof typeof labels][locale] : labels.working[locale];
 }
 
 async function refreshTyping(ctx: Context, progress: TelegramProgressState, action: "typing" | "upload_document") {
@@ -153,7 +131,9 @@ export async function handleTelegramCallRequested({ data }: { data: CallRequeste
   if (!progress || "callId" in owner || capability.hidden || capability.kind === "control") return;
   delete progress.streamPartId;
   delete progress.streamText;
-  const status = progress.narration ?? toolStatus(capability, data.input, progress.locale ?? "en");
+  const label = progress.narration ?? (isConnectorTool(capability.name) ? undefined
+    : displayLabel(capability.label, capability.name, data.input));
+  const status = label ?? toolProgress(capability, data.input, progress.locale ?? "en");
   delete progress.narration;
   await refreshTyping(ctx, progress, capability.name === "send_file" ? "upload_document" : "typing");
   await pushDraft(ctx, progress, status, true);
@@ -167,7 +147,8 @@ export async function handleTelegramCallProgress(
   const call = ctx.call;
   if (!progress || !call || call.parentCallId !== undefined || call.hidden || call.kind === "control") return;
   await refreshTyping(ctx, progress, call.name === "send_file" ? "upload_document" : "typing");
-  const label = displayLabel(data.label, call.name, call.input) ?? progress.lastText;
+  const label = isConnectorTool(call.name) ? toolProgress(call, call.input, progress.locale ?? "en")
+    : displayLabel(data.label, call.name, call.input) ?? progress.lastText;
   if (label) await pushDraft(ctx, progress, label);
 }
 

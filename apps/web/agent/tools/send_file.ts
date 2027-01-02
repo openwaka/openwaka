@@ -13,7 +13,7 @@ import { assertGroundedFileLinks, safeSessionCalls } from "../lib/research-groun
 import { localEvalWebChat } from "../lib/eval-environment";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { teamsDestination } from "../lib/teams-scheduled";
-import { requireMember } from "../lib/tool-support";
+import { isSlackGuest, requireMember } from "../lib/tool-support";
 import { CHAT_FILE_LIMIT, requireWhatsappFileThread, resolveChatFile, SLACK_FILE_LIMIT, workspaceUpload } from "../lib/whatsapp-files";
 import { SCRATCH_WORKSPACE, waitForWorkspaceWriters, workspaceDirectory } from "../lib/workspace";
 
@@ -127,7 +127,7 @@ export function fileSender(
           const { audience, teamAllowed } = room;
           const recipient = attrs?.scheduledOccurrenceId ? await requireScheduledSlackAudience(ctx.session.auth, room) : undefined;
           const allowed = audience === "direct" ? directory === "/member/workspace" || directory === "/workspace"
-            : teamAllowed ? directory === "/team/workspace" : directory === SCRATCH_WORKSPACE;
+            : teamAllowed && !isSlackGuest(ctx.session.auth) ? directory === "/team/workspace" : directory === SCRATCH_WORKSPACE;
           if (!allowed) throw new Error("The Slack audience changed before file delivery.");
           const { connection, teamId, channelId, threadTs } = await requireSlackDeliveryTarget(identity.orgId, attrs, metadata);
           const stickyExternal = !attrs?.scheduledOccurrenceId && Boolean(
@@ -152,7 +152,7 @@ export function fileSender(
             await adapter.postMessage(adapter.encodeThreadId({ channel: channelId, threadTs: threadTs ?? "" }), { markdown: "", files: [upload] });
             // The adapter returns file IDs only. For a new top-level share, the echo supplies the root timestamp.
             if (threadTs) await recordWakaSlackPost(connection.id, channelId, threadTs)
-              .catch(() => console.warn("Could not record Waka's Slack file share"));
+              .catch(() => console.warn("Could not record Setall's Slack file share"));
           });
         }
         default:

@@ -47,7 +47,7 @@ async function getJson(url: string) {
 export type { MeOrganization } from "../contracts/me";
 
 export async function fetchMeContext(): Promise<{ status: number; body: Partial<MeContextBody> & { error?: unknown } }> {
-  const { status, body } = await getJson("/api/me/context?goals=1&activity=1");
+  const { status, body } = await getJson("/api/me/context?goals=1&activity=1&unifiedGoals=1&pluginPreview=1");
   if (status !== 200) return { status, body };
   const parsed = MeContextResponseSchema.safeParse(body);
   return { status, body: parsed.success ? parsed.data : {} };
@@ -71,7 +71,7 @@ export function fetchOrgBillingUsage(orgId: string, range: UsageRange, self = fa
   return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}${self ? "&scope=self" : ""}`);
 }
 
-/** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */
+/** The team's balance and, while credits are reserved, the available amount. No Stripe call. */
 export async function fetchOrgBillingBalance(orgId: string) {
   return getJson(`/api/orgs/${orgId}/billing?view=balance`);
 }
@@ -91,6 +91,11 @@ export function fetchEventHandlers(orgId: string) {
 /** Where an event automation can send its results. Slow for a team with many Slack channels. */
 export function fetchEventDestinations(orgId: string, view: "destinations" | "teams" = "destinations") {
   return getJson(`/api/orgs/${orgId}/event-triggers?view=${view}`);
+}
+
+/** What the member gave Waka to do, with their separate conversations. */
+export function fetchOrgJobs(orgId: string, archived: boolean) {
+  return getJson(`/api/orgs/${orgId}/jobs${archived ? "?archived=1" : ""}`);
 }
 
 export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
@@ -119,7 +124,8 @@ export function changeActivity(orgId: string, id: string, change: ActivityChange
   return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { id, change });
 }
 
-export type OrgGoalChange = { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+export type OrgGoalChange = { action: "pause" | "complete" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+  | { action: "reopen"; capCredits?: number }
   /** Everyone who may open the conversation, besides the owner. */
   | { action: "people"; memberIds: string[] }
   /** Offer the goal to one of them. Null ends the offer. */
@@ -161,12 +167,12 @@ export async function createOrgReminder(orgId: string, payload: unknown) {
   return sendJson(`/api/orgs/${orgId}/reminders`, "POST", payload);
 }
 
-export async function updateOrgReminder(orgId: string, reminderId: string, payload: unknown) {
-  return sendJson(`/api/orgs/${orgId}/reminders/${reminderId}`, "PATCH", payload);
+export async function updateOrgReminder(orgId: string, reminderId: string, payload: unknown, markComplete = false) {
+  return sendJson(`/api/orgs/${orgId}/reminders/${reminderId}${markComplete ? "?markComplete=1" : ""}`, "PATCH", payload);
 }
 
-export async function deleteOrgReminder(orgId: string, reminderId: string) {
-  return sendJson(`/api/orgs/${orgId}/reminders/${reminderId}`, "DELETE");
+export async function deleteOrgReminder(orgId: string, reminderId: string, markComplete = false) {
+  return sendJson(`/api/orgs/${orgId}/reminders/${reminderId}${markComplete ? "?markComplete=1" : ""}`, "DELETE");
 }
 
 export async function runOrgReminder(orgId: string, reminderId: string) {
@@ -187,6 +193,7 @@ export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${
 /** Email for the caller in this team. `defaultOrgId` is null until they choose which team their emails go to. */
 export type EmailChannel = {
   configured: boolean; enabled: boolean; address: string | null; senderEmail: string; emailVerified: boolean;
+  pending: { token: string; subject: string; preview: string; attachments: number; receivedAt: string; expiresAt: string }[];
   defaultOrgId: string | null; eligibleOrgs: { orgId: string; orgName: string }[];
 };
 
@@ -209,7 +216,7 @@ export function readEmailApproval(token: string) {
 }
 
 export function answerEmailApproval(token: string, optionId: "approve" | "deny") {
-  return sendJson(`/api/approvals/${encodeURIComponent(token)}`, "POST", { optionId });
+  return sendJson("/eve/v1/email/approvals", "POST", { token, optionId });
 }
 
 export function readTeamsConnection(orgId: string) {
@@ -308,8 +315,8 @@ export function mcpToolsUrl(orgId: string, id: string) {
 }
 
 /** Everything connected or built in, across every source. */
-export function fetchIntegrations(orgId: string) {
-  return getJson(`/api/orgs/${orgId}/integrations`);
+export function fetchIntegrations(orgId: string, part?: "local" | "services", signal?: AbortSignal) {
+  return send(`/api/orgs/${orgId}/integrations${part ? "?part=" + part : ""}`, { method: "GET", signal });
 }
 
 function serviceUrl(orgId: string, source: ServiceSource, path: string) {
@@ -359,6 +366,14 @@ export async function disconnectConnectorAccount(orgId: string, service: string,
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "DELETE");
 }
 
+export function comparePluginSource(orgId: string, form: FormData, confirm = false) {
+  return send("/api/orgs/" + orgId + "/plugins/updates", { method: confirm ? "PUT" : "POST", body: form });
+}
+
+export function inspectPluginSource(orgId: string, form: FormData, install = false) {
+  return send("/api/orgs/" + orgId + "/plugins" + (install ? "" : "/preview"), { method: "POST", body: form });
+}
+
 /** Custom team MCP. Credentials are write-only: the list exposes only the auth type and header names. */
 export async function fetchMcpServers(orgId: string) {
   return getJson(`/api/orgs/${orgId}/mcp-servers`);
@@ -379,6 +394,15 @@ export async function fetchBrowserSignIns(orgId: string) {
 
 export async function removeBrowserSignIn(orgId: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/browser-sign-ins/${encodeURIComponent(id)}`, "DELETE");
+}
+
+export async function fetchDevices() {
+  return getJson("/api/me/devices");
+}
+
+/** Signs out one device of the signed-in person, or without an id every other one. */
+export async function signOutDevices(id?: string) {
+  return sendJson(id === undefined ? "/api/me/devices" : `/api/me/devices/${encodeURIComponent(id)}`, "DELETE");
 }
 
 export async function deleteMcpServerRequest(orgId: string, id: string) {
@@ -410,6 +434,11 @@ export async function fetchOrgSkillCommands(orgId: string) {
 
 export async function fetchOrgSkill(orgId: string, name: string) {
   return getJson(`/api/orgs/${orgId}/skills/${encodeURIComponent(name)}`);
+}
+
+export function fetchMySkillSubmissions(orgId: string, id?: string, signal?: AbortSignal) {
+  const query = id ? "?id=" + encodeURIComponent(id) : "";
+  return send(`/api/orgs/${orgId}/skill-submissions/mine${query}`, { method: "GET", signal });
 }
 
 export function fetchSkillSubmissions(orgId: string) {
@@ -520,7 +549,7 @@ export type SkillImportSource = { zip: File } | { files: File[] } | { github: st
  * `invalid_skill_file` / `name_reserved`, 409 `skill_exists`, 413 `too_large`, 403 `forbidden_role`, 500 `import_failed`.
  * After a real 200 call `useInvalidateSkills`.
  */
-export async function importSkill(orgId: string, source: SkillImportSource, options: { dryRun?: boolean; overwrite?: boolean } = {}) {
+export async function importSkill(orgId: string, source: SkillImportSource, options: { dryRun?: boolean; overwrite?: boolean; entryPoint?: "plugin_preview" } = {}) {
   const form = new FormData();
   if (options.overwrite) form.append("overwrite", "1");
   if ("github" in source) {
@@ -532,7 +561,10 @@ export async function importSkill(orgId: string, source: SkillImportSource, opti
     // A picked folder's files carry their path in webkitRelativePath (the folder's own name first); a File's name is only its last part.
     for (const file of source.files) form.append("file", file, file.webkitRelativePath || file.name);
   }
-  return send(`/api/orgs/${orgId}/skills/import${options.dryRun ? "?dryRun=1" : ""}`, { method: "POST", body: form });
+  const query = new URLSearchParams();
+  if (options.dryRun) query.set("dryRun", "1");
+  if (options.entryPoint) query.set("entry", options.entryPoint);
+  return send(`/api/orgs/${orgId}/skills/import${query.size ? "?" + query : ""}`, { method: "POST", body: form });
 }
 
 export async function fetchOrgMembers(orgId: string) {

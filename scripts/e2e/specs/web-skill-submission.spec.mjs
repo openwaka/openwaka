@@ -5,6 +5,8 @@ import { test, waitFor } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 const NAME = "weekly-refund-report";
+/** Its name on the Skills page. */
+const TITLE = "Weekly refund report";
 const FOLDER = `drafts/${NAME}`;
 const SCRIPT = "import csv, sys\n\nrows = list(csv.DictReader(open(sys.argv[1])))\nprint('Refunds', len(rows))\n";
 const skillFile = (last) => `---\nname: ${NAME}\ndescription: Sum up last week's refunds by ship date. Use when someone asks for the refund report.\nallowed-tools: Read\n---\n\n## Steps\n\n1. Take last week's refund orders and count them by **ship date**.\n2. Leave out test orders.\n3. ${last}\n`;
@@ -85,7 +87,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
       res.end(sse({ type: "tool-call", toolCallId: `call-${Object.keys(SCENES).indexOf(ask)}-${next}`, toolName, input: JSON.stringify(input) }) + finish(true));
       return;
     }
-    const text = scene?.answer ?? "Hi, I'm Waka.";
+    const text = scene?.answer ?? "Hi, I'm Setall.";
     res.end(sse({ type: "text-start", id: "r" }) + sse({ type: "text-delta", id: "r", delta: text }) + sse({ type: "text-end", id: "r" }) + finish(false));
   }).listen(0, "127.0.0.1");
   await once(gateway, "listening");
@@ -103,20 +105,20 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await linPage.goto(web.url + "/chat");
     await linPage.locator(".is-assistant").first().waitFor({ timeout: 180_000 }); // the first visit's introduction
     const ask = async (message, target = linPage) => {
-      const input = target.getByRole("textbox", { name: "Message Waka" });
+      const input = target.getByRole("textbox", { name: "Message Setall" });
       await target.getByRole("button", { name: "Send" }).waitFor({ timeout: 60_000 });
       await input.fill(message);
       await input.press("Enter");
       const card = target.locator('[data-slot="chat-approval-card"]').last();
-      await card.getByRole("button", { name: "Approve" }).waitFor({ timeout: 90_000 });
+      await card.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 90_000 });
       return card;
     };
 
     // 1. Lin submits. The confirmation says what is sent, to whom, and points at the address left in the text.
     const confirm = await ask("Save this as a team skill");
     for (const line of [NAME, "li…@acme.co", "Ada Admin"]) await confirm.getByText(line).first().waitFor();
-    await t.screenshot(linPage, "1-member-confirms", { caption: "Lin confirms what goes to the admins. Waka points out an email address left in the draft." });
-    await confirm.getByRole("button", { name: "Approve" }).click();
+    await t.screenshot(linPage, "1-member-confirms", { caption: "Lin confirms what goes to the admins. Setall points out an email address left in the draft." });
+    await confirm.getByRole("button", { name: "Approve", exact: true }).click();
     await linPage.getByText("I sent it to Ada.").waitFor({ timeout: 60_000 });
 
     // 2. Ada reads the whole draft in web chat and returns it. Empty reasons are not accepted.
@@ -128,7 +130,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await card.getByText("## Steps").waitFor({ timeout: 60_000 });
     await card.getByText("allowed-tools: Read").waitFor();
     // The card is all her first visit holds, so Waka still introduces itself.
-    await page.getByText("Hi, I'm Waka.").waitFor({ timeout: 60_000 });
+    await page.getByText("Hi, I'm Setall.").waitFor({ timeout: 60_000 });
     await page.getByText("Lin Member submitted a skill for you to publish").waitFor();
     await card.getByText("SKILL.md, line 11: li…@acme.co").waitFor();
     t.assert.equal(await page.getByText("Start with a ready-to-run playbook").count(), 0);
@@ -151,13 +153,13 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await t.screenshot(linPage, "4-member-reason", { caption: "Lin reads why it came back." });
     const again = await ask("Take the address out and send it again");
     t.assert.equal(await again.getByText("Personal data inside").count(), 0);
-    await again.getByRole("button", { name: "Approve" }).click();
+    await again.getByRole("button", { name: "Approve", exact: true }).click();
     await linPage.getByText("Sent again, without the address.").waitFor({ timeout: 60_000 });
 
     // 4. Ada publishes it on the Skills page. A member finds no such group there.
     await page.goto(web.url + "/skills");
     await page.getByText("Waiting to publish").waitFor({ timeout: 60_000 });
-    await page.getByRole("link", { name: new RegExp(NAME) }).click();
+    await page.getByRole("link", { name: new RegExp(TITLE) }).click();
     await page.getByText("## Steps").waitFor({ timeout: 60_000 });
     await page.getByText("allowed-tools: Read").waitFor();
     await page.getByText("print('Refunds', len(rows))").waitFor();
@@ -167,7 +169,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("Published by Ada Admin").waitFor({ timeout: 60_000 });
     await waitFor(async () => await page.getByText("Waiting to publish").count() === 0, { message: "the page to stop saying that the skill waits" });
-    await page.getByRole("treeitem", { name: NAME }).waitFor();
+    await page.getByRole("treeitem", { name: TITLE }).waitFor();
     await t.screenshot(page, "6-published", { caption: "Published: it is now one of the team's skills." });
     const stored = (await t.storedFiles(team.id)).filter((file) => file.path.startsWith("skills/")).map((file) => file.path).sort();
     t.assert.deepEqual(stored, [`skills/${NAME}/SKILL.md`, `skills/${NAME}/scripts/refund.py`]);
@@ -180,7 +182,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     // 5. A change to the published skill shows the difference first. On a phone, the card stays inside the screen.
     const change = await ask("Raise the limit to 800");
     await change.getByText(`Publishing replaces the current ${NAME}.`).waitFor();
-    await change.getByRole("button", { name: "Approve" }).click();
+    await change.getByRole("button", { name: "Approve", exact: true }).click();
     await linPage.getByText("I sent the change to Ada.").waitFor({ timeout: 60_000 });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(web.url + "/chat");
@@ -204,7 +206,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await page.getByText("The first import request finished.").waitFor({ timeout: 60_000 });
     t.assert.ok((await t.api(admin, `/api/orgs/${team.id}/skills/${NAME}`)).instructions.includes("above 800"));
     const approved = await ask("#e2e confirm outside skill", page);
-    await approved.getByRole("button", { name: "Approve" }).click();
+    await approved.getByRole("button", { name: "Approve", exact: true }).click();
     await page.getByText("The second import request finished.").waitFor({ timeout: 60_000 });
     t.assert.ok((await t.api(admin, `/api/orgs/${team.id}/skills/${NAME}`)).instructions.includes("imported refund procedure"));
 

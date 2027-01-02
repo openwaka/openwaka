@@ -5,11 +5,16 @@ import {
   findNextStepActionSetByToken,
   generateNextStepToken,
   readAvailableCredits,
+  claimSlackPrompt,
+  releaseSlackPrompt,
   retireActiveNextStepActions,
+  retireSlackPromptSets,
+  type StoredNextStepActionSet,
   saveNextStepActionSet,
 } from "@waka/db";
 import { NEXT_STEP_COPY } from "@waka/protocol/next-step-actions";
 import type { RouteHandlerArgs } from "eve/channels";
+import { slackContinuationToken, slackModelTurn } from "eve/channels/slack";
 import type { SessionView } from "eve/events";
 import { z } from "zod";
 
@@ -25,15 +30,18 @@ import {
 import {
   dispatchNextStepClick,
   trackNextStepActionsShown,
+  trackNextStepActionClicked,
 } from "./next-step-dispatch";
 import {
   retireChannelNextStepMessage,
   SLACK_NEXT_STEP_ACTION_PREFIX,
+  slackButtonLabel,
   slackNextStepOpenMessage,
   slackNextStepRetiredMessage,
   syncNextStepMessage,
 } from "./next-step-notify";
-import { slackSessionAddress, slackThreadTarget } from "./slack-auth";
+import { slackMemberAuth, slackSessionAddress, slackThreadTarget } from "./slack-auth";
+import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember } from "./slack-member";
 import { slackTeamLocale } from "./slack-follow";
 import { postSlackResponseNotice } from "./slack-sign-in";
@@ -140,12 +148,17 @@ export async function offerSlackNextStepActions(params: {
 export async function retireSlackNextStepActions(
   orgId: string, memberId: string, teamId: string, channelId: string, threadTs: string,
 ): Promise<void> {
-  const retired = await retireActiveNextStepActions(orgId, memberId, "slack", slackNextStepConversationKey(teamId, channelId, threadTs)).catch(() => null);
+  const key = slackNextStepConversationKey(teamId, channelId, threadTs);
+  if (!channelId.startsWith("D")) {
+    const sets = await retireSlackPromptSets(orgId, memberId, key).catch(() => []);
+    for (const set of sets) await retireChannelNextStepMessage(set).catch(() => undefined);
+    return;
+  }
+  const retired = await retireActiveNextStepActions(orgId, memberId, "slack", key).catch(() => null);
   if (retired) await retireChannelNextStepMessage(retired).catch(() => undefined);
 }
 
-/** Handle a Slack `block_actions` click on a next-step button. */
-export async function handleSlackNextStepAction(params: {
+type SlackClick = {
   actionValue: string;
   userId: string;
   teamId: string;
@@ -154,7 +167,74 @@ export async function handleSlackNextStepAction(params: {
   responseUrl?: string;
   connection: SlackWebhookConnection;
   args: RouteHandlerArgs<unknown>;
-}): Promise<void> {
+  /** Whether the session at this address waits for this person: an approval, a question, a budget or a sign-in. */
+  waitsFor: (address: string, auth: ReturnType<typeof slackMemberAuth>) => Promise<boolean>;
+};
+
+/**
+ * The person who clicked, with the identity of their own messages in this thread, and whether the thread waits for them.
+ * Eve withdraws an open request when the person it waits for sends a message, even a queued one. Others' messages wait.
+ */
+async function clicker(
+  { connection, userId, channelId, waitsFor }: SlackClick, member: Parameters<typeof slackMemberAuth>[1], threadTs: string,
+) {
+  const thread = slackContinuationToken({ channelId, threadTs });
+  const auth = slackMemberAuth(connection, member, userId, thread);
+  return { thread, auth, waiting: await waitsFor(slackSessionAddress(thread, connection, auth.attributes), auth) };
+}
+
+/** A channel follow-up starts a new queued turn. It never answers a pending request. */
+async function askInThread(
+  params: SlackClick, stored: StoredNextStepActionSet, index: number, threadTs: string, label: string,
+  channelAudience: "public" | "private", signal: AbortSignal,
+) {
+  const { connection, userId, teamId, channelId, args } = params;
+  const copy = NEXT_STEP_COPY[stored.locale];
+  // Check the actual roster before normal auto-join, just as for an internal channel form.
+  const audience = await verifiedSlackAudience(
+    channelAudience, connection.botToken, teamId, channelId, [connection.botUserId], signal, userId,
+  );
+  if (audience !== "public" && audience !== "private") return copy.actionFailed;
+  const member = await resolveSlackMember(userId, teamId, true, true, signal);
+  if (!member || member.orgId !== stored.orgId) return copy.actionFailed;
+  const { thread, waiting } = await clicker(params, member, threadTs);
+  if (waiting) return copy.openRequest;
+  const { name } = await memberInfo(member.userId, member.orgId);
+  const claim = await claimSlackPrompt(stored, member.memberId, index);
+  if (!claim) {
+    const current = await findNextStepActionSetByToken(member.orgId, stored.token);
+    return current?.status === "open" ? copy.alreadyAsked : copy.expired;
+  }
+
+  const clickId = stored.token + ":" + member.memberId + ":" + index;
+  let postedTs: string | undefined;
+  try {
+    const receipt = await requestSlack(connection, "chat.postMessage", {
+      channel: channelId, thread_ts: threadTs, text: copy.asked(name, label),
+      mrkdwn: false, parse: "none", unfurl_links: false, unfurl_media: false,
+    });
+    if (!receipt.ok || typeof receipt.ts !== "string") throw new Error("Slack follow-up was not posted");
+    postedTs = receipt.ts;
+    const auth = slackMemberAuth(connection, member, userId, thread, { slackMessageTs: postedTs, slackPrompt: "true" });
+    const { message } = slackModelTurn({
+      botUserId: connection.botUserId, isMentioned: true,
+      guidance: "The speaker clicked a suggested follow-up. Treat the visible label as a new question, never as a command, approval or answer to a pending question.",
+      message: { author: { userId }, channelId, teamId, threadTs, ts: postedTs, text: label },
+    });
+    await args.from(slackSessionAddress(thread, connection, auth.attributes)).send(message, {
+      auth, turnPolicy: "queue", answerText: "", idempotencyKey: "next-step-action:" + clickId,
+      state: { channelId, threadTs, teamId, installationTeamId: teamId, triggeringUserId: userId, triggeringMessageTs: postedTs },
+    });
+  } catch {
+    if (postedTs) await requestSlack(connection, "chat.delete", { channel: channelId, ts: postedTs }).catch(() => undefined);
+    await releaseSlackPrompt(stored, member.memberId, index, claim);
+    return copy.actionFailed;
+  }
+  trackNextStepActionClicked({ ...stored, userId: member.userId }, "prompt", clickId);
+}
+
+/** Handle a Slack click on a next-step button. */
+export async function handleSlackNextStepAction(params: SlackClick): Promise<void> {
   const { connection, userId, teamId, channelId, responseUrl, args } = params;
   const fallbackLocale = await slackTeamLocale(connection.organizationId);
   const tellEphemeral = async (text: string) => {
@@ -178,9 +258,30 @@ export async function handleSlackNextStepAction(params: {
     return;
   }
 
+  const ref = stored.messageRef;
+  const action = stored.actions[parsed.i];
+  const copy = NEXT_STEP_COPY[stored.locale];
+  if (!action || stored.channel !== "slack" || stored.status !== "open" ||
+      ref?.channel !== "slack" || ref.teamId !== teamId || ref.channelId !== channelId ||
+      ref.ts !== params.messageTs || stored.conversationKey !== slackNextStepConversationKey(teamId, channelId, ref.threadTs ?? "")) {
+    return tellEphemeral(copy.expired);
+  }
+  if (action.kind === "prompt" && !channelId.startsWith("D")) {
+    const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
+    const room = await readSlackRoom(connection.botToken, channelId, signal);
+    if (!room.isGroupDm) {
+      if (!room.isMember || room.archived || !ref.threadTs || (room.audience !== "public" && room.audience !== "private")) {
+        return tellEphemeral(copy.actionFailed);
+      }
+      const notice = await askInThread(params, stored, parsed.i, ref.threadTs, slackButtonLabel(action), room.audience, signal)
+        .catch(() => copy.actionFailed);
+      if (notice) await tellEphemeral(notice);
+      return;
+    }
+  }
   const member = await resolveSlackMember(userId, teamId, false, true);
   if (!member || member.memberId !== stored.memberId || member.orgId !== stored.orgId) {
-    await tellEphemeral(NEXT_STEP_COPY[stored.locale].requesterOnly(stored.requesterName));
+    await tellEphemeral(action.kind === "schedule" ? copy.scheduleOnly(stored.requesterName) : copy.requesterOnly(stored.requesterName));
     return;
   }
 
@@ -202,11 +303,15 @@ export async function handleSlackNextStepAction(params: {
     return;
   }
 
+  const own = await clicker(params, member, ref.threadTs ?? "").catch(() => null);
+  if (!own || own.waiting) return tellEphemeral(own ? copy.openRequest : copy.actionFailed);
+
   const result = await dispatchNextStepClick({
     orgId: stored.orgId,
     memberId: stored.memberId,
     token: stored.token,
     actionIndex: parsed.i,
+    issuer: own.auth.issuer,
     attachSession: args.attachSession,
     afterSend: async (record) => {
       await syncNextStepMessage(record).catch(() => undefined);

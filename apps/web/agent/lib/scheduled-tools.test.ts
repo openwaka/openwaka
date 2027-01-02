@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire, registerHooks } from "node:module";
 import { after, test } from "node:test";
-import { db, LocalDirBlobStore, publishDoc, readDoc, readDocPdf, tables, updateDoc, webThreadId } from "@waka/db";
+import { createEventTrigger, db, LocalDirBlobStore, publishDoc, readDoc, readDocPdf, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import { emptySessionView, foldEvents } from "eve/events";
@@ -14,9 +14,16 @@ import { uploadDocPdf } from "../channels/slack";
 import { mcpForTurn } from "../integrations/turn-fixture";
 import docs, { exportDocPdfTool, publishDocTool } from "../tools/docs";
 import teamMembers from "../tools/team_members";
+import teamSkills from "../skills/team";
+import managedSkills from "../skills/managed";
+import { receiveSlackMessage } from "./event-dispatch";
+import { dispatchDueReminders } from "./scheduled-run";
 import { memoryGrant } from "./memory-scope";
+import { sandboxSpace, SCRATCH_WORKSPACE, workspaceDirectory } from "./workspace";
+import { rememberSlackDocOwner } from "./slack-doc-owner";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { markExternalSlackTurn } from "./slack-external-review";
+import { selectTaskTools } from "./task-rollout";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -164,12 +171,27 @@ test("Slack team runs check the live audience for Docs, PDF delivery and the dir
     type: "call.requested", data: { callId: "export", capability: { kind: "tool", name: "export_doc_pdf" }, owner: { turnId: "turn" } },
   } as const, settled].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
   const uploadFiles = t.mock.fn();
-  const deliver = () => uploadDocPdf(settled, {
-    view, session: ctx.session, channel: { state: { installationTeamId: ctx.channel.metadata.teamId }, slack: { ...ctx.channel.metadata, uploadFiles } },
+  const deliver = (session = ctx.session) => uploadDocPdf(settled, {
+    view, session, channel: { state: { installationTeamId: ctx.channel.metadata.teamId }, slack: { ...ctx.channel.metadata, uploadFiles } },
   } as unknown as Parameters<typeof uploadDocPdf>[1], async () => {});
   await deliver();
   assert.equal(uploadFiles.mock.callCount(), 1);
+  // A pre-existing export may settle after the rules have changed.
+  const { ctx: unowned } = await scheduledToolsContext(f, "CROOM:123.456", "org", true);
+  await deliver(unowned.session);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  const slackTeamId = ctx.channel.metadata.teamId;
+  const visitor = memberAuth("waka-slack", { orgId: f.orgId, userId: null, memberId: null }, {
+    slackExternalSender: "true", slackTeamId, slackThreadId: "CROOM:123.456", slackUserId: "UVISITOR",
+  });
+  f.room.external = true;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: f.orgId, slackTeamId, slackChannelId: "CROOM",
+    allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto",
+  });
+  await deliver({ ...ctx.session, auth: { current: visitor, initiator: visitor } });
+  assert.equal(uploadFiles.mock.callCount(), 1);
+  f.room.external = false;
   for (const flag of ["external", "guest", "unavailable"] as const) {
     f.room[flag] = true;
     ctx.turn.id = randomUUID();
@@ -188,6 +210,73 @@ test("Slack team runs check the live audience for Docs, PDF delivery and the dir
   await assert.rejects(tools.list_docs.execute({}, ctx), /unavailable/);
   await deliver();
   assert.equal(uploadFiles.mock.callCount(), 1);
+});
+
+test("Slack installation tasks without an identified creator only create, even after the room changes", async t => {
+  const f = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  f.room.external = true;
+  const member = f.makeContext("CROOM");
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: f.orgId, slackTeamId: member.channel.metadata.teamId, slackChannelId: "CROOM",
+    allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto",
+  });
+  const tools = await dynamicEvaluate(docs)(member);
+  assert.deepEqual(Object.keys(tools).sort(), ["export_doc_pdf", "list_docs", "publish_doc", "read_doc"]);
+  const { docId } = await tools.publish_doc.execute({ title: "Agenda", markdown: "Updates" }, member);
+  const { ctx } = await scheduledToolsContext(f, "CROOM:123.456", "org", true);
+  assert.ok(!("scheduledRecipientMemberId" in ctx.session.auth.current.attributes));
+  for (const external of [true, false]) {
+    f.room.external = external;
+    ctx.turn.id = randomUUID();
+    assert.equal(await dynamicEvaluate(teamSkills)(ctx), null);
+    const official = await dynamicEvaluate(managedSkills)(ctx);
+    assert.ok(official.docx);
+    assert.equal(official["brand-kit"], undefined);
+    assert.deepEqual(Object.keys(await dynamicEvaluate(docs)(ctx)).sort(), ["export_doc_pdf", "publish_doc", "read_doc"]);
+    const denied = /not_found/;
+    await assert.rejects(tools.list_docs.execute({}, ctx), denied);
+    await assert.rejects(tools.read_doc.execute({ docId }, ctx), denied);
+    const created = await tools.publish_doc.execute({ title: "New", markdown: "Updates" }, ctx);
+    await assert.rejects(tools.read_doc.execute({ docId: created.docId }, ctx), denied);
+    await assert.rejects(tools.read_doc.execute({ docId: created.url }, ctx), denied);
+    await assert.rejects(tools.export_doc_pdf.execute({ doc: docId }, ctx), denied);
+  }
+});
+
+test("a Slack task retains only its external creator's Doc access in that channel until edited", async t => {
+  const f = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  f.room.members.push("USENDER");
+  f.room.external = true;
+  const visitor = f.makeContext("CROOM");
+  const slackTeamId = visitor.channel.metadata.teamId;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: f.orgId, slackTeamId, slackChannelId: "CROOM",
+    allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto",
+  });
+  visitor.session.auth.current = visitor.session.auth.initiator = memberAuth("waka-slack", { orgId: f.orgId, userId: null, memberId: null }, {
+    slackTeamId, slackThreadId: "CROOM:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
+  });
+  const tools = await dynamicEvaluate(docs)(visitor);
+  const { docId } = await tools.publish_doc.execute({ title: "Digest", markdown: "First" }, visitor);
+  const { ctx: internal } = await scheduledToolsContext(f, "CROOM:123.456");
+  assert.equal(await workspaceDirectory(internal), "/team/workspace");
+  assert.equal((await memoryGrant("organization", internal.session.auth, internal.abortSignal))?.writable, false);
+  const { ctx, task } = await scheduledToolsContext(f, "CROOM:456.789", "org", true);
+  await rememberSlackDocOwner(db, visitor.session.auth, task);
+  assert.equal(await memoryGrant("organization", ctx.session.auth, ctx.abortSignal), undefined);
+  assert.equal((await memoryGrant("task", ctx.session.auth, ctx.abortSignal))?.writable, true);
+  await assert.rejects(sandboxSpace(ctx.session.auth), /unavailable/);
+  assert.equal(await workspaceDirectory(ctx), SCRATCH_WORKSPACE);
+  const change = { docId, expectedVersion: 1, markdown: "Second" };
+  const updated = await tools.publish_doc.execute(change, ctx);
+  assert.equal(updated.version, 2);
+  const second = await tools.publish_doc.execute({ title: "Digest", markdown: "Today" }, ctx);
+  const fromTask = await tools.publish_doc.execute({ ...change, docId: second.docId }, visitor);
+  assert.equal(fromTask.version, 2);
+  await db.update(tables.reminder).set({ instruction: "Different instructions" }).where(eq(tables.reminder.id, task.id));
+  await assert.rejects(tools.publish_doc.execute({ ...change, expectedVersion: 2 }, ctx), /not_found/);
 });
 
 // Evaluate every file just as Eve assembles a turn, including single tools and conditional tool sets.
@@ -235,7 +324,8 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   }).returning();
   const base = ["bash", "read_file", "write_file", "edit_file", "web_fetch", "send_file", "save_attachment", "search_files",
     "aisa_search", "aisa_get_schema", "aisa_quote", "aisa_run", "integration_search", "integration_describe",
-    "integration_execute", "publish_doc", "read_doc", "list_docs", "export_doc_pdf"];
+    "integration_execute"];
+  const documentTools = ["publish_doc", "read_doc", "list_docs", "export_doc_pdf"];
   const chat = ["manual", "ask_question", "aisa_set_budget", "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task"];
   const internal = ["list_team_members", "use_browser"];
   const triggers = ["list_app_triggers", "list_event_triggers", "create_event_trigger", "test_event_trigger", "manage_event_trigger"];
@@ -249,11 +339,20 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
     "create_slack_list", "read_slack_list", "edit_slack_list", "search_slack"];
   const run = [...internal, ...slack, "no_reply", "report_problem"];
   const all = new Set<string>();
-  async function check(ctx: Context, expected: string[], memory: string[]) {
+  async function check(ctx: Context, expected: string[], memory: string[], documents = documentTools, common = base) {
     process.env.VERCEL = "1";
     const actual: string[] = await contextStorage.run(new ContextContainer(), () => available(ctx));
-    assert.deepEqual(actual, [...base, ...expected].sort());
+    assert.deepEqual(actual, [...common, ...documents, ...expected].sort());
     actual.forEach(name => all.add(name));
+    process.env.WAKA_FLAG_UNIFIED_GOALS = orgId;
+    const unified: string[] = await contextStorage.run(new ContextContainer(), async () => {
+      await selectTaskTools(ctx.turn.id, ctx.session.auth);
+      return available(ctx);
+    });
+    const replaced = ["list_scheduled_tasks", "cancel_scheduled_task", "list_event_triggers"];
+    assert.deepEqual(unified, actual.includes("list_scheduled_tasks")
+      ? [...actual.filter(name => !replaced.includes(name)), "tasks"].sort() : actual);
+    unified.forEach(name => all.add(name));
     assert.deepEqual((await mcpForTurn(ctx)).ids, [server.id]);
     process.env.VERCEL = "";
     const grants: string[] = [];
@@ -278,6 +377,28 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const webTask = await scheduledToolsContext(f, "web");
   await check(webTask.ctx, [...internal, "no_reply", "report_problem"], ["organization", "task+"]);
 
+  // A watched message adds exactly one tool to the same goal's timed checks.
+  const threadId = webConversationThreadId(memberId, "goal-" + randomUUID());
+  const owner = { organizationId: orgId, memberId, userId, app: "web" as const, threadId };
+  const instruction = { title: "Orders", instruction: "Follow up on orders" };
+  const goal = await startGoal(owner, { ...instruction, plan: ["Reply"], capMicros: BigInt(1000) });
+  const connection = { organizationId: orgId, slackTeamId: web.channel.metadata.teamId, botUserId: "UBOT" };
+  await createEventTrigger(owner, { kind: "slack_channel", name: "Orders", slackTeamId: connection.slackTeamId, slackChannelId: "CROOM" },
+    { ...instruction, goal: { id: goal.id, match: { channel: ["CROOM"] } } });
+  const checks: Context["session"]["auth"]["current"][] = [];
+  await dispatchDueReminders(async job => { checks.push(job.auth); }, goal.nextRunAt!, { reminderIds: [goal.id] });
+  const send = async (_: string, { auth }: { auth: typeof checks[number] }) => { checks.push(auth); };
+  await receiveSlackMessage((() => ({ send })) as unknown as Parameters<typeof receiveSlackMessage>[0], connection,
+    { type: "message", channel: "CROOM", user: "ULISTENER", ts: "12.0", text: "Order" });
+  assert.equal(checks.length, 2);
+  const checkTools = (current: typeof checks[number]): Promise<string[]> => contextStorage.run(new ContextContainer(), () =>
+    available({ ...web, session: { ...web.session, auth: { current, initiator: current } } }));
+  const timed = await checkTools(checks[0]);
+  const triggered = await checkTools(checks[1]);
+  assert.deepEqual(triggered, [...timed, "reply_to_slack_goal_message"].sort());
+  assert.deepEqual(triggered.filter(name => name.includes("slack")), ["reply_to_slack_goal_message"]);
+  triggered.forEach(name => all.add(name));
+
   f.room.external = true;
   const external = f.makeContext("CROOM");
   const slackTeamId = external.channel.metadata.teamId;
@@ -287,7 +408,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   external.session.auth.current = external.session.auth.initiator = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
     slackTeamId, slackThreadId: "CROOM:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
   });
-  await check(external, [...chat, ...history, "post_to_slack_channel", "send_slack_chart"], ["organization+", "channel+"]);
+  await check(external, [...chat, ...history, "post_to_slack_channel", "send_slack_chart", "publish_doc", "read_doc", "export_doc_pdf"], ["channel+"], [], base.filter(name => name !== "search_files"));
 
   const page = await readFile(new URL("../../../../docs/agent.md", import.meta.url), "utf8");
   const matrix = page.split("## Tool × Context Availability Matrix")[1]?.split("\n## ")[0];

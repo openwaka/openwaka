@@ -6,10 +6,10 @@
     "de": "Lernen Sie Ihren\nKI-Kollegen kennen."
   },
   "/product": {
-    "en": "How Waka\nworks",
-    "zh": "Waka 能帮你\n做什么？",
-    "pt-BR": "Como a Waka\ntrabalha",
-    "de": "So arbeitet\nWaka"
+    "en": "How Setall\nworks",
+    "zh": "Setall 能帮你\n做什么？",
+    "pt-BR": "Como a Setall\ntrabalha",
+    "de": "So arbeitet\nSetall"
   },
   "/pricing": {
     "en": "Plans and\npricing",
@@ -31,21 +31,21 @@
   },
   "/integrations": {
     "en": "Connect the tools\nyou already use",
-    "zh": "把常用应用\n接入 Waka",
+    "zh": "把常用应用\n接入 Setall",
     "pt-BR": "Conecte os apps\nque você já usa",
     "de": "Verbinden Sie, was\nSie schon nutzen"
   },
   "/playbooks": {
-    "en": "What can you\nhand off to Waka?",
-    "zh": "这些活儿，\n交给 Waka。",
-    "pt-BR": "O que dá para\ndelegar à Waka?",
-    "de": "Was können Sie\nan Waka abgeben?"
+    "en": "What can you\nhand off to Setall?",
+    "zh": "这些活儿，\n交给 Setall。",
+    "pt-BR": "O que dá para\ndelegar à Setall?",
+    "de": "Was können Sie\nan Setall abgeben?"
   },
   "/docs": {
-    "en": "Your guide\nto Waka",
-    "zh": "Waka\n使用指南",
-    "pt-BR": "Guia de uso\nda Waka",
-    "de": "Ihr Leitfaden\nzu Waka"
+    "en": "Your guide\nto Setall",
+    "zh": "Setall\n使用指南",
+    "pt-BR": "Guia de uso\nda Setall",
+    "de": "Ihr Leitfaden\nzu Setall"
   },
   "/security": {
     "en": "Your data,\nyour call.",
@@ -59,15 +59,21 @@
     "pt-BR": "Como podemos\najudar?",
     "de": "Wie können\nwir helfen?"
   },
+  "/delete-account": {
+    "en": "Delete your\nSetall account",
+    "zh": "删除你的\nSetall 账号",
+    "pt-BR": "Exclua sua\nconta da Setall",
+    "de": "Setall-Konto\nlöschen"
+  },
   "/privacy": {
     "en": "Privacy\npolicy",
-    "zh": "Waka\n隐私政策",
+    "zh": "Setall\n隐私政策",
     "pt-BR": "Política de\nprivacidade",
     "de": "Datenschutz-\nerklärung"
   },
   "/terms": {
     "en": "Terms of\nservice",
-    "zh": "Waka\n服务条款",
+    "zh": "Setall\n服务条款",
     "pt-BR": "Termos de\nserviço",
     "de": "Nutzungs-\nbedingungen"
   },
@@ -79,7 +85,7 @@
   },
   "/solutions/agencies": {
     "en": "An extra hand\nfor your agency",
-    "zh": "把客户周报\n交给 Waka",
+    "zh": "把客户周报\n交给 Setall",
     "pt-BR": "Uma mão extra\nna sua agência",
     "de": "Verstärkung\nfür Ihre Agentur"
   },
@@ -162,9 +168,9 @@
     "de": "Was sagen Kunden\nin Bewertungen?"
   },
   "/experts": {
-    "en": "Bring your clients\nto Waka.",
-    "zh": "把 Waka 介绍给\n你的客户",
-    "pt-BR": "Traga seus clientes\npara a Waka.",
-    "de": "Bringen Sie Kunden\nzu Waka."
+    "en": "Bring your clients\nto Setall.",
+    "zh": "把 Setall 介绍给\n你的客户",
+    "pt-BR": "Traga seus clientes\npara a Setall.",
+    "de": "Bringen Sie Kunden\nzu Setall."
   }
 }

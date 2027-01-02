@@ -74,7 +74,9 @@ async function setup(t: TestContext, channel = "CROOM") {
     return Response.json({ ok: true, channel, ts: body.ts ?? messageTs.slice(0, -1) + calls.length });
   });
   const broken = { session: false };
-  const turns: { address: string; message: string; options: { auth: typeof ctx.session.auth.current; turnPolicy: string } }[] = [];
+  /** What the thread's session has recorded. */
+  const events: object[] = [];
+  const turns: { address: string; message: string; options: { auth: typeof ctx.session.auth.current; turnPolicy: string; answerText?: string } }[] = [];
   process.env.SLACK_SIGNING_SECRET = "forms-local";
   const webhook = async (payload: object, user = "USENDER", workspace = teamId) => {
     const body = new URLSearchParams({ payload: JSON.stringify({
@@ -90,6 +92,7 @@ async function setup(t: TestContext, channel = "CROOM") {
     assert.ok(route && route.transport !== "websocket");
     const response = await route.handler(request, {
       waitUntil: (task: Promise<unknown>) => tasks.push(task),
+      resolveSession: async () => ({ async *stream() { yield* events; } }),
       from: (address: string) => ({ send: async (message: string, options: typeof turns[number]["options"]) => {
         if (broken.session) throw new Error("down");
         turns.push({ address, message, options });
@@ -111,7 +114,7 @@ async function setup(t: TestContext, channel = "CROOM") {
       values: Object.fromEntries(fields.map((value, i) => [`f${i}`, { [`f${i}`]: value }])),
     } },
   }, user, workspace);
-  return { ...f, ctx, connection, send, all, broken, turns, press, submit, view, messageTs, threadTs };
+  return { ...f, ctx, connection, send, all, broken, events, turns, press, submit, view, messageTs, threadTs };
 }
 
 test("a signed press opens all eight native inputs and validation keeps bad answers in the modal", async t => {
@@ -173,6 +176,7 @@ test("concurrent requester submissions post and queue exactly one normal user tu
   assert.equal(address, slackSessionAddress("CROOM:" + f.threadTs, f.connection, { memberId: f.memberId }));
   assert.equal(options.auth.principalId, f.userId);
   assert.equal(options.turnPolicy, "queue");
+  assert.equal(options.answerText, "", "form values never answer an open question");
   assert.match(message, /<sender>\ntype: user\nid: USENDER/);
   assert.match(message, /<content>[\s\S]*City: Paris/);
   assert.equal(message.match(/<guidance>/g)?.length, 1);
@@ -183,17 +187,41 @@ test("concurrent requester submissions post and queue exactly one normal user tu
   await events.none();
 });
 
-test("answers that are posted while Waka cannot continue ask for a mention, not for typing them again", async t => {
+test("answers that are posted while Setall cannot continue ask for a mention, not for typing them again", async t => {
   const f = await setup(t);
   f.broken.session = true;
   await f.send.execute(form, f.ctx);
   await f.press();
   await f.submit();
   assert.equal(f.all("chat.postMessage").length, 2);
-  assert.match(f.all("chat.postEphemeral")[0].text, /Mention Waka/);
+  assert.match(f.all("chat.postEphemeral")[0].text, /Mention <@UBOT>/);
 });
 
-test("anyone answers remain in thread history without waking Waka, only while the room and member qualify", async t => {
+test("answers stay in the thread while it waits for the person who filled in the form, and withdraw nothing", async t => {
+  for (const [channel, slackUser, sends] of [["CROOM", "USENDER", 0], ["CROOM", "UOTHER", 1], ["DDM", "USENDER", 0]] as const) await t.test(`${channel} waits for ${slackUser}`, async t => {
+    const f = await setup(t, channel);
+    const issuer = channel === "CROOM" ? `slack:${f.connection.id}:${slackUser === "USENDER" ? f.memberId : "m-other"}:${slackUser}` : undefined;
+    f.events.push(
+      { type: "delivery.admitted", data: { deliveryId: "d", principal: { id: slackUser === "USENDER" ? f.userId : "other", type: "user", issuer } } },
+      { type: "turn.started", data: { turnId: "t", cause: { deliveryId: "d" } } },
+      { type: "interaction.opened", data: { interactionId: "i" }, scope: { turnId: "t" } },
+    );
+    await f.send.execute(form, f.ctx);
+    await f.press();
+    await f.submit();
+    assert.equal(f.turns.length, sends);
+    assert.match(f.all("chat.postMessage")[1].text, /City: Paris/);
+    const notices = f.all("chat.postEphemeral");
+    assert.equal(notices.length, 1 - sends);
+    if (!sends) {
+      assert.match(notices[0].text, /answers are in the thread.*Finish that first, then mention <@UBOT>/);
+      const history = await readSlackThreadCache(f.connection.id, channel, f.threadTs);
+      assert.ok(history?.messages.some(m => m.text?.includes("City: Paris")), "the next request reads them");
+    }
+  });
+});
+
+test("anyone answers remain in thread history without waking Setall, only while the room and member qualify", async t => {
   const f = await setup(t);
   await f.send.execute({ ...form, respondents: "anyone" }, f.ctx);
   const email = placeholderEmail(f.connection.slackTeamId, "ULISTENER");

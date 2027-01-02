@@ -1,5 +1,6 @@
 "use client";
 
+import { siteLink } from "@/lib/site-link";
 import { cn } from "@/lib/utils";
 import { isSameOriginUrl } from "@waka/protocol/web-chat";
 import { cjk } from "@streamdown/cjk";
@@ -8,7 +9,7 @@ import { math } from "@streamdown/math";
 import { mermaid } from "@streamdown/mermaid";
 import { ChatMedia } from "@/components/chat-media";
 import { CommunityUrl } from "@/components/community-url";
-import { ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, mailtoAddress } from "@/components/chat-reply-parts";
+import { ChatCode, ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, ChatLink, ChatTable, mailtoAddress, useReplyLabels } from "@/components/chat-reply-parts";
 import { useHtmlTheme } from "@/hooks/use-html-theme";
 import { chatFileRefs, chatFileRef, type ChatFileRef } from "@/lib/chat-file-links";
 import { chatMediaLink } from "@waka/protocol/chat-media";
@@ -21,11 +22,12 @@ const streamdownPlugins = { cjk, code, math, mermaid };
 const mermaidOptions = { light: { config: { theme: "default" } }, dark: { config: { theme: "dark" } } } as const;
 const DefaultLink = defaultComponents.a;
 /** Public Doc links live on this origin when the deployment serves Docs on a separate host. */
+const SitesDomain = createContext<string | undefined>(undefined);
 const DocsPublicOrigin = createContext<string | null>(null);
 
 /** The server page passes the origin in, because WAKA_DOCS_PUBLIC_ORIGIN can be set at runtime only. */
-export function DocsPublicOriginProvider({ origin, children }: { origin: string | null; children: ReactNode }) {
-  return <DocsPublicOrigin.Provider value={origin}>{children}</DocsPublicOrigin.Provider>;
+export function DocsPublicOriginProvider({ origin, sitesDomain, children }: { origin: string | null; sitesDomain?: string; children: ReactNode }) {
+  return <DocsPublicOrigin.Provider value={origin}><SitesDomain value={sitesDomain}>{children}</SitesDomain></DocsPublicOrigin.Provider>;
 }
 
 type HastNode = { type: string; tagName?: string; value?: string; properties?: { href?: unknown }; children?: HastNode[] };
@@ -34,8 +36,8 @@ const DefaultCell = defaultComponents.td;
 
 /**
  * Render same-origin links (such as workspace file downloads, PDF exports, and console pages) as native
- * anchors so they open or download directly without Streamdown's external-link confirmation modal.
- * External links delegate to Streamdown's default link component and keep its confirmation modal.
+ * anchors so they open or download directly. Links to other sites open in a new tab, a doubtful one after a look at its
+ * whole address (see ChatLink). What is no web address goes to Streamdown.
  * Images and videos Waka sent show inline. Other files and Waka Docs stay links with their icon wherever they are
  * written; their cards gather at the end of the reply (see ChatFileCards). Email addresses read as text and copy on click.
  */
@@ -48,6 +50,13 @@ function MessageLink({
 }: ComponentProps<typeof DefaultLink>) {
   const docsOrigin = useContext(DocsPublicOrigin);
   const communityUrl = useContext(CommunityUrl);
+  const domain = useContext(SitesDomain);
+  const site = href && siteLink(href, domain);
+  if (site) return (
+    <a className={cn("wrap-anywhere font-medium text-primary underline", className)} data-streamdown="link" href={site.open} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  );
   if (href === "/api/community") return communityUrl
     ? <a className={cn("wrap-anywhere font-medium text-primary underline", className)} href={communityUrl} target="_blank" rel="noreferrer">{children}</a>
     : null;
@@ -75,6 +84,7 @@ function MessageLink({
       </a>
     );
   }
+  if (href && /^https?:\/\//i.test(href)) return <ChatLink className={className} href={href} words={nodeText(node as HastNode | undefined)}>{children}</ChatLink>;
   return (
     <DefaultLink className={className} href={href} node={node} {...props}>
       {children}
@@ -113,11 +123,11 @@ function MessageTableCell({ node, style, ...props }: ComponentProps<typeof Defau
   return <DefaultCell node={node} style={{ minWidth: cellMinWidth(nodeText(node as HastNode | undefined)), ...style }} {...props} />;
 }
 
-const streamdownComponents = { a: MessageLink, td: MessageTableCell };
+const streamdownComponents = { a: MessageLink, code: ChatCode, table: ChatTable, td: MessageTableCell };
 
 function MessageResponseBody({ className, components, children, isAnimating, ...props }: MessageResponseProps) {
   const docsOrigin = useContext(DocsPublicOrigin);
-  const theme = useHtmlTheme();
+  const theme = useHtmlTheme(), labels = useReplyLabels();
   // Cards wait for the finished reply, so they do not jump around while it streams in.
   const refs = useMemo(
     () => (isAnimating || typeof children !== "string" ? [] : chatFileRefs(children, docsOrigin)),
@@ -135,6 +145,7 @@ function MessageResponseBody({ className, components, children, isAnimating, ...
         mermaid={mermaidOptions[theme]}
         plugins={streamdownPlugins}
         tableMaxHeight={0}
+        translations={labels}
         {...props}
       >
         {children}

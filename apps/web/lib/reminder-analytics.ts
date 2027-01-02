@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { cancelReminder, editReminder, effectiveContextMode, scheduleFromColumns, tables } from "@waka/db";
 import { assertLockedReminderUpdateAllowed, type ReminderActor } from "@waka/db/reminder-management";
 import { captureProductEvent } from "./analytics/product-server";
-import { captureQuiet, closeQuestion } from "./quiet-tasks";
+import { clearFailureNoticeState, clearKeepSnooze } from "./task-summaries";
 import { endsConsents } from "../agent/lib/scheduled-consent";
 import { clearTaskConsents, readTaskConsents, type TaskConsent } from "../agent/lib/scheduled-consent-store";
 
@@ -30,7 +30,7 @@ export function captureReminderCreated(row: Row, channel: string | undefined, so
 }
 
 export async function editTrackedReminder(
-  actor: Actor, source: Source, channel: string | undefined, ...[id, patch, now, guard]: Parameters<typeof editReminder>
+  actor: Actor, source: Source, channel: string | undefined, ...[id, patch, now, guard, automaticPause]: Parameters<typeof editReminder>
 ) {
   let before: Row | undefined;
   let approvals: [before: TaskConsent[], after: TaskConsent[]] = [[], []];
@@ -41,7 +41,7 @@ export async function editTrackedReminder(
     if (held.length && endsConsents(locked, patch, held.map(consent => consent.approvedByUserId), actor.userId)) await clearTaskConsents(id, tx);
     await guard?.(locked, tx);
     approvals = [held, await readTaskConsents(id, tx)];
-  });
+  }, automaticPause);
   if (!before || !after) return after;
   const changes = [];
   if (before.title !== after.title || before.instruction !== after.instruction) changes.push("content");
@@ -50,11 +50,11 @@ export async function editTrackedReminder(
   if (before.aisaBudgetMicros !== after.aisaBudgetMicros) changes.push("budget");
   if (before.status !== after.status) changes.push("status");
   if (!isDeepStrictEqual(...approvals)) changes.push("approvals");
-  // A question that stays open here still ends at the next slot, which sees that the task was changed.
-  if (await closeQuestion(id, now ?? new Date()).catch(() => false)) {
-    captureQuiet(after, channel, patch.status === "paused" ? "paused" : "kept", changes.some(change => change !== "status") ? "edit" : source === "web" ? "console" : "chat");
-  }
   if (changes.length) {
+    await clearFailureNoticeState(id).catch(() => {});
+    if (changes.some((change) => change !== "status") || (before.status === "paused" && patch.status === "active")) {
+      await clearKeepSnooze(id).catch(() => {});
+    }
     const action = before.status !== after.status && patch.status === "paused" ? "pause"
       : before.status === "paused" && patch.status === "active" ? "resume" : "update";
     captureProductEvent("waka_scheduled_task_changed", { userId: actor.userId, orgId: actor.organizationId, source, at: after.updatedAt }, {
@@ -65,13 +65,20 @@ export async function editTrackedReminder(
   return after;
 }
 
-export function cancelTrackedReminder(actor: ReminderActor, source: Source, channel: string | undefined, id: string, visibility: string) {
+export function cancelTrackedReminder(actor: ReminderActor, source: Source, channel: string | undefined, id: string, visibility: string,
+  reply?: { version: string; sourceId: string }, guard?: Parameters<typeof cancelReminder>[3]) {
   return cancelReminder(id, visibility, (row) => {
     captureProductEvent("waka_scheduled_task_changed", {
       userId: actor.userId, orgId: actor.organizationId, source, key: row.id + ":cancel", at: row.updatedAt,
     }, { action: "cancel", change_group: "status", frequency_band: frequency(row), channel });
   }, async (locked, tx) => {
+    if (reply && (locked.status !== "active" || String(locked.scheduleVersion) !== reply.version ||
+        !await tx.query.eventHandler.findFirst({ where: { organizationId: actor.organizationId, reminderId: id, sourceId: reply.sourceId,
+          status: "active", instruction: locked.instruction }, columns: { id: true } }))) {
+      throw new Error("This check no longer owns the reminder. Use no_reply.");
+    }
     await assertLockedReminderUpdateAllowed(tx, actor, locked);
+    await guard?.(locked, tx);
     await clearTaskConsents(id, tx);
   });
 }

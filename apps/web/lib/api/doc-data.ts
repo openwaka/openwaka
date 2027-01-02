@@ -2,7 +2,7 @@ import { OomolConnectorError, OomolProjectClient, OomolTeamClient, oomolProjectC
 import { McpClientError, McpSession, mcpAllowPrivateNetwork } from "@waka/connector-client/mcp";
 import { freshMcpAccessToken, McpOAuthError } from "@waka/connector-client/mcp-oauth";
 import {
-  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, readConnectionToolPolicy, selectDocRows, settleDocData, siteDataView,
+  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, ownApis, readConnectionToolPolicy, selectDocRows, settleDocData, siteDataView,
   type DocDataError, type DocDataRecord, type DocDataSource, type DocDataView, type SiteDataView,
 } from "@waka/db";
 
@@ -12,7 +12,9 @@ import { captureProductEvent } from "../analytics/product-server";
 import { defaultApiMode } from "../custom-api";
 import { isMcpRead } from "../mcp-tool-policy";
 import { lockMcpOAuth, mcpReady } from "../mcp-oauth-lock";
+import { activeMcpService } from "./plugin-service-access";
 import { notifyConnectorExpired } from "../notification-emails";
+import { PLAID_SERVICE } from "../plaid/service";
 
 /**
  * Reads the sources of a live Doc. The same checks run when a source is approved and before every refresh: the approving
@@ -34,7 +36,7 @@ function isPaidDataUrl(url: string, env: NodeJS.ProcessEnv) {
 }
 
 /**
- * The account a source may read now, or null when reading must stop. Database only, so it runs on every view. Deleted
+ * The account a source may read now, or null when reading must stop. Plugin services also require the live installation on every view. Deleted
  * accounts and members never get here: their sources are deleted with them.
  */
 export async function docDataAccess(organizationId: string, source: Target, env: NodeJS.ProcessEnv = process.env) {
@@ -42,12 +44,14 @@ export async function docDataAccess(organizationId: string, source: Target, env:
   if (!await db.query.member.findFirst({ where: { id: memberId, organizationId }, columns: { id: true } })) return null;
   if (connectionId) {
     const account = await db.query.connection.findFirst({ where: { id: connectionId, organizationId, accountLabel: { isNotNull: true } } });
-    if (!account || (account.ownerMemberId !== null && account.ownerMemberId !== memberId) || /^aisa(?:$|[_-])/.test(account.provider)) return null;
+    if (!account || (account.ownerMemberId !== null && account.ownerMemberId !== memberId) || /^aisa(?:$|[_-])/.test(account.provider)
+      // Bank data stays with whoever asks for it in chat, and a balance costs money.
+      || account.provider === PLAID_SERVICE) return null;
     const mode = await readConnectionToolPolicy(connectionId, operation);
     return mode === "off" || mode === "ask" ? null : { kind: "connector" as const, account };
   }
   if (customApiId) {
-    const api = await db.query.customApi.findFirst({ where: { id: customApiId, organizationId, enabled: true, credentialsSealed: { isNotNull: true } } });
+    const api = await db.query.customApi.findFirst({ where: { ...ownApis, id: customApiId, organizationId, ownerMemberId: { isNull: true }, enabled: true, credentialsSealed: { isNotNull: true } } });
     if (!api?.allowedMethods.includes("GET") || isPaidDataUrl(api.baseUrl, env)) return null;
     return ((await customApiOverrides(api.id)).GET ?? defaultApiMode("GET")) === "auto" ? { kind: "custom_api" as const, api } : null;
   }
@@ -56,8 +60,9 @@ export async function docDataAccess(organizationId: string, source: Target, env:
     where: { organizationId, source: "mcp", targetId: mcpServerId, actionId: operation }, columns: { mode: true },
   });
   if (policy && policy.mode !== "auto") return null;
-  const server = await db.query.mcpServer.findFirst({ where: { id: mcpServerId, organizationId, enabled: true } });
-  return server && !isPaidDataUrl(server.url, env) ? { kind: "mcp" as const, server } : null;
+  const server = await db.query.mcpServer.findFirst({ where: { id: mcpServerId, organizationId, ownerMemberId: { isNull: true }, enabled: true } });
+  if (server?.pluginInstallationId && !policy) return null;
+  return server && !isPaidDataUrl(server.url, env) && await activeMcpService(organizationId, server) ? { kind: "mcp" as const, server } : null;
 }
 export type DocDataAccess = NonNullable<Awaited<ReturnType<typeof docDataAccess>>>;
 
@@ -105,6 +110,10 @@ async function readMcp({ server }: Extract<DocDataAccess, { kind: "mcp" }>, sour
   try {
     const tool = (await session.listTools({ signal })).find(item => item.name === source.operation);
     if (!tool || !isMcpRead(tool.annotations)) throw new DocDataFailure("not_allowed");
+    if (server.pluginInstallationId) {
+      const current = await docDataAccess(organizationId, source);
+      if (current?.kind !== "mcp" || current.server.headersCiphertext !== server.headersCiphertext || Boolean(current.server.oauthCiphertext) !== Boolean(server.oauthCiphertext)) throw new DocDataFailure("not_allowed");
+    }
     const result = await session.callTool(source.operation, source.input, { signal });
     if (result.isError) throw new DocDataFailure("rejected");
     if (result.structuredContent) return result.structuredContent;

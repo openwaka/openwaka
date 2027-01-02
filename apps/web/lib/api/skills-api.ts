@@ -31,7 +31,7 @@ import { readSkillUpload, zipFailure, zipUploadFiles, SKILL_UPLOAD_LIMITS, type 
  * The space is the actor's organization's, so a name or a path never reaches another team's files.
  */
 
-const teamSpace = (actor: OrgActor, blobs: BlobStore) =>
+export const teamSpace = (actor: OrgActor, blobs: BlobStore) =>
   new ObjectFileSystem({ scope: { kind: "org", organizationId: actor.organizationId }, blobs });
 
 type ValidFolder = Extract<SkillFolder, { valid: true }>;
@@ -83,7 +83,7 @@ export async function listSkillsForOrg(actor: OrgActor, blobs: BlobStore): Promi
 }
 
 /** Recent successful team loads only. Missing counters do not make the list unavailable. */
-export async function recentlyReadSkills(actor: OrgActor, blobs: BlobStore, skills: SkillEntry[]) {
+export async function recentlyReadSkills(actor: OrgActor, blobs: BlobStore, skills: Pick<SkillEntry, "name">[]) {
   if (!isOrgAdminRole(actor.role)) return [];
   const objects = blobs.objects();
   const reads: { name: string; at: number; count: number }[] = [];

@@ -18,10 +18,10 @@ import { googleLoginEnabled } from "./google";
 import { nativeAppPlugin } from "./native-app-plugin";
 import { slackLoginEnabled } from "./slack";
 import { slackInstallerPlugin } from "./slack-installer-plugin";
-import { joinSlackWorkspaceTeam, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
+import { joinSlackWorkspaceTeam, mergeSlackOnlyMember, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
 import { joinTeamsOrganization, teamsSignInProvider, teamsSignInSettings } from "./teams-sign-in";
 import { sendInvitationEmail } from "./invitation-email";
-import { appBaseURL, authBaseURL, previewTrustedOrigins } from "./origin";
+import { appBaseURL, authBaseURL, previewTrustedOrigins, slackCallbackUrl } from "./origin";
 import { sendSignInCodeEmail, signInCodeLocale } from "./sign-in-code-email";
 import { SEND_SIGN_IN_CODE_PATH, signInCodeEmailLimit } from "./sign-in-code-limit";
 import { isFreshAuthSession } from "./session-freshness";
@@ -93,7 +93,7 @@ function teamPatchOrThrow(data: Record<string, unknown>): Record<string, unknown
 }
 
 /**
- * Password recovery and the unused email OTP routes stay disabled.
+ * Password recovery and the unused email OTP and session routes stay disabled.
  */
 const DISABLED_AUTH_PATHS = [
   "/request-password-reset",
@@ -105,6 +105,11 @@ const DISABLED_AUTH_PATHS = [
   "/email-otp/request-password-reset",
   "/email-otp/reset-password",
   "/forget-password/email-otp",
+  // Their list answers with session tokens. lib/api/devices.ts lists and ends sessions by id.
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
   // Team deletion must go through DELETE /api/orgs/[orgId] so billing, OTP, Slack, OOMOL, and storage cleanup run.
   "/organization/delete",
 ];
@@ -320,7 +325,7 @@ function buildAuth(passwordSignIn: boolean) {
       ? { google: { clientId: googleClientId ?? "", clientSecret: googleClientSecret ?? "" } }
       : {}),
     ...(slackLoginEnabled(process.env)
-      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", mapProfileToUser: rememberSlackIdentity } }
+      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", redirectURI: slackCallbackUrl("/api/auth/callback/slack"), mapProfileToUser: rememberSlackIdentity } }
       : {}),
     ...(teams ? { microsoft: teamsSignInProvider(teams) } : {}),
     ...(apple ? { apple: appleSignInProvider(apple) } : {}),
@@ -542,6 +547,7 @@ function buildAuth(passwordSignIn: boolean) {
               // Written by PATCH /api/orgs/[orgId]/team and by the proactive routines.
               coverOutOfOffice: { type: "boolean", required: false, input: false, returned: false },
               cloudBrowserEnabled: { type: "boolean", required: false, input: false, returned: false },
+              allowMemberCustomTools: { type: "boolean", required: false, input: false, returned: false },
               lastHumanActivityAt: { type: "date", required: false, input: false, returned: false },
               inviteToken: { type: "string", required: false, input: false, returned: false },
               autoTopUpMode: { type: "string", required: false, input: false, returned: false },
@@ -583,7 +589,12 @@ function buildAuth(passwordSignIn: boolean) {
               throw new APIError("BAD_REQUEST", { code: "INVITATION_INVALID", message: "This invitation is no longer valid" });
             }
           },
+          // Invite links and server calls.
+          afterAddMember: async ({ user, organization }) => {
+            await queueAfterTransactionHook(() => mergeSlackOnlyMember(organization.id, user.id));
+          },
           afterAcceptInvitation: async ({ invitation, user, organization }) => {
+            await queueAfterTransactionHook(() => mergeSlackOnlyMember(organization.id, user.id));
             await queueAfterTransactionHook(async () => captureConversion("waka_invite_accepted", user.id, undefined, { org_id: organization.id, method: "email" }));
             // After commit: no open transaction waits for the mail service, and a rollback emails nobody.
             await queueAfterTransactionHook(() => bestEffortNotice(async () => {

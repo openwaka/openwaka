@@ -2,9 +2,12 @@ import { defineDynamic, defineInstructions, type DynamicContext } from "eve/inst
 
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 
+import { asaasConnection } from "../../lib/asaas/connection";
+import { isAsaasPixEnabled } from "../../lib/feature-flags";
 import { mcpServerPath } from "../../lib/mcp-oauth-lock";
 import { chatLink } from "../../lib/org-link";
-import { interactiveSlackRoom, turnChatAudience } from "../lib/chat-audience";
+import { asaasAudience } from "../integrations/asaas";
+import { interactiveSlackRoom, personalCustomToolsMember, turnChatAudience } from "../lib/chat-audience";
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../lib/connected-summary";
 import { isExternalSlackSender, memberScope } from "../lib/tool-support";
 
@@ -32,26 +35,37 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
   const personalOnly = Boolean(room.personalAccountsOnly);
   // Personal accounts and their labels/emails are injected only in 1:1 direct chats, never in shared channels.
   const includePersonal = !externalOnly && !isExternalSender && Boolean(scope.userId) && room.audience === "direct";
+  const personalCustomOwner = !externalOnly && !personalOnly ? await personalCustomToolsMember(ctx.session.auth, room) : undefined;
 
   const summary = await ctx.memo(
-    ["connected-context", ctx.turn?.id ?? null, scope.orgId, includePersonal ? scope.userId : null, personalOnly, externalOnly],
+    ["connected-context", ctx.turn?.id ?? null, scope.orgId, includePersonal ? scope.userId : null, personalCustomOwner ?? null, personalOnly, externalOnly],
     () => activeConnectedSummary({
       orgId: scope.orgId,
       userId: includePersonal ? scope.userId : null,
       personalOnly,
       includeMcp: true,
       externalOnly,
+      personalCustomOwnerMemberId: personalCustomOwner,
     }),
   );
-  const signIn = !isExternalSender && summary.mcpSignIn?.length
-    ? externalOnly
+  const teamSignIn = summary.mcpSignIn?.filter(item => !item.personal) ?? [];
+  const personalSignIn = summary.mcpSignIn?.filter(item => item.personal) ?? [];
+  const signInParts: string[] = [];
+  if (!isExternalSender && teamSignIn.length) {
+    signInParts.push(externalOnly
       // Never put internal console links or org IDs into an external room's prompt context.
-      ? `These team MCP servers have no working sign-in, so their tools are missing here: ${summary.mcpSignIn.map(({ name }) => name).join(", ")}. When a request needs one, say that a team admin has to sign in on the Integrations page.`
-      : `These team MCP servers have no working sign-in, so their tools are missing here: ${summary.mcpSignIn.map(({ id, name }) => `${name}: ${chatLink(mcpServerPath(id), scope.orgId, principal.authenticator)}`).join("; ")}. When a request needs one, say that a team admin has to sign in on that page.`
-    : undefined;
+      ? `These team MCP servers have no working sign-in, so their tools are missing here: ${teamSignIn.map(({ name }) => name).join(", ")}. When a request needs one, say that a team admin has to sign in on the Integrations page.`
+      : `These team MCP servers have no working sign-in, so their tools are missing here: ${teamSignIn.map(({ id, name, pluginInstallationId }) => `${name}: ${chatLink(mcpServerPath(id, pluginInstallationId), scope.orgId, principal.authenticator)}`).join("; ")}. When a request needs one, say that a team admin has to sign in on that page.`);
+  }
+  if (!isExternalSender && !externalOnly && personalSignIn.length) {
+    signInParts.push(`These personal MCP servers have no working sign-in, so their tools are missing here: ${personalSignIn.map(({ id, name }) => `${name}: ${chatLink(mcpServerPath(id), scope.orgId, principal.authenticator)}`).join("; ")}. When a request needs one, say that the user has to sign in on that page.`);
+  }
+  const signIn = signInParts.length ? signInParts.join(" ") : undefined;
+  const asaas = !externalOnly && asaasAudience(ctx.session.auth, room) && await isAsaasPixEnabled(scope.orgId) ? await asaasConnection(scope.orgId).catch(() => null) : null;
   const content = [
     formatConnectedSummaryForPrompt(summary),
     signIn,
+    asaas && `The team's Asaas account is connected for Pix charges and payers${asaas.environment === "sandbox" ? " (test environment, no real money)" : ""}. Use integration_search with service asaas.`,
   ].filter(Boolean).join(" ");
   if (externalOnly && !content) return null;
   const ownAccounts = !externalOnly && !personalOnly && interactiveSlackRoom(ctx.session.auth, room) && Boolean(oomolTeamConfigFromEnv(process.env));

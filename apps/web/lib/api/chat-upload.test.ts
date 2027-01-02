@@ -125,7 +125,7 @@ test("large files arrive in parts and are assembled once, with byte ranges for v
   await assert.rejects(uploadChatFile(orgId, huge, { fetch: async () => assert.fail("sent") }), { reason: "too_large" });
 });
 
-test("a 100 MB video keeps its bytes, is read only by range, and reaches Waka by its path", async (t) => {
+test("a 100 MB video keeps its bytes, is read only by range, and reaches Setall by its path", async (t) => {
   const { orgId, userId, colleagueId, fetch, read } = await team(t);
   // Every part differs, so a part in the wrong place changes the digest.
   const video = Buffer.alloc(100 * 1024 * 1024);
@@ -202,7 +202,7 @@ test("a 100 MB video keeps its bytes, is read only by range, and reaches Waka by
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
   const { ContextContainer } = requireEve("#context/container.js");
   const { AuthKey, SandboxKey, SessionIdKey } = requireEve("#context/keys.js");
-  const { ChannelKey } = requireEve("#runtime/sessions/runtime-context-keys.js");
+  const { ChannelKey } = requireEve("#execution/session/runtime-context-keys.js");
   const { stageAttachmentsToSandbox } = requireEve("#execution/attachments/staging.js");
   const { serializeFilePartsInMessage } = requireEve("#channel/send-input.js");
   const turn = new ContextContainer();

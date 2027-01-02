@@ -8,12 +8,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { db, docDataSources, tables } from "@waka/db";
+import { db, docDataSources, publishDoc, readDocSource, tables, type DocAsset } from "@waka/db";
 import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { LOCALES } from "../../lib/locale";
 import { testSite } from "../../lib/api/site-fixture";
-import { packSite, siteFiles } from "../../lib/api/site-source";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { packSite, siteFiles, unpackSite } from "../../lib/api/site-source";
 import { signSiteDataBody } from "../../lib/api/site-data-api";
 import { approvalCard } from "../lib/approval-fixture";
 import { slackWorkspace } from "../lib/slack-room-fixture";
@@ -26,6 +27,9 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/too
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const { parseJsonValue } = requireEve("#shared/json.js");
 after(() => db.$client.end());
+
+const languageFile = (language: string) => ({ path: "app/language.json", bytes: Buffer.from(JSON.stringify({ language })) });
+const english = languageFile("en");
 
 test("Site tools and skill are opt-in, interactive and internal only", async t => {
   const { orgId, makeContext, room } = await slackWorkspace(t);
@@ -78,6 +82,67 @@ test("site_data returns Postgres rows that Eve accepts as JSON", async t => {
   }] });
 });
 
+test("publish_site asks for a language before approval and preserves the chosen value", async t => {
+  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const { page, calls, actor } = await testSite(t, orgId, userId);
+  const blobs = workspaceBlobStore();
+  let files: DocAsset[] = [page];
+  const ctx = { ...makeContext("DDM"), getSandbox: async () => ({
+    run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(files)).body,
+  }) };
+  const create = { path: "/tmp/site", title: "Client portal" };
+  assert.match(await approvalCard(publishSiteTool, create, ctx).denial(), /app\/language\.json.*auto/);
+  for (const value of ["", '{"language":"  "}', "{}", '{"language":null}', "invalid"]) {
+    files = [page, { path: english.path, bytes: Buffer.from(value) }];
+    assert.match(await approvalCard(publishSiteTool, create, ctx).denial(), /app\/language\.json.*auto/);
+  }
+  assert.equal(calls.builds, 0);
+  const manual = languageFile("pt-BR");
+  files = [page, manual];
+  const card = approvalCard(publishSiteTool, create, ctx);
+  await card.approve();
+  const { docId } = await card.execute() as { docId: string };
+  const language = async () => {
+    const { source } = await readDocSource({ ...actor, docId, blobs });
+    const file = (await unpackSite(source)).find(file => file.path === english.path);
+    assert.ok(file);
+    return file;
+  };
+  assert.deepEqual(await language(), manual);
+
+  // Store a snapshot from before the starter included app/language.json.
+  await publishDoc({ actor, blobs, docId, expectedVersion: 1, sourceFormat: "app", source: await packSite([page]),
+    bytes: Buffer.from("<html>Client portal</html>"), assets: [], deploySite: async doc => doc });
+  const update = { path: create.path, docId, expectedVersion: 2, changes: "Update the welcome message" };
+  const edited = { ...page, bytes: Buffer.from("export default async function Page(){ await requireMember(); return 'Welcome back'; }") };
+  const blank = await language();
+  assert.equal(JSON.parse(Buffer.from(blank.bytes).toString()).language, "");
+  files = [edited, blank];
+  assert.match(await approvalCard(publishSiteTool, update, ctx).denial(), /app\/language\.json.*content.*auto.*publish_site/);
+  assert.equal(calls.builds, 1);
+  const preview = approvalCard(sitePreviewTool, { action: "create", ...update }, ctx);
+  await preview.approve();
+  const result = await preview.execute();
+  assert.ok(result.previewUrl);
+  assert.match(String(result.warning), /app\/language\.json.*auto/);
+
+  files = [edited, english];
+  const retry = approvalCard(publishSiteTool, update, ctx);
+  await retry.approve();
+  assert.equal((await retry.execute()).version, 3);
+  assert.deepEqual(await language(), english);
+
+  const restore = approvalCard(manageDocTool(), { action: "restore", docId, version: 2 }, ctx);
+  await restore.approve();
+  assert.equal((await restore.execute()).version, 4);
+  assert.deepEqual(await language(), blank);
+  files = [edited, languageFile("auto")];
+  const automatic = approvalCard(publishSiteTool, { ...update, expectedVersion: 4 }, ctx);
+  await automatic.approve();
+  assert.equal((await automatic.execute()).version, 5);
+  assert.deepEqual(await language(), languageFile("auto"));
+});
+
 test("a changed Site source invalidates approval and data changes pin both SQL and count", async t => {
   const { orgId, userId, makeContext, room } = await slackWorkspace(t);
   const site = await testSite(t, orgId, userId);
@@ -88,7 +153,7 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   const written: string[] = [];
   let page = site.page;
   const ctx = { ...base, callId: "publish", approval: { responder: principal }, getSandbox: async () => ({
-    run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([page]))).body,
+    run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([page, english]))).body,
     writeFiles: async ({ files }: { files: { path: string }[] }) => written.push(...files.map(f => f.path)),
   }) } as unknown as ToolContext;
   const input = { path: "/tmp/site", docId: doc.id, expectedVersion: 1, changes: "Each delivery shows a due date", people: [{ email: "guest@example.org", account: "North" }] };
@@ -198,7 +263,7 @@ test("a Site published from Teams sends its messages to web chat", async t => {
   const site = await testSite(t, w.orgId, w.userId);
   for (const scope of ["personal", "channel"] as const) {
     const ctx = { ...w.context(scope), getSandbox: async () => ({
-      run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([site.page]))).body,
+      run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([site.page, english]))).body,
     }) };
     const card = approvalCard(publishSiteTool, { path: "/tmp/site", title: "Orders" }, ctx);
     assert.equal(await card.request(), "user-approval");
@@ -232,7 +297,7 @@ test("Site live data rejects unknown liveData() calls, localizes client scoping,
   let page = { path: "app/page.tsx", bytes: Buffer.from(`import { requireMember } from "@/lib/member";\nimport { liveData } from "@/lib/waka";\nexport default async function Page(){ await requireMember(); const d = await liveData("orders"); return <p>{d.rows.length}</p>; }`) };
   const ctx = { ...base, getSandbox: async () => ({
     run: async () => ({ exitCode: 0 }),
-    readFile: async () => new Response(await packSite(siteFiles([page]))).body,
+    readFile: async () => new Response(await packSite(siteFiles([page, english]))).body,
   }) } as unknown as ToolContext;
 
   const ordersSource = {
@@ -299,7 +364,7 @@ test("renaming a Site uses one Update Site card, redirects manage_doc rename, an
   const base = makeContext("DDM");
   const ctx = { ...base, getSandbox: async () => ({
     run: async () => ({ exitCode: 0 }),
-    readFile: async () => new Response(await packSite(siteFiles([site.page]))).body,
+    readFile: async () => new Response(await packSite(siteFiles([site.page, english]))).body,
   }) } as unknown as ToolContext;
 
   // 1. Calling manage_doc rename on a Site shows no approval card and directs Waka to publish_site / site_preview.
@@ -349,6 +414,34 @@ test("renaming a Site uses one Update Site card, redirects manage_doc rename, an
   assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Client lounge");
 });
 
+test("Site forms with missing or invalid IDs still send the original notice without either ID", async t => {
+  const source = Buffer.from(siteSkill.files["starter/lib/waka.ts"]!).toString().replace('import "server-only";', "");
+  const { notifyWaka } = await import("data:text/javascript," + encodeURIComponent(stripTypeScriptTypes(source)));
+  t.mock.property(process, "env", { ...process.env, WAKA_EVENT_URL: "https://example.test", WAKA_EVENT_SECRET: "test-only" });
+  const errors = t.mock.method(console, "error", () => {});
+  const deliveries: string[] = [];
+  const bodies: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    deliveries.push(new Headers(init.headers).get("x-waka-event-id")!);
+    bodies.push(await authenticatedPayload(new Request(url, init), "hmac_sha256", "test-only"));
+    return new Response(null);
+  });
+  const event = { type: "submitted", summary: "Received", link: "https://example.test/orders" };
+  const invalid = [{ formId: "orders" }, { data: { id: "42" } },
+    ...[undefined, "", "has spaces", "x".repeat(129), "ok\n", 42].flatMap(bad => [
+      { formId: "orders", data: { id: bad } }, { formId: bad, data: { id: "42" } },
+    ])];
+  for (const ids of invalid) assert.equal(await notifyWaka({ ...event, ...ids }), true);
+  assert.deepEqual(bodies, invalid.map(() => JSON.stringify(event)));
+  assert.equal(new Set(deliveries).size, invalid.length);
+  for (const id of deliveries) assert.match(id, /^[a-f0-9-]{36}$/);
+  const valid = { ...event, formId: "A_.:/#@+=-", data: { id: "x".repeat(128) } };
+  assert.equal(await notifyWaka(valid), true);
+  assert.equal(bodies.at(-1), JSON.stringify(valid));
+  assert.deepEqual(errors.mock.calls.map(call => call.arguments),
+    invalid.map(() => ["Setall event omits both IDs because a form or record ID is missing or invalid"]));
+});
+
 test("the packaged notification and liveData helper sign requests and handle preview mode", async t => {
   const dir = await mkdtemp(join(tmpdir(), "waka-helper-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -361,9 +454,12 @@ test("the packaged notification and liveData helper sign requests and handle pre
   const env: NodeJS.ProcessEnv = { ...process.env, WAKA_EVENT_URL: "https://example.test/webhook", WAKA_EVENT_SECRET: secret };
   t.mock.property(process, "env", env);
   let body: unknown;
+  const deliveries: string[] = [];
   let liveFetchCount = 0;
+  let fetchBehavior: "ok" | "stopped" | "error" | "throw" = "ok";
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.endsWith("/webhook")) {
+      deliveries.push(new Headers(init.headers).get("x-waka-event-id")!);
       body = await authenticatedPayload(new Request(url, init), "hmac_sha256", secret);
       return new Response(null);
     }
@@ -372,25 +468,66 @@ test("the packaged notification and liveData helper sign requests and handle pre
     const headers = new Headers(init.headers);
     assert.equal(headers.get("x-waka-signature"), signSiteDataBody("data-secret", headers.get("x-waka-timestamp")!, raw));
     assert.deepEqual(JSON.parse(raw), { role: "client", account: "North", names: ["orders"] });
-    return Response.json({ sources: { orders: { rows: [{ id: 1 }], updatedAt: "2026-12-28T00:00:00.000Z", stale: false, stopped: false } } });
+    if (fetchBehavior === "throw") throw new Error("network down");
+    if (fetchBehavior === "error") return new Response("unavailable", { status: 503 });
+    if (fetchBehavior === "stopped") {
+      return Response.json({
+        sources: { orders: { rows: [], updatedAt: null, stale: true, stopped: true } },
+        nextRefreshAt: "2026-12-28T00:05:00.000Z",
+      });
+    }
+    return Response.json({
+      sources: { orders: { rows: [{ id: 1 }], updatedAt: "2026-12-28T00:00:00.000Z", stale: false, stopped: false } },
+      nextRefreshAt: "2026-12-28T00:05:00.000Z",
+    });
   });
   assert.equal(await notifyWaka(event), true);
   assert.equal(body, JSON.stringify(event));
+
+  const submission = { ...event, formId: "review", data: { id: "R-8" } };
+  assert.equal(await notifyWaka(submission), true);
+  assert.equal(body, JSON.stringify(submission));
+  assert.equal(await notifyWaka({ ...submission, summary: "Reformatted" }), true);
+  assert.equal(deliveries[1], deliveries[2]);
+  await notifyWaka({ ...submission, formId: "other" });
+  await notifyWaka({ ...submission, data: { id: "R-9" } });
+  assert.equal(new Set(deliveries).size, 4);
 
   // Preview mode returns preview: true without hitting WAKA_DATA_URL.
   env.WAKA_SITE_PREVIEW = "1";
   env.WAKA_DATA_URL = "https://example.test/api/sites/1/data";
   env.WAKA_DATA_SECRET = "data-secret";
-  assert.deepEqual(await liveData("orders"), { rows: [], updatedAt: null, stale: false, stopped: false, preview: true });
+  assert.deepEqual(await liveData("orders"), { rows: [], updatedAt: null, stale: false, stopped: false, preview: true, nextRefreshAt: null });
   assert.equal(liveFetchCount, 0);
 
-  // Live mode sends a signed request and returns preview: false.
+  // Live mode sends a signed request and returns nextRefreshAt with preview: false.
   delete env.WAKA_SITE_PREVIEW;
-  assert.deepEqual(await liveData("orders"), { rows: [{ id: 1 }], updatedAt: "2026-12-28T00:00:00.000Z", stale: false, stopped: false, preview: false });
+  assert.deepEqual(await liveData("orders"), {
+    rows: [{ id: 1 }], updatedAt: "2026-12-28T00:00:00.000Z", stale: false, stopped: false, preview: false, nextRefreshAt: "2026-12-28T00:05:00.000Z",
+  });
   assert.equal(liveFetchCount, 1);
+
+  // Stopped sources clear nextRefreshAt so auto-refresh stops.
+  fetchBehavior = "stopped";
+  assert.deepEqual(await liveData("orders"), {
+    rows: [], updatedAt: null, stale: true, stopped: true, preview: false, nextRefreshAt: null,
+  });
+
+  // Transient server/network errors keep stale: true without throwing and schedule a retry timestamp.
+  fetchBehavior = "error";
+  const errResult = await liveData("orders");
+  assert.equal(errResult.stale, true);
+  assert.equal(errResult.stopped, false);
+  assert.ok(typeof errResult.nextRefreshAt === "string" && Number.isFinite(Date.parse(errResult.nextRefreshAt)));
+
+  fetchBehavior = "throw";
+  const throwResult = await liveData("orders");
+  assert.equal(throwResult.stale, true);
+  assert.equal(throwResult.stopped, false);
+  assert.ok(typeof throwResult.nextRefreshAt === "string" && Number.isFinite(Date.parse(throwResult.nextRefreshAt)));
 });
 
-test("packaged Site starter typechecks a page using the member-scoped query and liveData", { timeout: 110_000 }, async t => {
+test("packaged Site starter typechecks a page using the member-scoped query, liveData, and LiveDataRefresh", { timeout: 110_000 }, async t => {
   const cwd = await mkdtemp(join(tmpdir(), "site-starter-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   for (const [path, bytes] of Object.entries(siteSkill.files)) {
@@ -401,11 +538,17 @@ test("packaged Site starter typechecks a page using the member-scoped query and 
   await writeFile(join(cwd, "app/page.tsx"), `import { requireMember } from "@/lib/member";
 import { query } from "@/lib/db";
 import { liveData } from "@/lib/waka";
+import { LiveDataRefresh } from "@/components/live-data-refresh";
 export default async function Page() {
   await requireMember();
   const rows = await query\`SELECT 1\`;
   const live = await liveData<{ id: number }>("orders");
-  return <p>{rows.length}:{live.rows.length}:{String(live.preview)}:{String(live.stopped)}:{String(live.stale)}</p>;
+  return (
+    <>
+      <LiveDataRefresh nextRefreshAt={live.nextRefreshAt} />
+      <p>{rows.length}:{live.rows.length}:{String(live.preview)}:{String(live.stopped)}:{String(live.stale)}</p>
+    </>
+  );
 }`);
   const run = (args: string[]) => promisify(execFile)("pnpm", args, { cwd, timeout: 80000 });
   await run(["install", "--ignore-scripts", "--frozen-lockfile"]);

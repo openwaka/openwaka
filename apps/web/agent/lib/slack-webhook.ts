@@ -49,7 +49,7 @@ type Payload = {
   user?: { id?: string };
   authorizations?: { is_bot?: boolean; team_id?: string }[];
   event_time?: number;
-  event?: { action_token?: string; ts?: string; type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
+  event?: { files?: unknown[]; action_token?: string; ts?: string; type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
 };
 
 export function slackWebhookPayload(body: string, contentType: string | null) {
@@ -353,10 +353,17 @@ async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestIn
   }
   if (result?.ok === true && trackFields) {
     await recordDeliveredPost(connection.id, operation, trackFields, result)
-      .catch((err) => console.warn("Could not record Waka's Slack post", err));
+      .catch((err) => console.warn("Could not record Setall's Slack post", err));
   }
 
   return response;
+}
+
+// Return the wait to the caller instead of letting Eve sleep through the request deadline.
+export async function slackRateLimitResponse(response: Response) {
+  await response.body?.cancel();
+  const retryAfterMs = parseRetryAfterMs(response);
+  return Response.json({ ok: false, error: "ratelimited", ...(retryAfterMs && { retryAfterSeconds: Math.ceil(retryAfterMs / 1000) }) });
 }
 
 export async function requestSlack(
@@ -372,10 +379,7 @@ export async function requestSlack(
         if (init?.signal) signals.push(init.signal);
         const signal = AbortSignal.any(signals);
         const response = await fetchSlack(input, { ...init, signal }, source.onCachedThread);
-        // Eve otherwise waits for Retry-After and retries, delaying the reply.
-        if (response.status !== 429) return response;
-        await response.body?.cancel();
-        return Response.json({ ok: false, error: "ratelimited" });
+        return response.status === 429 ? slackRateLimitResponse(response) : response;
       },
     },
   });

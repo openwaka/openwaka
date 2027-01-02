@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { eq } from "drizzle-orm";
-import { db, ensureChat, sealChannelSecret, tables, webThreadId } from "@waka/db";
-import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg } from "@waka/db/testing";
+import { createReminder, db, ensureChat, sealChannelSecret, tables, webThreadId } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
 import { runtimeCapabilities } from "./runtime-capabilities";
 import { teamsChannelHost } from "./teams-history";
@@ -58,7 +58,7 @@ for (const channel of ["CPUBLIC", "CPRIVATE", "GMPIM"]) {
       switch (operation) {
         case "users.info":
         case "users.lookupByEmail": return Response.json({ ok: true, user: sender });
-        case "conversations.info": return Response.json({ ok: true, channel: { id: channel, is_shared: false,
+        case "conversations.info": return Response.json({ ok: true, channel: { id: channel, is_member: true, is_shared: false,
           is_channel: channel !== "GMPIM", is_private: channel === "CPRIVATE", is_mpim: channel === "GMPIM" } });
         case "conversations.members": return Response.json({ ok: true, members: ["UBOT", "USENDER", "ULISTENER"] });
         case "users.list": return Response.json({ ok: true, members: [sender, { id: "ULISTENER", team_id: team, ...listener }] });
@@ -104,6 +104,31 @@ test("each of a member's web conversations has their memory, and nobody else's h
   }
   for (const thread of [webThreadId("m-other", job), webThreadId(memberId, "other"), webThreadId(memberId, `${job}:x`), `web:x:${memberId}:${job}`]) {
     assert.equal(await personal(thread), undefined, thread);
+  }
+});
+
+test("a task discussion has the same memory as the creator's own web goal, and none for another member", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_UNIFIED_GOALS: orgId });
+  const peer = await makeTestUser();
+  await makeTestMember(orgId, peer);
+  t.after(() => dropTestUsers([peer]));
+  const chat = await ensureChat({ organizationId: orgId, platform: "web", chatType: "p2p", channelId: webThreadId(memberId), threadRootId: memberId });
+  const task = await createReminder({ organizationId: orgId, chatId: chat.id, createdByUserId: userId, title: "Weather",
+    instruction: "Forecast", visibility: "org", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 480, weekdays: [1] } });
+  const grants = async (member: { orgId: string; userId: string; memberId: string }, thread: string, fresh: boolean) => {
+    const auth = { current: memberAuth("waka-web", member, { webThreadId: thread }) };
+    const signal = new AbortController().signal;
+    return Promise.all((["organization", "personal", "channel", "task"] as const).map(slot => memoryGrant(slot, auth, signal, fresh)));
+  };
+  const other = { orgId, userId: peer, memberId: `m-${orgId}-${peer}` };
+  const discussion = webThreadId(memberId, "discuss-" + task.id);
+  for (const fresh of [false, true]) {
+    const goal = await grants(identity, webThreadId(memberId, "goal-" + randomUUID()), fresh);
+    assert.deepEqual(goal, [{ scope: [orgId], writable: true }, { scope: [orgId, memberId], writable: true }, undefined, undefined]);
+    assert.deepEqual(await grants(identity, discussion, fresh), goal);
+    for (const address of [discussion, webThreadId(other.memberId, "discuss-" + task.id)]) {
+      assert.deepEqual(await grants(other, address, fresh), Array(4).fill(undefined));
+    }
   }
 });
 

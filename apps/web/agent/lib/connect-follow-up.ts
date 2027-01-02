@@ -14,13 +14,13 @@ type Session = Pick<ReturnType<RouteHandlerArgs<unknown>["attachSession"]>, "sen
 
 /** What the asking turn's sender carried for that one message: a clicked card, a followed thread, a picked model, who could read it. */
 const ONE_MESSAGE = new Set([
-  "webMessageId", "webAudience", "webIntroduction", "webAnswers", "webModelCommand",
+  "webMessageId", "webDeviceId", "webAudience", "webIntroduction", "webAnswers", "webModelCommand",
   "slackModelCommand", "slackFollow", "teamsFollow", "continuesRun", CONTINUED_RUN,
   "nextStepActionToken", "nextStepActionOrgId", "nextStepActionMemberId",
 ]);
 const oneMessage = (key: string) => ONE_MESSAGE.has(key) || /^(?:always|batch|budget)[A-Z]/.test(key);
 
-const NOTE = "Note from Waka, not written by the person:";
+const NOTE = "Note from Setall, not written by the person:";
 const RULES = "Never repeat a step that was already done, and never name the account: others may read this chat. Write in the language of this conversation.";
 
 /** What the model reads. It decides from the conversation whether the earlier request still stands. */

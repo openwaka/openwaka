@@ -1,27 +1,27 @@
-<div align="center" id="openwaka">
+<div align="center" id="setall">
 
-# <img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> OpenWaka<br><sub><sup>Viktor 的开源替代方案</sup></sub>
+# <img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>Viktor 的开源替代方案</sup></sub>
 
-你好，我是 Waka，你们团队的 AI 员工。把我加到常用的聊天应用里，接上你们的工具。<br>
+你好，我是 Setall，你们团队的 AI 员工。把我加到常用的聊天应用里，接上你们的工具。<br>
 告诉我你想要什么结果，剩下的交给我。完成后，我会把成果发回这段对话。
 
 https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
-如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/openwaka/openwaka)。这对我真的很有帮助！
+如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/setall-ai/setall)。这对我真的很有帮助！
 
 <a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-zh.svg" width="200" height="44" alt="加入 Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=zh-CN"><img src="docs/media/deploy-vercel-zh.svg" width="200" height="44" alt="部署到 Vercel"></a>
 
-[体验 OpenWaka](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [用 Docker 运行](#用-docker-compose-运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
+[体验 Setall](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [用 Docker 运行](#用-docker-compose-运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
 
-[![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#许可证)
-[![Release](https://img.shields.io/github/v/release/openwaka/openwaka?sort=date&display_name=tag&label=release)](https://github.com/openwaka/openwaka/releases)
-[![CI](https://github.com/openwaka/openwaka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/openwaka/openwaka/actions/workflows/ci.yml)
-[![GitHub Discussions](https://img.shields.io/github/discussions/openwaka/openwaka?logo=github&label=discussions)](https://github.com/openwaka/openwaka/discussions)
+[![License](https://img.shields.io/badge/license-Setall_License-blue)](#许可证)
+[![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
+[![CI](https://github.com/setall-ai/setall/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/setall/actions/workflows/ci.yml)
+[![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/setall?logo=github&label=discussions)](https://github.com/setall-ai/setall/discussions)
 [![Follow on X](https://img.shields.io/badge/follow-%40openwaka-000?logo=x)](https://x.com/openwaka)
 
 </div>
 
-## 为什么选择 OpenWaka？
+## 为什么选择 Setall？
 
 - **一个团队一个 AI 员工，而不是每人一个机器人。** 技能、文档、文件和已接入的应用配置一次，所有成员的对话都能用上。
 - **私聊和共享话题。** 私聊内容只属于你。默认情况下，同事可以在同一 Slack 话题里接着彼此的请求补充信息，只有发起人能批准操作。
@@ -29,19 +29,19 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 从智能体的决策逻辑到团队使用的控制台，你都可以查看源码、按需修改，再[部署到自己的 Vercel 账户](#在-vercel-上部署)。
 
-| 对比项 | OpenWaka | Viktor |
+| 对比项 | Setall | Viktor |
 | --- | --- | --- |
-| **费用** | **开源 · 单团队自托管授权费 $0**，适用 [OpenWaka 许可证](#许可证)。 | 提供免费版。付费 Team 套餐每月 50 美元起（含 20,000 点团队共享额度），另提供每月 100 美元（40,000 点）等更高档位。 |
+| **费用** | **开源 · 单团队自托管授权费 $0**，适用 [Setall 许可证](#许可证)。 | 提供免费版。付费 Team 套餐每月 50 美元起（含 20,000 点团队共享额度），另提供每月 100 美元（40,000 点）等更高档位。 |
 | **源码与部署** | 直接 Fork 仓库，修改智能体和控制台，自行部署。 | 在 Viktor 的托管服务中创建工作区。 |
 | **市场调研** | 结合自家销售数据和 [6,000+ 个外部数据 API](#6000-个外部数据-api)，分析竞品价格、广告素材和搜索需求。 | 搜索网页，并使用已连接的业务应用开展调研。 |
 | **应用集成** | 通过 [OpenConnector](https://github.com/oomol-lab/open-connector) 接入 [1,700+ 个应用](#1700-个应用集成)，以及团队添加的任意远程 MCP 服务。 | 9,800+ 个集成。 |
-| **聊天渠道** | 网页、Slack、WhatsApp、Telegram 和 iMessage | 网页、Slack、Microsoft Teams、Discord 和邮件 |
+| **聊天渠道** | 网页、Slack、Microsoft Teams、WhatsApp、Telegram 和 iMessage | 网页、Slack、Microsoft Teams、Discord 和邮件 |
 
 <sub>自托管的基础设施和模型用量另计。使用前端需保留品牌和版权信息，同一部署服务多个团队需另获商业授权。Viktor 的信息来自 2026 年 12 月的 viktor.com；产品名称归各自所有者。</sub>
 
 ## 为使用 <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack、WhatsApp 和 Telegram"> 的团队而建
 
-在 Slack 讨论串里 @Waka，或在 WhatsApp、Telegram、iMessage 上私信 Waka。任务完成后，Waka 会把结果发回原来的对话。
+在 Slack 讨论串里 @Setall，或在 WhatsApp、Telegram、iMessage 上私信 Setall。任务完成后，Setall 会把结果发回原来的对话。
 
 - **创始人和运营负责人**在周一开会前就能看到上周的回款和支出。
 - **电商和客服团队**在回复客户前可以查到订单、退货政策和过往沟通记录。
@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 - **代理商和客户经理**能把签约时的承诺整理成交付计划，列明负责人和截止日期。
 
 <p align="center">
-  <img src="docs/images/demo.webp" width="800" alt="动画示例：Mia 在 Slack 里批准后，Waka 把门店报告发邮件出去；在 WhatsApp 里回答竞品广告问题并附上表格；在 Telegram 里创建每周一的报告任务，成员点一下就批准">
+  <img src="docs/images/demo.webp" width="800" alt="动画示例：Mia 在 Slack 里批准后，Setall 把门店报告发邮件出去；在 WhatsApp 里回答竞品广告问题并附上表格；在 Telegram 里创建每周一的报告任务，成员点一下就批准">
   <br><sub>示例对话，来自 openwaka.com 首页</sub>
 </p>
 
@@ -58,7 +58,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 | --- | --- | --- | --- | --- | --- |
 | 配置 | 无需配置 | 团队管理员点 **Add to Slack** | 部署接入一个 Meta Cloud API 号码 | 部署添加一个机器人 token | 部署接入一条 Linq 或 Photon 线路 |
 | 成员怎么加入 | 登录控制台 | 按已验证邮箱匹配；工作区正式成员首次发消息时自动加入 | 一次性绑定码 | `/start` 绑定码 | 一次性绑定码，再回复“是”或 YES |
-| 在哪里问 | 自己的对话 | 私信、频道里 @，以及 Waka 跟随的讨论串里直接回复 | 私聊 | 私聊 | 私聊 |
+| 在哪里问 | 自己的对话 | 私信、频道里 @，以及 Setall 跟随的讨论串里直接回复 | 私聊 | 私聊 | 私聊 |
 | 回复方式 | 流式输出 | 完成后发送 | 完成后发送 | 实时草稿，再发最终消息 | 完成后发送 |
 | 审批方式 | 复选框和按钮 | Block Kit 按钮 | 回复数字选项 | 内联按钮 | 回复数字选项 |
 
@@ -66,15 +66,15 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 ### WhatsApp AI 政策
 
-自托管者在启用 WhatsApp 前，须自行确认 Meta 的 [WhatsApp 商业解决方案条款](https://www.whatsapp.com/legal/business-solution-terms)允许在每个服务市场运营自己的 AI 助手。OpenWaka 默认按发送者所属国家判断，允许欧盟各国、冰岛、列支敦士登、挪威、巴西和土耳其的用户使用 AI 聊天。设置 `WHATSAPP_AI_REGION_RESTRICTION=false`（不区分大小写）可关闭地区检查。[市场名单及单个号码的例外设置](docs/channels.md#ai-region-allow-list)
+自托管者在启用 WhatsApp 前，须自行确认 Meta 的 [WhatsApp 商业解决方案条款](https://www.whatsapp.com/legal/business-solution-terms)允许在每个服务市场运营自己的 AI 助手。Setall 默认按发送者所属国家判断，允许欧盟各国、冰岛、列支敦士登、挪威、巴西和土耳其的用户使用 AI 聊天。设置 `WHATSAPP_AI_REGION_RESTRICTION=false`（不区分大小写）可关闭地区检查。[市场名单及单个号码的例外设置](docs/channels.md#ai-region-allow-list)
 
-## Waka 能帮你做什么？
+## Setall 能帮你做什么？
 
 可以先在[网页聊天](docs/channels.md#web-chat)里提问或上传文件。成员可以在[聊天应用](docs/channels.md#chat-apps-page)中绑定 WhatsApp、Telegram 或 iMessage，管理员可以为团队接入 Slack。
 
 <table width="100%">
   <thead>
-    <tr><th align="left" width="34%">场景与功能</th><th align="left">可以直接发给 Waka 的提示词</th></tr>
+    <tr><th align="left" width="34%">场景与功能</th><th align="left">可以直接发给 Setall 的提示词</th></tr>
   </thead>
   <tbody>
     <tr>
@@ -113,24 +113,24 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 ### 团队功能
 
 - **[操作审批](docs/security.md#actions-that-need-a-members-approval)** — 会传到公司外或无法撤销的连接器操作和 MCP 调用、超出预算的付费查询、会发到其他聊天或操作账号的新自动任务，以及会话花费达到上限，默认都会等成员批准。自动任务运行时无法批准，这类操作会被拒绝。
-- **[内置技能](docs/skills.md#waka-provided-skills)** — Word、Excel、PowerPoint 和 PDF，以及广告库、亚马逊类目、B2B 线索、红人外联、竞品网站、关键词、社媒趋势、需求信号、用户评价、账号追踪、中文社媒内容和 AI 搜索可见度等调研。
-- **[记忆](docs/agent.md#conversation-memory)** — 团队、个人和频道记忆：一个成员教会 Waka 的事能帮到全队，个人信息不会外泄。
+- **[内置技能](docs/skills.md#setall-provided-skills)** — Word、Excel、PowerPoint 和 PDF，以及广告库、亚马逊类目、B2B 线索、红人外联、竞品网站、关键词、社媒趋势、需求信号、用户评价、账号追踪、中文社媒内容和 AI 搜索可见度等调研。
+- **[记忆](docs/agent.md#conversation-memory)** — 团队、个人和频道记忆：一个成员教会 Setall 的事能帮到全队，个人信息不会外泄。
 - **[模型](docs/deploy/env.md)** — Vercel AI Gateway 上的任意模型，用 `WAKA_MODEL` 设置，默认 Claude Sonnet 5.6。
 - **[团队](docs/auth-and-teams.md)** — 管理员可以邀请成员、分配角色，并通过[自定义 MCP 服务](docs/integrations.md#custom-mcp-servers)接入内部工具。部署时可配置[登录方式](docs/auth-and-teams.md#sign-in-methods)。
 - **[额度](docs/billing.md)** — 启用计费后，成员可以在账单页查看团队共享的预付余额和用量。配置 Stripe 后，管理员可以为团队充值。
-- **[多语言控制台](knowledge/locales/zh/console-overview.md)** — 在个人资料中选择英文、简体中文、巴西葡萄牙语或德语。Waka 会按你最近一条消息的语言回复。
+- **[多语言控制台](knowledge/locales/zh/console-overview.md)** — 在个人资料中选择英文、简体中文、巴西葡萄牙语或德语。Setall 会按你最近一条消息的语言回复。
 
 <details>
 <summary><strong>查看网页聊天、自动任务和审批截图</strong></summary>
 
 <p align="center">
-  <img src="docs/images/web-chat.png" width="860" alt="网页聊天：Waka 回答订单问题，下方是自动任务发来的结果" />
+  <img src="docs/images/web-chat.png" width="860" alt="网页聊天：Setall 回答订单问题，下方是自动任务发来的结果" />
 </p>
 
 <table>
   <tr>
     <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="「自动任务」页面：两个按时间运行，一个由 Webhook 触发" /></td>
-    <td width="45%"><img src="docs/images/approval.png" alt="审批示例：Waka 先把 30 个已下架商品导出到表格存档，等 Mia 确认后再删除" /></td>
+    <td width="45%"><img src="docs/images/approval.png" alt="审批示例：Setall 先把 30 个已下架商品导出到表格存档，等 Mia 确认后再删除" /></td>
   </tr>
   <tr>
     <td align="center"><sub>自动任务</sub></td>
@@ -144,15 +144,15 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 ### 1,700+ 个应用集成
 
-连接团队日常使用的 14 类应用。Waka 可以从 Shopify 查订单，在 Stripe 核对回款，再把周报发回 Slack。每个账号都可以选择仅自己使用或与团队共享。
+连接团队日常使用的 14 类应用。Setall 可以从 Shopify 查订单，在 Stripe 核对回款，再把周报发回 Slack。每个账号都可以选择仅自己使用或与团队共享。
 
-[![一条周报提示词通过 Waka 连接电商、财务、营销、数据分析等 14 类应用，图中展示了 56 个应用示例。](docs/media/app-integrations-zh.svg)](docs/media/app-integrations-zh.svg)
+[![一条周报提示词通过 Setall 连接电商、财务、营销、数据分析等 14 类应用，图中展示了 56 个应用示例。](docs/media/app-integrations-zh.svg)](docs/media/app-integrations-zh.svg)
 
-应用集成由 [OOMOL](https://oomol.com) 开源的连接器网关 [OpenConnector](https://github.com/oomol-lab/open-connector) 提供。OpenWaka 使用 OOMOL 的托管服务，自托管时需要 OOMOL API key（见[连接器配置指南](docs/integrations.md#setup)）。可用操作取决于账号权限。数量来自 [OOMOL 应用目录](https://oomol.com/apps)。
+应用集成由 [OOMOL](https://oomol.com) 开源的连接器网关 [OpenConnector](https://github.com/oomol-lab/open-connector) 提供。Setall 使用 OOMOL 的托管服务，自托管时需要 OOMOL API key（见[连接器配置指南](docs/integrations.md#setup)）。可用操作取决于账号权限。数量来自 [OOMOL 应用目录](https://oomol.com/apps)。
 
 ### 6,000+ 个外部数据 API
 
-在同一段对话里完成市场调研。让 Waka 对比 Amazon 上的商品价格，查找 Meta 广告库里的优惠，再看看 Reddit 上的买家评价。每条结论都可以要求附上来源链接。
+在同一段对话里完成市场调研。让 Setall 对比 Amazon 上的商品价格，查找 Meta 广告库里的优惠，再看看 Reddit 上的买家评价。每条结论都可以要求附上来源链接。
 
 [![一条竞品调研提示词连接 12 类外部数据，图中展示了搜索、广告、评价、公司信息和公共记录等 48 个数据源示例。](docs/media/data-sources-zh.svg)](docs/media/data-sources-zh.svg)
 
@@ -162,7 +162,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 | 你的目标 | 从这里开始 |
 | --- | --- |
-| 直接交给 Waka 第一个任务 | [**免费使用 OpenWaka →**](https://openwaka.com/login) 登录后打开网页聊天即可，托管和更新由 OpenWaka 负责。 |
+| 直接交给 Setall 第一个任务 | [**免费使用 Setall →**](https://openwaka.com/login) 登录后打开网页聊天即可，托管和更新由我们负责。 |
 | 给团队部署自己的开源版 | [**在 Vercel 上部署**](#在-vercel-上部署)，获得团队可访问的线上地址，自行管理代码、存储和配置。 |
 | 在自己的机器上试用完整的一套服务 | [**用 Docker Compose 运行**](#用-docker-compose-运行)，一条命令启动应用、数据库、存储和沙盒。 |
 
@@ -182,7 +182,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 ### 用 Docker Compose 运行
 
-在自己的机器上试用 OpenWaka，最简单的方式是使用 [Docker Compose](docker/docker-compose.yaml)。它会一起启动应用、PostgreSQL、兼容 S3 的存储和 Waka 的沙盒，不需要再安装别的东西。
+在自己的机器上试用 Setall，最简单的方式是使用 [Docker Compose](docker/docker-compose.yaml)。它会一起启动应用、PostgreSQL、兼容 S3 的存储和 Setall 的沙盒，不需要再安装别的东西。
 
 > 开始之前，请确认你的机器已经具备：
 >
@@ -191,18 +191,18 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 > - 一个 [Vercel AI Gateway API 密钥](https://vercel.com/docs/ai-gateway)，用于 AI 回复
 
 ```bash
-git clone https://github.com/openwaka/openwaka.git
-cd openwaka/docker
+git clone https://github.com/setall-ai/setall.git
+cd setall/docker
 cp .env.example .env          # 填入 AI_GATEWAY_API_KEY
 docker compose up -d
-docker compose logs -f web    # 等待出现 "start OpenWaka"
+docker compose logs -f web    # 等待出现 "start Setall"
 ```
 
-首次启动要构建镜像和 Waka 的沙盒，需要几分钟。服务启动后，打开 [http://localhost:3000/login](http://localhost:3000/login)，用密码注册。第一个账号会成为团队管理员。密钥由这套服务自己生成，不需要其他配置。
+首次启动要构建镜像和 Setall 的沙盒，需要几分钟。服务启动后，打开 [http://localhost:3000/login](http://localhost:3000/login)，用密码注册。第一个账号会成为团队管理员。密钥由这套服务自己生成，不需要其他配置。
 
-配置项、各项服务和限制见 [Docker Compose 指南](docker/README.md)。遇到问题，可以在 [GitHub Discussions](https://github.com/openwaka/openwaka/discussions) 或 [Discord](https://discord.gg/2gqB7tdAzh) 提问。
+配置项、各项服务和限制见 [Docker Compose 指南](docker/README.md)。遇到问题，可以在 [GitHub Discussions](https://github.com/setall-ai/setall/discussions) 或 [Discord](https://discord.gg/2gqB7tdAzh) 提问。
 
-> 这套服务用于试用和评估。生产环境请[在 Vercel 上部署](#在-vercel-上部署)。如果想为 OpenWaka 贡献代码或做二次开发，请参阅[从源码运行的说明](CONTRIBUTING.md#set-up)（英文）。
+> 这套服务用于试用和评估。生产环境请[在 Vercel 上部署](#在-vercel-上部署)。如果想为 Setall 贡献代码或做二次开发，请参阅[从源码运行的说明](CONTRIBUTING.md#set-up)（英文）。
 
 ## 文档导航
 
@@ -240,30 +240,30 @@ Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compo
 
 如果首次构建提示缺少 `WAKA_S3_*` 变量，可能是一键部署时遗漏了 `WAKA` 前缀。Neon 也会设置 `AWS_REGION`，导致 S3 存储桶未能关联项目。打开 **Vercel 控制台 → Storage → `aws-s3-*` → Connect Project**，将 **Connection Name** 设为 **`WAKA`**，再点击 **Redeploy**。[检查连接配置](docs/deploy/self-host-on-vercel.md#recover-an-existing-s3-connection)
 
-### 为什么能打开控制台，Waka 却没有回复？
+### 为什么能打开控制台，Setall 却没有回复？
 
-**用 Docker Compose 运行时**，检查 `docker/.env` 中的 `AI_GATEWAY_API_KEY`，然后重新运行 `docker compose up -d`。**从源码运行时**，检查仓库根目录 `.env` 中的这一项，然后重新运行 `pnpm dev:all`。**在 Vercel 上**，如果看到 “Waka’s AI needs a payment method before it can reply.”，请管理员在 **AI Gateway** 中添加付款卡并检查团队额度。
+**用 Docker Compose 运行时**，检查 `docker/.env` 中的 `AI_GATEWAY_API_KEY`，然后重新运行 `docker compose up -d`。**从源码运行时**，检查仓库根目录 `.env` 中的这一项，然后重新运行 `pnpm dev:all`。**在 Vercel 上**，如果看到 “Setall’s AI needs a payment method before it can reply.”，请管理员在 **AI Gateway** 中添加付款卡并检查团队额度。
 
 ## 社区与贡献
 
-- **提问和想法：** [GitHub Discussions](https://github.com/openwaka/openwaka/discussions)
+- **提问和想法：** [GitHub Discussions](https://github.com/setall-ai/setall/discussions)
 - **和团队及其他用户聊天：** [Discord](https://discord.gg/2gqB7tdAzh)
-- **报告 bug：** [GitHub Issues](https://github.com/openwaka/openwaka/issues)
+- **报告 bug：** [GitHub Issues](https://github.com/setall-ai/setall/issues)
 - **动态：** [X](https://x.com/openwaka) 和 [LinkedIn](https://www.linkedin.com/company/openwaka/)
 
 欢迎各种形式的贡献：
 
-- **代码：** 先读 [CONTRIBUTING.md](CONTRIBUTING.md)（环境、命令和项目结构），再挑一个 [good first issue](https://github.com/openwaka/openwaka/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22)。
+- **代码：** 先读 [CONTRIBUTING.md](CONTRIBUTING.md)（环境、命令和项目结构），再挑一个 [good first issue](https://github.com/setall-ai/setall/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22)。
 - **技能：** 在 [`skills/`](skills) 下添加内置技能（[格式](docs/skills.md#format)）。
 - **翻译：** 控制台文案在 [`apps/web/messages/`](apps/web/messages)，产品文档译文在 [`knowledge/locales/`](knowledge/README.md#translations)。
 
-<a href="https://github.com/openwaka/openwaka/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=openwaka/openwaka" alt="OpenWaka 贡献者" />
+<a href="https://github.com/setall-ai/setall/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=setall-ai/setall" alt="Setall 贡献者" />
 </a>
 
 ## 致谢
 
-感谢 [OOMOL](https://oomol.com) 开发的 [OpenConnector](https://github.com/oomol-lab/open-connector)，Waka 的[应用集成](#1700-个应用集成)由它提供。
+感谢 [OOMOL](https://oomol.com) 开发的 [OpenConnector](https://github.com/oomol-lab/open-connector)，Setall 的[应用集成](#1700-个应用集成)由它提供。
 
 ## 安全
 
@@ -271,14 +271,14 @@ Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compo
 
 ## 许可证
 
-OpenWaka 采用 [OpenWaka 许可证](LICENSE)：在 Apache License 2.0 基础上加了附加条件。简单说：
+Setall 采用 [Setall 许可证](LICENSE)：在 Apache License 2.0 基础上加了附加条件。简单说：
 
 | 你想 | 是否允许 |
 | --- | --- |
 | 给自己的公司或团队使用，包括商业用途 | 允许 |
 | 给每个客户单独部署一套，每套一个团队 | 允许 |
 | 在一个部署里托管多个团队，比如做成多团队服务 | 需要 AIsa 的商业授权 |
-| 去掉或修改控制台和网页聊天里的 Waka logo 或版权信息 | 需要 AIsa 的商业授权（使用网页前端时适用） |
+| 去掉或修改控制台和网页聊天里的 Setall 或 Waka logo 或版权信息 | 需要 AIsa 的商业授权（使用网页前端时适用） |
 
 如需商业授权，请联系 [developer@aisa.one](mailto:developer@aisa.one)。
 

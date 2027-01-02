@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 
 import { startFakeSlack } from "../fake-slack.mjs";
 import { test } from "../harness.mjs";
+import { hasToolResult, lastUserText, reply, toolCall, toolResultText } from "../model-messages.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 const tgToken = "123456:e2e-chat-connect-tg";
@@ -14,39 +15,9 @@ const waDisplayNumber = "15550005120";
 const waSecret = "e2e-chat-connect-wa-secret";
 const waSender = "5511999995120";
 
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const finish = (toolCalls) => ({
-  type: "finish",
-  finishReason: { unified: toolCalls ? "tool-calls" : "stop" },
-  providerMetadata: { gateway: { cost: "0.000080" } },
-  usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-});
-const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
-const toolCall = (id, name, input) => sse({ type: "tool-call", toolCallId: id, toolName: name, input: JSON.stringify(input) }) + sse(finish(true));
+const INTRO = "Hi, I'm Setall.";
 
-function lastUserText(prompt) {
-  const user = prompt.filter((m) => m.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
-  return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
-}
-
-function toolResultText(prompt, toolCallId) {
-  for (const message of prompt) {
-    if (message.role !== "tool") continue;
-    for (const part of message.content) {
-      if (part.toolCallId === toolCallId) return JSON.stringify(part.output ?? part);
-    }
-  }
-  return "";
-}
-
-function hasToolResult(prompt, toolCallId) {
-  return prompt.some((m) => m.role === "tool" && m.content.some((p) => p.toolCallId === toolCallId));
-}
-
-const INTRO = "Hi, I'm Waka.";
-
-test("web: Waka knows admin role and teamAdmins, connects WhatsApp and Telegram from chat, and connects Slack from chat for admins only", async (t) => {
+test("web: Setall knows admin role and teamAdmins, connects WhatsApp and Telegram from chat, and connects Slack from chat for admins only", async (t) => {
   const admin = await t.user("Tom Admin");
   const team = await t.team(admin, "Chat Connect Team");
   const member = await t.member(admin, team, "Mia Member");
@@ -71,7 +42,7 @@ test("web: Waka knows admin role and teamAdmins, connects WhatsApp and Telegram 
     if (req.url?.startsWith(`/bot${tgToken}/`)) {
       const method = req.url.split("/").at(-1);
       tgCalls.push({ method, input });
-      const result = method === "getMe" ? { id: 123456, is_bot: true, first_name: "Waka", username: "WakaChatConnectBot" }
+      const result = method === "getMe" ? { id: 123456, is_bot: true, first_name: "Setall", username: "WakaChatConnectBot" }
         : method === "sendMessage" ? { message_id: tgCalls.length + 100, date: 1780000000, chat: { type: "private", id: Number(input.chat_id) }, text: input.text }
           : true;
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, result }));
@@ -166,7 +137,7 @@ test("web: Waka knows admin role and teamAdmins, connects WhatsApp and Telegram 
     await memberPage.goto(web.url + "/chat");
     const memberReplies = memberPage.locator(".is-assistant");
     await memberReplies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const memberInput = memberPage.getByRole("textbox", { name: "Message Waka" });
+    const memberInput = memberPage.getByRole("textbox", { name: "Message Setall" });
     await memberInput.fill("Am I an admin? (member check)");
     await memberInput.press("Enter");
     await memberReplies.filter({ hasText: admin.email }).waitFor({ timeout: 60_000 });
@@ -310,7 +281,7 @@ test("web: Waka knows admin role and teamAdmins, connects WhatsApp and Telegram 
     await adminPage.goto(web.url + "/chat");
     const adminReplies = adminPage.locator(".is-assistant");
     await adminReplies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const adminInput = adminPage.getByRole("textbox", { name: "Message Waka" });
+    const adminInput = adminPage.getByRole("textbox", { name: "Message Setall" });
     await adminInput.fill("Am I an admin? (admin check)");
     await adminInput.press("Enter");
     await adminReplies.filter({ hasText: "You are a team Admin." }).waitFor({ timeout: 60_000 });

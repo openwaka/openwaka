@@ -1,6 +1,6 @@
 # Third-party notices
 
-OpenWaka includes or adapts the third-party code and assets below. npm dependencies keep the licenses shipped in their packages.
+Setall includes or adapts the third-party code and assets below. npm dependencies keep the licenses shipped in their packages.
 
 ## shadcn/ui
 
@@ -133,7 +133,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 - **Source**: https://github.com/oomol-lab/open-connector
 - **Usage**: App connectors run on OOMOL's hosted OpenConnector service, called through [`packages/connector-client`](packages/connector-client) ([Integrations](docs/integrations.md#connectors)). The Integrations page's categorized directory, compact provider cards, category browser with counts and detail preview follow OpenConnector's console.
-- **Note**: No OpenConnector code is copied into this repository. OpenWaka implements its components with the Base UI / shadcn primitives above.
+- **Note**: No OpenConnector code is copied into this repository. Setall implements its components with the Base UI / shadcn primitives above.
 - **License**: OpenConnector License, a modified Apache License 2.0, for releases after v1.9.4; Apache License 2.0 for v1.9.4 and earlier
 - **Copyright**: Copyright 2026 OOMOL
 
@@ -147,7 +147,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 - **Telegram**: Telegram's own logo (`telegram.org/img/t_logo.svg`).
 - **README diagrams** in `docs/media/app-integrations*.svg` and `docs/media/data-sources*.svg` use logos from the integration and data catalogs, product marketing assets and the Apollo website. The Discord invitation uses the same mark as the website navigation, and the Vercel deploy button in `docs/media/deploy-vercel*.svg` uses the Vercel triangle mark to name the deploy target.
 - **Integration logos** in `apps/web/public/brands/integrations/`: the icons from OOMOL's integration catalog.
-- **Usage**: identify chat apps and integrations in the console, on the homepage and in the README (`apps/web/components/brand-icons.tsx`, `apps/web/public/brands/`, `docs/media/chat-apps.svg`, and the homepage demo recorded in `docs/images/demo.webp`).
+- **Usage**: identify chat apps and integrations in the console, on the homepage, on the early access form and in the README (`apps/web/components/brand-icons.tsx`, `apps/web/public/brands/`, `docs/media/chat-apps.svg`, and the homepage demo recorded in `docs/images/demo.webp`).
 - **Trademarks**: the logos are trademarks of their owners. They are used only to refer to these products, without implying endorsement.
 
 ---

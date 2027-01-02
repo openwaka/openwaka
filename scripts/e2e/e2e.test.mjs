@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,11 +12,26 @@ import { buildReport, parseStory, testSlug } from "./report.mjs";
 import { adInsights, RAISED_ADSET, SHOP_HISTORY_DAYS, shopOrders } from "./connector-data.mjs";
 import { startFakeConnector } from "./fake-connector.mjs";
 import { startFakeSlack } from "./fake-slack.mjs";
+import { answered, hasToolResult, reply, toolCall, toolResultText } from "./model-messages.mjs";
 import { startMemberEvals } from "./member-evals.mjs";
 import { localDatabaseUrl } from "../local-db.mjs";
+import { root } from "../root-env.mjs";
 import { BUILD_DIR, BUILD_ENV, PLACEHOLDERS, assertPlaceholders, withOwnValues } from "./one-build.mjs";
 import { splitSpecs } from "./split.mjs";
 import { assertLocalOnly, buildStackEnv } from "./stack.mjs";
+
+test("scripted model messages preserve the stream and distinguish previous tool results", () => {
+  const finish = reason => `data: {"type":"finish","finishReason":{"unified":"${reason}"},"providerMetadata":{"gateway":{"cost":"0.000080"}},"usage":{"inputTokens":{"total":10,"noCache":10},"outputTokens":{"total":5,"text":5}}}\n\n`;
+  assert.equal(reply("r", "OK"), 'data: {"type":"text-start","id":"r"}\n\ndata: {"type":"text-delta","id":"r","delta":"OK"}\n\ndata: {"type":"text-end","id":"r"}\n\n' + finish("stop"));
+  assert.equal(toolCall("a", "read", {}), 'data: {"type":"tool-call","toolCallId":"a","toolName":"read","input":"{}"}\n\n' + finish("tool-calls"));
+  const result = { role: "tool", content: [{ toolCallId: "a", output: 0 }] };
+  const prompt = [result, { role: "user", content: "Again" }];
+  assert.ok(hasToolResult(prompt, "a"));
+  assert.equal(answered(prompt, "a"), false);
+  assert.ok(answered([...prompt, result], "a"));
+  assert.equal(toolResultText(prompt, "a"), "0");
+  assert.equal(toolResultText(prompt, "missing"), "");
+});
 
 const base = {
   dev: {
@@ -52,12 +68,47 @@ test("the parts of a run cover every spec once, with or without a time, and shar
   }
 });
 
+// The specs run once a day on main, so a pull request that renames the product in a text does not see that a spec still waits for
+// the old one. This finds a text that a spec looks for and that the app has only under its other name.
+test("no spec looks for a text under the product's other name", () => {
+  const files = (...paths) => execFileSync("git", ["ls-files", "-z", "--", ...paths], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+  const read = (file) => readFileSync(join(root, file), "utf8");
+  const app = files("apps/web/**/*.ts", "apps/web/**/*.tsx", "apps/web/**/*.json", "packages/**/*.ts")
+    .filter((file) => !/\.test\.|\/evals\//.test(file)).map(read).filter((text) => /Waka|Setall/.test(text)).join("\n").replace(/\\n|\s+/g, " ");
+  // A placeholder in the app stands for one word or for nothing, as in "Add Waka to {app}" and "Hi{name}, I’m Setall".
+  const [marked, bare] = ["\0", ""].map((mark) => app.replace(/\{\w+\}|\$\{[^{}]*\}/g, mark));
+  const has = (text) => app.includes(text) || bare.includes(text) || text.split(" ").some((word, at, words) =>
+    words.length > 2 && !/Waka|Setall/.test(word) && marked.includes(words.with(at, "\0").join(" ")));
+  const other = { Waka: "Setall", Setall: "Waka" }, stale = [];
+  for (const file of files("scripts/e2e/specs/*.spec.mjs")) {
+    for (const [index, line] of read(file).split("\n").entries()) {
+      // What a locator or a comparison waits for, and regular expressions. Other texts are what a spec writes itself.
+      for (const [, , text, pattern] of line.matchAll(/(?:getBy\w+\(|hasText: |name: |title\(\), |=== )(["'`])((?:\\.|(?!\1).)*)\1|\/((?:\\.|[^/\\])+)\//g)) {
+        for (const part of text?.split(/\$\{[^}]*\}/) ?? pattern.split(/\\[a-z][*+?]?|[()^$|[\]*+?{}]/)) {
+          const words = part.replaceAll("\\", "").trim(), name = /\b(?:Waka|Setall)\b/.exec(words)?.[0];
+          if (name && words !== name && !has(words) && has(words.replaceAll(name, other[name]))) stale.push(`${file}:${index + 1} ${words}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(stale, [], "Read the text from the app (scripts/e2e/copy.mjs) or write it as the app has it now.");
+});
+
 test("a server that starts from the one build gets its own values, and none that the build cannot hold", () => {
   const env = { WAKA_NEXT_DIST_DIR: ".next-e2e-x", EVE_BASE_URL: "http://127.0.0.1:4200", NEXT_PUBLIC_POSTHOG_KEY: "phc_own", WAKA_DOCS_PUBLIC_ORIGIN: "http://127.0.0.1:4300" };
   const text = [BUILD_DIR, BUILD_ENV.EVE_BASE_URL + "/eve", ...Object.values(PLACEHOLDERS), "127\\\\.0\\\\.0\\\\.1:65125"].join("|");
   assert.equal(withOwnValues(text, env), ".next-e2e-x|http://127.0.0.1:4200/eve|phc_own|||127\\\\.0\\\\.0\\\\.1:4300");
   assert.doesNotThrow(() => assertPlaceholders({ ...env, NEXT_PUBLIC_UNSET: "" }));
   assert.throws(() => assertPlaceholders({ ...env, NEXT_PUBLIC_NEW: "1" }), /NEXT_PUBLIC_NEW.*PLACEHOLDERS/);
+});
+
+test("the fake model has a million-token window unless a spec provides its own", () => {
+  const dev = { ...base.dev, WAKA_MODEL_CONTEXT_TOKENS: "200000" };
+  assert.equal(buildStackEnv({ ...base, dev }).WAKA_MODEL_CONTEXT_TOKENS, "1000000");
+  const extra = { WAKA_MODEL_CONTEXT_TOKENS: "8000", WAKA_COMPACTION_TOKENS: "4000" };
+  const env = buildStackEnv({ ...base, dev, extra });
+  assert.equal(env.WAKA_MODEL_CONTEXT_TOKENS, "8000");
+  assert.equal(env.WAKA_COMPACTION_TOKENS, "4000");
 });
 
 test("stack env blanks external services", () => {

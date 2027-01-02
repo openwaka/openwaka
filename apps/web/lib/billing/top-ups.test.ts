@@ -6,6 +6,7 @@ import { after, before, beforeEach, describe, it, type TestContext } from "node:
 import { AUTO_TOP_UP_LIMITS, MICROS_PER_USD, type CreditUsageAlert } from "@waka/db/credits";
 import Stripe from "stripe";
 
+import { releaseAisaCredits, reserveAisaCredits } from "../../agent/lib/turn-credits";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { captureEvents } from "../event-log-fixture";
 import { POST as authPost } from "../../app/api/auth/[...all]/route";
@@ -161,7 +162,7 @@ function stubPayment(t: TestContext, org: Awaited<ReturnType<typeof team>>, sour
   });
   t.mock.method(stripe.invoiceItems, "create", async (params: Stripe.InvoiceItemCreateParams) => {
     calls.push("line");
-    assert.deepEqual(params, { customer: org.customerId, invoice: invoice.id, pricing: { price: pack.priceId }, description: "Waka credits" });
+    assert.deepEqual(params, { customer: org.customerId, invoice: invoice.id, pricing: { price: pack.priceId }, description: "Setall credits" });
     return {};
   });
   t.mock.method(stripe.invoices, "finalizeInvoice", async (id: string, params: Stripe.InvoiceFinalizeInvoiceParams) => {
@@ -500,7 +501,7 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
     const mail = JSON.parse(String(init.body));
     assert.deepEqual(mail.to, [admin + "@example.test"]);
     assert.match(mail.text, /Top-up team/);
-    if (mail.subject === "Payment received: Waka credits added") receipts++;
+    if (mail.subject === "Payment received: Setall credits added") receipts++;
     else subjects.push(mail.subject);
     return new Response();
   });
@@ -544,7 +545,7 @@ it("holds a chat warning with a 70% alert only when no auto top-up pack is confi
     autoTopUpMode: null, autoTopUpAmountMicros: null, autoTopUpThresholdMicros: null, autoTopUpMonthlyLimitMicros: null,
   }).where(eq(tables.organization.id, org.organizationId));
   assert.equal((await alert(70)).status, 200);
-  assert.deepEqual(subjects, ["Waka credits: 30% left"]);
+  assert.deepEqual(subjects, ["Setall credits: 30% left"]);
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "low", balanceMicros: "1000000" });
 });
 
@@ -573,7 +574,7 @@ it("drops a 70% or 90% alert when the same charge bought the last pack, and send
   });
   assert.equal((await notify(org.organizationId, { alert: usageAlert(90) })).status, 200);
   assert.equal(calls.filter(call => call === "pay").length, 1);
-  assert.deepEqual(subjects, ["Payment received: Waka credits added", "Automatic top-up has reached its billing-period limit"]);
+  assert.deepEqual(subjects, ["Payment received: Setall credits added", "Automatic top-up has reached its billing-period limit"]);
   assert.equal(await readCreditBalance(org.organizationId), BigInt(10_000_000));
   lookup.resolve(Response.json({ ok: false, error: "missing_scope" }));
   for (let i = 0; i < 100 && !await heldLowCredit(org.organizationId); i++) await new Promise(resolve => setTimeout(resolve, 10));
@@ -692,8 +693,8 @@ it("turns off automatic top-ups after a decline and emails each verified admin i
     })).status, 200);
   }
   assert.equal(sends.length, 2);
-  assert.match(sends.find(({ to }) => to[0]!.startsWith("zh"))!.subject, /用完 Waka 积分/);
-  assert.match(sends.find(({ to }) => to[0]!.startsWith("pt-BR"))!.subject, /sem créditos Waka/);
+  assert.match(sends.find(({ to }) => to[0]!.startsWith("zh"))!.subject, /用完 Setall 积分/);
+  assert.match(sends.find(({ to }) => to[0]!.startsWith("pt-BR"))!.subject, /sem créditos Setall/);
   sends.length = 0;
 
   assert.equal((await notify(org.organizationId)).status, 200);
@@ -755,7 +756,7 @@ it("clears automatic top-ups on a signed subscription deletion event", async (t)
     id: org.subscriptionId, customer: org.customerId, status: "canceled", items: { data: [] },
   });
   assert.equal(again.status, 200, await again.text());
-  assert.deepEqual(subjects, ["Your Waka plan has ended"]);
+  assert.deepEqual(subjects, ["Your Setall plan has ended"]);
 });
 
 it("rejects automatic card settings for Pix and sends one reminder while its invoice is open", async (t) => {
@@ -815,7 +816,7 @@ it("rejects automatic card settings for Pix and sends one reminder while its inv
   });
   const sends = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
     const message = JSON.parse(String(init.body));
-    assert.equal(message.subject, "Waka top-up reminder");
+    assert.equal(message.subject, "Setall top-up reminder");
     assert.match(message.text, /pix-test/);
     return new Response();
   });
@@ -873,6 +874,32 @@ it("rejects automatic card settings for Pix and sends one reminder while its inv
   await grantManualCredits(org.organizationId, BigInt(5_000_001));
   assert.equal((await putSettings(org.organizationId, { ...settings, mode: "card" })).status, 200);
   assert.deepEqual(await readAutoTopUpSettings(org.organizationId, await getAutoTopUpPacks("brl"), true), settings);
+});
+
+it("reads Billing without two queries at once on one database connection", async (t) => {
+  const { organizationId } = await team();
+  const admin = await memberOf(organizationId, "admin");
+  setSessionResolverForTests(async () => admin);
+  t.after(() => setSessionResolverForTests());
+  // pg 9 refuses a query on a connection that is still running another one.
+  const busy = new Set<unknown>();
+  let overlaps = 0;
+  const client = await db.$client.connect();
+  const connection = Object.getPrototypeOf(client) as { query: (...args: unknown[]) => unknown };
+  client.release();
+  const { query } = connection;
+  t.mock.method(connection, "query", function (this: unknown, ...args: unknown[]) {
+    const running = Reflect.apply(query, this, args);
+    if (!(running instanceof Promise)) return running;
+    if (busy.has(this)) overlaps++;
+    busy.add(this);
+    const done = () => { busy.delete(this); };
+    running.then(done, done);
+    return running;
+  });
+  const response = await getOrgBilling(new Request(baseUrl + "/api/orgs/" + organizationId + "/billing"), organizationId);
+  assert.equal(response.status, 200);
+  assert.equal(overlaps, 0);
 });
 
 it("reports settings for a missing pack as off and emails a low-credit alert", async (t) => {
@@ -1166,6 +1193,32 @@ it("shows both roles what is left to spend while an unfinished job holds part of
   }
   await db.delete(tables.aisaAsyncJob).where(eq(tables.aisaAsyncJob.jobId, jobId));
   for (const id of members) assert.equal("availableMicros" in await read(id), false);
+});
+
+it("shows the same spendable credits in the account menu and the report without changing the ledger", async t => {
+  const { organizationId } = await team();
+  const members = [await memberOf(organizationId, "admin"), await memberOf(organizationId, "member")];
+  const hold = { orgId: organizationId, holdId: randomUUID() };
+  t.after(async () => {
+    setSessionResolverForTests();
+    await releaseAisaCredits(hold);
+  });
+  setSessionResolverForTests(async () => members[0]);
+  const url = baseUrl + "/api/orgs/" + organizationId + "/billing";
+  // The first visit issues the starter grant.
+  assert.deepEqual(await (await getOrgBilling(new Request(url + "?view=balance"), organizationId)).json(), { balanceMicros: "25000000" });
+  assert.ok((await reserveAisaCredits({ ...hold, micros: BigInt(20_000_000) })).ok);
+  for (const member of members) {
+    setSessionResolverForTests(async () => member);
+    for (const suffix of ["", "?view=balance"]) {
+      const response = await getOrgBilling(new Request(url + suffix), organizationId);
+      const { balanceMicros, availableMicros } = await response.json();
+      assert.deepEqual({ balanceMicros, availableMicros }, { balanceMicros: "25000000", availableMicros: "5000000" });
+    }
+  }
+  await releaseAisaCredits(hold);
+  const response = await getOrgBilling(new Request(url + "?view=balance"), organizationId);
+  assert.deepEqual(await response.json(), { balanceMicros: "25000000" });
 });
 
 it("reads the account menu's balance from the database without calling Stripe", async (t) => {

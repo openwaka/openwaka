@@ -1,3 +1,4 @@
+import { dayText } from "./dates";
 import type { Locale } from "@/lib/locale";
 import { deliveryChannelName, isDeliveryChannel } from "./channels-data";
 /**
@@ -101,9 +102,7 @@ export function runRowChannelName(
 export function connectedOn(iso: string | null, locale: Locale): string | undefined {
   const date = new Date(iso ?? NaN);
   if (Number.isNaN(date.getTime())) return undefined;
-  return new Intl.DateTimeFormat({ zh: "zh-CN", en: "en", "pt-BR": "pt-BR", de: "de-DE" }[locale], {
-    year: "numeric", month: "short", day: "numeric",
-  }).format(date);
+  return dayText(date, locale);
 }
 
 export function qrCountdown(expiresAt: string | null, now: number): string | null {

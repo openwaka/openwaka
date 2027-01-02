@@ -46,6 +46,7 @@ export type SkillShowcaseCard = {
   shadowed: boolean;
   title: string;
   tagline: string;
+  /** Empty for a team skill, whose result only its own text knows. */
   deliverable: string;
   prompts: readonly string[];
   filesCount: number;
@@ -115,6 +116,11 @@ export function humanizeSkillName(name: string): string {
   return words.map((word, index) => (index === 0 ? word[0]!.toUpperCase() + word.slice(1) : word)).join(" ");
 }
 
+/** The name people read: the written title of a Waka playbook, or the words of the skill's own name. */
+export function skillTitle(name: string, source: "managed" | "team", locale: Locale): string {
+  return (source === "managed" ? managedShowcaseOf(name)?.title[locale] : undefined) ?? humanizeSkillName(name);
+}
+
 /** Build a `/chat?prompt=...` URL that prefills the Web Chat composer with `/<skill-name> <request>`. */
 export function skillChatHref(name: string, prompt?: string): string {
   const text = prompt?.trim() ? `/${name} ${prompt.trim()}` : `/${name} `;
@@ -128,7 +134,7 @@ export function skillCommandText(name: string, prompt?: string): string {
 
 /** The same for a Slack message. Slack takes a message that starts with a slash as one of its own commands and refuses to send it. */
 export function slackSkillText(name: string, prompt?: string): string {
-  return `@Waka ${skillCommandText(name, prompt)}`;
+  return `@Setall ${skillCommandText(name, prompt)}`;
 }
 
 export type ConnectedSkillChannel = {
@@ -281,9 +287,9 @@ export function showcaseForSkill(input: {
     featured: false,
     enabled: input.enabled,
     shadowed: Boolean(input.shadowed),
-    title: humanizeSkillName(input.name),
+    title: skillTitle(input.name, input.source, locale),
     tagline: input.description,
-    deliverable: locale === "zh" ? "按团队技能约定交付" : locale === "pt-BR" ? "Entregável definido pela equipe" : locale === "de" ? "Vom Team festgelegtes Ergebnis" : "Team-defined output",
+    deliverable: "",
     prompts: [],
     filesCount: input.filesCount,
   };

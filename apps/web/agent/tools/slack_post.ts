@@ -21,7 +21,7 @@ const post = defineTool({
   description: "Post a new message or reply to a specific thread in a joined Slack channel (when the user asks, or when a goal instruction calls for posting/replying in Slack). " +
     "In Slack, stay in the current thread for ordinary replies without calling this tool. From web chat or a web goal, specify channel (or pass a Slack message permalink in threadTs). For a targeted reply, set threadTs. Without a link or timestamp, use read_slack_channel_history in the destination channel first to find the root ts. " +
     "When posting an approved DM draft, replace intended @Name mentions with <@USER_ID> using IDs from Slack context, read_slack_channel_history or list_team_members. " +
-    "Waka adds the sender's name for another channel or thread. Briefly confirm in the original conversation without repeating the body, and link the message when the result has a url. " +
+    "Setall adds the sender's name for another channel or thread. Briefly confirm in the original conversation without repeating the body, and link the message when the result has a url. " +
     "A post that people outside the team could read shows the requester an approval card by itself, so never ask for approval in text. " +
     "For pending_review, tell the requester to approve the DM preview and never claim it was posted. Use #channel names or clickable <#C...> or <#G...> mentions, never bare IDs.",
   inputSchema,

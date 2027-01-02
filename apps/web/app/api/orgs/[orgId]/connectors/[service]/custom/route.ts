@@ -21,6 +21,6 @@ export async function POST(request: Request, { params }: Params) {
   const target = readConnectionTarget(body);
   if (!values || !target.ok) return json({ error: "invalid_input" }, 400);
   const result = await saveCatalogCustom(ctx.actor, parsedService, values, target, { fromApp: connectEntry(request) === "app" });
-  if (!result.ok) return json({ error: result.error }, result.status);
+  if (!result.ok) return json({ error: result.error, detail: result.detail }, result.status);
   return json({ status: result.status, connectionId: result.connectionId, label: result.label, externalName: result.externalName });
 }

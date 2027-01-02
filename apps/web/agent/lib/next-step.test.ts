@@ -63,7 +63,7 @@ const write = (id: string, text: string) => db.execute(sql`INSERT INTO chat_stat
   ${rows()} ORDER BY seq DESC LIMIT 1`);
 
 /** Settle the turn of a member's message as Eve does, which saves its reply. Returns the ID of that message. */
-async function settle(messageId: string, text: string, { outcome = "completed", attributes = {} }: { outcome?: string; attributes?: Record<string, string> } = {}) {
+async function settle(messageId: string, text: string, { outcome = "completed", attributes = {}, question = `Question ${messageId}` }: { question?: string; outcome?: string; attributes?: Record<string, string> } = {}) {
   const sessionId = randomUUID(), turnId = randomUUID();
   const auth = memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, ...attributes });
   const view = emptySessionView();
@@ -82,7 +82,7 @@ async function settle(messageId: string, text: string, { outcome = "completed", 
   await emit("turn.settled", { turnId, outcome, reply: ["reply"], ...(outcome === "failed" && { error: { code: "model_failed", message: "The model failed." } }) });
   // The message was there before its reply. Only the reply shows this test the stored form, so put it back behind the message.
   const [saved] = await db.execute<{ seq: string }>(sql`SELECT seq ${rows()} ORDER BY seq DESC LIMIT 1`, "objects") as [{ seq: string }];
-  await write(messageId, `Question ${messageId}`);
+  await write(messageId, question);
   await db.execute(sql`INSERT INTO chat_state_lists (key_prefix, list_key, value) SELECT key_prefix, list_key, value FROM chat_state_lists WHERE seq = ${saved.seq}`);
   await db.execute(sql`DELETE FROM chat_state_lists WHERE seq = ${saved.seq}`);
   return messageId;
@@ -114,22 +114,52 @@ const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_st
 test("only one plain line that a member could send passes", () => {
   for (const text of ["Which of them is overdue?", "把这些整理成表格", "What's the total for Q3?", "Compare it with last year's figures", "None of these fit, show me more", "Use the file report.csv",
     "《合同》里有哪些风险？", "“第三季度”的数据有哪些？", "Ändere „Termin“", 'Change the title to "Q3 report"', '"Draft" or "Final", which is newer?']) {
-    assert.equal(validNextStep(`  Waka, ${text}\n`), text);
+    assert.equal(validNextStep(`  Setall, ${text}\n`), text);
   }
-  assert.equal(validNextStep("Waka，" + "界".repeat(120)), "界".repeat(120));
-  assert.equal(validNextStep("Waka, draft a reply"), "Draft a reply");
+  assert.equal(validNextStep("Setall，" + "界".repeat(120)), "界".repeat(120));
+  assert.equal(validNextStep("Setall, draft a reply"), "Draft a reply");
   // Without the name it may be a remark of the model or what Waka would say.
-  for (const text of ["", "NONE", "none.", "Shall I draft a reply?", "Waka asked a question. So the right output is NONE.", "Waka, NONE", "Waka,"]) {
+  for (const text of ["", "NONE", "none.", "Shall I draft a reply?", "Setall asked a question. So the right output is NONE.", "Setall, NONE", "Setall,"]) {
     assert.equal(validNextStep(text), null, JSON.stringify(text));
   }
   for (const text of ["a".repeat(121), "Two\nlines", "Two\r\nlines", "a\u2028b", "a\u202Eb", "a\u200Bb", '"Quoted"', "“Quoted”", "「引用」", "《合同》", "„Zitat“", "«Citation»", "`code`", "'Quoted'", "'What's next'",
     "See https://example.com", "Open www.example.com", "Open example.com/path", "[a](b)", "/skill do it", "／skill", "!deep think", "！deep", "Compare them !deep", "[waka:click] x"]) {
-    assert.equal(validNextStep(`Waka, ${text}`), null, JSON.stringify(text));
+    assert.equal(validNextStep(`Setall, ${text}`), null, JSON.stringify(text));
   }
 });
 
+test("Tab follows the current request across language switches, independent of the interface locale", async t => {
+  const en = "Which invoices are overdue?", zh = "哪些发票逾期了？";
+  let output = "";
+  gateway(t, () => says(output)());
+  for (const [locale, question, answer, wrong] of [
+    ["zh", "List our open invoices", en, zh],
+    ["en", "列出未付发票", zh, en],
+  ] as const) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+    output = JSON.stringify({ suggestion: "Setall, " + wrong });
+    assert.equal(await suggestion(await settle(locale + "-wrong", "123", { question })), null);
+    output = "Setall, " + wrong;
+    assert.equal(await suggestion(await settle(locale + "-legacy", "123", { question })), null);
+    output = JSON.stringify({ suggestion: "Setall, " + answer });
+    assert.equal(await suggestion(await settle(locale + "-right", "123", { question })), answer);
+  }
+});
+
+test("brief replies and links leave the suggestion language to the conversation", async t => {
+  let answer = "请按金额排序";
+  gateway(t, () => says("Setall, " + answer)());
+  for (const [i, question] of ["ok", "yes", "Stripe", "https://example.test/invoices"].entries()) {
+    await settle("zh" + i, "有三张未付发票。", { question: "列出未付发票" });
+    assert.equal(await suggestion(await settle("brief" + i, "好的。", { question })), answer, question);
+  }
+  answer = "Sort by amount";
+  await settle("en", "Three invoices are open.", { question: "List our open invoices" });
+  assert.equal(await suggestion(await settle("brief-zh", "Done.", { question: "好的" })), answer);
+});
+
 test("a finished reply gets one suggestion, however often and from wherever it is asked for", async (t) => {
-  const calls = gateway(t, says("Waka, Which of them is overdue?"));
+  const calls = gateway(t, says("Setall, Which of them is overdue?"));
   const events = captureProductEvents(t);
   await settle("m0", "You have three invoices.\n\nSee https://waka.example/connect/secret-token for access.");
   const reply = await settle("m1", "Invoices A, B and C are open.");
@@ -160,7 +190,7 @@ test("only the job's member gets one suggestion and one charge across clients", 
   const jobId = randomUUID().replaceAll("-", "");
   threadId = webThreadId(member.memberId, jobId);
   await startJob(member.memberId, jobId, { title: "Invoices", service: null, taskId: null });
-  const calls = gateway(t, says("Waka, Compare the invoices"));
+  const calls = gateway(t, says("Setall, Compare the invoices"));
   const events = captureProductEvents(t);
   await db.delete(tables.message).where(eq(tables.message.organizationId, orgId));
   await db.insert(tables.creditGrant).values({ id: randomUUID(), organizationId: orgId, source: "manual", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
@@ -197,7 +227,7 @@ test("only the job's member gets one suggestion and one charge across clients", 
 });
 
 test("goal conversations get no offer and the route refuses them without generating", async (t) => {
-  const calls = gateway(t, says("Waka, Anything"));
+  const calls = gateway(t, says("Setall, Anything"));
   const goal = "goal-" + randomUUID();
   threadId = webThreadId(member.memberId, goal);
   await settle("goal-message", "Done.");
@@ -279,7 +309,7 @@ test("nobody has a suggestion counted for another person, a goal, a team without
 });
 
 test("a page that asks before the reply is saved gets its suggestion once it is", async (t) => {
-  gateway(t, says("Waka, Which of them is overdue?"));
+  gateway(t, says("Setall, Which of them is overdue?"));
   await save(`receipt:${threadId}:m1`, "session:m1");
   await save(`active:${threadId}`, { messageId: "m1", since: Date.now(), receipts: ["session:m1"], sessionId: "session", turnId: "turn" });
   const early = suggestion("m1");
@@ -296,7 +326,8 @@ test("the model reads six short messages at most and none of the page's own", as
   await write("marked", "What is <!--waka-hidden--> open?");
   await (await import("../channels/web")).deliverDocAccess(member.memberId, { docId: "doc", asked: new Date(), request: { docId: "doc", memberId: "colleague" }, text: "Dana asks to open a Doc." });
   assert.equal(await suggestion(await settle("long", "START" + "x".repeat(10_000) + "END")), null);
-  const { turns } = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { turns: { from: string; text: string }[] };
+  const { turns, latestRequest } = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { turns: { from: string; text: string }[]; latestRequest: string };
+  assert.equal(latestRequest, turns.findLast(({ from }) => from === "member")!.text, "the model needs the request apart from the conversation to keep its language");
   assert.deepEqual(turns.slice(0, 5), [
     { from: "member", text: "Question m3" }, { from: "waka", text: "Reply 3" }, { from: "member", text: "Approve" },
     { from: "member", text: "What is  open?" }, { from: "member", text: "Question long" },
@@ -307,7 +338,7 @@ test("the model reads six short messages at most and none of the page's own", as
 });
 
 test("no session, another member or a reply that is not the last one gets nothing and costs nothing", async (t) => {
-  const calls = gateway(t, says("Waka, Anything"));
+  const calls = gateway(t, says("Setall, Anything"));
   const older = await settle("m1", "First.");
   const reply = await settle("m2", "Second.");
   signedIn = null;
@@ -323,14 +354,14 @@ test("no session, another member or a reply that is not the last one gets nothin
 });
 
 test("a running turn, a failed or stopped reply, the introduction and an open card have none", async (t) => {
-  const calls = gateway(t, says("Waka, Anything"));
+  const calls = gateway(t, says("Setall, Anything"));
   assert.equal(await suggestion(await settle("failed", "Half a repl", { outcome: "failed" })), null);
   assert.equal(await suggestion(await settle("stopped", "Half a repl", { outcome: "cancelled" })), null);
-  assert.equal(await suggestion(await settle("intro", "Hi, I'm Waka.", { attributes: { webIntroduction: "true" } })), null);
+  assert.equal(await suggestion(await settle("intro", "Hi, I'm Setall.", { attributes: { webIntroduction: "true" } })), null);
   const reply = await settle("m1", "Done.");
   await save(`receipt:${threadId}:m1`, "session:m1");
   await save(`active:${threadId}`, { messageId: "m1", since: Date.now(), receipts: ["session:m1"], sessionId: "session", turnId: "turn" });
-  assert.equal(await suggestion(reply), null, "Waka is still working");
+  assert.equal(await suggestion(reply), null, "Setall is still working");
   assert.equal(calls.length, 0);
   await db.execute(sql`DELETE FROM chat_state_cache WHERE cache_key = ${"active:" + threadId}`);
   // A card is a message of its own after the reply, and its turn has not settled.
@@ -344,7 +375,7 @@ test("a running turn, a failed or stopped reply, the introduction and an open ca
 });
 
 test("a team without credits and a custom model endpoint have none", async (t) => {
-  const calls = gateway(t, says("Waka, Anything"));
+  const calls = gateway(t, says("Setall, Anything"));
   const reply = await settle("m1", "Done.");
   process.env.WAKA_BILLING = "1";
   t.after(() => { delete process.env.WAKA_BILLING; delete process.env.WAKA_MODEL_BASE_URL; });
@@ -368,7 +399,7 @@ const charges = () => db.query.message.findMany({
 });
 
 test("the team pays for each suggestion once, as part of the replied turn, also when nothing can be shown", async (t) => {
-  let answer = says("Waka, Which of them is overdue?");
+  let answer = says("Setall, Which of them is overdue?");
   gateway(t, () => answer());
   await db.delete(tables.message).where(eq(tables.message.organizationId, orgId));
   await db.insert(tables.creditGrant).values({ id: randomUUID(), organizationId: orgId, source: "manual", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
@@ -394,7 +425,7 @@ test("the team pays for each suggestion once, as part of the replied turn, also 
 });
 
 test("a deployment without billing charges nothing, also when the team has a grant", async (t) => {
-  const calls = gateway(t, says("Waka, Which of them is overdue?"));
+  const calls = gateway(t, says("Setall, Which of them is overdue?"));
   await db.delete(tables.message).where(eq(tables.message.organizationId, orgId));
   await db.insert(tables.creditGrant).values({ id: randomUUID(), organizationId: orgId, source: "manual", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
   t.after(() => db.delete(tables.creditGrant).where(eq(tables.creditGrant.organizationId, orgId)));
@@ -405,7 +436,7 @@ test("a deployment without billing charges nothing, also when the team has a gra
 });
 
 test("an admin's switch stops suggestions and their cost at once", async (t) => {
-  const calls = gateway(t, says("Waka, Anything"));
+  const calls = gateway(t, says("Setall, Anything"));
   const reply = await settle("m1", "Done.");
   const admin = { organizationId: orgId, userId, role: "admin" };
   assert.equal(await setNextStepSuggestions(admin, false), true);
@@ -417,7 +448,7 @@ test("an admin's switch stops suggestions and their cost at once", async (t) => 
 });
 
 test("a slow, failing or cut-off model shows nothing and is not asked again", async (t) => {
-  let answer: (signal?: AbortSignal | null) => Response | Promise<Response> = says("Waka, Anything", "length");
+  let answer: (signal?: AbortSignal | null) => Response | Promise<Response> = says("Setall, Anything", "length");
   const calls = gateway(t, signal => answer(signal));
   const events = captureProductEvents(t);
   t.mock.method(console, "warn", () => {});

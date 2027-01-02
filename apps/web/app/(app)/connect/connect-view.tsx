@@ -8,7 +8,7 @@ import { ArrowRight, Check, CircleAlert, Clock, Link2, Link2Off, LoaderCircle, S
 import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { AuthShell, authButtonClass } from "@/components/auth-shell";
 import { ChannelLogo, type BrandChannelId } from "@/components/brand-icons";
-import { CredentialInputs, ServiceIcon, type CredentialForm } from "@/components/connector-shared";
+import { ConnectionError, CredentialInputs, ServiceIcon, type CredentialForm } from "@/components/connector-shared";
 import { WakaMark } from "@/components/waka-mark";
 import { cn } from "cn";
 import { toast } from "sonner";
@@ -20,7 +20,7 @@ import { sendJson } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { loginHref } from "@/lib/auth/post-auth-destination";
 import { errorCopyKey } from "@/lib/error-copy";
-import { ACCOUNT_NAME_MAX, suggestAccountName } from "@/lib/connector-account-name";
+import { ACCOUNT_NAME_MAX, suggestAccountName } from "@waka/protocol/connector-account-name";
 import type { ConnectKind } from "@/lib/connect-link";
 import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -37,6 +37,8 @@ export type ConnectRequest = {
   chooseScope?: boolean;
   /** Asked for in a Slack channel, where everyone sees what Waka reads with the account. */
   inRoom?: boolean;
+  /** The account holds bank data, so the page says what Waka reads and where it goes. */
+  bank?: boolean;
   memberName: string;
   orgName: string;
   service: string;
@@ -326,7 +328,7 @@ function EnterCredentials({ request, form }: { request: ConnectRequest; form: No
   const [values, setValues] = useState<Record<string, string>>({});
   const [team, setTeam] = useState(request.scope === "team");
   const [name, setName] = useState({ refused: null as string | null, tries: 0 });
-  const [error, setError] = useState<TranslationKey | null>(null);
+  const [error, setError] = useState<{ code: unknown; detail: unknown } | null>(null);
   const [saving, setSaving] = useState(false);
   // Nothing is saved before React takes over, and a key pasted earlier would be erased, so the fields and the button wait for it.
   const [ready, setReady] = useState(false);
@@ -357,7 +359,7 @@ function EnterCredentials({ request, form }: { request: ConnectRequest; form: No
     }
     setSaving(false);
     if (body.error === "label_taken" && typeof label === "string") setName(({ tries }) => ({ refused: label, tries: tries + 1 }));
-    else setError(errorCopyKey(body.error));
+    else setError({ code: body.error, detail: body.detail });
   }
   return (
     <form method="post" onSubmit={(event) => void submit(event)} className="space-y-6">
@@ -381,7 +383,7 @@ function EnterCredentials({ request, form }: { request: ConnectRequest; form: No
           </fieldset>
         </>
       )}
-      {error ? <p role="alert" className="text-[13px] text-destructive">{t(error)}</p> : null}
+      {error ? <p role="alert" className="text-[13px] text-destructive"><ConnectionError {...error} /></p> : null}
       <Button type="submit" disabled={!ready || saving} aria-busy={saving} className={cn(authButtonClass, "h-12")}>
         {signIn ? t("connectSignInToContinue") : t("connectorDialogConnect", { name: service })}
         {saving ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" /> : null}
@@ -432,6 +434,8 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
       : request.scope === "team"
         ? t("connectTeamTitle", { service })
         : t("connectPersonalTitle", { service });
+  const showScope = !(naming && request.chooseScope);
+  const scopeNamesTeam = showScope && request.scope === "team" && !request.account;
   const scope = request.account
     ? t(!request.missingAccess ? "connectScopeReconnect" : request.credentials ? "connectScopeMissingKeyAccess" : "connectScopeMissingAccess", { label: request.account })
     : request.scope === "team"
@@ -445,17 +449,19 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
         <div className={cn(SECTION, "pt-8 pb-7")}>
           <Pairing serviceName={service} iconUrl={request.iconUrl} />
           <h1 className="mt-7 text-[26px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance">{title}</h1>
-          {naming && request.chooseScope ? null : <p className="mt-2 text-[14px] text-muted-foreground">{scope}</p>}
+          {!scopeNamesTeam && <p className="mt-2 text-[14px] font-medium wrap-anywhere">{t("connectTargetTeam", { org: request.orgName })}</p>}
+          {showScope && <p className="mt-2 text-[14px] text-muted-foreground wrap-anywhere">{scope}</p>}
         </div>
 
         <div className={cn(SECTION, "space-y-6 border-t border-border pt-6 pb-7")}>
-          {request.notForAdmin ? (
-            <Notice>{t("connectAskAdmin", { name: request.memberName, service })}</Notice>
-          ) : request.signedInAsOther ? (
+          {request.bank && request.mode === "oauth" ? <p className="text-[14px] leading-relaxed text-muted-foreground">{t("connectBankNotice")}</p> : null}
+          {request.signedInAsOther ? (
             <>
               <Notice>{t("connectWrongAccount", { name: request.memberName })}</Notice>
               <SwitchAccountButton />
             </>
+          ) : request.notForAdmin ? (
+            <Notice>{t("connectAskAdmin", { name: request.memberName, service })}</Notice>
           ) : request.adminRequired ? (
             <>
               <Notice>{t("connectAdminRequired")}</Notice>
@@ -491,7 +497,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
               </div>
             </>
           )}
-          {request.mode === "oauth" && request.adminApproval && !request.adminRequired && !request.signInRequired ? (
+          {request.mode === "oauth" && request.adminApproval && !request.signedInAsOther && !request.adminRequired && !request.signInRequired ? (
             <div className="border-t border-border pt-6"><AdminApprovalLink approval={request.adminApproval} surface="chat" /></div>
           ) : null}
         </div>

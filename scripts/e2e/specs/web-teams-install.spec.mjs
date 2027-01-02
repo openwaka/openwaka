@@ -80,15 +80,17 @@ test("Teams setup shows the connection, restricts package access and disconnects
     t.assert.equal(zip.status(), 200);
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
     await t.screenshot(page, "teams-connected", { caption: "The settings page shows the organization ID, who connected it and the three steps to install the app." });
-    const autoJoin = access.getByRole("switch", { name: "Let people join Waka from Teams" });
-    const onHint = access.getByText(/when they first use Waka in Teams/);
-    const offHint = access.getByText(/Only existing members of this Waka team/);
+    // Other settings can still show "Saved" when this switch finishes saving.
+    const rows = access.locator(":scope > div > div");
+    const joinRow = rows.filter({ has: page.getByRole("switch", { name: "Let people join Setall from Teams" }) });
+    const autoJoin = joinRow.getByRole("switch");
+    const onHint = access.getByText(/when they first use Setall in Teams/);
+    const offHint = access.getByText(/Only existing members of this Setall team/);
     await onHint.waitFor();
     t.assert.equal(await autoJoin.isChecked(), true);
     await page.route("**" + path, route => route.abort("failed"), { times: 1 });
-    const failure = page.locator('[data-sonner-toast][data-type="error"]');
     await autoJoin.click();
-    await failure.waitFor();
+    await joinRow.getByRole("alert").filter({ hasText: "Not saved." }).waitFor();
     await onHint.waitFor();
     t.assert.equal(await autoJoin.isChecked(), true);
     await t.screenshot(page, "teams-auto-join-error", { fullPage: false, caption: "A failed save leaves automatic joining on and shows an error." });
@@ -102,7 +104,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
       await autoJoin.click();
       t.assert.equal((await saved).status(), 200);
       await (allowed ? onHint : offHint).waitFor();
-      await page.locator('[data-sonner-toast][data-type="success"]').filter({ hasText: "Saved" }).first().waitFor();
+      await joinRow.getByRole("status").filter({ hasText: "Saved" }).waitFor();
       t.assert.equal(await autoJoin.isChecked(), allowed);
       const state = await page.request.get(web.url + path);
       t.assert.equal((await state.json()).allowAutoJoin, allowed);
@@ -111,7 +113,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await page.reload();
     await offHint.waitFor();
     t.assert.equal(await autoJoin.isChecked(), false);
-    await t.screenshot(page, "teams-existing-members-only", { locator: access, caption: "After reload, the connection still allows only existing Waka team members." });
+    await t.screenshot(page, "teams-existing-members-only", { locator: access, caption: "After reload, the connection still allows only existing Setall team members." });
     const external = access.getByRole("switch", { name: "Allow connected apps in external Teams chats" });
     t.assert.equal(await external.isChecked(), false);
     const opened = page.waitForResponse(res => res.url() === web.url + path && res.request().method() === "PATCH");
@@ -145,13 +147,14 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await consentButton.waitFor();
     await t.query('UPDATE teams_connection SET "graphFilesAppId" = $1 WHERE "organizationId" = $2', [graphAppId, team.id]);
     await page.goto(web.url + "/channels/teams?teams=files_enabled");
-    const disableReading = access.getByRole("button", { name: "Turn off in Waka" });
+    const filesRow = rows.filter({ has: page.getByRole("button", { name: "Turn off in Setall" }) });
+    const disableReading = filesRow.getByRole("button", { name: "Turn off in Setall" });
     await disableReading.waitFor();
     await access.getByText(/remove the grant in Microsoft Entra/).waitFor();
-    await t.screenshot(page, "teams-files-on", { locator: access, caption: "With a seeded grant, the administrator can stop direct reading in Waka and see where to revoke Microsoft's permission." });
+    await t.screenshot(page, "teams-files-on", { locator: access, caption: "With a seeded grant, the administrator can stop direct reading in Setall and see where to revoke Microsoft's permission." });
     await page.route("**" + consentPath, route => route.abort("failed"), { times: 1 });
     await disableReading.click();
-    await failure.waitFor();
+    await filesRow.getByRole("alert").filter({ hasText: "Not saved." }).waitFor();
     await disableReading.waitFor();
     await page.route("**" + consentPath, async route => {
       const response = await route.fetch({ headers: { ...route.request().headers(), origin } });
@@ -161,9 +164,9 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await consentButton.waitFor();
     t.assert.equal((await t.query('SELECT "graphFilesAppId" FROM teams_connection WHERE "organizationId" = $1', [team.id]))[0].graphFilesAppId, null);
     for (const [locale, download, autoJoinLabel] of [
-      ["zh", "下载安装包（ZIP）", "允许通过 Teams 加入 Waka"],
-      ["pt-BR", "Baixar pacote (ZIP)", "Permitir a entrada na Waka pelo Teams"],
-      ["de", "Paket herunterladen (ZIP)", "Beitritt zu Waka über Teams erlauben"],
+      ["zh", "下载安装包（ZIP）", "允许通过 Teams 加入 Setall"],
+      ["pt-BR", "Baixar pacote (ZIP)", "Permitir a entrada na Setall pelo Teams"],
+      ["de", "Paket herunterladen (ZIP)", "Beitritt zu Setall über Teams erlauben"],
     ]) {
       const mobile = await signedIn(admin, locale, 390);
       await mobile.goto(web.url + "/channels/teams");

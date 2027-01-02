@@ -1,12 +1,19 @@
 import { collectScopedMemoryKeys, db, deleteJobConversations, isJobId, jobOfThread, memberPhotoUrl, queuePrivateStorageCleanup, transaction, webThreadId, type Database } from "@waka/db";
 import { canManageReminder, isOwnedBy, visibleReminderWhere } from "@waka/db/reminder-management";
 import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
-import type { Job, JobDetail, JobList } from "@waka/protocol/api";
+import type { Job, JobChange, JobDetail, JobList, JobSearch } from "@waka/protocol/api";
+import { z } from "zod";
 
 import { readableSlackSource } from "../../agent/lib/slack-event-access";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { reasonParts } from "../channel-view";
-import { conversationPath, conversationState, historyStart, mayStillWork, readJob, readJobs, readNews, readReplies, type JobRecord } from "../jobs";
+import { captureProductEvent } from "../analytics/product-server";
+import { searchMessages } from "../job-search";
+import { jobTitle } from "../job-title";
+import {
+  archivedSince, conversationPath, conversationState, historyStart, keepJob, mayStillWork, oneLine, readJob, readJobs, readNews, readReplies, shownTitle,
+  type JobRecord, type JobTurn,
+} from "../jobs";
 import { listStoppedRequests, removeStoppedRequest } from "../stopped-requests";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { flushPrivateStorageCleanup } from "./blob-runtime";
@@ -17,6 +24,7 @@ const UNFINISHED = ["active", "paused"];
 /** How many of a task's sent results the app shows, and among how many of its last runs it looks for them. */
 const RESULTS_SHOWN = 10;
 const RUNS_READ = 50;
+const QUERY_CHARS = 200;
 
 const memberIdOf = async ({ organizationId, userId }: OrgActor) =>
   (await db.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } }))?.id ?? null;
@@ -29,8 +37,12 @@ const visibleTasks = (actor: OrgActor, which: TaskFilter) => db.query.reminder.f
 });
 type Task = Awaited<ReturnType<typeof visibleTasks>>[number];
 
-/** Something Waka was given to do: the conversation about it, the task that runs it, or both. */
-type Found = { id: string; record: JobRecord | null; task: Task | null };
+/** Something Waka was given to do: the conversation about it, the task that runs it, or both. `tasks` are all that belong to it. */
+type Found = { id: string; record: JobRecord | null; task: Task | null; tasks: Task[] };
+
+/** The tasks that go when this job is deleted: the member's own, and without a conversation any that they manage. */
+const endingWith = (actor: OrgActor, { record, tasks }: Pick<Found, "record" | "tasks">) =>
+  tasks.filter((task) => record ? isOwnedBy(actor, task.createdByUserId) : canManageReminder(actor, task));
 
 /**
  * A task belongs to the job that names it, or else to the one whose conversation gets its results. Any other task is a job
@@ -45,11 +57,15 @@ function jobsOf(memberId: string, records: Map<string, JobRecord>, tasks: Task[]
     owned.set(id, [...owned.get(id) ?? [], task]);
   }
   const rank = (task: Task, record: JobRecord) => (task.id === record.taskId ? 2 : 0) + (UNFINISHED.includes(task.status) ? 1 : 0);
+  // A task that another job names can still send its results to this conversation, and ends with it.
+  const belongs = (id: string, record: JobRecord) => (task: Task) =>
+    task.id === id || task.id === record.taskId || task.chat?.channelId === webThreadId(memberId, id);
   return [
     ...[...records].map(([id, record]) => ({
-      id, record, task: owned.get(id)?.sort((a, b) => rank(b, record) - rank(a, record) || b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null,
+      id, record, tasks: tasks.filter(belongs(id, record)),
+      task: owned.get(id)?.sort((a, b) => rank(b, record) - rank(a, record) || b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null,
     })),
-    ...[...owned].flatMap(([id, [task]]) => records.has(id) ? [] : [{ id, record: null, task: task! }]),
+    ...[...owned].flatMap(([id, [task]]) => records.has(id) ? [] : [{ id, record: null, task: task!, tasks: [task!] }]),
   ];
 }
 
@@ -90,7 +106,7 @@ function runState(actor: OrgActor, task: Task, { status, runAt }: ReminderRunVie
   return runNotSent(status) ? "failed" : "idle";
 }
 
-const titleOf = ({ id, record, task }: Found) => record && task?.id !== id ? record.title : task!.title;
+const titleOf = ({ id, record, task }: Found) => shownTitle(id, record, task);
 
 /** What the app says of Waka's words in these conversations: how a reply begins, for jobs without a task, and what is new where the member is needed. */
 async function readWords(memberId: string, found: Found[]) {
@@ -126,9 +142,14 @@ function toJob(actor: OrgActor, job: Found, away: ReminderRunView | undefined, n
       id: view.id, status: view.status, visibility: view.visibility, canManage: view.canManage, schedule: view.schedule,
       channel: view.channel, room: names.get(roomIdOf(task) ?? "") ?? null,
     },
+    cancels: endingWith(actor, job).filter(({ status }) => UNFINISHED.includes(status)).length,
     reply: replies.get(id) ?? null,
     news: now.news ?? null,
     problem: now.problem ?? null,
+    ...(record && { conversation: true as const }),
+    pinnedAt: record?.pinnedAt ?? null,
+    // Whatever waits for the member's answer has to be found.
+    archivedAt: record && now.state !== "asks" ? archivedSince(record) : null,
   };
 }
 
@@ -138,18 +159,37 @@ function runElsewhere(memberId: string, { id, record, task }: Found, { runs, thr
   return run && !(record && threads.get(run.id) === webThreadId(memberId, id)) ? run : undefined;
 }
 
-export async function listJobs(actor: OrgActor): Promise<JobList> {
-  const memberId = await memberIdOf(actor);
-  if (!memberId) return { mine: [], team: [] };
+/** The member's conversations, and the tasks they can see. */
+async function findJobs(actor: OrgActor, memberId: string) {
   const records = await readJobs(memberId);
   const named = [...records.values()].flatMap(({ taskId }) => taskId ?? []);
-  const found = jobsOf(memberId, records, await visibleTasks(actor, { OR: [{ status: { in: UNFINISHED } }, { id: { in: named } }] }));
+  return jobsOf(memberId, records, await visibleTasks(actor, { OR: [{ status: { in: UNFINISHED } }, { id: { in: named } }] }));
+}
+
+async function toJobs(actor: OrgActor, memberId: string, found: Found[]) {
   const tasks = found.flatMap(({ task }) => task ?? []);
   const [runs, names, words] = await Promise.all([loadReminderRuns(tasks, 1), roomNames(actor, memberId, tasks), readWords(memberId, found)]);
-  const jobs = found.map((job) => toJob(actor, job, runElsewhere(memberId, job, runs), names, words)).sort((a, b) => b.at.localeCompare(a.at));
+  return found.map((job) => toJob(actor, job, runElsewhere(memberId, job, runs), names, words));
+}
+
+export async function listJobs(actor: OrgActor, { archived = false } = {}): Promise<JobList> {
+  const memberId = await memberIdOf(actor);
+  if (!memberId) return { mine: [], team: [] };
+  const jobs = (await toJobs(actor, memberId, await findJobs(actor, memberId)))
+    .filter(({ archivedAt }) => (archivedAt !== null) === archived).sort((a, b) => b.at.localeCompare(a.at));
+  if (archived) return { mine: jobs, team: [] };
   // A conversation about a teammate's task stays with that task for as long as the team has it.
   const shared = ({ from, task }: Job) => from !== null && task?.visibility === "org" && UNFINISHED.includes(task.status);
-  return { mine: jobs.filter((job) => !job.from || (records.has(job.id) && !shared(job))), team: jobs.filter(shared) };
+  return { mine: jobs.filter((job) => !job.from || (job.conversation && !shared(job))), team: jobs.filter(shared) };
+}
+
+/** The member's own conversations that contain this text. Null when it is too long. */
+export async function searchJobs(actor: OrgActor, text: string): Promise<JobSearch | null> {
+  const query = oneLine(text), memberId = await memberIdOf(actor);
+  if (query.length > QUERY_CHARS) return null;
+  if (!query || !memberId) return { items: [] };
+  const conversations = (await findJobs(actor, memberId)).flatMap((job) => job.record ? [{ id: job.id, title: titleOf(job), record: job.record }] : []);
+  return { items: await searchMessages(memberId, conversations, query) };
 }
 
 /** One job that the member has a conversation about, or a task they can see, with every task that belongs to it. */
@@ -188,6 +228,25 @@ export async function getJob(actor: OrgActor, jobId: string): Promise<JobDetail 
   };
 }
 
+const jobChange = z.strictObject({
+  title: z.string().transform((title) => jobTitle(oneLine(title))).pipe(z.string().min(1)), pinned: z.boolean(), archived: z.boolean(),
+}).partial().refine((change) => Object.keys(change).length > 0) satisfies z.ZodType<JobChange>;
+
+/** Rename, pin or archive the member's conversation about a job. A task without one has nothing that the member could keep. `turn` is where they said so. */
+export async function changeJob(actor: OrgActor, jobId: string, body: unknown, turn?: JobTurn): Promise<{ ok: true; job: Job } | { ok: false; error: "invalid_input" | "not_found" }> {
+  const parsed = jobChange.safeParse(body);
+  if (!parsed.success) return { ok: false, error: "invalid_input" };
+  const memberId = isJobId(jobId) ? await memberIdOf(actor) : null;
+  const found = memberId && await keepJob(memberId, jobId, parsed.data, turn) ? await findJob(actor, jobId) : null;
+  if (!found) return { ok: false, error: "not_found" };
+  const { title, pinned, archived } = parsed.data;
+  for (const change of [title !== undefined && "rename", pinned !== undefined && (pinned ? "pin" : "unpin"), archived !== undefined && (archived ? "archive" : "restore")]) {
+    if (change) captureProductEvent("waka_job_changed", { orgId: actor.organizationId, userId: actor.userId, source: actor.source }, { change });
+  }
+  const [job] = await toJobs(actor, found.memberId, [found]);
+  return { ok: true, job: job! };
+}
+
 /**
  * What Waka has to know to talk about a job's task: the task, whether its results go to this conversation, and its last run
  * that sent a text. Null for a job without a task, and `gone` when the task it had was cancelled or is no longer visible.
@@ -218,11 +277,10 @@ async function jobTaskMemoryKeys(tx: Database, organizationId: string, memberId:
 export async function deleteJob(actor: OrgActor, jobId: string): Promise<{ ok: true } | { ok: false; error: "not_found" | "forbidden" }> {
   const job = await findJob(actor, jobId);
   if (!job) return { ok: false, error: "not_found" };
-  const { memberId, record, tasks } = job;
-  const managed = tasks.filter((task) => record ? isOwnedBy(actor, task.createdByUserId) : canManageReminder(actor, task));
-  if (!record && !managed.length) return { ok: false, error: "forbidden" };
+  const { memberId, record } = job, ending = endingWith(actor, job);
+  if (!record && !ending.length) return { ok: false, error: "forbidden" };
   // First, so that no run starts in the conversation while it is deleted.
-  for (const task of managed) if (UNFINISHED.includes(task.status)) await cancelReminderForOrg(actor, task.id);
+  for (const task of ending) if (UNFINISHED.includes(task.status)) await cancelReminderForOrg(actor, task.id);
   const threadId = webThreadId(memberId, jobId);
   const cleanupIds = await transaction(async (tx) => {
     const memoryKeys = await jobTaskMemoryKeys(tx, actor.organizationId, memberId, threadId);

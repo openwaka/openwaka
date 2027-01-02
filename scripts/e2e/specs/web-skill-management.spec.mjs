@@ -3,6 +3,8 @@ import { test } from "../harness.mjs";
 import { zipFiles } from "../fake-github.mjs";
 
 const report = "amazon-category-report";
+/** Its name in the list. */
+const reportTitle = "Amazon Category First-Batch Report";
 const external = "sales-brief";
 const commit = "f12e9b1d7f762cd0ab9ec07cd933a5b8ca9f437a";
 
@@ -40,7 +42,7 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   await page.getByRole("heading", { name: "First version" }).waitFor();
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Turn off" }).click();
-  await page.getByText("This skill is off. Waka won't use it.").waitFor();
+  await page.getByText("This skill is off. Setall won't use it.").waitFor();
 
   const repo = "sales-ops/playbooks";
   const files = {
@@ -73,8 +75,9 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   await dialog.getByRole("button", { name: "Confirm replacement" }).click();
   await dialog.waitFor({ state: "hidden" });
   await page.getByRole("heading", { name: "Updated procedure" }).waitFor();
-  await page.getByText("This skill is off. Waka won't use it.").waitFor();
-  await page.getByText("Required connectors: shopify, gmail").waitFor();
+  await page.getByText("This skill is off. Setall won't use it.").waitFor();
+  await page.getByRole("list", { name: "Accounts for this skill" }).getByText("shopify", { exact: true }).waitFor();
+  await page.getByRole("list", { name: "Accounts for this skill" }).getByText("gmail", { exact: true }).waitFor();
   const list = await t.api(admin, `/api/orgs/${team.id}/skills`);
   const saved = list.skills.find((skill) => skill.name === external);
   t.assert.equal(saved.enabled, false);
@@ -85,7 +88,9 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   const mobile = await t.page(admin, { locale: "zh", viewport: { width: 390, height: 844 } });
   await mobile.goto("/skills/" + external);
   await mobile.getByRole("heading", { name: "Updated procedure" }).waitFor();
-  await mobile.getByText(/shopify, gmail/).waitFor();
+  const required = mobile.getByRole("list", { name: "此技能用到的账号" });
+  await required.getByText("shopify", { exact: true }).waitFor();
+  await required.getByText("gmail", { exact: true }).waitFor();
   await t.screenshot(mobile, "mobile-team-skill", { fullPage: false, caption: "中文手机视图显示已关闭状态和技能声明的连接器。" });
   await mobile.goto("/skills");
   await mobile.getByRole("button", { name: "上传技能", exact: true }).last().click();
@@ -109,12 +114,12 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   const member = await t.member(admin, team, "Catalog Member");
   const page = await t.page(admin);
   await page.goto("/skills");
-  const managed = page.getByRole("tree", { name: "Provided by Waka" });
-  await managed.getByRole("treeitem", { name: report, exact: true }).click({ timeout: 60_000 });
+  const managed = page.getByRole("tree", { name: "Provided by Setall" });
+  await managed.getByRole("treeitem", { name: reportTitle, exact: true }).click({ timeout: 60_000 });
   await page.locator("article").waitFor();
   await page.getByRole("button", { name: "Copy as team skill" }).waitFor();
   t.assert.equal(await page.getByRole("button", { name: "Edit", exact: true }).count(), 0);
-  await t.screenshot(page, "managed-detail", { fullPage: false, caption: "Waka 提供的技能独立分组，管理员可以下载、开关或复制。" });
+  await t.screenshot(page, "managed-detail", { fullPage: false, caption: "Setall 提供的技能独立分组，管理员可以下载、开关或复制。" });
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download .zip" }).click();
   const file = await download;
@@ -133,20 +138,20 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   await t.screenshot(page, "copy-dialog", { fullPage: false, caption: "管理员为独立维护的团队副本命名。" });
   await dialog.getByRole("button", { name: "Copy as team skill" }).click();
   await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
-  await page.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "catalog-review", exact: true }).waitFor();
+  await page.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "Catalog review", exact: true }).waitFor();
 
   const archive = zipFiles([{ path: "SKILL.md", data: manifest(report, "Team procedure") }]);
   await page.getByRole("button", { name: "Upload skill" }).click();
   await page.getByTestId("skill-zip-input").setInputFiles({ name: "custom.zip", mimeType: "application/zip", buffer: archive });
   await page.getByRole("dialog").getByRole("button", { name: "Upload skill" }).click();
   await page.getByRole("heading", { name: "Team procedure" }).waitFor();
-  const collision = page.getByText("A team skill has the same name. Waka uses the team version.");
+  const collision = page.getByText("A team skill has the same name. Setall uses the team version.");
   await collision.waitFor();
   await t.screenshot(page, "team-priority", { fullPage: false, caption: "团队中已有启用的同名技能时，页面标明当前使用团队版本。" });
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Turn off" }).click();
   await collision.waitFor({ state: "detached" });
-  await managed.getByRole("treeitem", { name: report, exact: true }).click();
+  await managed.getByRole("treeitem", { name: reportTitle, exact: true }).click();
   await page.getByRole("button", { name: "Copy as team skill" }).waitFor();
   t.assert.equal(await collision.count(), 0);
 
@@ -160,3 +165,57 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   t.assert.deepEqual(page.errors, []);
   t.assert.deepEqual(mobile.errors, []);
 }, { timeout: 300_000 });
+
+test("skills: only admins can install and manage a previewed plugin in an opted-in team", async (t) => {
+  const admin = await t.user("Inventory Admin");
+  const team = await t.team(admin, "Inventory");
+  const member = await t.member(admin, team, "Inventory Member");
+  const zip = zipFiles([
+    { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: "shop" }) },
+    { path: "skills/stock/SKILL.md", data: manifest("stock", "Get stock") },
+  ]);
+  const web = await t.stack.startWeb("web-skills", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    const url = web.url + "/api/orgs/" + team.id + "/plugins";
+    const request = (user, method, body, suffix = "") => fetch(url + suffix, {
+      method, headers: { cookie: user.cookie, origin: web.url }, body,
+    });
+    const list = async () => (await (await request(admin, "GET")).json()).plugins;
+    const hasCommand = async () => {
+      const response = await fetch(web.url + "/api/orgs/" + team.id + "/skill-commands", { headers: { cookie: member.cookie } });
+      t.assert.equal(response.status, 200);
+      return (await response.json()).names.includes("shop--stock");
+    };
+    t.assert.equal(await hasCommand(), false);
+    t.assert.equal((await request(member, "GET")).status, 403);
+    const form = new FormData();
+    form.set("zip", new Blob([zip], { type: "application/zip" }), "shop.zip");
+    const preview = await request(admin, "POST", form, "/preview");
+    t.assert.equal(preview.status, 200);
+    const [selected] = (await preview.json()).plugins;
+    t.assert.equal(selected.ok, true);
+    t.assert.deepEqual(await list(), []);
+    form.set("directory", selected.directory);
+    form.set("fingerprint", selected.fingerprint);
+    t.assert.equal((await request(member, "POST", form)).status, 403);
+    const saved = await request(admin, "POST", form);
+    t.assert.equal(saved.status, 201);
+    const { id } = (await saved.json()).plugin;
+    t.assert.deepEqual((await list()).map(p => [p.id, p.name, p.enabled]), [[id, "shop", true]]);
+    t.assert.equal((await list())[0].skills[0].command, "shop--stock");
+    t.assert.equal(await hasCommand(), true);
+    for (const enabled of [false, true]) {
+      const body = JSON.stringify({ id, enabled });
+      t.assert.equal((await request(member, "PATCH", body)).status, 403);
+      t.assert.equal((await request(admin, "PATCH", body)).status, 200);
+      t.assert.equal((await list())[0].enabled, enabled);
+      t.assert.equal(await hasCommand(), enabled);
+    }
+    t.assert.equal((await request(member, "DELETE", JSON.stringify({ id }))).status, 403);
+    t.assert.equal((await request(admin, "DELETE", JSON.stringify({ id }))).status, 200);
+    t.assert.deepEqual(await list(), []);
+    t.assert.equal(await hasCommand(), false);
+  } finally {
+    await web.stop();
+  }
+});

@@ -58,7 +58,7 @@ async function startModel(model) {
     const { prompt } = JSON.parse(Buffer.concat(chunks).toString()), history = JSON.stringify(prompt);
     const docId = history.match(/\/p\/([a-z0-9-]{8,})/)?.[1], call = (id) => history.includes("#e2e " + id) && !history.includes(id + "-call");
     const input = call("site") ? { title: "Orders", html: sitePage, data: DATA } : call("plain") ? { docId, expectedVersion: 1, html: plainPage, data: [] } : null;
-    const text = history.includes("#e2e plain") ? "The page now has the final numbers." : docId ? `Your site is ready: [Orders](/p/${docId}).` : "Hi from Waka.";
+    const text = history.includes("#e2e plain") ? "The page now has the final numbers." : docId ? `Your site is ready: [Orders](/p/${docId}).` : "Hi from Setall.";
     const parts = input ? [{ type: "tool-call", toolCallId: (call("site") ? "site" : "plain") + "-call", toolName: "publish_doc", input: JSON.stringify(input) }]
       : [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: text }, { type: "text-end", id: "r" }];
     parts.push({ type: "finish", finishReason: { unified: input ? "tool-calls" : "stop" }, usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } });
@@ -83,14 +83,14 @@ test("a member asks for a site in chat, approves its live data, shares it and wa
     }, { cleanEnv: true });
     const chat = await t.page(author, { viewport: { width: 1280, height: 860 } });
     await chat.goto(web.url + "/chat");
-    await chat.getByText("Hi from Waka.").waitFor({ timeout: 60_000 });
-    const say = async (text) => { const input = chat.getByRole("textbox", { name: "Message Waka" }); await input.fill(text); await input.press("Enter"); };
+    await chat.getByText("Hi from Setall.").waitFor({ timeout: 60_000 });
+    const say = async (text) => { const input = chat.getByRole("textbox", { name: "Message Setall" }); await input.fill(text); await input.press("Enter"); };
     await say("Make me a site with this week's orders from our shop #e2e site");
     const approve = chat.locator('[data-slot="chat-approval-choices"] button[data-option-tone="primary"]').first();
     await approve.waitFor({ timeout: 60_000 });
     for (const text of ["Main shop", "e2e_shop.list_orders", "customer.name", "60 min"]) await chat.getByText(text).first().waitFor();
     t.assert.equal((await t.query('SELECT id FROM doc WHERE "organizationId" = $1', [team.id])).length, 0);
-    await shot(t, chat, "chat-approval", "Before anything is published, Waka shows the account, the call, the fields and who will see them.");
+    await shot(t, chat, "chat-approval", "Before anything is published, Setall shows the account, the call, the fields and who will see them.");
     await approve.click();
     await chat.getByText("Your site is ready").waitFor({ timeout: 60_000 });
     const [doc] = await t.query('SELECT id FROM doc WHERE "organizationId" = $1', [team.id]);
@@ -104,6 +104,7 @@ test("a member asks for a site in chat, approves its live data, shares it and wa
     await shows(4);
     await status.filter({ hasText: "Data updated" }).waitFor();
     await frame.getByText("Ana Souza").waitFor();
+    t.assert.deepEqual(await count.evaluate(() => [typeof document.write, typeof document.writeln]), ["undefined", "undefined"]);
     const before = reads();
     t.assert.doesNotMatch(await frame.locator("html").evaluate((node) => node.outerHTML), /customer\.example|"cost"/);
     await shot(t, reader, "site", "The site shows rows from the shop, and the toolbar says when they were read.");

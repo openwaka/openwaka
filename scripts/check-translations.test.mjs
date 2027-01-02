@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -60,4 +60,13 @@ test("a changed English article needs its translations, and parallel edits of on
 
   const unknown = check("no-such-commit");
   assert.notEqual(unknown.status, 0);
+});
+
+// Here, because CI runs this file on every pull request, and the tests of the client cannot read its texts.
+test("the native client goes by its present name in every language", () => {
+  const lines = readFileSync(new URL("../apps/client/locales/app.yml", import.meta.url), "utf8").split("\n");
+  // Keys, such as `apps.waka`, start their line. A text that has to say the former name needs an exception here.
+  const texts = lines.filter((line) => /^ +(en|zh|pt-BR|de): /.test(line));
+  assert.ok(texts.some((text) => text.includes("Setall")));
+  assert.deepEqual(texts.filter((text) => /waka/i.test(text)), []);
 });

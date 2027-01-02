@@ -6,18 +6,18 @@ summary: Como admins compram créditos com cartão ou Pix, definem recarga autom
 
 ## O que faz
 
-As recargas adicionam créditos ao saldo da equipe entre as renovações do plano. Os créditos de recarga nunca expiram, e a Waka só os usa depois dos créditos acumulados e dos créditos do plano.
+As recargas adicionam créditos ao saldo da equipe entre as renovações do plano. Os créditos de recarga nunca expiram, e a Setall só os usa depois dos créditos acumulados e dos créditos do plano.
 
 Há três jeitos de adicionar créditos, todos na página "Cobrança":
 
 - "Recarregar": comprar um pacote de créditos agora.
-- Recarga automática (equipes que pagam com cartão): escolha um saldo mínimo, um pacote e um limite de gasto por período. A Waka compra um pacote quando o gasto leva o saldo de um valor acima do mínimo até esse mínimo ou abaixo dele.
-- Lembrete de recarga (equipes que pagam com Pix): em vez de cobrar automaticamente, a Waka envia aos admins, por e-mail, um código Pix do pacote escolhido.
+- Recarga automática (equipes que pagam com cartão): escolha um saldo mínimo, um pacote e um limite de gasto por período. A Setall compra um pacote quando o gasto leva o saldo de um valor acima do mínimo até esse mínimo ou abaixo dele.
+- Lembrete de recarga (equipes que pagam com Pix): em vez de cobrar automaticamente, a Setall envia aos admins, por e-mail, um código Pix do pacote escolhido.
 
 ## Disponibilidade e pré-requisitos
 
 - Só admins da equipe podem comprar créditos ou mudar essas configurações. Membros podem usar "Pedir mais a um administrador" na página "Cobrança", que envia um e-mail aos admins.
-- As recargas e a recarga automática vêm com o plano Team e exigem que ele esteja ativo e pago. No plano Grátis, a página "Cobrança" oferece "Mudar para o Team", e a Waka pausa quando os créditos grátis acabam.
+- As recargas e a recarga automática vêm com o plano Team e exigem que ele esteja ativo e pago. No plano Grátis, a página "Cobrança" oferece "Mudar para o Team", e a Setall pausa quando os créditos grátis acabam.
 - O botão "Recarregar" só aparece onde a instalação oferece recargas avulsas.
 - Os pacotes e os preços aparecem na página "Cobrança", em dólares americanos ou, para equipes no Brasil, em reais. A janela de recarga também mostra quanto custam, aproximadamente, 1.000 créditos numa recarga e como parte de um plano.
 
@@ -30,12 +30,13 @@ Há três jeitos de adicionar créditos, todos na página "Cobrança":
 
 ## Limites
 
-- Um pedido no chat que parou por falta de créditos continua automaticamente na mesma conversa se o saldo passar de US$ 0,50 em até 24 horas (22 no WhatsApp). A Waka avisa antes, não repete etapas concluídas e continua pedindo as aprovações. Para cancelar, envie `!stop` ou um novo pedido nessa conversa, ou apague sua mensagem no Slack. Se o aviso da Waka disser para você pedir que ela continue, faça isso depois da recarga, por exemplo quando uma etapa ainda estava em andamento ou pessoas de fora podem ler a conversa. Automações e metas nunca continuam dessa forma.
-- O saldo mínimo deve ser menor que a quantidade de créditos do pacote. Se o saldo já estiver no mínimo ou abaixo dele ao salvar uma alteração, a Waka também compra um pacote ou envia uma fatura Pix. Gastos adicionais enquanto o saldo continua baixo não repetem a compra ou o lembrete.
+- Se a resposta consumir os últimos créditos, você pode fazer outra pergunta sobre ela após a recarga. A Setall mantém a resposta e não a repete.
+- Um pedido no chat que parou por falta de créditos continua automaticamente na mesma conversa se o saldo passar de US$ 0,50 em até 24 horas (22 no WhatsApp). A Setall avisa antes, não repete etapas concluídas e continua pedindo as aprovações. Para cancelar, envie `!stop` ou um novo pedido nessa conversa, ou apague sua mensagem no Slack. Se o aviso da Setall disser para você pedir que ela continue, faça isso depois da recarga, por exemplo quando uma etapa ainda estava em andamento ou pessoas de fora podem ler a conversa. Automações e metas nunca continuam dessa forma.
+- O saldo mínimo deve ser menor que a quantidade de créditos do pacote. Se o saldo já estiver no mínimo ou abaixo dele ao salvar uma alteração, a Setall também compra um pacote ou envia uma fatura Pix. Gastos adicionais enquanto o saldo continua baixo não repetem a compra ou o lembrete.
 - O limite por período deve cobrir pelo menos um pacote. Os admins recebem um e-mail quando as recargas no cartão atingem 80% do limite. Se o próximo pacote ultrapassaria o limite, recebem apenas o aviso de pausa. As recargas podem voltar no próximo período ou se um admin aumentar o limite.
 - Os admins recebem um e-mail quando a equipe já usou 70% e 90% dos créditos que tinha após a última recarga ou renovação, e quando os créditos acabam. Adicionar créditos reinicia a contagem. Se um gasto cruzar vários níveis, o aviso indica o mais alto. Com um pacote disponível configurado para recarga automática ou lembrete Pix, o aviso de uso só chega quando os créditos acabam.
-- A Waka também envia esses avisos de uso e de orçamento por mensagem direta no Slack, mesmo sem envio de e-mail. Ela seleciona até cinco admins com e-mail verificado, por ordem de entrada na equipe. Seu e-mail precisa corresponder ao de uma conta ativa de membro pleno no espaço do Slack conectado à equipe. Membros comuns e canais não recebem esses avisos.
-- O e-mail e a mensagem de uso começam pelo que a Waka fez desde a última adição de créditos: quantas solicitações atendeu e de quantas pessoas, quantos documentos escreveu e quantas automações executou. Essa parte não aparece quando ainda há pouco a contar. Depois mostram os créditos restantes e por quanto tempo eles devem durar. Nenhum membro ou automação é citado pelo nome.
+- A Setall também envia esses avisos de uso e de orçamento por mensagem direta no Slack, mesmo sem envio de e-mail. Ela seleciona até cinco admins com e-mail verificado, por ordem de entrada na equipe. Seu e-mail precisa corresponder ao de uma conta ativa de membro pleno no espaço do Slack conectado à equipe. Membros comuns e canais não recebem esses avisos.
+- O e-mail e a mensagem de uso começam pelo que a Setall fez desde a última adição de créditos: quantas solicitações atendeu e de quantas pessoas, quantos documentos escreveu e quantas automações executou. Essa parte não aparece quando ainda há pouco a contar. Depois mostram os créditos restantes e por quanto tempo eles devem durar. Nenhum membro ou automação é citado pelo nome.
 - Na mensagem, "Ver uso" abre o detalhamento completo de em que os créditos foram gastos. Os outros botões abrem Cobrança para adicionar créditos ou gerenciar a recarga automática. Receber a mensagem não gasta créditos.
 - Se algum dos admins selecionados não receber a mensagem aos 70%, aos 90% ou quando a recarga automática atingir o limite e pausar, a próxima resposta a um admin no chat web ou por mensagem direta (WhatsApp, Telegram, iMessage ou Slack) inclui o saldo e um link para Cobrança uma única vez. Adicionar créditos antes cancela o aviso.
 - O maior pacote não está disponível para recarga automática; compre-o com "Recarregar".
@@ -48,4 +49,4 @@ Há três jeitos de adicionar créditos, todos na página "Cobrança":
 - "Os créditos de recarga expiram como os créditos do plano." Não. Os créditos de recarga nunca expiram.
 - "A recarga automática não tem teto." Ela nunca gasta mais do que o limite por período de cobrança que um admin definiu.
 - "Membros podem fazer recarga." Só admins podem. Membros podem pedir a um admin pela página "Cobrança".
-- "A Waka pode comprar créditos se eu pedir no chat." Não. Os créditos são comprados na página "Cobrança".
+- "A Setall pode comprar créditos se eu pedir no chat." Não. Os créditos são comprados na página "Cobrança".

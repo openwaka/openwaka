@@ -179,7 +179,7 @@ test("First-team fallback completes a signed organizational login and denies a t
       const response = await get(query);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("content-type"), "application/zip");
-      assert.equal(response.headers.get("content-disposition"), 'attachment; filename="waka-teams-app.zip"');
+      assert.equal(response.headers.get("content-disposition"), 'attachment; filename="setall-teams-app.zip"');
       const bytes = new Uint8Array(await response.arrayBuffer());
       const entry = listZipEntries(bytes).find(entry => entry.path === "manifest.json");
       assert.ok(entry);

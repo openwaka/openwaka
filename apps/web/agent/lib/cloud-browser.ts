@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import browser from "@eve/agent-browser";
 import * as official from "@eve/agent-browser/tools";
 import { defineTool, toolOutput, toolOutputPart, type ToolContext, type ToolModelOutput } from "eve/tools";
@@ -15,7 +16,7 @@ import { ASK_FIRST, SIGN_IN_FILE } from "./browser-guard";
 import { BROWSER_BINARY } from "./browser-runtime";
 import { browserRoom, ownScheduledRun, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
-import { filledIn, pageElements } from "./page-elements";
+import { filledIn, pageElements, pageWords } from "./page-elements";
 import { agentActor, agentDimensions } from "./product-events";
 import { claimReview, reviewedApproval } from "./reviewed-change";
 import { isUnattended, parseToolInput, requireMember, type MemberAuth } from "./tool-support";
@@ -124,8 +125,8 @@ export async function shareBrowser(ctx: BrowserContext, waiting?: LiveBrowser["w
   // A sandbox that stopped comes back with a new key, and maybe at another address.
   const address = saved?.key === key ? saved.address : await liveBrowserAddress(ctx.session.id, await ctx.getSandbox());
   if (!address) return false;
-  await saveLiveBrowser(ctx.session.id, { orgId, userId, address, key, keep: Boolean(signIns), ...(waiting && { waiting }) });
-  return true;
+  return saveLiveBrowser(ctx.session.id, { orgId, userId, address, key, keep: Boolean(signIns), ...(waiting && { waiting }) },
+    ctx.session.auth.current?.attributes.webThreadId);
 }
 
 /** Keeps what a page says between agent-browser's markers for untrusted content. */
@@ -311,14 +312,51 @@ export const scroll = reading("Scroll the page.", {
   amount: z.number().int().positive().max(20_000).optional().describe("Pixels."),
 }, (input, ctx) => run("scroll", input, ctx));
 
-export const wait = reading("Wait for a text or an element to appear, or for the page to finish loading.", {
-  text: z.string().min(1).optional(),
+/** Whether a person sees this text on the page, or browser_snapshot shows it. "A|B" asks for either. The page never gets the text. */
+async function showsText(text: string, ctx: BrowserContext) {
+  // In capitals, because a page that shows its text in capitals turns ß into SS.
+  const plain = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").toUpperCase();
+  const wanted = text.split("|").map(part => plain(part).trim()).filter(Boolean);
+  const has = (shown: unknown) => wanted.some(part => plain(shown).includes(part));
+  const { snapshot: page } = await run("snapshot", { interactive: false, compact: true }, ctx);
+  if (has(pageWords(String(page ?? "")))) return true;
+  // The snapshot lacks what a website hides from screen readers. Not every page has a body, such as an image or frames.
+  return has((await run("get_text", { selector: ":root" }, ctx)).text);
+}
+
+const WAIT_MS = 10_000;
+/** Opening a page already waits for its load event, and some websites never stop making requests. */
+const LOAD_MS = 3_500;
+/** A page can go quiet before it shows what it loaded. */
+const RENDER_MS = 2_000;
+/** What the browser answers while a new page is arriving. */
+const ARRIVING = /document changed while|target navigated|cannot find context|context was destroyed|element not found: :root\./i;
+/** The browser's whole answer when what it waited for did not come. Any other error is a real failure. */
+const MISSED = new Set([
+  "agent-browser agent_browser_wait_for_selector failed: Wait timed out after 1ms",
+  `agent-browser agent_browser_wait_for_load failed: Timed out after ${LOAD_MS}ms waiting for load state 'networkidle'`,
+]);
+
+export const wait = reading("Wait for a text, an element or, without input, the page to load. Only when the latest browser_snapshot shows it still loading.", {
+  text: z.string().min(1).optional().describe("One short text. A|B waits for either."),
   selector: z.string().min(1).optional().describe("CSS selector."),
-}, ({ text, selector: element }, ctx) => {
-  const limit = { waitTimeoutMs: 20_000 };
-  if (text) return run("wait_for_text", { text, ...limit }, ctx);
-  if (element) return run("wait_for_selector", { selector: element, ...limit }, ctx);
-  return run("wait_for_load", { state: "networkidle", ...limit }, ctx);
+}, async ({ text, selector: element }, ctx) => {
+  // Short looks, because the browser runs one command at a time: a long one would hold back a click from the same step.
+  const there = (): Promise<unknown> => text ? showsText(text, ctx)
+    : element ? run("wait_for_selector", { selector: element, waitTimeoutMs: 1 }, ctx)
+    : run("wait_for_load", { state: "networkidle", waitTimeoutMs: LOAD_MS }, ctx);
+  // Loading is asked once: each time holds the browser for LOAD_MS.
+  const loading = !text && !element, start = Date.now(), end = start + (loading ? 0 : WAIT_MS);
+  do {
+    if (await there().catch((error: Error) => { if (!MISSED.has(error.message) && !ARRIVING.test(error.message)) throw error; })) {
+      if (loading) await sleep(Math.max(0, start + RENDER_MS - Date.now()), undefined, { signal: ctx.abortSignal });
+      return { ready: true };
+    }
+    await sleep(500, undefined, { signal: ctx.abortSignal });
+  } while (Date.now() < end);
+  // A browser that stopped comes back empty.
+  if (!hostOf(String((await run("get_url", {}, ctx)).url))) throw new Error("Open the website first.");
+  return { ready: false, next: "It did not appear or finish loading in time. Call browser_snapshot next, not this wait again." };
 });
 
 export const screenshot = reading("Look at the visible part of the page. Use it when the layout or an image matters.", {}, async (_input, ctx) => {

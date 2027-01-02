@@ -1,7 +1,7 @@
 import { approvalCard } from "./approval-fixture";
 import { integrationTools } from "../tools/integrations";
 import { toolPolicyStore, db, tables, webThreadId } from "@waka/db";
-import { sql, eq, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -53,10 +53,12 @@ const postBody = json({
   properties: {
     content: { type: ["string", "null"] }, isDraft: { type: ["boolean", "null"] }, publishNow: { type: ["boolean", "null"] },
     scheduledFor: { type: ["string", "null"] }, timezone: { type: ["string", "null"] }, title: { type: ["string", "null"] },
-    mediaItems: { type: ["array", "null"], items: { type: "object", properties: { url: { type: "string" }, mediaId: { type: "string" } } } },
+    mediaItems: { type: ["array", "null"], items: { type: "object", properties: {
+      url: { type: "string" }, mediaId: { type: "string" }, type: { type: "string" }, altText: { type: "string" }, thumbnailUrl: { type: "string" },
+    } } },
     platforms: {
       type: ["array", "null"],
-      items: { type: "object", properties: { accountId: { type: "string" }, platform: { type: "string" }, customContent: { type: "string" }, scheduledFor: { type: "string" }, platformSpecificData: { type: "object" } } },
+      items: { type: "object", properties: { accountId: { type: "string" }, platform: { type: "string" }, customContent: { type: "string" }, customMedia: { type: "array" }, scheduledFor: { type: "string" }, platformSpecificData: { type: "object" } } },
     },
     profileId: { type: ["string", "null"] },
   },
@@ -102,7 +104,7 @@ const openapi = {
       put: {
         operationId: "updateLocationDetails", summary: "Update location details", parameters: [accountParam, locationParam], ...caps("social:publish"), ...free,
         requestBody: json({
-          type: "object", required: ["updateMask"],
+          type: "object", required: ["updateMask"], additionalProperties: true,
           properties: {
             updateMask: { type: "string" }, websiteUri: { type: "string" }, profile: { type: "object", properties: { description: { type: "string" } } },
             regularHours: { type: "object", properties: { periods: { type: "array", items: { type: "object" } } } },
@@ -298,7 +300,7 @@ before(async () => {
 
 after(async () => {
   server.close();
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN ('social-execute-target', 'social-disconnect-target')`);
+  // Other files still have approvals in flight. The test runner drops the shared database after all files finish.
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId));
   await db.delete(tables.member).where(eq(tables.member.organizationId, orgId));
   await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
@@ -878,7 +880,7 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   assert.match(await reason(disconnect, member, { accountId: "acc_L1" }, "call-disc-member"), /Only a team admin/);
   assert.equal(await ask(disconnect, room, { accountId: "acc_L1", language: "de" }, "call-disc-room"), "user-approval");
   const de = disconnect.approval!.prompt({ input: { accountId: "acc_L1", language: "de" }, callId: "call-disc-room" });
-  assert.equal(de, "LinkedIn-Konto „Acme Inc“ des Teams trennen?\nWaka verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf LinkedIn.");
+  assert.equal(de, "LinkedIn-Konto „Acme Inc“ des Teams trennen?\nSetall verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf LinkedIn.");
   assert.equal(inferApprovalLocale(de), "de");
   assert.match(await reason(disconnect, admin, { accountId: "acc_B1" }, "call-disc-foreign"), /not one of this team's/);
   await assert.rejects(() => run(disconnect, room, { accountId: "acc_L1" }, "call-disc-room"), /confirmation/);
@@ -886,4 +888,53 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   assert.equal(gone.status, "disconnected");
   assert.equal(accounts.get("acc_L1")?.status, "disconnected");
   assert.equal(accounts.get("acc_B1")?.status, "active");
+});
+
+test("social calls require exact account and post IDs in paths, filters and body fields", () => {
+  const catalog = buildSocialCatalog(openapi);
+  const post = catalog.byId.get("getPost")!;
+  const reply = catalog.byId.get("replyToComment")!;
+  const list = catalog.byId.get("listPosts")!;
+  const filter = { ...list, params: [...list.params, { name: "accountIds", in: "query" as const, required: false, schema: null }] };
+  const query = (accountIds: unknown) => prepareSocialCall(filter, { operationId: list.operationId, query: { accountIds } }, "prf_team");
+  const path = (postId: string) => prepareSocialCall(post, { operationId: post.operationId, pathParams: { postId } }, "prf_team");
+  const body = (accountId: string) => prepareSocialCall(reply, { operationId: reply.operationId, pathParams: { postId: "1789" }, body: { accountId, message: "Thank you" } }, "prf_team");
+  for (const id of [" pst_A", "pst_A ", "PST_A", "pst_", "pst_A-1"]) assert.throws(() => path(id), /postId/);
+  for (const id of [" acc_A", "acc_A ", "ACC_A", "acc_", "acc_A-1"]) {
+    assert.throws(() => body(id), /accountId/);
+    assert.throws(() => query(["acc_B", id]), /accountIds/);
+  }
+  assert.throws(() => query("acc_A, acc_B"), /accountIds/);
+  assert.deepEqual(query("acc_B,acc_A").accountIds, ["acc_A", "acc_B"]);
+  assert.deepEqual(path("pst_A").postIds, ["pst_A"]);
+  assert.deepEqual(body("acc_A").accountIds, ["acc_A"]);
+  assert.equal(body("acc_A").nativePostId, true);
+});
+
+test("social calls use the operation's declared body fields", () => {
+  const create = buildSocialCatalog(openapi).byId.get("createPost")!;
+  const prepare = (body: Record<string, unknown>) => prepareSocialCall(create, { operationId: create.operationId, body }, "prf_team");
+  const platforms = [{ accountId: "acc_A", platformSpecificData: { firstComment: "Thanks" } }];
+  assert.throws(() => prepare({ platforms, other: true }), /Unknown body/);
+  assert.throws(() => prepare({ platforms: [{ accountId: "acc_A", other: true }] }), /Unknown body/);
+  for (const accountId of ["acc_A ", 42, {}, ["acc_A"]]) {
+    assert.throws(() => prepare({ platforms: [{ accountId }] }), /accountId/);
+  }
+  assert.throws(() => prepare({ platforms: [{ accountId: "acc_A", platformSpecificData: { parentId: " pst_B" } }] }), /parentId/);
+  const content = "acc_A is referenced in the caption";
+  assert.deepEqual(prepare({ platforms, content }).body, { platforms, content, profileId: "prf_team" });
+});
+
+test("location updates support extra fields declared by the operation and still collect their IDs", () => {
+  const op = buildSocialCatalog(openapi).byId.get("updateLocationDetails")!;
+  const input = { operationId: op.operationId, pathParams: { accountId: "acc_A" }, query: { locationId: "123" } };
+  const body = { updateMask: "languageCode", languageCode: "en" };
+  assert.deepEqual(prepareSocialCall(op, { ...input, body }, "prf_team").body, body);
+  const typed = { ...op, body: { ...op.body, additionalProperties: { type: "object", properties: { accountId: { type: "string" } } } } };
+  const update = (extra: Record<string, unknown>) =>
+    prepareSocialCall(typed, { ...input, body: { updateMask: "extra", extra } }, "prf_team");
+  assert.deepEqual(update({ accountId: "acc_B" }).accountIds, ["acc_A", "acc_B"]);
+  assert.throws(() => update({ accountId: " acc_B" }), /accountId/);
+  assert.throws(() => update({ other: 1 }), /Unknown body/);
+  assert.throws(() => prepareSocialCall({ ...op, body: { ...op.body, additionalProperties: false } }, { ...input, body }, "prf_team"), /Unknown body/);
 });

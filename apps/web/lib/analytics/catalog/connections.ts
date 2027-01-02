@@ -1,5 +1,5 @@
 const channel = ["whatsapp", "telegram", "imessage", "slack"] as const;
-const provider = [...channel, "catalog", "custom_mcp", "custom_api", "ads", "social"] as const;
+const provider = [...channel, "catalog", "custom_mcp", "custom_api", "ads", "social", "asaas"] as const;
 const kind = ["channel", "connector"] as const;
 export const searchCategories = [
   "cross_border_ecommerce", "marketing", "social", "finance", "data", "productivity", "communication", "documents", "ai",
@@ -11,11 +11,13 @@ const accessScope = ["team", "shared", "personal"] as const;
 const entryPoint = ["console", "chat", "direct_install", "setup", "channels", "app", "tools_page", "start"] as const;
 
 export const events = {
+  waka_email_confirmation: { outcome: ["held", "confirmed", "dismissed"] },
+  waka_email_confirmation_clicked: { action: ["confirm", "dismiss"] },
   waka_connection_started: { kind, provider_class: provider, method: ["oauth", "link_code", "api_key", "custom", "headers", "none"], scope, entry_point: entryPoint },
   waka_connection_failed: { kind, provider_class: provider, phase: ["start", "exchange", "submit"], reason: ["provider", "denied", "expired", "identity", "configuration", "credential", "conflict", "invalid_state", "forbidden"], entry_point: entryPoint, duration_ms: "duration" },
   waka_admin_approval_interacted: { surface: ["console", "chat", "result"], action: ["link_copied", "approved", "declined"] },
   waka_connector_accounts_renamed: { batch_size: "count" },
-  waka_connector_action_finished: { provider_class: ["catalog", "custom_api", "custom_mcp"], operation_class: ["read", "write", "destructive"], scope, outcome: ["success", "failed", "unknown"], duration_ms: "duration", task_approved: "boolean" },
+  waka_connector_action_finished: { provider_class: ["catalog", "custom_api", "custom_mcp", "asaas"], operation_class: ["read", "write", "destructive"], scope, outcome: ["success", "failed", "unknown"], duration_ms: "duration", task_approved: "boolean" },
   waka_connection_prompt_presented: { kind: ["connector", "channel", "unspecified"], provider_class: provider, source_surface: ["web", "telegram", "slack", "imessage", "email", "whatsapp"] },
   waka_connection_test_finished: { kind: ["custom_mcp"], auth_method: ["oauth", "headers", "bearer", "none"], outcome: ["success", "failed"], reason: ["authentication", "other"] },
   waka_connection_reauth_required: { provider_class: ["catalog", "custom_mcp"], reason: ["revoked", "expired", "grant_lost"], scope },
@@ -44,6 +46,7 @@ export const events = {
   waka_slack_relay_finished: { choice: ["thread", "private"], outcome: ["sent", "refused", "unconfirmed"] },
   waka_channel_member_joined: { channel: ["slack", "teams"], account_kind: ["placeholder", "account"] },
   waka_channel_welcome_sent: { channel: [...channel, "teams"], trigger: ["link", "bot_joined", "dm_opened", "install", "first_dm"], outcome: ["success", "failed"] },
+  waka_catalog_accounts_loaded: { retry: "boolean", missing: ["none", "social", "ads", "both"] },
   waka_catalog_search_finished: { catalog: ["connectors", "skills", "custom"], category: searchCategories, filter_kind: ["query", "category", "query_category"], result_band: ["zero", "one", "two_to_ten", "more_than_ten"] },
-  waka_catalog_item_opened: { catalog: ["connectors", "skills", "custom_mcp", "custom_api"], entry_point: ["browse", "search", "connected"], rank_band: ["first", "two_to_five", "later"] },
+  waka_catalog_item_opened: { catalog: ["connectors", "skills", "custom_mcp", "custom_api", "plugins"], entry_point: ["browse", "search", "connected", "skill_detail", "plugin_preview", "skill_draft"], rank_band: ["first", "two_to_five", "later"] },
 } as const;

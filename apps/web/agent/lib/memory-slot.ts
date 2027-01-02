@@ -1,5 +1,5 @@
 import { defaultNamespace, defineMemory, type MemoryNamespaceContext, type MemoryRecallMessage, type MemoryTurnStartedContext } from "eve/memory";
-import { fileMemory } from "eve/memory/file";
+import { fileMemory, type MemoryDocumentBackend } from "eve/memory/file";
 import { toolOutput } from "eve/tools";
 
 import { memoryGrant, memoryToolsWritable, recordOrgMemoryWritable, type MemorySlot } from "./memory-scope";
@@ -7,16 +7,23 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { memberScope } from "./tool-support";
 import { memoryBackend } from "./memory-store";
 
-// Eve dev runs rebuilt code under different snapshot paths. The logical app stays the same.
+// The namespace is part of every memory's address, so nothing Eve may change belongs in it. Dev runs rebuilt code under
+// different snapshot paths, and Eve 1.31 renamed the main agent from `__root__` to `inline:web`. Only the main agent has
+// memory. My preferences and deletion compute the same address (personal-memory.ts, packages/db/src/deletion.ts).
 export function conversationNamespace(context: MemoryNamespaceContext) {
-  return defaultNamespace({ ...context, appRoot: "openwaka" });
+  return defaultNamespace({ ...context, appRoot: "openwaka", node: "__root__" });
+}
+
+const maxCharacters = 8_000;
+function slotMemory(backend: MemoryDocumentBackend) {
+  return fileMemory({ backend, maxCharacters });
 }
 
 /** More recall messages after the slot's own entries, for the same authorized scope. */
 type ExtraRecall = (ctx: MemoryTurnStartedContext) => Promise<MemoryRecallMessage[]>;
 
 export function conversationMemory(slot: MemorySlot, description: string, extraRecall?: ExtraRecall) {
-  const provider = fileMemory({ backend: memoryBackend(undefined, undefined, slot) });
+  const provider = slotMemory(memoryBackend(undefined, undefined, slot));
   const recall = !extraRecall ? provider.recall : {
     async "turn.started"(ctx: MemoryTurnStartedContext) {
       const own = await provider.recall["turn.started"](ctx);
@@ -53,17 +60,29 @@ export function conversationMemory(slot: MemorySlot, description: string, extraR
         for (const [name, tool] of Object.entries(tools ?? {})) {
           tool.execute = async (input, options) => {
             let written = false;
-            const native = fileMemory({ backend: {
+            const native = slotMemory({
               read: guarded.read,
               async write(request) {
                 const result = await guarded.write(request);
                 written = true;
                 return result;
               },
-            } });
+            });
             const nativeTools = await native.tools!(ctx);
             try {
               return await nativeTools![name]!.execute(input, options);
+            } catch (error) {
+              // Eve checks the formatted size again on each write conflict. Its default
+              // overflow advice would encourage deleting the old entry before a replacement fits.
+              if (name === "save_memory" && error instanceof RangeError) {
+                const limit = error.message.startsWith("Memory would exceed the configured ")
+                  ? `the ${maxCharacters.toLocaleString("en-US")}-character limit for this memory`
+                  : error.message.startsWith("Memory text exceeds the ") ? "the 2,048-byte limit for one entry" : null;
+                if (limit) {
+                  throw new RangeError(`Not saved. This would exceed ${limit}. Existing entries are unchanged. Tell the user and do not remove entries to make room.`);
+                }
+              }
+              throw error;
             } finally {
               // Duplicate saves and missing indices finish without a write. Check access
               // before returning their receipt (or a document error) to the caller.

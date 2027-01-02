@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DocError, docSourceFingerprintFromDigests, sha256Hex, validateDocHtml } from "@waka/db";
 
-import { detectDocLocale, renderDocMarkdown } from "./render";
+import { detectDocLocale, renderDocMarkdown } from "./isolated";
 
 function makeTinyPng(): Buffer {
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -236,4 +236,70 @@ test("embeds validated local assets and renders snapshot-pinned attachment downl
     }),
     (error: unknown) => error instanceof DocError && error.code === "invalid_doc",
   );
+});
+
+test("renders long literal links while keeping sentence punctuation, contents and dividers intact", async () => {
+  const dots = ".".repeat(12288);
+  const links = [
+    "https://example.test/" + "!".repeat(12288) + "end",
+    "https://example.test/" + "&a;".repeat(4096) + "end",
+    "https://example" + dots + "test/path",
+  ];
+  const markdown = ["## Contents", "Overview" + dots + "12", "---", ...links.map(link => link + "!?"), "https://example.test/a(b))."].join("\n\n");
+  const start = performance.now();
+  const { bytes } = await renderDocMarkdown({ title: "Reading list", markdown });
+  const elapsed = performance.now() - start;
+  const html = bytes.toString("utf8").replaceAll(/&(?:amp|#x26);/g, "&");
+  for (const link of links) {
+    assert.ok(html.includes(">" + link + "</a>!?"));
+  }
+  assert.ok(html.includes("Overview" + dots + "12"));
+  assert.match(html, /<hr\b/);
+  assert.ok(html.includes(">https://example.test/a(b)</a>)."));
+  assert.ok(elapsed < 2000, `Rendering the reading list took ${Math.round(elapsed)}ms`);
+});
+
+test("a full-size Markdown report yields to other requests and preserves the last paragraph", async () => {
+  const start = "# Weekly report\n\n";
+  const end = "\n\n**Last paragraph**";
+  const markdown = start + "Data for the team. ".repeat(120_000).slice(0, 2 * 1024 * 1024 - start.length - end.length) + end;
+  let yielded = false;
+  setImmediate(() => { yielded = true; });
+  const { bytes } = await renderDocMarkdown({ title: "Report", markdown });
+  assert.ok(yielded, "rendering must give other requests a turn");
+  assert.ok(Buffer.isBuffer(bytes));
+  assert.ok(bytes.includes("<strong>Last paragraph</strong>"));
+});
+
+test("a missing workspace asset keeps its original error", async () => {
+  const missing = new DocError("missing_file");
+  await assert.rejects(
+    renderDocMarkdown({
+      title: "Sales",
+      markdown: "![Chart](assets/chart.png)",
+      readAsset: async () => { throw missing; },
+    }),
+    error => error === missing,
+  );
+});
+
+test("the render deadline stops the worker, including while it awaits an image", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let started = false;
+  await assert.rejects(
+    renderDocMarkdown({
+      title: "Chart",
+      markdown: "![Chart](assets/chart.png)",
+      readAsset: async () => {
+        started = true;
+        t.mock.timers.tick(10_000);
+        return makeTinyPng();
+      },
+    }),
+    (error: unknown) => error instanceof DocError && error.code === "render_timeout",
+  );
+  assert.ok(started);
+  t.mock.timers.reset();
+  const next = await renderDocMarkdown({ title: "Next", markdown: "**Published**" });
+  assert.ok(next.bytes.includes("<strong>Published</strong>"));
 });

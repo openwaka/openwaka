@@ -4,39 +4,10 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { test } from "../harness.mjs";
+import { hasToolResult, lastUserText, reply, toolCall, toolResultText } from "../model-messages.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 const AISA_KEY = "e2e-fake-aisa-key";
-
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const finish = (toolCalls) => ({
-  type: "finish",
-  finishReason: { unified: toolCalls ? "tool-calls" : "stop" },
-  providerMetadata: { gateway: { cost: "0.000080" } },
-  usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-});
-const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
-const toolCall = (id, name, input) => sse({ type: "tool-call", toolCallId: id, toolName: name, input: JSON.stringify(input) }) + sse(finish(true));
-
-function lastUserText(prompt) {
-  const user = prompt.filter((m) => m.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
-  return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
-}
-
-function toolResultText(prompt, toolCallId) {
-  for (const message of prompt) {
-    if (message.role !== "tool") continue;
-    for (const part of message.content) {
-      if (part.toolCallId === toolCallId) return JSON.stringify(part.output ?? part);
-    }
-  }
-  return "";
-}
-
-function hasToolResult(prompt, toolCallId) {
-  return prompt.some((m) => m.role === "tool" && m.content.some((p) => p.toolCallId === toolCallId));
-}
 
 const connectionParam = { name: "connectionId", in: "query", required: true, schema: { type: "string" } };
 const openapi = {
@@ -70,7 +41,7 @@ const openapi = {
   },
 };
 
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const CREATE = { adAccountId: "act_1", name: "Winter Sale", budgetAmount: 50, budgetType: "daily" };
 
 test("web: ads changes stay inside the team's ad connections and wait for the requester's approval card", async (t) => {
@@ -164,7 +135,7 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const campaignPosts = () => adsCalls.filter((call) => call.method === "POST" && call.path === "/apis/v1/ads/campaigns");
 
     // 1. Another team's connection is refused before any card or campaign request.
@@ -187,7 +158,7 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
 
     await page.locator('[data-slot="chat-approval-choices"] button[data-option-tone="primary"]').first().click();
     await replies.filter({ hasText: "Winter Sale was created paused." }).waitFor({ timeout: 60_000 });
-    await t.screenshot(page, "ads-created-paused", { caption: "After Approve, the campaign is created paused and Waka confirms it in chat." });
+    await t.screenshot(page, "ads-created-paused", { caption: "After Approve, the campaign is created paused and Setall confirms it in chat." });
 
     const posts = campaignPosts();
     t.assert.equal(posts.length, 1);

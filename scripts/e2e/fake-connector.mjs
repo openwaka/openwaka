@@ -118,7 +118,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
   const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, added: [], catalog: [...catalog], outputs: new Map() };
-  const overrides = new Map(), revocationHolds = new Map();
+  const overrides = new Map(), revocationHolds = new Map(), actionHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
@@ -157,6 +157,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       return send(res, 400, { success: false, errorCode: "invalid_input", errorMessage: "bad json" });
     }
     if (req.method === "DELETE") await revocationHolds.get(url.pathname)?.();
+    if (req.method === "POST" && url.pathname.startsWith("/v1/saas/actions/")) await actionHolds.get(body?.userId)?.();
     const override = overrides.get(req.method + " " + url.pathname);
     if (override) {
       override.hits++;
@@ -173,7 +174,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   return {
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
-    subscriptions: state.subscriptions, attempts, revokes, overrides, revocationHolds,
+    subscriptions: state.subscriptions, attempts, revokes, overrides, revocationHolds, actionHolds,
     /** What every action of a connected account returns, by its ID, or a function of the action and its input. `null` answers 502. */
     outputs: state.outputs,
     callbackGrant(requestId) {
@@ -284,8 +285,10 @@ function handle(state, method, path, body, language, query) {
   const trigger = { id: "linear.on_issue_event", type: "push", description: "New issues", configSchema: { type: "object" } };
   if (method === "GET" && path === "/v1/saas/trigger-types") return ok([trigger]);
   if (method === "GET" && path === "/v1/saas/trigger-types/" + trigger.id) return ok(trigger);
+  const mail = "gmail.on_message_received";
+  if (method === "GET" && path === "/v1/saas/trigger-types/" + mail) return ok({ ...trigger, id: mail, description: "New email" });
   const subscriptions = "/v1/saas/trigger-subscriptions";
-  if (method === "POST" && path === subscriptions && body.triggerId === trigger.id) {
+  if (method === "POST" && path === subscriptions && [trigger.id, mail].includes(body.triggerId)) {
     const row = { ...body, id: "subscription_" + ++state.seq, status: "active" };
     state.subscriptions.set(row.id, row);
     return ok(row);
@@ -327,6 +330,9 @@ function handle(state, method, path, body, language, query) {
     return row ? ok(row) : { status: 404, payload: { success: false, errorCode: "not_found" } };
   }
   if (method === "POST" && path === "/v1/saas/connected-accounts/api-key") {
+    if (body?.apiKey === "bad-scope") {
+      return { status: 403, payload: { success: false, errorCode: "provider_error", errorMessage: "Missing permission: <orders.read_customer_shipping_addresses_and_delivery_instructions>. Enable it in the shop settings." } };
+    }
     if (!body?.apiKey || String(body.apiKey).startsWith("bad")) {
       return { status: 400, payload: { success: false, errorCode: "invalid_input", errorMessage: "Invalid API key." } };
     }

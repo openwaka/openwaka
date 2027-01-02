@@ -496,8 +496,8 @@ test("members and Teams-only members keep their own limits when they use setting
   for (const scope of scopes) {
     assert.match(await card(scope), /Only a team admin/);
     const ctx = f.context(scope), { user_settings } = await dynamicEvaluate(userSettings)(ctx);
-    await assert.rejects(user_settings.execute({ action: "get" }, ctx), /no Waka console account/);
-    await assert.rejects(user_settings.execute({ action: "remember_context", preference: "Brief." }, ctx), /Waka account/);
+    await assert.rejects(user_settings.execute({ action: "get" }, ctx), /no Setall console account/);
+    await assert.rejects(user_settings.execute({ action: "remember_context", preference: "Brief." }, ctx), /Setall account/);
   }
 });
 
@@ -506,12 +506,12 @@ test("Teams applies the sender's private notes and names their owner in rooms", 
   const guide = dynamicEvaluate(personalContext);
   const ctx = f.context("personal"), { user_settings } = await dynamicEvaluate(userSettings)(ctx);
   assert.deepEqual(await user_settings.execute({ action: "remember_context", preference: "Prefer a table." }, ctx), { saved: true });
-  assert.match((await guide(f.context("personal"))).content, /<personal_context>\n- Prefer a table\.\n<\/personal_context>/);
+  assert.match((await guide(f.context("personal"))).content, /<personal_context>\n\[[a-f0-9]{16}\] - Prefer a table\.\n<\/personal_context>/);
   for (const scope of ["groupChat", "channel"] as const) {
     const { role, content } = await guide(f.context(scope));
     assert.equal(role, "user");
     assert.match(content, /only to the person whose sender id is sender,/);
-    assert.match(content, /<personal_context owner="sender">\n- Prefer a table\.\n<\/personal_context>/);
+    assert.match(content, /<personal_context owner="sender">\n\[[a-f0-9]{16}\] - Prefer a table\.\n<\/personal_context>/);
     f.state.mode = "guest";
     assert.equal(await guide(f.context(scope)), null);
     f.state.mode = "ok";

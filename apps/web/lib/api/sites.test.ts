@@ -88,8 +88,26 @@ test("Site sources protect the starter, reject unsafe paths and require membersh
   const link = { ...file("lib/other.ts", ""), type: "symlink" };
   assert.throws(() => siteFiles([page, link]), /Invalid/);
   assert.throws(() => siteFiles([page, ...Array.from({ length: 400 }, (_, i) => file("lib/" + i + ".ts", ""))]), /400/);
-  const files = siteFiles([page, file("package.json", "bad"), file("lib/auth.ts", "bad")]);
+  const files = siteFiles([page, file("package.json", "bad"), file("lib/auth.ts", "bad"), file("lib/waka.ts", "bad")]);
+  assert.match(files.find(f => f.path === "lib/waka.ts")!.bytes.toString(), /formId/);
   assert.ok(!files.some(f => f.bytes.toString() === "bad"));
+});
+
+test("publication checks both sign-in addresses and returns the shared-domain URL to readers", async t => {
+  const org = await makeTestOrg(), user = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });
+  await db.insert(tables.user).values({ id: user, email: user + "@example.com", emailVerified: true, name: "Member" });
+  await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "member" });
+  const { publish, calls, blobs } = await testSite(t, org, user);
+  process.env.WAKA_SITES_DOMAIN = "sites.example.org";
+  const { doc } = await publish();
+  const detail = await (await docDetailResponse(doc.id, user, undefined, blobs)).json();
+  assert.match(detail.siteUrl, /^https:\/\/[a-z0-9]{25}\.sites\.example\.org$/);
+  assert.deepEqual(calls.trustedOrigins, [detail.siteUrl]);
+  assert.deepEqual(calls.liveChecks, [`waka-site-${doc.id}.vercel.app`, new URL(detail.siteUrl).hostname]);
+  process.env.WAKA_SITES_DOMAIN = "";
+  const restored = await (await docDetailResponse(doc.id, user, undefined, blobs)).json();
+  assert.equal(restored.siteUrl, `https://waka-site-${doc.id}.vercel.app`);
 });
 
 test("a failed first publication can resume using the reserved Doc identity", async t => {
@@ -116,6 +134,31 @@ test("a failed first publication can resume using the reserved Doc identity", as
   assert.equal(result.doc.id, pending.id);
   assert.equal(result.version.number, 1);
   assert.equal((await listDocs(actor)).total, 1);
+});
+
+test("everyone on a Site's list gets a sign-in account, and existing accounts stay as they are", async t => {
+  const org = await makeTestOrg(), user = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });
+  await db.insert(tables.user).values({ id: user, email: user + "@example.com", emailVerified: true, name: "Member" });
+  await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "member" });
+  const { publish, uri } = await testSite(t, org, user);
+  const run = async (sql: string) => {
+    const client = new TestClient({ connectionString: uri });
+    await client.connect();
+    try { return (await client.query(sql)).rows; } finally { await client.end(); }
+  };
+  const accounts = () => run(`SELECT name, email, "emailVerified" AS verified, role FROM neon_auth."user" ORDER BY email`);
+  await run(`CREATE SCHEMA neon_auth; CREATE TABLE neon_auth."user" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name text NOT NULL, email text NOT NULL UNIQUE, "emailVerified" boolean NOT NULL, role text);
+    INSERT INTO neon_auth."user" (name, email, "emailVerified", role) VALUES ('Ana', 'ana@example.com', true, 'user')`);
+  await publish();
+  await siteDatabase(uri).sync(null, [{ email: "Ana@example.com", account: "A" }, { email: "leo@example.com", account: "B" }]);
+  await siteDatabase(uri).sync(null);
+  assert.deepEqual((await accounts()).filter(row => row.email !== user + "@example.com"), [
+    { name: "Ana", email: "ana@example.com", verified: true, role: "user" },
+    { name: "leo@example.com", email: "leo@example.com", verified: false, role: "user" },
+  ]);
+  assert.ok((await accounts()).some(row => row.email === user + "@example.com"), "teammates can sign in by email too");
 });
 
 test("a Site keeps approved code and stored data across build failure, access changes and restore, and deletes hosting first", async t => {

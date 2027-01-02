@@ -63,9 +63,6 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-strong: var(--sidebar-strong);
-  --color-sidebar-selected: var(--sidebar-selected);
-  --color-sidebar-selected-hover: var(--sidebar-selected-hover);
-  --color-sidebar-selected-foreground: var(--sidebar-selected-foreground);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -146,8 +143,9 @@
   --sidebar-accent-foreground: #111111;
   --sidebar-border: #e5e5e5;
   --sidebar-ring: #1029d6;
-  /* Main navigation: the names of the daily pages, and the page that is open. */
+  /* The names of the daily pages in the narrow sidebar. */
   --sidebar-strong: #2b2b2b;
+  /* The open page in a published Site, and the soft accent of Docs. The console's own is --sidebar-accent. */
   --sidebar-selected: #e6eafd;
   --sidebar-selected-hover: #dce2fc;
   --sidebar-selected-foreground: #1029d6;
@@ -221,14 +219,12 @@ html[data-font="system"] {
   --sidebar-foreground: #e5e5e5;
   --sidebar-primary: #f4f4f4;
   --sidebar-primary-foreground: #111111;
-  --sidebar-accent: #262626;
+  /* Lighter than --accent, so the open page stands out from one under the pointer. */
+  --sidebar-accent: #303030;
   --sidebar-accent-foreground: #f4f4f4;
   --sidebar-border: #2e2e2e;
   --sidebar-ring: #6375f3;
   --sidebar-strong: #d6d6d6;
-  --sidebar-selected: #20264d;
-  --sidebar-selected-hover: #282f5e;
-  --sidebar-selected-foreground: #a9b4fb;
   --code-keyword: #8c9bff;
   --code-string: #5fd0a3;
   --code-number: #f0a45d;
@@ -248,6 +244,11 @@ html[data-font="system"] {
   }
   html {
     @apply font-sans;
+  }
+
+  /* What looks like a button keeps the arrow of one, also when it is a link. The hand is for links in text. */
+  a.group\/button:not(.underline) {
+    cursor: default;
   }
 
   /*
@@ -332,6 +333,13 @@ html[data-font="system"] {
   .landing-word-in { animation: landing-word-in 400ms ease both; }
 }
 
+/* Toasts stand in line with the message box of the page, not with the middle of the window (hooks/use-composer-room.ts). */
+@media (min-width: 601px) {
+  .toaster[data-sonner-toaster][data-x-position="center"] { left: var(--composer-center, 50%); }
+}
+/* A menu that was just opened is in front of a toast. Menus have z-50. */
+body:has([data-slot="dropdown-menu-content"], [data-slot="select-content"]) .toaster[data-sonner-toaster] { z-index: 40; }
+
 /* Landing page: dual-row opposing marquee for the integrations wall; pauses on hover and stays still under reduced motion. */
 @keyframes landing-marquee {
   from { transform: translate3d(0, 0, 0); }
@@ -359,33 +367,10 @@ html[data-font="system"] {
   .auth-mode-in { animation: auth-mode-in 180ms ease; }
 }
 
-/* Markdown tables in chat. Streamdown nests two bordered boxes; keep one panel and let the actions sit above it. */
-[data-streamdown="table-wrapper"]:not([data-streamdown="table-fullscreen"] *) {
+/* Markdown tables in chat: one panel, with its actions above it. */
+[data-streamdown="table-wrapper"]:not([data-slot="dialog-content"]) {
   gap: 2px;
   margin-block: -4px 20px;
-  padding: 0;
-  border: 0;
-  background: none;
-
-  /* Streamdown wraps two of the three actions, which leaves their icons on different lines and sizes. */
-  > :first-child:not(:last-child) {
-    align-items: center;
-
-    > button,
-    > div > button {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 28px;
-      height: 28px;
-      padding: 0;
-
-      svg {
-        width: 15px;
-        height: 15px;
-      }
-    }
-  }
 
   > :last-child {
     overflow: auto hidden;
@@ -460,7 +445,7 @@ html[data-font="system"] {
 }
 
 @supports (animation-timeline: scroll(self inline)) {
-  [data-streamdown="table-wrapper"]:not([data-streamdown="table-fullscreen"] *) > :last-child {
+  [data-streamdown="table-wrapper"]:not([data-slot="dialog-content"]) > :last-child {
     mask-image: linear-gradient(to right, transparent, #000 var(--table-fade-start), #000 calc(100% - var(--table-fade-end)), transparent);
     animation: table-fade linear both;
     animation-timeline: scroll(self inline);
@@ -596,4 +581,10 @@ html[data-font="system"] {
     border: 0;
     border-radius: 0 0 var(--r-xl) var(--r-xl);
   }
+}
+
+/* Goal conversations and right info rail: thin, quiet scrollbar anchored to the pane edge. */
+.goal-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--input-hover) transparent;
 }

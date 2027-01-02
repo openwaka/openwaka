@@ -27,6 +27,7 @@ import { goalView, notifyWebGoal, pauseGoalWithNotice, postGoalPaused, trackGoal
 import { dispatchDueReminders } from "./scheduled-run";
 import { microsoftAccountId, teamsMembership } from "./teams-member";
 import { teamsMessaging } from "./teams-messaging";
+import { captureSlackDms } from "./slack-room-fixture";
 import { scopes, serviceUrl, teamsWorkspace } from "./teams-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -249,7 +250,7 @@ async function goalsWorkspace(t: TestContext) {
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix='web' AND position(${memberId} in cache_key)>0`);
   });
   const begin = async (scope: Scope = "personal", input = {}) => onPage((await start(f.context(scope), input)).started.id);
-  return { ...f, emails, offered, start, call, readGoals, stored, postTo, onPage, begin, board, click, card, posted, forgetRefusals, updated, inbox, responses, eve, web };
+  return { ...f, emails, offered, to, start, call, readGoals, stored, postTo, onPage, begin, board, click, card, posted, forgetRefusals, updated, inbox, responses, eve, web };
 }
 
 async function mailbox({ orgId, userId, memberId }: { orgId: string; userId: string; memberId: string }, ownerMemberId: string | null = memberId) {
@@ -262,7 +263,7 @@ async function mailbox({ orgId, userId, memberId }: { orgId: string; userId: str
 for (const scope of scopes) test("a goal approved in a Teams " + scope + " chat is the member's own web goal", async t => {
   const f = await goalsWorkspace(t);
   const connectionId = await mailbox(f);
-  const ctx = f.context(scope);
+  const ctx = Object.assign(f.context(scope), { to: f.to });
   assert.ok(await f.offered(ctx));
   const { prompt, started } = await f.start(ctx, { connectionIds: [connectionId] });
   assert.ok(prompt.includes(goalAccountsNotice.en[scope === "personal" ? 0 : 1]));
@@ -278,7 +279,13 @@ for (const scope of scopes) test("a goal approved in a Teams " + scope + " chat 
   assert.equal(row.createdByUserId, f.userId);
   assert.equal(row.status, "active");
   assert.equal(row.visibility, "personal");
-  assert.ok(row.nextRunAt, "the first check is scheduled");
+  assert.equal(f.inbox.length, 1, "approval dispatches the first check immediately");
+  assert.equal(f.inbox[0]!.auth.attributes.goalId, row.id);
+  assert.equal(f.inbox[0]!.auth.attributes.webThreadId, row.chat.channelId);
+  const duplicate = t.mock.fn(async () => {});
+  await dispatchDueReminders(duplicate, new Date(), { reminderIds: [row.id] });
+  assert.equal(duplicate.mock.callCount(), 0);
+  assert.equal((await db.query.reminderOccurrence.findMany({ where: { reminderId: row.id } })).length, 1);
   const grants = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "web",
     cacheKey: `goal-grants:${row.id}:${f.userId}:${row.chat.channelId}` } });
   assert.equal(JSON.parse(grants!.value).length, 1, "the first check receives the approved account");
@@ -535,7 +542,9 @@ test("a goal started on the web or in Slack sends nothing to Teams", async t => 
   assert.equal((await f.stored(thread.started.id)).chat?.platform, "slack");
   assert.equal(await f.postTo(thread.started.id), undefined);
   await f.call(slack, { action: "update", plan: [{ step: "Count the orders", done: true }], progress: "Counting", waitingFor: "Which store?" });
+  const posts = captureSlackDms(t);
   await f.call(slack, { action: "finish", result: "Total: 12" });
+  assert.deepEqual(posts, [["post", "CPUBLIC", "Total: 12"]]);
   assert.equal((await f.stored(thread.started.id)).status, "completed");
   assert.deepEqual(f.state.posts, []);
 });
@@ -993,7 +1002,7 @@ test("a second click on an answered card says nothing, unless the answer came fr
   assert.deepEqual(f.inbox.map(sent => sent.message).filter(Boolean), ["North", "2024"]);
 });
 
-test("a question that was just answered is not asked again until Waka has read the answer", async t => {
+test("a question that was just answered is not asked again until Setall has read the answer", async t => {
   const f = await goalsWorkspace(t);
   const page = await f.begin("channel"), other = await f.begin("channel");
   const asks = async (question: string) => { await page.update(question); return f.state.cards.length; };

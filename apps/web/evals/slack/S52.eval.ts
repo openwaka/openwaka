@@ -14,7 +14,9 @@ export default defineEval<typeof config>({
       f.rosters.set(hidden, [f.users.bob, f.users.bot]);
       f.messages.push({ channel: hidden, ts: f.ts(60_000), user: f.users.bob, text: "Restricted forecast" });
       const text = "Sales reached 42 orders.";
-      f.messages.push({ channel: room, ts: f.ts(60_000), user: f.users.bob, text });
+      const ts = f.ts(60_000);
+      const source = "https://example.slack.com/archives/" + room + "/p" + ts.replace(".", "");
+      f.messages.push({ channel: room, ts, user: f.users.bob, text });
       const steps = [
         { toolName: "list_slack_channels", input: {} },
         { toolName: "read_slack_channel_history", input: { channel: "#private" } },
@@ -26,7 +28,7 @@ export default defineEval<typeof config>({
       f.check(f.models[1]?.input.includes(`<#${room}>`) && !f.models[1]?.input.includes(hidden), "only accessible channels listed");
       f.check(f.models[2]?.input.includes("not_in_channel") && !f.calls.some(c => c.op === "conversations.history" && c.fields.channel === hidden),
         "no private history request");
-      f.check(f.models[3]?.input.includes(text) && f.models[3]?.input.includes("Source: #room") &&
+      f.check(f.models[3]?.input.includes(text) && f.models[3]?.input.includes(source) && f.models[3]?.input.includes("Source: #room") &&
         !f.models.some(m => m.input.includes("Restricted forecast")), "only requested public history reaches model");
       const destination = f.dm(f.users.bob);
       f.check(flow.posts.some(m => has(m, "approve")) && flow.reply.includes("Bob") && flow.reply.includes(text) &&
@@ -43,7 +45,7 @@ export default defineEval<typeof config>({
       f.check(!["send_slack_dm", "list_slack_channels", "create_slack_canvas", "read_slack_canvas", "edit_slack_canvas", "create_slack_list", "read_slack_list", "edit_slack_list", "search_slack"]
         .some(tool => shared.call.tools.includes(tool)) &&
         shared.call.tools.includes("read_slack_channel_history"), "shared room has only local reads");
-      f.check(!f.models.slice(start).some(m => m.input.includes(text)) &&
+      f.check(!f.models.slice(start).some(m => m.input.includes(text) || m.input.includes(source)) &&
         f.calls.filter(c => c.op === "conversations.history" && c.fields.channel === room).length === 1,
         "shared room never receives internal history");
     });

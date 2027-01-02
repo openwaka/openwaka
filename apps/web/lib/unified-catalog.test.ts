@@ -58,6 +58,16 @@ describe("platformOf", () => {
 });
 
 describe("unifyCatalog", () => {
+  it("shows Asaas once, and only for a team that has it", () => {
+    const list = { ...catalog, services: [...catalog.services, app("asaas")] };
+    const card = (accounts: Integrations["accounts"]) => unifyCatalog(list, { ...integrations, accounts: [...integrations.accounts, ...accounts] }, t).services.filter(({ service }) => service === "asaas");
+    assert.equal(card([])[0].description, null);
+    for (const [status, active] of [["available", 0], ["active", 1]] as const) {
+      const cards = card([{ source: "asaas", targetId: "asaas", status }]);
+      assert.deepEqual(cards.map(({ accounts, categoryIds }) => [accounts.active, categoryIds]), [[active, ["finance"]]]);
+    }
+  });
+
   const list = unifyCatalog(catalog, integrations, t);
 
   it("shows AIsa first, one card per platform and what the team added", () => {
@@ -73,6 +83,22 @@ describe("unifyCatalog", () => {
     const tiktok = unifyCatalog({ ...catalog, services }, integrations, t).services.find(({ service }) => service === "tiktok")!;
     assert.deepEqual(tiktok.accounts, { active: 2, reconnecting: 0, expired: 1, team: { active: 1, reconnecting: 0, expired: 1 }, shared: none, personal: own });
     assert.ok(tiktok.searchAliases.includes("tiktok_business"));
+  });
+
+  it("keeps the same cards and known connections while only affected platform totals are incomplete", () => {
+    const loading = unifyCatalog(catalog, { ...integrations, unavailable: ["social", "ads"] }, t, true);
+    assert.deepEqual(unifyCatalog(catalog, integrations, t, true), list, "refreshing complete lists keeps the known counts");
+    const partial = unifyCatalog(catalog, { ...integrations, unavailable: ["social"] }, t);
+    assert.deepEqual(ids(loading), ids(list));
+    assert.deepEqual(ids(partial), ids(list));
+    const state = (catalog: CatalogList, service: string) => catalog.services.find(item => item.service === service)?.accountState;
+    assert.equal(state(loading, "instagram"), "loading");
+    assert.equal(state(loading, "googleads"), "loading");
+    assert.equal(state(loading, "gmail"), undefined);
+    assert.equal(state(partial, "instagram"), "unavailable");
+    assert.equal(state(partial, "tiktok"), "unavailable");
+    assert.equal(state(partial, "googleads"), undefined);
+    assert.equal(state(list, "instagram"), undefined);
   });
 
   it("counts categories from the cards it shows and drops empty ones", () => {

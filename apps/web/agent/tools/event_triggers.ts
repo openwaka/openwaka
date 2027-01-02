@@ -3,8 +3,11 @@ import { generateText } from "ai";
 import {
   billingEnabled, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, issueWebhookSetup, MAX_SCRIPT_SOURCE, PAGE_CHANGED, readAvailableCredits, tables,
 } from "@waka/db";
-import { defineDynamic, defineTool } from "eve/tools";
+import { defineDynamic, defineTool, type DynamicContext } from "eve/tools";
 import { z } from "zod";
+import { eventItems } from "../../lib/event-view-model";
+import { resolveTaskPauseState } from "../../lib/unified-goals";
+import { unifiedTurn } from "../lib/task-rollout";
 import { minIntervalMinutesForEnv } from "@waka/db/reminder-cadence";
 import { pinnedAppTrigger } from "../../lib/connector-approval-target";
 import { pageBaseline } from "../../lib/page-watch";
@@ -88,7 +91,7 @@ type Actor = Awaited<ReturnType<typeof requireActor>>;
 
 /** Why this person could never read results sent there. */
 function unreadable({ noSlack, noWebSignIn }: Actor, channel?: string) {
-  if (channel === "web" && noWebSignIn) return "This person has no web sign-in and uses Waka only in Teams. Send the results to this Teams conversation instead. Nothing changed.";
+  if (channel === "web" && noWebSignIn) return "This person has no web sign-in and uses Setall only in Teams. Send the results to this Teams conversation instead. Nothing changed.";
   if (channel === "slack_dm" && noSlack) return "This person's account comes from Teams and has no email address to match with Slack. Send the results to this chat instead. Nothing changed.";
 }
 
@@ -132,7 +135,7 @@ export async function sendSetup(actor: Pick<Actor, "organizationId" | "userId" |
     const sent = await deliverPrivately(app, actor, `${link}\n${url}`).then(() => true, () => false);
     const openUrl = sent && !actor.privateChat && await privateChatUrl(actor.organizationId, "waka-" + app);
     if (sent) return { ...result, setupLink: actor.privateChat ? SENT_HERE
-      : `Sent to this person's own ${SETUP_APPS[app]} chat with Waka. Say so, and give them openUrl to open that chat. It works once, within 30 minutes.`, ...(openUrl && { openUrl }) };
+      : `Sent to this person's own ${SETUP_APPS[app]} chat with Setall. Say so, and give them openUrl to open that chat. It works once, within 30 minutes.`, ...(openUrl && { openUrl }) };
   }
   try {
     const { deliverSetupLink } = await import("../channels/web");
@@ -166,7 +169,7 @@ const newHandler = z.object({
   authMode: z.enum(["hmac_sha256", "shared_token"]).default("hmac_sha256"),
   slackChannel: z.string().trim().min(1).max(120).optional().describe("Channel ID, #name, or * for all readable channels. Required for a new listener."),
   teamsChannel: z.string().trim().min(1).max(250).optional().describe("Microsoft Teams channel as Team › Channel. Required for a new teams_channel listener."),
-  handlerType: z.enum(["agent", "script"]).default("agent").describe("agent: Waka reads each event and replies. script: scriptSource runs instead, without a model or credits."),
+  handlerType: z.enum(["agent", "script"]).default("agent").describe("agent: Setall reads each event and replies. script: scriptSource runs instead, without a model or credits."),
   scriptSource, ...deliveryFields,
 }).strict().refine(validDestination).refine(input => (input.handlerType === "script") === (input.scriptSource !== undefined), {
   path: ["scriptSource"], message: "Pass scriptSource for a script handler only.",
@@ -228,7 +231,7 @@ function reviewable(prompt: string, auth: MemberAuth) {
 
 /** A listener reads a channel as the person who sets it up, so only their own chat can create one. */
 async function listenerRefusal({ organizationId, app }: Actor) {
-  return movedToPrivate("Listening to a channel uses this person's own access, so they set it up in their own chat with Waka. Nothing changed.",
+  return movedToPrivate("Listening to a channel uses this person's own access, so they set it up in their own chat with Setall. Nothing changed.",
     await privateChatUrl(organizationId, "waka-" + app));
 }
 
@@ -244,7 +247,7 @@ async function unnamedTeamsChannel(auth: MemberAuth, requested?: string) {
   }
 }
 
-export default defineDynamic(async ctx => {
+export async function eventTools(ctx: DynamicContext, unified = false) {
   const current = await actorFor(ctx.session.auth, () => turnChatAudience(ctx));
   if (!current) return null;
   const locale = await memberLocale(current.userId);
@@ -374,6 +377,12 @@ export default defineDynamic(async ctx => {
         // Project JSON-only fields (ISO strings for dates) so Eve's tool output serialization never sees Date objects.
         // Output quotes events and belongs in the creator's private chat, so the model gets only how the last run ended.
         const health = await subscriptionHealth(sources);
+        const states = unified ? eventItems({ items }).map(event => {
+          const { inProgress, waiting } = resolveTaskPauseState({ kind: "event", event: {
+            ...event, lastRunAt: event.lastRunAt && new Date(event.lastRunAt).toISOString(), createdAt: new Date(event.createdAt).toISOString(),
+          } });
+          return { key: "event:" + event.id, section: inProgress ? "active" : "completed", waiting };
+        }) : [];
         const serializeSource = ({ id, name, kind, status, slackChannelId, webhookAuthMode, lastEventAt, canManage,
           lastError, connectionId, appTriggerId, appTriggerConfig, lastCheckAt }: (typeof sources)[number]) => ({
           ...(kind === "app" && { triggerId: appTriggerId, config: appTriggerConfig, lastError,
@@ -384,8 +393,8 @@ export default defineDynamic(async ctx => {
           items: items.map(({
             id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, deliveryChannel, deliveryPlatform, deliverySlackChannel, status, visibility,
             consecutiveFailures, lastError, lastRunAt, canManage, lastRun, source,
-          }) => ({
-            id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, deliveryChannel, deliveryPlatform, deliverySlackChannel, status, visibility,
+          }, index) => ({
+            ...states[index], id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, deliveryChannel, deliveryPlatform, deliverySlackChannel, status, visibility,
             consecutiveFailures, lastError, lastRunAt: lastRunAt?.toISOString() ?? null, canManage,
             lastRun: lastRun ? { status: lastRun.status } : null,
             source: serializeSource(source),
@@ -607,4 +616,20 @@ export default defineDynamic(async ctx => {
       },
     }),
   };
-});
+}
+
+export default defineDynamic(ctx => unifiedTurn(ctx) ? null : eventTools(ctx));
+
+export function eventEdits(tools: NonNullable<Awaited<ReturnType<typeof eventTools>>>) {
+  const { list_app_triggers, create_event_trigger, test_event_trigger, manage_event_trigger } = tools;
+  return {
+    list_app_triggers, test_event_trigger,
+    create_event_trigger: { ...create_event_trigger, inputSchema: newHandler.safeExtend({
+      sourceId: newHandler.shape.sourceId.describe("Reuse a manageable source from tasks."),
+    }) },
+    manage_event_trigger: { ...manage_event_trigger,
+      description: manage_event_trigger.description!.replace("Pause, resume or edit", "Edit"),
+      inputSchema: update.safeExtend({ action: update.shape.action.exclude(["pause", "resume"]) }),
+    },
+  };
+}

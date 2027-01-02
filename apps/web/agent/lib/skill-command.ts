@@ -1,6 +1,7 @@
-import { BUILTIN_SKILL_NAMES, isSkillName, listSkillFolders, ObjectFileSystem, type BlobStore } from "@waka/db";
+import { BUILTIN_SKILL_NAMES, isPluginSkillName, isSkillName, listSkillFolders, ObjectFileSystem, type BlobStore } from "@waka/db";
 import type { MessageContent } from "eve/channels";
 
+import { enabledPluginSkills } from "./plugin-skills";
 import { sitesEnabledForOrg } from "../../lib/api/site-hosting";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
@@ -8,12 +9,14 @@ import { disabledManagedSkills, managedSkillNames } from "../../lib/api/managed-
 
 export async function availableSkills(orgId: string, blobs: BlobStore = workspaceBlobStore(), includeTeam = true) {
   const fs = new ObjectFileSystem({ blobs, scope: { kind: "org", organizationId: orgId } });
-  const [folders, disabled, sitesAllowed] = await Promise.all([
+  const [folders, disabled, sitesAllowed, plugins] = await Promise.all([
     includeTeam ? listSkillFolders(fs) : [],
     disabledManagedSkills(blobs.objects(), orgId),
     includeTeam ? sitesEnabledForOrg(orgId) : false,
+    includeTeam ? enabledPluginSkills(blobs.objects(), orgId) : [],
   ]);
-  const team = folders.filter(folder => folder.valid && folder.enabled).map(folder => folder.name).sort();
+  const team = folders.filter(folder => folder.valid && folder.enabled).map(folder => folder.name)
+    .concat(plugins.map(skill => skill.command)).sort();
   const managed = managedSkillNames.filter(name => !disabled.includes(name) && !team.includes(name)).sort();
   const builtin = BUILTIN_SKILL_NAMES.filter(name => name !== "site-with-login" || sitesAllowed);
   return { builtin, managed, team };
@@ -22,6 +25,11 @@ export async function availableSkills(orgId: string, blobs: BlobStore = workspac
 export async function availableSkillNames(orgId: string, blobs?: BlobStore, includeTeam = true) {
   const { builtin, managed, team } = await availableSkills(orgId, blobs, includeTeam);
   return [...new Set([...builtin, ...managed, ...team])].sort();
+}
+
+export async function slackSkillNames(orgId: string, room: { teamAllowed: boolean; audience: string }, guest: boolean, blobs?: BlobStore) {
+  const names = await availableSkillNames(orgId, blobs, room.teamAllowed && !guest);
+  return names.filter(name => !(guest && name === "brand-kit") && !(room.audience === "external" && name === "site-with-login"));
 }
 
 export function webSkillCommands(names: string[], role?: string) {
@@ -39,8 +47,8 @@ function slackBody(text: string) {
   const bot = /\n<bot>\nid: ([A-Z0-9_]+)\n/.exec(text.slice(current, start))?.[1];
   const bodyStart = start + "\n<content>\n".length;
   const bodyEnd = text.length - "\n</content>\n</slack_message>".length;
-  // Slack may leave the "@Waka" that slackSkillText puts on the clipboard as plain text.
-  const mention = /^(?:<@([A-Z0-9_]+)(?:\|[^>\n]+)?>|@Waka)\s+/.exec(text.slice(bodyStart, bodyEnd));
+  // Slack may leave a copied @Setall or legacy @Waka mention as plain text.
+  const mention = /^(?:<@([A-Z0-9_]+)(?:\|[^>\n]+)?>|@Setall|@Waka)\s+/.exec(text.slice(bodyStart, bodyEnd));
   if (!mention || (mention[1] && mention[1] !== bot)) return null;
   return { prefix: text.slice(0, bodyStart), body: text.slice(bodyStart + mention[0].length, bodyEnd), suffix: text.slice(bodyEnd) };
 }
@@ -77,7 +85,7 @@ export async function applySkillCommand(
   if (!parts) return message;
   const match = /^\/([^\s]+)(?:\s+|$)/.exec(parts.body);
   const name = match?.[1];
-  if (!name || !isSkillName(name)) return message;
+  if (!name || (!isSkillName(name) && !isPluginSkillName(name))) return message;
   const usage = platform === "web" && name === "usage" && isOrgAdminRole(role);
   if (!usage && !(await namesForOrg(orgId)).includes(name)) return message;
   const request = parts.body.slice(match[0].length);

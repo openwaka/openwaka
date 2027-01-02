@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { db, mayTakeOver, parseWebThreadId, tables, webConversationThreadId, type GoalRow } from "@waka/db";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 
-import { conversationPath } from "../../lib/jobs";
+import { conversationPath, webTask } from "../../lib/jobs";
 import type { Locale } from "../../lib/locale";
 import type { SessionIdentity } from "./identity";
 import type { MemberAuth } from "./tool-support";
@@ -13,6 +13,10 @@ const { chat, chatParticipant: grant, member, reminder, user } = tables;
 /** A short ID always names the speaker's own conversation. A colleague opens a goal by its full address. Null without access. */
 export async function resolveWebConversation(speaker: WebMember, id: unknown) {
   const web = parseWebThreadId(id);
+  if (web?.taskId || (typeof id === "string" && (id.startsWith("discuss-") || /^web:[^:]+:discuss-/.test(id)))) {
+    const threadId = web ? String(id) : webConversationThreadId(speaker.memberId, id);
+    return await webTask(speaker, threadId) ? { threadId, room: null } : null;
+  }
   if (!web || web.memberId === speaker.memberId) return { threadId: webConversationThreadId(speaker.memberId, web ? web.conversation ?? web.jobId : id), room: null };
   const room = await webGoalRoom(speaker, String(id));
   return room && { threadId: String(id), room };
@@ -47,6 +51,11 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   // The owner's consent to use a personal account covers these readers only.
   const audience = team ? TEAM_AUDIENCE : createHash("sha256").update(JSON.stringify(rows.map(r => [r.memberId, r.since]))).digest("hex");
   return { id, status, chatId, owner, participant, team, audience, memberIds: [ownerId, ...rows.map(row => row.memberId)].filter(memberId => memberId !== null) };
+}
+
+/** A check can wait for approval while its owner adds readers. Recheck the live room before each private read. */
+export async function webGoalReportsPrivately(speaker: SessionIdentity, attrs: Record<string, unknown>) {
+  return !attrs.webAudience && attrs.goalReportsPrivately === "true" && !await webGoalRoom(speaker, String(attrs.webThreadId));
 }
 
 /** A goal conversation holds one goal, from the approved start on. */
@@ -104,6 +113,8 @@ export async function webTurnAllowed(auth: MemberAuth["current"]) {
   if (auth?.authenticator !== "waka-web") return true;
   const { webThreadId, memberId, userId, orgId } = auth.attributes;
   const web = parseWebThreadId(webThreadId);
+  if (web?.taskId) return typeof memberId === "string" && typeof userId === "string" && typeof orgId === "string" &&
+    Boolean(await webTask({ orgId, memberId, userId }, webThreadId));
   if (!web?.conversation || typeof webThreadId !== "string" || web.memberId === memberId) return true;
   if (typeof memberId !== "string" || typeof userId !== "string" || typeof orgId !== "string") return false;
   const room = await webGoalRoom({ orgId, userId, memberId }, webThreadId);

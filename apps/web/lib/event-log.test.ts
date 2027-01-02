@@ -40,6 +40,22 @@ test("attributes keep only allowlisted, short, scalar values", () => {
   assert.deepEqual(eventAttributes("turn.completed", { duration_ms: 1200, trigger: null }), { event: "turn.completed", duration_ms: 1200 });
 });
 
+test("only upstream failures retain bounded HTTP statuses and provider codes", () => {
+  const code = "A.b_9".repeat(16);
+  for (const http_status of [100, 599]) {
+    assert.deepEqual(eventAttributes("upstream.failed", { code, http_status }), { event: "upstream.failed", code, http_status });
+  }
+  for (const http_status of [99, 600, 403.5, "403"]) {
+    assert.deepEqual(eventAttributes("upstream.failed", { http_status }), { event: "upstream.failed" });
+  }
+  for (const invalid of ["", code + "x", " bad", "bad-code", 403]) {
+    assert.deepEqual(eventAttributes("upstream.failed", { code: invalid }), { event: "upstream.failed" });
+  }
+  for (const event of ["model.failed", "turn.failed"] as const) {
+    assert.deepEqual(eventAttributes(event, { code, http_status: 403 }), { event });
+  }
+});
+
 test("health and HTTP failure attributes keep booleans and longer detail and route values", () => {
   assert.deepEqual(eventAttributes("channel.health", { platform: "telegram", ok: false, reason: "webhook_error", detail: "d".repeat(150) }), {
     event: "channel.health", platform: "telegram", ok: false, reason: "webhook_error", detail: "d".repeat(100),
@@ -110,6 +126,8 @@ test("awaitingProcessor's flush waits for every export still in flight, includin
 test("failure events drop unexpected dimensions, provider strings and error text", () => {
   assert.deepEqual(eventAttributes("model.failed", { platform: "teams", trigger: "scheduled", reason: "timeout", detail: "private" }),
     { event: "model.failed", platform: "teams", trigger: "scheduled", reason: "timeout" });
+  assert.deepEqual(eventAttributes("upstream.failed", { provider: "aisa", source: "private" }), { event: "upstream.failed", provider: "aisa" });
+  assert.deepEqual(eventAttributes("upstream.failed", { provider: "oomol", source: "social" }), { event: "upstream.failed", provider: "oomol" });
   const secret = "sk_test_private person@example.test";
   const fields = { org_id: secret, reason: secret, detail: secret, provider: secret, platform: secret, trigger: secret, route_path: secret };
   for (const event of ["upstream.failed", "billing.failed", "model.failed", "sandbox.failed", "storage.failed", "email.send_failed", "trace.export_failed"] as const) {

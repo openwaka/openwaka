@@ -40,7 +40,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const colleague = await t.member(admin, team, "Pilot colleague");
   const hostTeam = randomUUID(), tenant = randomUUID(), appId = randomUUID(), graphAppId = randomUUID();
   const from = { id: "sender", aadObjectId: randomUUID(), name: "Pilot admin" };
-  const bot = { id: "28:" + appId, name: "Waka" };
+  const bot = { id: "28:" + appId, name: "Setall" };
   const member = { ...from, email: admin.email, userPrincipalName: admin.email, tenantId: tenant, userRole: "user" };
   const bystander = { id: "colleague", aadObjectId: randomUUID(), name: "Pilot colleague" };
   const teammate = { ...bystander, email: colleague.email, userPrincipalName: colleague.email, tenantId: tenant, userRole: "user" };
@@ -50,8 +50,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const draftAnswer = "Please count the red boxes, then report the total.";
   const contextLine = "The inventory count is 37.";
   const chatter = "Alex, lunch is on the table.";
-  const question = "Waka, which shelf should I check?";
-  const groupQuestion = "Waka, when is the group count?";
+  const question = "Setall, which shelf should I check?";
+  const groupQuestion = "Setall, when is the group count?";
   const groupNote = "Shelf D moved to the north room.";
   const recap = "Tidy up the above";
   const recapAnswer = "Shelf D is in the north room. Should I add the date?";
@@ -349,8 +349,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(await send(contextLine, { id: "ambient", conversation: room, from: bystander }), 200);
     await waitFor(async () => (await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix = $1 AND value <> '1' LIMIT 1", [historyPrefix])).length,
       { message: "observed Teams channel message" });
-    const entities = [{ type: "mention", mentioned: bot, text: "<at>Waka</at>" }];
-    await send("<at>Waka</at> room test", { id: "root", conversation: room, entities });
+    const entities = [{ type: "mention", mentioned: bot, text: "<at>Setall</at>" }];
+    await send("<at>Setall</at> room test", { id: "root", conversation: room, entities });
     t.assert.equal((await posted("Room reply")).path, "/emea/v3/conversations/room/activities/root");
     await waitFor(() => reactions.filter(call => call.endsWith(" room/activities/root")).join() === "PUT room/activities/root,DELETE room/activities/root",
       { message: "the working reaction is added and removed" });
@@ -371,7 +371,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(prompts.length, beforeFollow + 2, "only the two replies under the followed root reached the model");
 
     const group = { id: "group", tenantId: tenant, conversationType: "groupChat", isGroup: true };
-    t.assert.equal(await send("<at>Waka</at> group test", { id: "group-start", conversation: group, entities, attachments: [{ contentType: "text/html" }] }), 200);
+    t.assert.equal(await send("<at>Setall</at> group test", { id: "group-start", conversation: group, entities, attachments: [{ contentType: "text/html" }] }), 200);
     t.assert.equal((await posted("Group reply")).path, "/emea/v3/conversations/group/activities/group-start");
     const roomTools = ["list_team_members", "teams_channel_settings"];
     for (const tool of roomTools) {
@@ -399,18 +399,18 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const request = past(2);
     t.assert.equal(await send(recap, request), 200);
     const edit = { ...request, type: "messageUpdate", channelData: { tenant: { id: tenant }, eventType: "editMessage" }, entities };
-    t.assert.equal(await send("<at>Waka</at> " + recap, edit), 200);
+    t.assert.equal(await send("<at>Setall</at> " + recap, edit), 200);
     const recapPost = await posted(recapAnswer);
     t.assert.equal(recapPost.path, "/emea/v3/conversations/recap/activities/" + request.id);
     t.assert.ok(prompts.at(-1).fullPrompt.includes(groupNote), "a group mention sees what others said before it");
-    t.assert.equal(await send("<at>Waka</at> " + recap + ".", edit), 200);
+    t.assert.equal(await send("<at>Setall</at> " + recap + ".", edit), 200);
     // As with a card, a reaction counts only after Waka has saved the ID of its question.
     await waitFor(async () => await questions() > asked, { message: "the question to be saved" });
     const reaction = { type: "messageReaction", conversation: recapGroup, replyToId: recapPost.id, reactionsAdded: [{ type: "like" }] };
     t.assert.equal(await send(undefined, reaction), 200);
     await posted("Added the date");
     t.assert.equal(await send(undefined, reaction), 200);
-    t.assert.equal(await send("<at>Waka</at> One more thing", { conversation: recapGroup, entities }), 200);
+    t.assert.equal(await send("<at>Setall</at> One more thing", { conversation: recapGroup, entities }), 200);
     await posted("Go ahead");
     t.assert.equal(prompts.length, beforeRecap + 3, "repeated edits and reactions start nothing");
     t.assert.equal(prompts.at(-1).fullPrompt.split(groupNote).length, 2, "the session receives each background message once");
@@ -423,7 +423,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       t.assert.equal(await send(text, sent), 200);
       await waitFor(() => prompts.slice(turns).some(call => call.input.includes(text)), { message: name + " follow-up", timeout: 40_000 });
       if (name !== "running") await new Promise(resolve => setTimeout(resolve, 3000));
-      t.assert.equal(await send("<at>Waka</at> " + text, { ...sent, type: "messageUpdate", channelData: edit.channelData, entities }), 200);
+      t.assert.equal(await send("<at>Setall</at> " + text, { ...sent, type: "messageUpdate", channelData: edit.channelData, entities }), 200);
       await waitFor(() => posts.slice(before).some(post => post.text === lateAnswer), { message: name + " late mention answer", timeout: 40_000 });
       await new Promise(resolve => setTimeout(resolve, 3000));
       t.assert.deepEqual(posts.slice(before).map(post => [post.path, post.text]),
@@ -436,7 +436,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const beforeStop = prompts.length;
     const [firstCount, replacementCount] = heldTurns;
     const askCount = async turn => {
-      t.assert.equal(await send("<at>Waka</at> " + turn.question, { ...stopThread, entities }), 200);
+      t.assert.equal(await send("<at>Setall</at> " + turn.question, { ...stopThread, entities }), 200);
       await waitFor(() => prompts.slice(beforeStop).some(call => call.input.includes(turn.question)),
         { message: "model is processing " + turn.question, timeout: 50_000 });
     };
@@ -460,7 +460,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       for (const turn of heldTurns) turn.resolve(true);
     }
 
-    await send("<at>Waka</at> #e2e schedule", { id: "schedule", conversation: room, entities });
+    await send("<at>Setall</at> #e2e schedule", { id: "schedule", conversation: room, entities });
     // Only an open card can still be approved.
     const approval = p => p.attachments?.[0]?.content?.actions?.some(action => action.data?.choice === "approve");
     const cardLines = p => p.attachments[0].content.body.flatMap(block => block.inlines ? [block.inlines.map(run => run.text).join("")] : []);
@@ -499,12 +499,12 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const typedCards = () => posts.filter(p => p.path === "/emea/v3/conversations/typed/activities/typed-request" && approval(p) && JSON.stringify(p.attachments).includes("Lock up"));
     const lockUps = () => t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Lock up"]);
     const beforeTyped = posts.length;
-    t.assert.equal(await send("<at>Waka</at> room test", { id: "typed-start", conversation: typedGroup, entities }), 200);
+    t.assert.equal(await send("<at>Setall</at> room test", { id: "typed-start", conversation: typedGroup, entities }), 200);
     await waitFor(() => posts.slice(beforeTyped).some(p => p.text === "Room reply"), { message: "first group answer", timeout: 40_000 });
-    t.assert.equal(await send("<at>Waka</at> " + typedRequest, { id: "typed-request", conversation: typedGroup, entities }), 200);
+    t.assert.equal(await send("<at>Setall</at> " + typedRequest, { id: "typed-request", conversation: typedGroup, entities }), 200);
     await waitFor(() => typedCards().length, { message: "card for the later group message", timeout: 40_000 });
     t.assert.equal((await lockUps()).length, 0);
-    t.assert.equal(await send("<at>Waka</at> " + typedYes, { id: "typed-yes", conversation: typedGroup, entities }), 200);
+    t.assert.equal(await send("<at>Setall</at> " + typedYes, { id: "typed-yes", conversation: typedGroup, entities }), 200);
     t.assert.equal((await posted(typedSaved)).path, "/emea/v3/conversations/typed/activities/typed-yes");
     t.assert.equal((await lockUps()).length, 1);
     t.assert.equal(typedCards().length, 1, "the typed yes is enough: no second card");
@@ -533,11 +533,11 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
 
     // A goal starts in a channel thread once its card there is approved, runs as a web goal and brings its result back there.
     const goalPath = "/emea/v3/conversations/room%3Bmessageid%3Dgoal/activities/goal";
-    const goalRows = () => t.query(`SELECT r.id, r.status, r."nextRunAt" IS NOT NULL AS scheduled, c.platform, c."channelId", c."threadRootId"
+    const goalRows = () => t.query(`SELECT r.id, r.status, c.platform, c."channelId", c."threadRootId"
       FROM reminder r JOIN chat c ON c.id = r."chatId" WHERE r."organizationId" = $1 AND r."capMicros" IS NOT NULL`, [team.id]);
     const beforeGoal = posts.length;
     const goalRoom = { ...room, id: "room;messageid=goal" };
-    t.assert.equal(await send("<at>Waka</at> " + goalRequest, { id: "goal", conversation: goalRoom, entities }), 200);
+    t.assert.equal(await send("<at>Setall</at> " + goalRequest, { id: "goal", conversation: goalRoom, entities }), 200);
     const goalCard = await waitFor(() => posts.slice(beforeGoal).find(approval), { message: "card for the goal", timeout: 40_000 });
     t.assert.equal(goalCard.path, goalPath);
     t.assert.ok(JSON.stringify(goalCard.attachments).includes("Everyone in the channel or group chat can read what I find."));
@@ -547,11 +547,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(goalReply.path, goalPath);
     const [goalRow] = await goalRows();
     t.assert.equal(goalReply.text, `Goal started: https://localhost/goals/${goalRow.id}?org=${team.id}`);
-    t.assert.deepEqual([goalRow.status, goalRow.scheduled, goalRow.platform], ["active", true, "web"]);
+    t.assert.deepEqual([goalRow.status, goalRow.platform], ["active", "web"]);
     t.assert.ok(goalRow.channelId.startsWith("web:" + goalRow.threadRootId + ":goal-"), "the goal has a web conversation of its own");
-    const due = new Date((Math.floor(Date.now() / 60_000) - 1) * 60_000).toISOString();
-    await t.query('UPDATE reminder SET "nextRunAt" = $1, "localStart" = $1 WHERE id = $2', [due, goalRow.id]);
-    t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
     // The check asks first. The owner answers in the private chat, and the room learns only whom the goal waits for.
     const isQuestion = p => p.path === directPath && JSON.stringify(p.attachments ?? []).includes(goalQuestion);
     const questionCard = await waitFor(() => posts.find(isQuestion), { message: "the goal's question in the private chat", timeout: 60_000 });
@@ -631,7 +628,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     await outdated.finished();
     t.assert.equal(await teamName(), "Lantern", "a change after the card needs a new approval");
     const beforeMember = posts.length;
-    t.assert.equal(await send("<at>Waka</at> rename our team to Quarry", { id: "member-settings", from: bystander, conversation: { ...room, id: "room;messageid=member-settings" }, entities }), 200);
+    t.assert.equal(await send("<at>Setall</at> rename our team to Quarry", { id: "member-settings", from: bystander, conversation: { ...room, id: "room;messageid=member-settings" }, entities }), 200);
     await posted("Rename to Quarry finished");
     t.assert.ok(!posts.slice(beforeMember).some(p => p.attachments?.length), "a member gets no card");
     t.assert.ok(prompts.at(-1).fullPrompt.includes("Only a team admin"), "the model is told why");
@@ -641,7 +638,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     // Without credits a request in a channel waits, and after a top-up Waka goes on in the same thread.
     await continuesAfterTopUp(t, {
       team, origin: web.url,
-      ask: () => send("<at>Waka</at> count shelf F", { id: "credits", conversation: { ...room, id: "room;messageid=credits" }, entities }),
+      ask: () => send("<at>Setall</at> count shelf F", { id: "credits", conversation: { ...room, id: "room;messageid=credits" }, entities }),
       posts: () => posts.filter(p => p.path === "/emea/v3/conversations/room%3Bmessageid%3Dcredits/activities/credits" && p.text).map(p => p.text),
       notice: "I will start on my own if credits arrive within 24 hours.", line: "Credits arrived, I am continuing “count shelf F”.", answer: shelfCount,
     });
@@ -682,10 +679,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     await send("", invoke);
     t.assert.deepEqual(fileRequests.filter(v => v.startsWith("uploaded:")), ["uploaded:" + documentText]);
     const exportRoom = { ...room, id: "room;messageid=export" };
-    await send("<at>Waka</at> prepare shared export", { id: "export", conversation: exportRoom, entities });
+    await send("<at>Setall</at> prepare shared export", { id: "export", conversation: exportRoom, entities });
     await posted("Prepared shared");
     const pictureRoom = { ...room, id: "room;messageid=picture" };
-    await send("<at>Waka</at> prepare picture export", { id: "picture", conversation: pictureRoom, entities });
+    await send("<at>Setall</at> prepare picture export", { id: "picture", conversation: pictureRoom, entities });
     await posted("Prepared picture");
     const [picturePreview, pictureOriginal] = posts.filter(p => p.path.endsWith("/activities/picture") && p.attachments?.length).map(p => p.attachments[0]);
     t.assert.equal(picturePreview.contentType, "image/png");
@@ -734,7 +731,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const retry = page.getByRole("link", { name: "Retry download" });
       await retry.waitFor();
       t.assert.equal(await retry.getAttribute("href"), downloadPathname);
-      t.assert.equal(await page.getByRole("link", { name: "Open workbench" }).getAttribute("href"), "/chat");
+      t.assert.equal(await page.getByRole("link", { name: "Open Setall" }).getAttribute("href"), "/chat");
       await t.screenshot(page, "teams-file-downloaded", { caption: "After sign-in, the file downloads once and the member can retry or open the workbench." });
       t.assert.deepEqual(requests, ["document"]);
     } finally {
@@ -745,7 +742,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(await response.text(), documentText);
     const graphStart = prompts.length;
     t.assert.deepEqual(graphRequests, [], "messages without room references made no file access requests");
-    t.assert.equal(await send("<at>Waka</at> Inspect the Graph stock file " + graphShare, {
+    t.assert.equal(await send("<at>Setall</at> Inspect the Graph stock file " + graphShare, {
       id: "graph-file", conversation: room, entities, attachments: [{ contentType: "text/html", content: "Inspect the Graph stock file" }],
     }), 200);
     t.assert.equal((await posted("Graph stock received")).path, "/emea/v3/conversations/room/activities/graph-file");
@@ -758,7 +755,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const uploadRoom = { ...room, id: "room;messageid=request-file" };
     const uploadPath = "/emea/v3/conversations/room%3Bmessageid%3Drequest-file/activities/request-file";
     const roomRequest = { id: "request-file", conversation: uploadRoom, entities, attachments: [{ contentType: "text/html", content: "Inspect the stock file" }] };
-    const questionText = "<at>Waka</at> Inspect the stock file";
+    const questionText = "<at>Setall</at> Inspect the stock file";
     const initial = prompts.length;
     await send(questionText, roomRequest);
     await send(questionText, roomRequest);
@@ -819,7 +816,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       await uploader.close();
     }
     const beforeChange = prompts.length;
-    await send("<at>Waka</at> membership change", { id: "child", replyToId: "root", conversation: room, entities });
+    await send("<at>Setall</at> membership change", { id: "child", replyToId: "root", conversation: room, entities });
     await waitFor(() => requests.some(r => r.guest), { message: "live audience recheck", timeout: 40_000 });
     t.assert.equal(prompts.length, beforeChange + 1);
     t.assert.equal((await getFile(colleague)).status, 404, "a guest joining blocks further downloads");
@@ -836,9 +833,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const externalPath = "/emea/v3/conversations/partner-channel/activities/partner-root";
     const partnerThread = { conversation: externalRoom, replyToId: "partner-root", entities };
     const beforeReview = prompts.length;
-    t.assert.equal(await send("<at>Waka</at> guest question", { ...partnerThread, from: visitor }), 200);
+    t.assert.equal(await send("<at>Setall</at> guest question", { ...partnerThread, from: visitor }), 200);
     const beforeDraft = posts.length;
-    t.assert.equal(await send("<at>Waka</at> " + reviewQuestion, { ...partnerThread, id: "partner-child" }), 200);
+    t.assert.equal(await send("<at>Setall</at> " + reviewQuestion, { ...partnerThread, id: "partner-child" }), 200);
     const preview = await waitFor(() => posts.slice(beforeDraft).find(p =>
       p.attachments?.some(a => a.contentType === "application/vnd.microsoft.card.adaptive" &&
         a.content?.actions?.some(action => action.data?.decision === "post"))),
@@ -903,7 +900,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     await waitFor(() => reactions.every(call => !call.startsWith("PUT ") || reactions.includes("DELETE " + call.slice(4))),
       { message: "every working reaction is removed" });
     t.assert.deepEqual(reactions.filter(call => call.includes("partner-channel")),
-      ["PUT partner-channel/activities/partner-child", "DELETE partner-channel/activities/partner-child"], "an external room only sees that Waka is working on the member's question");
+      ["PUT partner-channel/activities/partner-child", "DELETE partner-channel/activities/partner-child"], "an external room only sees that Setall is working on the member's question");
     t.assert.ok(prompts.every(call => !call.fullPrompt.includes(signatureMarker)), "the signed URL stays out of model prompts");
     for (const name of ["teams-messages", "teams-messages-eve"]) {
       const log = await readFile(join(t.stack.logDir, name + ".log"), "utf8");

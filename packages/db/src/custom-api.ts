@@ -1,13 +1,25 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, notInArray, notLike, or, sql } from "drizzle-orm";
 
 import { db, type Database } from "./client";
-import { customApi as api, member, serviceToolPolicy as policy } from "./schema";
+import { customApi as api, member, organization, serviceToolPolicy as policy } from "./schema";
 import { stopServiceDocData } from "./doc-data-store";
 import type { ToolPolicyMode, ToolPolicyUpdate } from "./connector-tool-policy";
 import { deleteToolPolicies, toolPolicyStore } from "./service-tool-policy";
 
 export type CustomApi = typeof api.$inferSelect;
+
+/** Slugs that start with this hold a built-in integration's key (apps/web/lib/asaas). A team's own API never gets one. */
+export const BUILT_IN_API_PREFIX = "waka:";
+/** Filter for the APIs a team added itself. Everything that lists, edits or calls custom APIs uses it. */
+export const ownApis = { slug: { notLike: BUILT_IN_API_PREFIX + "%" } };
+const own = notLike(api.slug, BUILT_IN_API_PREFIX + "%");
+
+/** Management includes drafts and paused APIs so their owners can still inspect or delete them. */
+export function visibleCustomApisWhere(organizationId: string, viewerMemberId?: string) {
+  const team = { ownerMemberId: { isNull: true } } as const;
+  return { ...ownApis, organizationId, ...(viewerMemberId ? { OR: [team, { ownerMemberId: viewerMemberId }] } : team) };
+}
 
 export function setupTokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -24,17 +36,33 @@ export async function insertCustomApi(input: typeof api.$inferInsert) {
 
 export async function lockCustomApi(tx: Database, actor: { organizationId: string; userId: string }, id: string) {
   const [row] = await tx.select({ api }).from(api).innerJoin(member, eq(member.organizationId, api.organizationId))
-    .where(and(eq(api.id, id), eq(api.organizationId, actor.organizationId), eq(member.userId, actor.userId), eq(member.role, "admin")))
+    .where(and(
+      own,
+      eq(api.id, id),
+      eq(api.organizationId, actor.organizationId),
+      eq(member.userId, actor.userId),
+      or(and(isNull(api.ownerMemberId), eq(member.role, "admin")), eq(api.ownerMemberId, member.id)),
+    ))
     .for("update");
   return row?.api;
 }
 
-// Only a live member who created the draft or manages the team can consume the link.
+// Personal drafts can only be finished by their owner while member custom tools remain enabled.
+// Team drafts can be finished by their creator or any current admin.
 // Compare and set in one statement, including the version shown to the credential handler.
 export async function consumeCustomApiSetup(draft: CustomApi, userId: string, credentialsSealed: string) {
-  const eligible = db.select({ id: member.organizationId }).from(member)
-    .where(and(eq(member.organizationId, draft.organizationId), eq(member.userId, userId),
-      or(eq(member.role, "admin"), eq(member.userId, api.createdByUserId))));
+  const eligible = draft.ownerMemberId
+    ? db.select({ id: member.organizationId }).from(member)
+      .innerJoin(organization, eq(organization.id, member.organizationId))
+      .where(and(
+        eq(member.organizationId, draft.organizationId),
+        eq(member.userId, userId),
+        eq(member.id, api.ownerMemberId),
+        eq(organization.allowMemberCustomTools, true),
+      ))
+    : db.select({ id: member.organizationId }).from(member)
+      .where(and(eq(member.organizationId, draft.organizationId), eq(member.userId, userId),
+        or(eq(member.role, "admin"), eq(member.userId, api.createdByUserId))));
   const [row] = await db.update(api).set({ credentialsSealed, setupTokenConsumedAt: sql`clock_timestamp()` })
     .where(and(eq(api.id, draft.id), eq(api.setupTokenHash, draft.setupTokenHash!), eq(api.updatedAt, draft.updatedAt),
       isNull(api.credentialsSealed), isNull(api.setupTokenConsumedAt), gt(api.setupTokenExpiresAt, sql`clock_timestamp()`),
@@ -68,19 +96,31 @@ export async function saveCustomApiOverrides(tx: Database, current: Pick<CustomA
   return customApiOverrides(current.id, tx);
 }
 
-export async function deleteCustomApi(organizationId: string, id: string) {
+export async function deleteCustomApi(organizationId: string, id: string, actor?: { userId: string }) {
   return db.transaction(async tx => {
-    const [row] = await tx.delete(api).where(and(eq(api.id, id), eq(api.organizationId, organizationId))).returning();
+    if (actor) {
+      const current = await lockCustomApi(tx, { organizationId, userId: actor.userId }, id);
+      if (!current) return undefined;
+    }
+    const [row] = await tx.delete(api).where(and(own, eq(api.id, id), eq(api.organizationId, organizationId))).returning();
     if (row) await deleteToolPolicies({ organizationId, source: "custom_api", targetIds: [id] }, tx);
     return row;
   });
 }
 
-/** Only public configuration may enter Eve's turn cache or the capability inventory. */
-export function readyCustomApis(organizationId: string, externalOnly = false) {
+/**
+ * Only public configuration may enter Eve's turn cache or the capability inventory.
+ * Defaults to team APIs only; pass `ownerMemberId` only in verified 1:1 direct contexts where member custom tools are enabled.
+ */
+export function readyCustomApis(organizationId: string, externalOnly = false, options?: { ownerMemberId?: string }) {
+  const scopeWhere = externalOnly
+    ? { ownerMemberId: { isNull: true as const }, allowExternalChannels: true }
+    : options?.ownerMemberId
+      ? { OR: [{ ownerMemberId: { isNull: true as const } }, { ownerMemberId: options.ownerMemberId }] }
+      : { ownerMemberId: { isNull: true as const } };
   return db.query.customApi.findMany({
-    where: { organizationId, enabled: true, credentialsSealed: { isNotNull: true }, ...(externalOnly && { allowExternalChannels: true }) },
-    columns: { id: true, organizationId: true, name: true, slug: true, baseUrl: true, docsUrl: true, allowedMethods: true, updatedAt: true },
+    where: { ...ownApis, organizationId, enabled: true, credentialsSealed: { isNotNull: true }, ...scopeWhere },
+    columns: { id: true, organizationId: true, ownerMemberId: true, name: true, slug: true, baseUrl: true, docsUrl: true, allowedMethods: true, updatedAt: true },
     orderBy: { slug: "asc" },
   });
 }

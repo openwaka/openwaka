@@ -1,16 +1,18 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "cn";
 
 import { ChannelLogo, type BrandChannelId } from "@/components/brand-icons";
+import { PageLoadError } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
 /** Where self-hosting admins set each chat app up. */
-const SETUP_GUIDE = "https://github.com/openwaka/openwaka/blob/main/docs/deploy/self-host-on-vercel.md";
+const SETUP_GUIDE = "https://github.com/setall-ai/setall/blob/main/docs/deploy/self-host-on-vercel.md";
 const SETUP_ANCHORS: Record<BrandChannelId, string> = { whatsapp: "connect-whatsapp", telegram: "telegram", imessage: "imessage", slack: "slack", teams: "microsoft-teams", email: "email" };
 export const CHANNEL_NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack", teams: "Microsoft Teams", email: "Email" };
 /** The app's name as shown: a brand name everywhere, except that "Email" is a word to translate. */
@@ -38,7 +40,8 @@ function ChannelCard({ id, status, action }: { id: BrandChannelId; status: React
 
 export type ChannelState =
   | { is: "loading" }
-  | { is: "error"; error: TranslationKey; onRetry(): void }
+  /** `unlisted`: it is not known whether the team is offered this app, so it gets no row. */
+  | { is: "error"; error: TranslationKey; onRetry(): void; unlisted?: boolean }
   /**
    * `detail` is one fact after the status. `manage` is the app's settings page or opens its dialog; without it there is no
    * Manage. `reconnect` stands in for both actions when someone was sent here to install the app again.
@@ -60,10 +63,7 @@ export function ChannelRow({ id, state }: { id: BrandChannelId; state: ChannelSt
     case "loading":
       return <ChannelCard id={id} status={<Skeleton className="h-3 w-24" />} />;
     case "error":
-      return (
-        <ChannelCard id={id} status={<p role="alert">{t(state.error)}</p>}
-          action={<Button type="button" variant="outline" size="sm" onClick={state.onRetry}>{t("retry")}</Button>} />
-      );
+      return <ChannelNotLoaded id={id} {...state} />;
     case "disconnected":
       return <ChannelCard id={id} status={<p>{state.note ?? t("botsPhaseNotBound")}</p>} action={state.connect} />;
     case "connected": {
@@ -86,6 +86,47 @@ export function ChannelRow({ id, state }: { id: BrandChannelId; state: ChannelSt
       );
     }
   }
+}
+
+type NotLoaded = { error: TranslationKey; retry(): void };
+const ReportNotLoaded = React.createContext<((id: BrandChannelId, failure: NotLoaded | null) => void) | null>(null);
+
+/** Around the apps of a page: says once that some did not load, with one Retry for all. */
+export function ChannelLoads({ children }: { children: React.ReactNode }) {
+  const { t } = useLocale();
+  const [failures, setFailures] = React.useState<Partial<Record<BrandChannelId, NotLoaded>>>({});
+  const report = React.useCallback((id: BrandChannelId, failure: NotLoaded | null) => setFailures((all) => {
+    const next = { ...all };
+    if (failure) next[id] = failure;
+    else delete next[id];
+    return next;
+  }), []);
+  const failed = Object.values(failures);
+  const reason = failed[0]?.error;
+  return (
+    <ReportNotLoaded value={report}>
+      {reason ? (
+        <PageLoadError message={t("channelsLoadError", { reason: t(reason === "errorServer" ? "errorGeneric" : reason) })} onRetry={() => { for (const { retry } of failed) retry(); }} />
+      ) : null}
+      {children}
+    </ReportNotLoaded>
+  );
+}
+
+function ChannelNotLoaded({ id, error, onRetry, unlisted }: { id: BrandChannelId } & Extract<ChannelState, { is: "error" }>) {
+  const { t } = useLocale();
+  const report = React.use(ReportNotLoaded);
+  const retry = React.useRef(onRetry);
+  React.useEffect(() => { retry.current = onRetry; });
+  React.useEffect(() => {
+    report?.(id, { error, retry: () => retry.current() });
+    return () => report?.(id, null);
+  }, [error, id, report]);
+  if (!report) return (
+    <ChannelCard id={id} status={<p role="alert">{t(error)}</p>}
+      action={<Button type="button" variant="outline" size="sm" onClick={onRetry}>{t("retry")}</Button>} />
+  );
+  return unlisted ? null : <ChannelCard id={id} status={<p>{t("channelNotLoaded")}</p>} />;
 }
 
 /** The one button of an app that is not connected. A submit button when no `onClick` is given. */

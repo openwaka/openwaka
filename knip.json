@@ -12,11 +12,11 @@
       ]
     },
     "apps/client": {
-      "entry": ["App.tsx", "*.test.tsx"],
-      "ignoreDependencies": ["nsh", "nsh-extra"]
+      "entry": ["App.tsx", "*.{test,fixture}.tsx"],
+      "ignoreDependencies": ["nsh", "nsh-extra", "nsh-ui"]
     },
     "apps/web": {
-      "entry": ["scripts/sign-in-code.ts", "evals/user-cases/event-sink.ts", "evals/everyday/prepare-office.ts", "evals/workflows/page.tsx", "**/*.test.tsx", "lib/docs-runtime/v1/ui.js", "lib/docs-runtime/v2/ui.ts", "public/doc-reader/frame.js"],
+      "entry": ["scripts/sign-in-code.ts", "scripts/site-addresses.ts", "evals/user-cases/event-sink.ts", "evals/everyday/prepare-office.ts", "evals/workflows/page.tsx", "**/*.test.tsx", "lib/docs-runtime/v1/ui.js", "lib/docs-runtime/v2/ui.ts", "lib/docs-renderer/render-worker.ts", "public/doc-reader/frame.js"],
       "ignoreDependencies": ["tsx"]
     },
     "packages/db": {

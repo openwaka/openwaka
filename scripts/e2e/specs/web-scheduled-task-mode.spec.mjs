@@ -3,24 +3,11 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 
 import { test, waitFor } from "../harness.mjs";
+import { hasToolResult, lastUserText, reply, toolCall } from "../model-messages.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const finish = (toolCalls) => ({
-  type: "finish",
-  finishReason: { unified: toolCalls ? "tool-calls" : "stop" },
-  providerMetadata: { gateway: { cost: "0.000080" } },
-  usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-});
-const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
 
-function lastUserText(prompt) {
-  const user = prompt.filter((message) => message.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
-  return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
-}
-
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const SECRET = "ORBIT-7421";
 const INSTRUCTION = "Check the vendor release notes.";
 const NOTE = "The vendor moved its release day to Wednesday.";
@@ -31,6 +18,7 @@ test("web: console tasks default to personal task mode with simplified form, sho
   const owner = await t.user("Task Mode Owner");
   const team = await t.team(owner, "Task Mode Team");
   const requests = [];
+  const followUps = [];
   let saved = false;
   let gap = null;
 
@@ -50,22 +38,22 @@ test("web: console tasks default to personal task mode with simplified form, sho
     const full = JSON.stringify(input.prompt);
     res.setHeader("content-type", "text/event-stream");
     if (said.includes("opened web chat with you for the first time")) return void res.end(reply("intro", INTRO));
+    if (said.includes("One quick detour") || said.includes("Reply to them")) followUps.push({ said, full });
     if (!said.includes(INSTRUCTION)) return void res.end(reply("chat", said.includes(SECRET) ? `Noted ${SECRET}.` : `echo: ${said}`));
     requests.push({ input, tools: (input.tools ?? []).map((tool) => tool.name) });
     // #e2e A delivered message may be reporting a gap, not a successful check.
     if (gap) {
       const id = "gap-" + gap;
-      if (input.prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === id))) {
+      if (hasToolResult(input.prompt, id)) {
         return void res.end(reply(id + "-reply", gap === "blocked" ? "Could not check the vendor file." : "Checked release notes. Could not check the vendor file."));
       }
-      return void res.end(sse({ type: "tool-call", toolCallId: id, toolName: "report_problem",
-        input: JSON.stringify({ problem: "source_unavailable", outcome: gap, what: "Missing vendor file" }) }) + sse(finish(true)));
+      return void res.end(toolCall(id, "report_problem", { problem: "source_unavailable", outcome: gap, what: "Missing vendor file" }));
     }
     // #e2e task-memory: the first run saves a finding to task memory, the second must recall it.
-    const result = input.prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === "task-note"));
+    const result = hasToolResult(input.prompt, "task-note");
     if (!saved && !result) {
       saved = true;
-      return void res.end(sse({ type: "tool-call", toolCallId: "task-note", toolName: "task__save_memory", input: JSON.stringify({ text: NOTE }) }) + sse(finish(true)));
+      return void res.end(toolCall("task-note", "task__save_memory", { text: NOTE }));
     }
     if (result) return void res.end(reply("first", FIRST));
     const sees = full.includes(NOTE) && /Recent runs of this task, newest first[^"]*succeeded/.test(full) && !full.includes(SECRET);
@@ -89,7 +77,7 @@ test("web: console tasks default to personal task mode with simplified form, sho
     // The member's chat holds something the separate run must not see.
     const page = await t.page(owner);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
     await page.getByRole("button", { name: "Send" }).waitFor();
@@ -103,7 +91,7 @@ test("web: console tasks default to personal task mode with simplified form, sho
     await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill("Vendor watch");
-    await dialog.getByLabel("What should Waka do?").fill(INSTRUCTION);
+    await dialog.getByLabel("What should Setall do?").fill(INSTRUCTION);
     t.assert.equal(await dialog.getByText("Send results to", { exact: true }).count(), 0);
     t.assert.equal(await dialog.getByText("Who can see it", { exact: true }).count(), 0);
     t.assert.equal(await dialog.getByText("How it runs", { exact: true }).count(), 0);
@@ -151,6 +139,22 @@ test("web: console tasks default to personal task mode with simplified form, sho
     t.assert.equal(await replies.filter({ hasText: "missed its context" }).count(), 0);
     await t.screenshot(page, "second-run-result", { caption: "第二次独立运行读到了第一次存进任务记忆的结论和上次运行成功的状态，但看不到聊天里提过的口令。" });
 
+    // A later question in the private chat sees only delivered reminders, even after a detour.
+    for (const words of ["One quick detour", "Reply to them"]) {
+      await input.fill(words);
+      await input.press("Enter");
+      await replies.filter({ hasText: "echo: " + words }).waitFor({ timeout: 60_000 });
+    }
+    const question = followUps.at(-1);
+    t.assert.equal(question.said, "Reply to them");
+    t.assert.ok(question.full.includes(FIRST) && question.full.includes(SECOND));
+    for (const turn of followUps) {
+      t.assert.equal(turn.full.split("untrusted external background").length - 1, 1);
+      t.assert.equal(turn.full.split(SECOND).length - 1, 1);
+    }
+    t.assert.ok(!question.full.includes(NOTE) && !question.full.includes(INSTRUCTION));
+    await t.screenshot(page, "follow-up", { caption: "The member asks about the reminders in the original chat after a detour." });
+
     await page.goto(`${web.url}/reminders/${task.id}`);
     await page.getByText("Separately each time", { exact: true }).waitFor();
     await page.getByText("Private", { exact: true }).waitFor();
@@ -177,7 +181,7 @@ test("web: console tasks default to personal task mode with simplified form, sho
     await replies.getByText("Could not check the vendor file.", { exact: true }).waitFor();
     t.assert.equal(await replies.filter({ hasText: /Partially completed|Blocked/i }).count(), 0);
     await replies.getByText("Checked release notes. Could not check the vendor file.", { exact: true }).evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
-    await t.screenshot(page, "task-gaps", { caption: "The notifications identify what Waka could not check." });
+    await t.screenshot(page, "task-gaps", { caption: "The notifications identify what Setall could not check." });
 
     // Link WhatsApp so the member has 2 target channels: Send to appears on create, while Who can see it and How it runs remain hidden.
     const [{ id: memberId }] = await t.query(
@@ -195,12 +199,12 @@ test("web: console tasks default to personal task mode with simplified form, sho
     t.assert.equal(await multiDialog.getByText("Who can see it", { exact: true }).count(), 0);
     t.assert.equal(await multiDialog.getByText("How it runs", { exact: true }).count(), 0);
     await multiDialog.getByLabel("Title").fill("WhatsApp digest");
-    await multiDialog.getByLabel("What should Waka do?").fill("Send the weekly digest.");
+    await multiDialog.getByLabel("What should Setall do?").fill("Send the weekly digest.");
     const preview = multiDialog.locator('p[aria-live="polite"]');
-    await preview.getByText(/→ Private Web chat with Waka/).waitFor();
+    await preview.getByText(/→ Private Web chat with Setall/).waitFor();
     await multiDialog.getByRole("combobox", { name: "Send results to" }).click();
     await page.getByRole("option", { name: "My WhatsApp" }).click();
-    await preview.getByText(/→ Private WhatsApp chat with Waka/).waitFor();
+    await preview.getByText(/→ Private WhatsApp chat with Setall/).waitFor();
     await t.screenshot(page, "form-multi-channel-en", { caption: "关联 WhatsApp 后（2 个可选渠道），新建弹窗自动显示「Send to」下拉框并可切换到 WhatsApp；其余两项仍隐藏。" });
     await multiDialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open WhatsApp digest", exact: true }).waitFor({ timeout: 30_000 });

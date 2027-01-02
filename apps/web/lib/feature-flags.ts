@@ -49,6 +49,10 @@ export async function evaluateBooleanFlag(
   return defaultValue;
 }
 
+export function isTaskSummaryEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("task-summaries", true, { team: { id: organizationId } });
+}
+
 export const SLACK_EXTERNAL_UX_FLAG = "slack-external-ux";
 
 export function isSlackExternalUxEnabled(entities?: FlagEntities): Promise<boolean> {
@@ -63,11 +67,68 @@ export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Prom
 
 /** Lets a team start goals in Slack. Goals that already run continue while this is off. */
 export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
-  return evaluateBooleanFlag("slack-goals", false, { team: { id: organizationId } });
+  return evaluateBooleanFlag("slack-goals", true, { team: { id: organizationId } });
 }
 
 export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("web-goals", true, { team: { id: organizationId } });
+}
+
+export function isUnifiedGoalsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("unified-goals", false, { team: { id: organizationId } });
+}
+
+const ISO_TIMESTAMP_WITH_OFFSET =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+function parseIsoTimestamp(raw: string): Date | null {
+  const match = ISO_TIMESTAMP_WITH_OFFSET.exec(raw.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  const ms = Date.parse(raw.trim());
+  return Number.isNaN(ms) ? null : new Date(ms);
+}
+
+/**
+ * Optional per-team cutover timestamp (`WAKA_UNIFIED_GOALS_SINCE`) for the unified Goals page.
+ * Format: comma-separated `<teamId>=<ISO time>` entries, plus an optional `*=<ISO time>` default.
+ * A team's own entry wins over `*`. Missing or invalid entry hides nothing for that team.
+ */
+export function unifiedGoalsSince(
+  organizationId: string,
+  env: Record<string, string | undefined> = process.env,
+): Date | null {
+  const raw = env.WAKA_UNIFIED_GOALS_SINCE?.trim();
+  if (!raw) return null;
+  let hasFallback = false;
+  let fallback: Date | null = null;
+  let hasTeamEntry = false;
+  let teamValue: Date | null = null;
+  for (const part of raw.split(",")) {
+    const entry = part.trim();
+    if (!entry) continue;
+    const eq = entry.indexOf("=");
+    if (eq <= 0) continue;
+    const key = entry.slice(0, eq).trim();
+    const value = entry.slice(eq + 1).trim();
+    if (key === organizationId) {
+      hasTeamEntry = true;
+      teamValue = parseIsoTimestamp(value);
+    } else if (key === "*") {
+      hasFallback = true;
+      fallback = parseIsoTimestamp(value);
+    }
+  }
+  if (hasTeamEntry) return teamValue;
+  return hasFallback ? fallback : null;
 }
 
 /** Shows Activity in the console menu. Waiting approvals are recorded either way, so the page is complete once it is on. */
@@ -102,6 +163,16 @@ export function isNativeClientEnabled(organizationId?: string): Promise<boolean>
   return evaluateBooleanFlag("native-client", false, organizationId ? { team: { id: organizationId } } : undefined);
 }
 
+/** Offers the Asaas integration for Pix charges. While this is off its key is kept but not used, and an admin can still delete it. */
+export function isAsaasPixEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("asaas-pix", false, { team: { id: organizationId } });
+}
+
+/** Lets members connect US bank accounts through Plaid and read them. Connected accounts can still be disconnected while this is off. */
+export function isBankAccountsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("bank-accounts", false, { team: { id: organizationId } });
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */
@@ -113,3 +184,6 @@ export function cloudBrowserInstalled(env: NodeJS.ProcessEnv = process.env): boo
 export async function isCloudBrowserOffered(organizationId: string): Promise<boolean> {
   return cloudBrowserInstalled() && evaluateBooleanFlag(CLOUD_BROWSER_FLAG, false, { team: { id: organizationId } });
 }
+
+export const pluginPreviewEnabled = (orgId: string) =>
+  evaluateBooleanFlag("plugin-preview", false, { team: { id: orgId } });

@@ -47,3 +47,13 @@ test("a known judge miss still has to pass its deterministic checks", () => {
   live.evals.find(e => e.verdict === "failed").assertions[0].passed = false;
   assert.match(compareLane("live", live).issues.join(), /deterministic/);
 });
+
+test("chosen cases are compared without the floors of the whole lane", () => {
+  const { evals } = recorded("live"), [first, second] = evals.filter(e => e.verdict === "passed");
+  const summary = { evals: [first], totalEvals: 1, passed: 1, failed: 0, errored: 0, skipped: 0 };
+  const selected = [first.id.split("/")[1]];
+  assert.deepEqual(compareLane("live", summary, selected).issues, []);
+  assert.match(compareLane("live", { ...summary, evals: [second] }, selected).issues.join(), /missing/);
+  const lost = { ...first, verdict: "failed" };
+  assert.match(compareLane("live", { ...summary, evals: [lost], passed: 0, failed: 1 }, selected).issues.join(), /regressed/);
+});

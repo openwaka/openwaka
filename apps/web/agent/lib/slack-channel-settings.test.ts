@@ -94,11 +94,11 @@ async function otherDirectChats(f: Awaited<ReturnType<typeof setup>>) {
 test("the approval card shows each setting's change in the admin's language", () => {
   const room = { id: "CACME", name: "acme", isPrivate: false, isExternal: true, policy: DEFAULT_SLACK_CHANNEL_POLICY };
   assert.equal(slackChannelSettingsPrompt(room, { channel: "acme", threadReplyMode: "auto" }, "zh"),
-    "修改 Waka 在 #acme 的发送方式？\n发群方式: 先确认 → 直接发送\n这个频道有团队外的人，能看到 Waka 发的内容。");
+    "修改 Setall 在 #acme 的发送方式？\n发群方式: 先确认 → 直接发送\n这个频道有团队外的人，能看到 Setall 发的内容。");
   assert.equal(slackChannelSettingsPrompt({ ...room, isExternal: false }, { channel: "acme", threadReplyMode: "auto", newPostsMode: "auto" }, "en"),
-    "Change how Waka posts in #acme?\nPosting mode: Review first → Post directly");
+    "Change how Setall posts in #acme?\nPosting mode: Review first → Post directly");
   assert.equal(slackChannelSettingsPrompt({ ...room, policy: { ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: true, threadReplyMode: "auto" } }, { channel: "acme", newPostsMode: "auto" }, "en"),
-    "Change how Waka posts in #acme?\nReplies in threads: Post directly\nNew messages: Review first → Post directly\nPeople outside your team can see what Waka posts here.");
+    "Change how Setall posts in #acme?\nReplies in threads: Post directly\nNew messages: Review first → Post directly\nPeople outside your team can see what Setall posts here.");
 });
 
 test("an admin lists joined channels and changes one after approval", async t => {
@@ -113,7 +113,7 @@ test("an admin lists joined channels and changes one after approval", async t =>
   const input = { channel: "#acme-partners", threadReplyMode: "auto", language: "en" };
   const review = f.card(input);
   await assert.rejects(review.unapproved, /fresh approval/);
-  assert.match(await review.approve(), /^Change how Waka posts in #acme-partners\?\nPosting mode: Review first → Post directly\n/);
+  assert.match(await review.approve(), /^Change how Setall posts in #acme-partners\?\nPosting mode: Review first → Post directly\n/);
   assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
   const result = await review.execute();
   assert.deepEqual([result.threadReplyMode, result.newPostsMode], ["auto", "auto"]);
@@ -157,7 +157,7 @@ test("only the requester approves, and a change after the card needs a new appro
   assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
 });
 
-test("replies cannot go back to review while outside people may ask Waka in the channel", async t => {
+test("replies cannot go back to review while outside people may ask Setall in the channel", async t => {
   const f = await setup(t);
   await db.insert(tables.slackChannelPolicy).values({
     organizationId: f.orgId, slackTeamId: (await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }))!.slackTeamId,
@@ -225,10 +225,10 @@ test("internal channel replies default on and allow per-channel opt-out and re-e
 
   const input = { channel: "general", replyWithoutMention: true };
   for (const [language, cost] of Object.entries({
-    en: /: Off → On\n.*Every new message uses credits, even when Waka decides not to reply.*quick check.*guests/,
-    zh: /: 关闭 → 开启\n.*每条新消息都会消耗积分，即使 Waka 最后决定不回复.*快速判断.*访客/,
-    "pt-BR": /: Desativado → Ativado\n.*Toda nova mensagem consome créditos, mesmo quando a Waka decide não responder.*verificação rápida.*convidados/,
-    de: /: Aus → Ein\n.*Jede neue Nachricht kostet Credits, auch wenn Waka nicht antwortet.*kurze Prüfung.*Gästen/,
+    en: /: Off → On\n.*Every new message uses credits, even when Setall decides not to reply.*quick check.*guests/,
+    zh: /: 关闭 → 开启\n.*每条新消息都会消耗积分，即使 Setall 最后决定不回复.*快速判断.*访客/,
+    "pt-BR": /: Desativado → Ativado\n.*Toda nova mensagem consome créditos, mesmo quando a Setall decide não responder.*verificação rápida.*convidados/,
+    de: /: Aus → Ein\n.*Jede neue Nachricht kostet Credits, auch wenn Setall nicht antwortet.*kurze Prüfung.*Gästen/,
   })) assert.match(await f.card({ ...input, language }).approve(), cost);
   assert.equal((await f.change(input)).replyWithoutMention, true);
   assert.equal((await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: "CGENERAL" } }))?.replyWithoutMention, null);
@@ -236,13 +236,13 @@ test("internal channel replies default on and allow per-channel opt-out and re-e
   assert.deepEqual(list.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: true }]);
 });
 
-test("an admin has Waka join a public channel through the page's service, after a card", async t => {
+test("an admin has Setall join a public channel through the page's service, after a card", async t => {
   const f = await setup(t);
   const events = captureProductEvents(t);
   const input = { channel: "#random", join: true, language: "en" };
   const review = f.card(input);
   await assert.rejects(review.unapproved, /fresh approval/);
-  assert.match(await review.approve(), /^Let Waka join this Slack channel\?\nChannel: #random\nWaka can read messages there and replies when mentioned\.\nReply without an @mention: On\n.*uses credits/);
+  assert.match(await review.approve(), /^Let Setall join this Slack channel\?\nChannel: #random\nSetall can read messages there and replies when mentioned\.\nReply without an @mention: On\n.*uses credits/);
   assert.deepEqual(f.slack.joins, []);
   assert.deepEqual(await review.execute(), { ok: true, joined: { id: "CNOTJOINED", name: "random", isExternal: false } });
   assert.deepEqual(f.slack.joins, ["CNOTJOINED"]);
@@ -253,9 +253,9 @@ test("an admin has Waka join a public channel through the page's service, after 
   assert.match(await f.card(input).denial(), /already in #random/);
 
   f.random.is_member = false;
-  assert.match(await f.card({ channel: "secret", join: true }).denial(), /No public Slack channel matches "secret".*\/invite @Waka/);
+  assert.match(await f.card({ channel: "secret", join: true }).denial(), /No public Slack channel matches "secret".*\/invite @Setall/);
   Object.assign(f.slack, { many: 500 });
-  assert.match(await f.card({ channel: "later", join: true }).denial(), /too many public channels to check them all.*\/invite @Waka/);
+  assert.match(await f.card({ channel: "later", join: true }).denial(), /too many public channels to check them all.*\/invite @Setall/);
   Object.assign(f.slack, { many: 0 });
   assert.match(await f.card({ ...input, defaultModel: null }).denial(), /pass only channel and join/);
   const declined = f.card(input);
@@ -265,7 +265,7 @@ test("an admin has Waka join a public channel through the page's service, after 
   f.slack.joinError = "restricted_action";
   const refused = f.card(input);
   await refused.approve();
-  await assert.rejects(async () => refused.execute(), /did not let Waka join #random \(restricted_action\)/);
+  await assert.rejects(async () => refused.execute(), /did not let Setall join #random \(restricted_action\)/);
   assert.equal(f.random.is_member, false);
   f.slack.missingScope = true;
   assert.match(await f.card(input).denial(), /reconnect/i);

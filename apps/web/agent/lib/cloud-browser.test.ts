@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import { resolve } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { BLOCKED_SUBNETS, isBlockedAddress } from "@waka/connector-client/mcp";
 import { db, tables, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
@@ -49,7 +50,7 @@ test("the browser agent has ten tools and nothing that runs commands, scripts, o
   for (const name of acting) assert.ok(Object.hasOwn(REVIEWED_CHANGES, name), name);
 });
 
-test("the browser's guard refuses exactly the addresses Waka itself refuses", async () => {
+test("the browser's guard refuses exactly the addresses Setall itself refuses", async () => {
   // The guard is a script for the sandbox, so its own code runs here on a table of addresses.
   const start = BROWSER_GUARD.indexOf("function addressList("), end = BROWSER_GUARD.indexOf("function track(");
   assert.ok(start > 0 && end > start);
@@ -83,7 +84,7 @@ test("the main agent is offered the browser only in the listed teams' own rooms"
   for (const off of ["", "0", "someone-else"]) {
     process.env.WAKA_FLAG_CLOUD_BROWSER = off;
     assert.equal(await offered(web), null);
-    assert.equal(await note(web), null, "nobody in the team can change that, so Waka does not suggest it");
+    assert.equal(await note(web), null, "nobody in the team can change that, so Setall does not suggest it");
   }
 });
 
@@ -287,6 +288,91 @@ test("a page cannot make up fields through a value or a label", () => {
   ]);
 });
 
+/** Quotes, commands, a line break and regular expression characters. */
+const ODD = `it's "5" $(touch hacked) \`touch hacked\`\n\\ .* $HOME`;
+
+test("a wait finds what the page shows a person or the snapshot shows the model, in any case and spacing", async t => {
+  const { change, call, commands } = await setup(t);
+  await call(tools.open, { url: FORM, ...browse });
+  change({ text: "Only for\u00a0the eyes", css: `[title="${ODD}"]`, elements: [
+    { text: `- heading "Hotels in Lisbon" [level=1, ref=e9]\n  - StaticText ${JSON.stringify(ODD)}` }, field("e1", "City", "S\u00e3o\u00a0 Paulo"), field("e2", "Where to go", ""),
+  ] });
+  commands.length = 0;
+  for (const text of ["hotels in lisbon", "HOTELS  IN\u00a0LISBON", "s\u00e3o paulo", "where to go", "only for the eyes", "No results|Hotels", ODD]) {
+    assert.deepEqual(await call(tools.wait, { text }), { ready: true }, text);
+  }
+  assert.doesNotMatch(commands.join("\n"), /hacked|lisbon/i, "the text stays here");
+  assert.deepEqual(await call(tools.wait, { selector: `[title="${ODD}"]` }), { ready: true }, "the shell runs nothing in it");
+  const started = performance.now();
+  assert.deepEqual(await call(tools.wait, {}), { ready: true });
+  assert.ok(performance.now() - started >= 1_900, "a quiet page gets time to show what it loaded");
+});
+
+test("a wait that finds nothing says so, and one that cannot go on fails", async t => {
+  const { web, page, change, switchBrowser, call, commands } = await setup(t);
+  await call(tools.open, { url: FORM, ...browse });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  /** Waits until the browser was asked, and lets the time run out. */
+  const runOut = async (input: object) => {
+    const before = commands.length, waiting = call(tools.wait, input);
+    while (commands.length === before) await sleep(10);
+    t.mock.timers.tick(10_000);
+    return waiting;
+  };
+  const nothing = { ready: false, next: "It did not appear or finish loading in time. Call browser_snapshot next, not this wait again." };
+  change({ elements: [field("e4", "PIN", "•••••")] });
+  // The first two are the snapshot's own words for a field.
+  for (const input of [{ text: "textbox" }, { text: "ref=e4" }, { text: ODD }, { selector: "#results" }]) assert.deepEqual(await runOut(input), nothing);
+  change({ busy: true });
+  commands.length = 0;
+  assert.deepEqual(await call(tools.wait, {}), nothing, "the website never stops making requests");
+  const asked = commands.filter(command => command.includes("wait_for_load"));
+  assert.equal(asked.length, 1);
+  assert.match(asked[0]!, /"waitTimeoutMs":3500\b/, "a click from the same step waits no longer than this");
+  change({ busy: undefined, css: "#results" });
+  for (const [input, error] of [
+    [{ text: "PIN" }, "The document changed while the snapshot was being captured (the page navigated or the frame was removed). Take the snapshot again."],
+    [{ selector: "#results" }, "CDP error (Runtime.evaluate): Inspected target navigated or closed"],
+  ] as const) {
+    const before = commands.length, arriving = call(tools.wait, input);
+    change({ error });
+    while (commands.length === before) await sleep(10);
+    change({ error: undefined });
+    assert.deepEqual(await arriving, { ready: true }, "a new page was arriving");
+  }
+  change({ css: undefined });
+
+  // The browser's other commands still answer.
+  for (const [input, errorOf, error] of [
+    [{ text: "Thank you" }, "get_text", "page_wedged: the active tab stopped responding"],
+    [{ text: "Thank you" }, "snapshot", "Timed out after 30000ms"],
+    [{ selector: "#results" }, "wait_for_selector", "Wait timed out after 1ms (transport)"],
+    [{}, "wait_for_load", "Timed out after 3500ms"],
+  ] as const) {
+    change({ error, errorOf });
+    await assert.rejects(call(tools.wait, input), (failure: Error) => failure.message.endsWith(error), errorOf);
+  }
+  change({ errorOf: undefined });
+  for (const input of [{ text: "Thank you" }, { selector: "#results" }]) {
+    change({ error: "page_wedged: the active tab stopped responding" });
+    await assert.rejects(call(tools.wait, input), /stopped responding/);
+    change({ error: undefined, person: 1 });
+    await assert.rejects(call(tools.wait, input), /The person is using the browser now/);
+    change({ person: undefined });
+    const stop = new AbortController(), started = performance.now();
+    const stopped = call(tools.wait, input, { ...web, abortSignal: stop.signal });
+    setTimeout(() => stop.abort(new Error("Stopped")), 300);
+    await assert.rejects(stopped, /abort|Stopped/i);
+    assert.ok(performance.now() - started < 2_000);
+  }
+  const before = page();
+  change(null);
+  await assert.rejects(runOut({ text: "Thank you" }), /Open the website first/, "the browser came back empty");
+  change(before);
+  await switchBrowser(false);
+  await assert.rejects(call(tools.wait, { text: "PIN" }), /not available in this chat/);
+});
+
 test("an approval that comes after the browser closed does nothing and says so", async t => {
   const { web, page, change, call } = await setup(t);
   await call(tools.open, { url: FORM, ...browse });
@@ -382,7 +468,7 @@ test("Slack and Teams put words on the link, whatever the reason says", async ()
     return slackBrowserCard(interaction, renderInteractionPostParts(interaction)).controls.blocks as { type: string; text?: { text: string }; elements?: { value: string }[] }[];
   };
   const [message, buttons] = render({});
-  assert.match(message.text!.text, /^<@UFIRST22> Waka needs you on shop\.example\n/);
+  assert.match(message.text!.text, /^<@UFIRST22> Setall needs you on shop\.example\n/);
   assert.match(message.text!.text, /<https:\/\/waka\.example\/browser\/session_1\|Open the browser> and do it there yourself\.[^]*Are you done\?$/);
   assert.doesNotMatch(message.text!.text, /<https:\/\/evil/);
   assert.deepEqual(buttons.elements?.map(({ value }) => value), ["done", "skipped"]);

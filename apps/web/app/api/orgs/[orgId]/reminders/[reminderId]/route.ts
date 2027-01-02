@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: Params) {
   return json({ reminder });
 }
 
-const STATUS_OF: Record<string, number> = { not_found: 404, forbidden: 403 };
+const STATUS_OF: Record<string, number> = { not_found: 404, forbidden: 403, reminder_sending: 409, conflict: 409 };
 
 /** Body: { title?, instruction?, schedule?, status?: "active" | "paused", chatId?: string | null, visibility?: "org" | "personal" }. */
 export async function PATCH(request: Request, { params }: Params) {
@@ -29,7 +29,7 @@ export async function PATCH(request: Request, { params }: Params) {
   } catch {
     return json({ error: "invalid_json" }, 400);
   }
-  const result = await updateReminderForOrg(ctx.actor, reminderId, body);
+  const result = await updateReminderForOrg(ctx.actor, reminderId, body, new Date(), new URL(request.url).searchParams.get("markComplete") === "1");
   if (!result.ok) return json({ error: result.error }, STATUS_OF[result.error] ?? 400);
   return json({ reminder: result.reminder });
 }
@@ -38,7 +38,7 @@ export async function DELETE(request: Request, { params }: Params) {
   const { orgId, reminderId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const cancelled = await cancelReminderForOrg(ctx.actor, reminderId);
+  const cancelled = await cancelReminderForOrg(ctx.actor, reminderId, new URL(request.url).searchParams.get("markComplete") === "1");
   if (!cancelled.ok) return json({ error: cancelled.error }, STATUS_OF[cancelled.error] ?? 400);
   return json({ reminder: cancelled.reminder });
 }

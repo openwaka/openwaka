@@ -11,7 +11,7 @@ export type Call = { op: string; fields: Fields; ok?: boolean; error?: string; s
 type FileInfo = Fields & { id: string; channels: string[]; name: string; mimetype: string; size: number };
 type Fault = { error: string; status?: number; retryAfter?: number };
 const names = { alice: "Alice Chen", bob: "Bob Rivera", carol: "Carol Patel", dave: "Dave Kim",
-  guest: "Eve Lane", priya: "Priya Shah", partner: "Sam Lee", bot: "Waka", deleted: "Former Member",
+  guest: "Eve Lane", priya: "Priya Shah", partner: "Sam Lee", bot: "Setall", deleted: "Former Member",
   stranger: "Visitor", app: "Calendar App", other: "Paper Bot" };
 export type Actor = keyof typeof names;
 
@@ -114,7 +114,7 @@ export class SlackApi {
     const page = (values: unknown[], key: string) => ok({ [key]: values.slice(offset, offset + limit),
       has_more: offset + limit < values.length, response_metadata: { next_cursor: this.cursor?.(op) ?? (offset + limit < values.length ? String(offset + limit) : "") } });
     switch (op) {
-      case "auth.test": return ok({ team_id: this.team, user_id: this.users.bot });
+      case "auth.test": return ok({ team_id: this.team, user_id: this.users.bot, url: "https://example.slack.com/" });
       case "users.info": return this.profiles.has(user) ? ok({ user: this.profiles.get(user) }) : fail("user_not_found");
       case "users.lookupByEmail": {
         const profile = [...this.profiles.values()].find(p => record(p.profile).email === String(fields.email).toLowerCase());
@@ -164,7 +164,9 @@ export class SlackApi {
           call.status = variant?.status ?? 200;
           if (variant?.location) res.setHeader("location", variant.location);
           if (variant?.length) res.setHeader("content-length", variant.length);
-          res.writeHead(call.status, { "content-type": variant?.type ?? file.info.mimetype });
+          // Slack serves composer audio clips as MP4 video despite the event's audio/mp4 label.
+          const downloadType = file.info.subtype === "slack_audio" ? "video/mp4" : file.info.mimetype;
+          res.writeHead(call.status, { "content-type": variant?.type ?? downloadType });
           if (variant?.length === 0) res.write(file.bytes.subarray(0, 1));
           res.end(variant?.length === 0 ? file.bytes.subarray(1) : file.bytes);
         }

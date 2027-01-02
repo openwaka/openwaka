@@ -3,8 +3,9 @@
 import * as React from "react";
 import { toast } from "sonner";
 
+import { useWorkbenchOrg } from "@/components/workbench-state";
 import { authClient } from "@/lib/auth/client";
-import { suggestAccountName, ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
+import { suggestAccountName, ACCOUNT_NAME_MAX } from "@waka/protocol/connector-account-name";
 import { errorCopyKey } from "@/lib/error-copy";
 import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { WakaMark } from "@/components/waka-mark";
@@ -25,6 +26,7 @@ import type { AdminApproval } from "@/lib/microsoft-approval";
 import { OAUTH_RETURN_KEY, receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { accountContentNotice } from "@/lib/mailbox-services";
+import { PLAID_SERVICE } from "@/lib/plaid/service";
 import { visibleEmail } from "@/lib/utils";
 
 type CatalogMode = "oauth" | "api_key" | "custom" | "setup_required" | "unavailable";
@@ -176,7 +178,12 @@ export function authMarks(card: Pick<CatalogCard, "modes">): TranslationKey[] {
 }
 
 export function SectionCount({ count }: { count: number }) {
-  return <span className="rounded-full bg-accent px-2 py-px text-xs font-medium text-count-foreground tabular-nums">{count}</span>;
+  return <span className="text-sm text-muted-foreground tabular-nums">{count}</span>;
+}
+
+/** Why a form did not go through, above its buttons. */
+export function FormFailure({ title, reason }: { title: string; reason: React.ReactNode }) {
+  return <p role="alert" className="text-2sm text-destructive"><span className="block font-medium">{title}</span>{reason}</p>;
 }
 
 export function ServiceIcon({ name, url, className = "size-[38px]" }: { name: string; url: string | null; className?: string }) {
@@ -214,7 +221,7 @@ function ConnectorScopePicker({ value, onChange, scopes, organizationName }: {
   return <fieldset className="space-y-3 text-left">
     <legend className="sr-only">{t("connectorScopeLabel")}</legend>
     {scopes.map((scope) => (
-      <label key={scope} className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-4 has-checked:border-primary">
+      <label key={scope} className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 has-checked:border-primary">
         <input type="radio" name="connector-scope" value={scope} checked={value === scope} onChange={() => onChange(scope)} className="mt-1 accent-primary" />
         <span className="space-y-1">
           <span className="block text-sm font-medium">{t(scope === "personal" ? "scopePrivate" : "scopeTeam")}{scope === "team" && organizationName ? ` · ${organizationName}` : ""}</span>
@@ -223,6 +230,13 @@ function ConnectorScopePicker({ value, onChange, scopes, organizationName }: {
       </label>
     ))}
   </fieldset>;
+}
+
+export function ConnectionError({ code, detail }: { code: unknown; detail?: unknown }) {
+  const { t } = useLocale();
+  const message = t(errorCopyKey(code));
+  if (code !== "credential_rejected" || typeof detail !== "string" || !detail) return message;
+  return <>{message}<span className="mt-1 block wrap-anywhere">{detail}</span></>;
 }
 
 /** Add an account or reconnect the supplied target; narrow screens use a bottom sheet. */
@@ -267,10 +281,12 @@ export function ConnectDialog({
   const [apiKey, setApiKey] = React.useState("");
   const [extra, setExtra] = React.useState<Record<string, string>>({});
   const [values, setValues] = React.useState<Record<string, string>>({});
-  /** Use this for missing required fields. Surface API failures in a toast. */
+  /** A required field is empty. */
   const [missingRequired, setMissingRequired] = React.useState(false);
   const [oauthPhase, setOauthPhase] = React.useState<"form" | "progress">("form");
   const [busy, setBusy] = React.useState(false);
+  /** Why the last try did not connect it. */
+  const [failure, setFailure] = React.useState<{ code: unknown; detail?: unknown } | null>(null);
   /** The last sign-in window closed without connecting. Microsoft may have asked for an administrator there. */
   const [incomplete, setIncomplete] = React.useState(false);
   /** Remember which row holds this OAuth attempt so the popup callback can confirm the same attempt. */
@@ -302,17 +318,15 @@ export function ConnectDialog({
   const title = target ? `${t("connectorReconnectAction")} · ${target.label}` : t("connectorDialogConnect", { name: card.displayName });
   const description = !scope ? t("connectorScopePrompt") : connecting ? t("connectorOauthProgress", { name: card.displayName }) : t(scope === "personal" ? "connectorPersonalNotice" : "connectorShareNotice");
 
-  const failed = (code: unknown) => {
-    toast.error(t("connectorErrorConnect", { name: card.displayName }), { description: t(errorCopyKey(code)) });
-  };
-  /** A name already in use goes back to the first step, under the name field; any other failure is a toast. */
-  const rejected = (code: unknown) => {
+  const failed = (code: unknown, detail?: unknown) => setFailure({ code, detail });
+  /** A name already in use goes back to the first step, under the name field; any other failure shows above the buttons. */
+  const rejected = (code: unknown, detail?: unknown) => {
     if (code === "label_taken" && !target) {
       setTakenName(accountName);
       setScope(null);
       return;
     }
-    failed(code);
+    failed(code, detail);
   };
   const continueWithName = () => {
     setScope(draftScope);
@@ -354,6 +368,7 @@ export function ConnectDialog({
       return;
     }
     setOauthPhase("progress");
+    setFailure(null);
     setMissingRequired(false);
     let settled = false;
     const stop = () => {
@@ -421,6 +436,7 @@ export function ConnectDialog({
   const connectFullPage = async () => {
     if (!organizationId || !canManage || !scope) return;
     setBusy(true);
+    setFailure(null);
     setMissingRequired(false);
     const res = await startConnectorOAuth(organizationId, card.service, { scope, ...(target ? { connectionId: target.connectionId } : newName) });
     setBusy(false);
@@ -451,6 +467,7 @@ export function ConnectDialog({
       return;
     }
     setBusy(true);
+    setFailure(null);
     setMissingRequired(false);
     const res = saveCredential ? await saveCredential({ method: "api_key", apiKey: apiKey.trim(), fields: extra }) : await saveConnectorApiKey(organizationId, card.service, {
       apiKey: apiKey.trim(),
@@ -458,14 +475,10 @@ export function ConnectDialog({
       scope,
       ...(target ? { connectionId: target.connectionId } : newName),
     });
-    // A refused name sends the person back to the first step; keep what they typed for when they return.
-    if (res.body?.error !== "label_taken" && res.body?.error !== "credential_rejected") {
-      setApiKey("");
-      setExtra({});
-    }
+    // What they typed stays until it is saved.
     setBusy(false);
     if (res.status !== 200) {
-      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status }, res.body.detail);
       return;
     }
     connected(typeof res.body?.connectionId === "string" ? res.body.connectionId : "");
@@ -479,12 +492,12 @@ export function ConnectDialog({
       return;
     }
     setBusy(true);
+    setFailure(null);
     setMissingRequired(false);
     const res = saveCredential ? await saveCredential({ method: "custom", fields: values }) : await saveConnectorCustom(organizationId, card.service, values, { scope, ...(target ? { connectionId: target.connectionId } : newName) });
-    if (res.body?.error !== "label_taken" && res.body?.error !== "credential_rejected") setValues({});
     setBusy(false);
     if (res.status !== 200) {
-      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      rejected(typeof res.body?.error === "string" ? res.body.error : { status: res.status }, res.body.detail);
       return;
     }
     connected(typeof res.body?.connectionId === "string" ? res.body.connectionId : "");
@@ -504,6 +517,7 @@ export function ConnectDialog({
         </Tabs>
       ) : null}
       {!canManage ? <p className="text-[13px] text-muted-foreground">{t("connectorMemberHint")}</p> : null}
+      {card.service === PLAID_SERVICE ? <p className="text-sm text-muted-foreground">{t("connectBankNotice")}</p> : null}
       {method === "api_key" && methods.includes("api_key") ? (
         <form
           id="connector-credential-form"
@@ -534,14 +548,15 @@ export function ConnectDialog({
         <AdminApprovalLink approval={adminApproval} surface="console" organizationId={organizationId} />
       ) : null}
       {onConfigureOAuth ? <Button type="button" variant="link" onClick={onConfigureOAuth}>{t("connectorConnectionSettings")}</Button> : null}
-      {missingRequired ? <p className="text-[13px] text-destructive">{t("connectorErrorRequired")}</p> : null}
+      {missingRequired ? <p role="alert" className="text-2sm text-destructive">{t("connectorErrorRequired")}</p> : null}
+      {failure ? <FormFailure title={t("connectorErrorConnect", { name: card.displayName })} reason={<ConnectionError {...failure} />} /> : null}
     </div>
   );
 
   const body = !scope ? (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <label htmlFor="connector-new-account-name" className="text-sm font-medium text-foreground">
+        <label htmlFor="connector-new-account-name" className="block text-sm font-medium text-foreground">
           {t("connectorDialogAccountName")}
         </label>
         <Input
@@ -589,7 +604,7 @@ export function ConnectDialog({
       {t("connectorDismiss")}
     </Button>
   ) : method === "oauth" ? (
-    <Button type="button" className={narrow ? "w-full" : undefined} disabled={!canManage || busy} autoFocus onClick={onAuthorize ?? connect}>
+    <Button type="button" disabled={!canManage || busy} autoFocus onClick={onAuthorize ?? connect}>
       {t("connectorAuthorizeAction", { name: card.displayName })}
     </Button>
   ) : (
@@ -605,7 +620,7 @@ export function ConnectDialog({
       description={description}
       icon={<ServiceIcon name={card.displayName} url={card.iconUrl} className="size-11" />}
       body={body}
-      footer={footer}
+      footer={connecting ? footer : <><Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t("cancel")}</Button>{footer}</>}
       onClose={() => {
         if (connecting) {
           void completeOauth(popupRef.current);
@@ -649,7 +664,7 @@ export function DialogShell({
         <SheetContent side="bottom" className="max-h-[85vh] gap-2 overflow-y-auto rounded-t-xl pb-[max(1rem,env(safe-area-inset-bottom))]">
           <SheetHeader>{heading}</SheetHeader>
           <div className="px-4">{body}</div>
-          {footer ? <div className="px-4 pb-4">{footer}</div> : null}
+          {footer ? <div className="flex flex-col-reverse gap-2 px-4 pt-2 pb-4">{footer}</div> : null}
         </SheetContent>
       </Sheet>
     );
@@ -761,4 +776,13 @@ function connectableModes(service: CatalogCard): ConnectMethod[] {
   if (service.modes.includes("api_key")) modes.push("api_key");
   if (service.modes.includes("custom")) modes.push("custom");
   return modes;
+}
+
+/** Links already in messages and bookmarks still point to the same routes in a preview team. */
+export function useConnectorBreadcrumbs(custom = false) {
+  const { t } = useLocale();
+  const { pluginPreview } = useWorkbenchOrg();
+  const items = [{ href: "/connector", label: t(pluginPreview ? "pluginDirectory" : "connectorTitle") }];
+  if (custom) items.push({ href: "/connector?tab=mcp", label: t(pluginPreview ? "pluginDirectoryCustom" : "customTab") });
+  return items;
 }

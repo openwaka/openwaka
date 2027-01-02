@@ -3,13 +3,13 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, s
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { webhookTargets, webhookMemoryKeys } from "./deletion";
-import { pauseGoal } from "./goals";
+import { manualGoalOccurrence, pauseGoal } from "./goals";
 import { memberPhotoUrl } from "./member-photo";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
-import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
+import { resolveScheduledTarget, scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
 import { ensureChat, parseWebThreadId, webThreadId, type ChatType } from "./chat";
 import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
-import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message, reminder, reminderOccurrence, user } from "./schema";
+import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message, reminder, user } from "./schema";
 
 type Actor = { organizationId: string; userId: string };
 type Source = typeof source.$inferSelect;
@@ -36,12 +36,15 @@ export type SubscriptionAction = {
   create(input: SubscriptionInput): SubscriptionCreation;
   undo(creation: SubscriptionCreation): Promise<void>;
 };
+/** Saved as the failure count when a reconnect pauses a running automation. Resuming or marking it complete resets the count, and
+ * late runs leave it alone, so an automation its owner paused never carries it. */
+export const RECONNECT_PAUSE = -1;
 const pauseFailed = "Could not pause the app subscription.";
 export type EventDelivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
-  | { channelId: string; connectionId: string }
+  | { channelId: string; connectionId: string; external?: boolean }
   | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string }
   | { platform: "teams"; channelId: string; memberId: string; chatType: ChatType } };
-type Instruction = EventDelivery & { goal?: { id: string; match: NonNullable<Handler["match"]> } } & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
+type Instruction = EventDelivery & { goal?: { id: string; followUp?: boolean; match: NonNullable<Handler["match"]> } } & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
 
 export const MAX_SCRIPT_SOURCE = 16_000;
 export class EventHandlerConfigError extends Error {}
@@ -110,11 +113,35 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
+    consecutiveFailures: Math.max(item.consecutiveFailures, 0),
+    pausedFor: item.status === "paused" && item.consecutiveFailures === RECONNECT_PAUSE ? "reconnected" as const : null,
     // Only the creator can inspect script output in the console.
     lastRunReceivedAt,
     lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId && byId.get(item.sourceId)?.kind !== "app" ? output : null },
   }));
   return { sources, items };
+}
+
+/** Channel policy controls the destination. A connected source must also allow that audience. */
+export async function eventSourceAllowsExternal(organizationId: string, sourceId: string, tx: Database = db) {
+  const item = await tx.query.eventSource.findFirst({
+    where: { organizationId, id: sourceId, ownerMemberId: { isNull: true } },
+    columns: { kind: true, connectionId: true, appTriggerId: true },
+  });
+  if (!item) return false;
+  if (item.kind === "webhook") return true;
+  if (item.kind !== "app") return false;
+  if (!item.connectionId) return isBuiltInSource(item);
+  const account = await tx.query.connection.findFirst({
+    where: { organizationId, id: item.connectionId, ownerMemberId: { isNull: true }, allowExternalChannels: true },
+  });
+  return !!account && connectionAccountStatus(account, new Date()) === "active";
+}
+
+async function checkEventSource(tx: Database, organizationId: string, sourceId: string, { destination }: EventDelivery) {
+  if (destination && "external" in destination && destination.external && !await eventSourceAllowsExternal(organizationId, sourceId, tx)) {
+    throw new EventHandlerConfigError("Choose an internal Slack channel or a private chat for this source.");
+  }
 }
 
 async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { deliveryChannel: channel, destination }: EventDelivery) {
@@ -187,7 +214,9 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     if (goal) {
       const [active] = await tx.select({ id: reminder.id }).from(reminder).where(and(
         eq(reminder.organizationId, actor.organizationId), eq(reminder.id, goal.id), eq(reminder.createdByUserId, actor.userId),
-        isNotNull(reminder.capMicros), eq(reminder.status, "active"),
+        goal.followUp ? and(isNull(reminder.capMicros), eq(reminder.kind, "once"), eq(reminder.visibility, "personal"),
+          eq(reminder.executionMode, "turn"), eq(reminder.instruction, instruction.instruction)) : isNotNull(reminder.capMicros),
+        eq(reminder.status, "active"),
       )).for("update");
       if (!active || handlerType !== "agent" || !Object.keys(goal.match).length) throw new Error("An active goal and exact conditions are required.");
     }
@@ -228,7 +257,7 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
         connectionId: account.id, appTriggerId: input.appTriggerId, appTriggerConfig: input.appTriggerConfig,
         appSubscriptionId: input.appSubscriptionId,
       }).returning({ id: source.id, kind: source.kind });
-      parent = { ...created, personal: input.personal };
+      parent = { ...created, personal: input.personal, appTriggerId: input.appTriggerId };
     } else {
       const setup = input.kind === "webhook" && !input.id ? setupToken() : null;
       token = setup?.token;
@@ -242,7 +271,12 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
       }).returning({ id: source.id, kind: source.kind });
       parent = { ...created, personal: input.kind !== "webhook" };
     }
-    // The goal row lock serializes changes to its conditions on a source.
+    await checkEventSource(tx, actor.organizationId, parent.id, instruction);
+    if (goal?.followUp && (!("appTriggerId" in parent) || parent.appTriggerId !== "gmail.on_message_received" ||
+        Object.keys(goal.match).length !== 1 || goal.match.threadId?.length !== 1)) {
+      throw new EventHandlerConfigError("A follow-up requires a Gmail thread.");
+    }
+    // The reminder row lock serializes changes to its conditions on a source.
     if (goal) {
       const [updated] = await tx.update(handler).set({ match: goal.match, status: "active", consecutiveFailures: 0 })
         .where(and(eq(handler.reminderId, goal.id), eq(handler.sourceId, parent.id))).returning({ id: handler.id });
@@ -253,7 +287,7 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     }
     const [created] = await tx.insert(handler).values({
       reminderId: goal?.id, match: goal?.match,
-      ...common, sourceId: parent.id, visibility: parent.personal ? "personal" : "org",
+      ...common, sourceId: parent.id, visibility: parent.personal || goal?.followUp ? "personal" : "org",
       title: instruction.title, instruction: instruction.instruction, filterDescription: instruction.filterDescription,
       handlerType, scriptSource, targetChatId, deliveryChannel: instruction.deliveryChannel,
     }).returning({ id: handler.id });
@@ -261,6 +295,27 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
   };
   return client ? write(client) : transaction(write);
+}
+
+/** A successful reopen already has a scheduled check. Restore each watch together with its source.
+ * Lock in the same order as watch creation and recheck the goal in case its owner has since stopped it.
+ * A disconnected or repeatedly failing watch needs fresh setup. */
+export async function restoreGoalWatch(id: string, sourceId: string, sync?: SubscriptionAction) {
+  try {
+    await transaction(async tx => {
+      const [goal] = await tx.select({ id: reminder.id }).from(reminder)
+        .where(and(eq(reminder.id, id), isNotNull(reminder.capMicros), eq(reminder.status, "active"))).for("update");
+      if (!goal) return;
+      const app = await lockApp(tx, sourceId);
+      if (app && !app.subscription) return;
+      const [changed] = await tx.update(handler).set({ status: "active" }).where(and(eq(handler.reminderId, id),
+        eq(handler.sourceId, sourceId), eq(handler.status, "paused"), lt(handler.consecutiveFailures, 3))).returning({ id: handler.id });
+      if (changed && app) await syncApp(tx, app, sync);
+    });
+  } catch {
+    // A failed provider request rolls back the handler too. The scheduled check can set it up again.
+    console.warn("Could not resume a goal watch. The scheduled check remains in place.");
+  }
 }
 
 export async function removeGoalWatch(actor: Actor, reminderId: string, sourceId: string, sync: SubscriptionAction) {
@@ -301,6 +356,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     if ("deliveryChannel" in change && change.deliveryChannel === "chat" && !current.isCreator) {
       throw new EventHandlerConfigError("Only the creator can select a chat.");
     }
+    if ("deliveryChannel" in change) await checkEventSource(tx, actor.organizationId, current.sourceId, change);
     const patch = "status" in change ? change : {
       instruction: change.instruction, scriptSource: change.scriptSource, deliveryChannel: change.deliveryChannel,
       targetChatId: await checkDelivery(tx, actor, change),
@@ -310,6 +366,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     const [next] = await tx.update(handler).set({
       ...patch,
       ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
+      ...("status" in change && change.status === "paused" && current.status === "paused" && { consecutiveFailures: 0 }),
       ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
     if (next && app && isBuiltInSource(app)) {
@@ -420,22 +477,61 @@ function field(payload: unknown, path: string) {
   return value;
 }
 
-function matches(match: Handler["match"], payload: unknown) {
-  return match && Object.keys(match).length && Object.entries(match).every(([key, choices]) =>
-    choices.some(choice => choice === field(payload, key)));
+function matchedFields(match: Handler["match"], payload: unknown) {
+  if (!match || !Object.keys(match).length) return;
+  const fields: Record<string, string | number | boolean> = Object.create(null);
+  for (const [key, choices] of Object.entries(match)) {
+    const value = field(payload, key);
+    const found = choices.find(choice => choice === value);
+    if (found === undefined) return;
+    fields[key] = found;
+  }
+  return fields;
 }
 
-// Send only identifiers. Never copy a provider's free text, addresses or mail body into a goal wake.
-export function goalEventIds(payload: unknown, gmail: boolean) {
+// Only these fixed paths can appear in the omission notice. All values remain untrusted.
+export function goalEventIds(payload: unknown, gmail: boolean, webhookMatch?: Record<string, unknown>) {
   const keys = gmail ? ["threadId", "messageId"] : ["id", "issueId", "threadId", "messageId", "channel", "ts", "issue.id", "data.id"];
-  return Object.fromEntries(keys.flatMap(key => {
+  const ids: Record<string, string | number> = {};
+  const omitted: string[] = [];
+  for (const key of keys) {
     const value = field(payload, key);
-    return (typeof value === "string" && value.length <= 512) || typeof value === "number" ? [[key, value]] : [];
-  }));
+    if (typeof value === "number") ids[key] = value;
+    if (typeof value !== "string") continue;
+    // Limit free text exposure. Even a compact ID can contain instructions.
+    const allowed = !webhookMatch || /^[A-Za-z0-9_.:/#@+=-]{1,128}$/.test(value) || webhookMatch[key] === value;
+    if (allowed && value.length <= 512) ids[key] = value;
+    // Longer approved values are already visible on the matched fields line.
+    else if (webhookMatch && !allowed) omitted.push(key);
+  }
+  return { ids, omitted };
+}
+
+/** A signed delivery and the single read after subscription can see the same message under different envelope IDs. */
+export async function claimGoalReply(goalId: string, connectionId: string, messageId: string, tx: Database = db) {
+  return claimGoalEvent(tx, "goal-reply", [goalId, connectionId, messageId], 86_400_000);
+}
+
+async function claimGoalEvent(tx: Database, keyPrefix: string, identity: string[], ttlMs: number) {
+  const now = new Date(Date.now()), expiresAt = new Date(now.getTime() + ttlMs);
+  const key = { keyPrefix, cacheKey: hash(JSON.stringify(identity)) };
+  const [saved] = await tx.insert(chatStateCache).values({ ...key, value: "1", expiresAt }).onConflictDoUpdate({
+    target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, now),
+  }).returning({ id: chatStateCache.cacheKey });
+  return !!saved;
+}
+
+export function incomingGmailId(payload: unknown, accountLabel: string | null) {
+  const labels = field(payload, "labelIds"), sender = field(payload, "sender");
+  const address = typeof sender === "string" ? sender.match(/<([^>]+)>/)?.[1] ?? sender : field(sender, "email");
+  if ((Array.isArray(labels) && (labels.includes("SENT") || labels.includes("DRAFT"))) ||
+      (typeof address === "string" && address.trim().toLowerCase() === accountLabel?.trim().toLowerCase())) return;
+  const id = field(payload, "messageId") ?? field(payload, "id");
+  if (typeof id === "string" && id.length > 0 && id.length <= 512) return id;
 }
 
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
-type EventArgs = [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string, payload?: unknown] | [delivery: AppDelivery, bytes: number];
+type EventArgs = [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string, payload?: unknown, webhookDigest?: string] | [delivery: AppDelivery, bytes: number];
 export async function enqueueEvent(...input: EventArgs | [watch: { organizationId: string; sourceId: string; bytes: number; tx: Database }]) {
   const args: EventArgs = input.length === 1 ? [input[0].organizationId, input[0].sourceId, input[0].bytes] : input;
   const admit = async (tx: Database) => {
@@ -455,7 +551,7 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
     if (!parent) return { status: 409, runs: [] } as const;
     const receipt = delivery ? { keyPrefix: "app-event", cacheKey: delivery.id }
       : args[4] && { keyPrefix: "channel-event", cacheKey: hash(JSON.stringify([sourceId, args[4]])) };
-    let outgoing = false;
+    let gmailId: string | undefined;
     const payload = delivery?.payload ?? args[5];
     if (delivery && receipt) {
       const skip = { status: 204, runs: [] } as const;
@@ -471,11 +567,7 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       if (account.connectedAccountId !== delivery.connectedAccountId || account.remoteUserId !== delivery.externalUserId ||
           account.provider !== delivery.service) return skip;
       if (delivery.triggerId === "gmail.on_message_received") {
-        const labels = field(payload, "labelIds");
-        const sender = field(payload, "sender");
-        const address = typeof sender === "string" ? sender.match(/<([^>]+)>/)?.[1] ?? sender : field(sender, "email");
-        outgoing = (Array.isArray(labels) && labels.includes("SENT")) || (typeof address === "string" &&
-          address.trim().toLowerCase() === account.accountLabel?.trim().toLowerCase());
+        gmailId = incomingGmailId(payload, account.accountLabel);
       }
     }
     let targets = await tx.select({ handlerId: handler.id, handlerType: handler.handlerType, delivery: handler.deliveryChannel,
@@ -485,12 +577,15 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       handlerId ? eq(handler.id, handlerId) : undefined,
     ));
     const hadTargets = targets.length > 0;
-    targets = targets.filter(t => !t.goal || (t.status === "active" && !outgoing && matches(t.match, payload)));
+    targets = targets.filter(t => !t.goal || (t.status === "active" && (delivery?.triggerId !== "gmail.on_message_received" || !!gmailId) && matchedFields(t.match, payload)));
     if (delivery && !targets.length) return { status: 204, runs: [] } as const;
     if (hadTargets && !targets.length) return { status: 202, runs: [] } as const;
-    const channelReceipt = !delivery && receipt && targets.some(t => t.goal || t.delivery === "chat");
+    // A Site retries the same submission for both the goal and its original chat notification.
+    const once = (t: typeof targets[number]) => t.goal || t.delivery === "chat" ||
+      (parent.kind === "webhook" && sourceId.startsWith("site_") && t.handlerType === "script");
+    const channelReceipt = !delivery && receipt && targets.some(once);
     if (channelReceipt && await tx.query.chatStateCache.findFirst({ where: { ...receipt, expiresAt: { gt: new Date() } }, columns: { cacheKey: true } })) {
-      targets = targets.filter(t => !t.goal && t.delivery !== "chat");
+      targets = targets.filter(t => !once(t));
       if (!targets.length) return { status: 202, runs: [] } as const;
     }
     const now = Date.now();
@@ -516,12 +611,25 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       }
     }
     // Reserve only after both capacity checks. A retry of a 429 must still be admitted.
-    if (receipt && (delivery || targets.some(t => t.goal || t.delivery === "chat"))) {
+    if (receipt && (delivery || targets.some(once))) {
       const expiresAt = new Date(now + 86_400_000);
       const saved = await tx.insert(chatStateCache).values({ ...receipt, value: "1", expiresAt }).onConflictDoUpdate({
         target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, new Date(now)),
       }).returning({ id: chatStateCache.cacheKey });
       if (!saved.length) return { status: 204, runs: [] } as const;
+    }
+    // Without a delivery ID, identical bytes are only a short-lived hint for each matching goal.
+    // Ordinary handlers still get every delivery, even on a source shared with a goal.
+    const digest = parent.kind === "webhook" && !receipt ? args[6] : undefined;
+    if (digest || (gmailId && parent.connectionId)) {
+      const admitted = [];
+      for (const target of targets) {
+        if (target.goal && digest && !await claimGoalEvent(tx, "goal-webhook", [target.goal, sourceId, digest], 10 * 60_000)) continue;
+        if (target.goal && gmailId && parent.connectionId && !await claimGoalReply(target.goal, parent.connectionId, gmailId, tx)) continue;
+        admitted.push(target);
+      }
+      targets = admitted;
+      if (!targets.length) return { status: digest ? 202 : 204, runs: [] } as const;
     }
     const window = { value: JSON.stringify([...recent, now]), expiresAt: new Date(now + 60_000) };
     await tx.insert(chatStateCache).values({ ...key, ...window }).onConflictDoUpdate({
@@ -560,16 +668,18 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
   const countFailure = failed && options?.countFailure !== false;
   const app = countFailure && options?.sync && await lockApp(tx, done.sourceId);
   const [before] = countFailure ? await tx.select({ status: handler.status }).from(handler).where(eq(handler.id, done.handlerId)).for("update") : [];
+  // Late runs must not change why a standalone handler paused. Goal watches still count failures for reopening.
+  const paused = and(eq(handler.status, "paused"), isNull(handler.reminderId));
   const [{ handlerType, failures, state }] = await tx.update(handler).set({
     lastRunAt: now, lastError: error ?? null,
     ...(failed
       ? countFailure
         ? {
-          consecutiveFailures: sql`${handler.consecutiveFailures} + 1`,
+          consecutiveFailures: sql`${handler.consecutiveFailures} + case when ${paused} then 0 else 1 end`,
           status: sql`CASE WHEN ${handler.consecutiveFailures} >= 2 THEN 'paused' ELSE ${handler.status} END`,
         }
         : {}
-      : { consecutiveFailures: 0 }),
+      : { consecutiveFailures: sql`case when ${paused} then ${handler.consecutiveFailures} else 0 end` }),
   }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType, failures: handler.consecutiveFailures, state: handler.status });
   if (app && failures >= 3) {
     try {
@@ -585,8 +695,13 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 // Returns the runs whose failure paused their handler.
 export async function expireEventRuns(sync?: SubscriptionAction) {
-  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", "goal-reply", "goal-webhook", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
+    // As with finished goals, the last handler going away lets the sweep retire the subscription.
+    const staleWatches = db.select({ id: handler.id }).from(handler).innerJoin(reminder, eq(handler.reminderId, reminder.id))
+      .where(and(isNull(reminder.capMicros), or(inArray(reminder.status, ["completed", "cancelled"]), ne(reminder.kind, "once"),
+        ne(reminder.visibility, "personal"), ne(reminder.instruction, handler.instruction)))).limit(240);
+    await db.delete(handler).where(inArray(handler.id, staleWatches));
     // A delivery or an access change can replace lastError. Retry from actual handler state.
     const retries = await db.select({ id: source.id }).from(source).where(and(
       eq(source.kind, "app"), eq(source.status, "active"), isNotNull(source.appSubscriptionId),
@@ -617,16 +732,27 @@ export async function expireEventRuns(sync?: SubscriptionAction) {
   return paused;
 }
 
-export async function startEventRun(id: string, sync?: SubscriptionAction) {
+export async function startEventRun(id: string, sync?: SubscriptionAction, payload?: unknown) {
   return transaction(async tx => {
+    // Lock webhook goals before claiming the run. Stop and handover lock the reminder
+    // first, then delete the handler and its runs by cascade.
+    await tx.select({ id: reminder.id }).from(run)
+      .innerJoin(source, eq(source.id, run.sourceId))
+      .innerJoin(handler, eq(handler.id, run.handlerId))
+      .innerJoin(reminder, eq(reminder.id, handler.reminderId))
+      .where(and(eq(run.id, id), eq(run.status, "queued"), eq(source.kind, "webhook")))
+      .for("update", { of: reminder });
     const [job] = await tx.update(run).set({ status: "running", startedAt: new Date() }).where(and(
       eq(run.id, id), eq(run.status, "queued"),
     )).returning();
     if (!job) return;
     const { organizationId } = job;
+    // Read the watch in a fresh statement after any concurrent replacement commits.
     const item = await tx.query.eventHandler.findFirst({ where: { organizationId, id: job.handlerId } });
     const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { kind: true, status: true, ownerMemberId: true, connectionId: true, appTriggerId: true } });
-    if (!item || item.status !== "active" || parent?.status !== "active") {
+    const webhookGoal = item?.reminderId && parent?.kind === "webhook";
+    const matched = webhookGoal ? matchedFields(item.match, payload) : undefined;
+    if (!item || item.status !== "active" || parent?.status !== "active" || (webhookGoal && !matched)) {
       // Nothing ran, so keep the handler's failure count and last run.
       await tx.update(run).set({ status: "skipped", finishedAt: new Date() }).where(eq(run.id, id));
       return;
@@ -635,58 +761,64 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     const recipient = userId && await tx.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
     if (!recipient || !userId || (parent.ownerMemberId && parent.ownerMemberId !== recipient.id)) {
       if (item.reminderId) {
-        const paused = await pauseGoal(organizationId, item.reminderId, undefined, tx);
+        const paused = await pauseGoal(organizationId, item.reminderId, { reason: "access" }, tx);
         await settleRun(tx, id, "skipped");
         return paused ? { pausedGoalId: item.reminderId } : undefined;
       }
       await settleRun(tx, id, "failed", "The creator is no longer a team member.", undefined, { sync });
       return;
     }
-    let appAccount;
+    let appAccount, accountOwner;
     if (parent.kind === "app" && !isBuiltInSource(parent) && item.handlerType === "agent") {
       const account = parent.connectionId && await canReceive(tx, { organizationId, userId }, parent.connectionId, !!parent.ownerMemberId);
       if (!account || !account.accountLabel) {
         await settleRun(tx, id, "failed", "The connected account is unavailable.", undefined, { sync, countFailure: false });
         return;
       }
+      accountOwner = account.ownerMemberId;
       appAccount = { service: account.provider, account: account.accountLabel, scope: account.ownerMemberId ? "personal" : "team" };
     }
     const started = { item, appAccount, pageWatch: isBuiltInSource(parent), sourceKind: parent.kind, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
     if (item.reminderId) {
       // Claim a manual occurrence here, atomically with its billing anchor, so the cron
       // dispatcher cannot pick up the wake without its transient event identifiers.
-      const [goal] = await tx.select({ row: reminder, platform: chats.platform, threadId: chats.channelId, chatId: chats.id }).from(reminder)
+      const [linked] = await tx.select({ row: reminder, platform: chats.platform, threadId: chats.channelId, chatId: chats.id }).from(reminder)
         .innerJoin(chats, eq(chats.id, reminder.chatId)).where(and(eq(reminder.id, item.reminderId),
-          eq(reminder.organizationId, organizationId), eq(reminder.status, "active"), isNotNull(reminder.capMicros),
+          eq(reminder.organizationId, organizationId), eq(reminder.status, "active"),
           eq(reminder.createdByUserId, userId), eq(chats.organizationId, organizationId), eq(chats.threadRootId, recipient.id)))
         .for("update", { of: reminder });
-      if (!goal || (goal.platform !== "slack" && goal.platform !== "web") ||
-          (goal.platform === "web" && parseWebThreadId(goal.threadId)?.memberId !== recipient.id)) {
+      let target: ScheduledRunJob["target"] | undefined;
+      let gmailReply: ScheduledRunJob["gmailReply"];
+      if (linked?.row.capMicros === null) {
+        const { row } = linked;
+        const threadId = item.match?.threadId?.[0];
+        if (row.kind === "once" && row.visibility === "personal" && row.executionMode === "turn" && row.nextRunAt &&
+            row.instruction === item.instruction && parent.connectionId && parent.appTriggerId === "gmail.on_message_received" &&
+            appAccount?.service === "gmail" && (!accountOwner || accountOwner === recipient.id) && typeof threadId === "string") {
+          const resolved = await resolveScheduledTarget(row, tx);
+          if (resolved.ok && resolved.target.memberId === recipient.id) target = resolved.target;
+          gmailReply = { sourceId: item.sourceId, threadId, connectionId: parent.connectionId, account: appAccount.account, version: row.scheduleVersion };
+        }
+      } else if (linked && (linked.platform === "slack" ||
+          (linked.platform === "web" && parseWebThreadId(linked.threadId)?.memberId === recipient.id))) {
+        target = { platform: linked.platform, organizationId, memberId: recipient.id, userId, chatRowId: linked.chatId, threadId: linked.threadId };
+      }
+      if (!linked || !target) {
         await settleRun(tx, id, "skipped");
         return;
       }
-      const { row, threadId, chatId } = goal;
-
+      const { row, threadId, chatId } = linked;
       await recordTurn(tx, id, started, chatId);
-      // A reminder's occurrence times are unique to the millisecond. Reserve minute
-      // boundaries for scheduled checks even when several deliveries arrive at once.
-      let at = Date.now();
-      for (;;) {
-        if (at % 60_000 === 0) at++;
-        const [saved] = await tx.insert(reminderOccurrence).values({ reminderId: row.id, trigger: "manual",
-          executedAt: new Date(), scheduledAt: new Date(at++), status: "executed", messageId: started.turnId })
-          .onConflictDoNothing({ target: [reminderOccurrence.reminderId, reminderOccurrence.scheduledAt] }).returning();
-        if (!saved) continue;
-        const scheduled: ScheduledRunJob = {
-          occurrenceId: saved.id, trigger: "manual", scheduleKind: row.kind, reminderId: row.id, title: row.title,
-          instruction: row.instruction, visibility: row.visibility === "personal" ? "personal" : "org", contextMode: "conversation",
-          aisaBudgetMicros: null, timeZone: row.timeZone, scheduledAt: saved.scheduledAt, createdByUserId: userId,
-          target: { platform: goal.platform, organizationId, memberId: recipient.id, userId, chatRowId: chatId, threadId },
-          goal: { capMicros: row.capMicros, board: row.board },
-        };
-        await tx.update(message).set({ parts: scheduledTriggerParts(scheduled) }).where(eq(message.id, started.turnId));
-        return { ...started, chat: { id: chatId, threadId }, scheduled };
-      }
+      const saved = await manualGoalOccurrence(tx, row.id, started.turnId);
+      const scheduled: ScheduledRunJob = {
+        occurrenceId: saved.id, trigger: "manual", scheduleKind: row.kind, reminderId: row.id, title: row.title,
+        instruction: row.instruction, visibility: row.visibility === "personal" ? "personal" : "org",
+        contextMode: gmailReply && row.contextMode === "task" ? "task" : "conversation",
+        aisaBudgetMicros: gmailReply ? row.aisaBudgetMicros : null, timeZone: row.timeZone, scheduledAt: saved.scheduledAt, createdByUserId: userId,
+        target, ...(gmailReply ? { gmailReply } : { goal: { capMicros: row.capMicros, board: row.board } }),
+      };
+      await tx.update(message).set({ parts: scheduledTriggerParts(scheduled) }).where(eq(message.id, started.turnId));
+      return { ...started, chat: { id: chatId, threadId }, scheduled, matched };
     }
     // Keep a receipt for private app and Teams deliveries, including scripts that may wait for a WhatsApp reply.
     if (item.deliveryChannel === "chat" && item.targetChatId) {

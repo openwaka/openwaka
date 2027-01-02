@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { catalogText, operationInputs, parseParam, type CatalogOperation } from "./aisa-catalog";
 import { cardFields, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";
 
@@ -13,23 +14,12 @@ type AdsScope = "ads:read" | "ads:write" | "ads:spend";
 /** `validate`: a spend operation with `validateOnly: true`, which AIsa checks without acting or confirming. */
 type AdsEffect = "read" | "validate" | "write" | "spend";
 
-type Param = { name: string; in: "path" | "query"; required: boolean; description?: string; schema: Record<string, unknown> | null };
-
-export type AdsOperation = {
-  operationId: string;
-  method: string;
-  path: string;
-  summary: string;
-  description: string;
-  capability: string | null;
+export type AdsOperation = CatalogOperation & {
   scope: AdsScope;
   /** Pausing is a write; turning delivery on can spend. */
   spendWhenActivating: boolean;
   /** Changes who has access, or the ad account itself, so only a team admin runs it, in a direct chat. */
   adminOnly: "access" | "account" | null;
-  params: Param[];
-  body: Record<string, unknown> | null;
-  bodyRequired: boolean;
 };
 
 export type AdsCatalog = { operations: AdsOperation[]; byId: Map<string, AdsOperation> };
@@ -41,23 +31,6 @@ const MANAGED_PATH = /^\/apis\/v1\/ads\/(?:connect|connections)(?:\/|$)/;
 const ACCESS_PATH = /^\/apis\/v1\/ads\/(?:accounts\/(?:users|user-invitations|manager-links)|page-users)(?:\/|$)/;
 // The ad account itself: creating one, its settings and spend cap, its billing and its default conversion goals.
 const ACCOUNT_PATH = /^\/apis\/v1\/ads\/(?:accounts|accounts\/billing(?:\/.*)?|conversions\/goals)$/;
-
-function text(value: unknown) {
-  return typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim() : null;
-}
-
-function clip(value: string, limit: number) {
-  return value.length <= limit ? value : value.slice(0, limit - 1) + "…";
-}
-
-function parseParam(value: unknown): Param[] {
-  const param = record(value);
-  if (typeof param?.name !== "string" || (param.in !== "path" && param.in !== "query")) return [];
-  return [{
-    name: param.name, in: param.in, required: param.required === true,
-    ...(text(param.description) && { description: text(param.description)! }), schema: record(param.schema),
-  }];
-}
 
 export function buildAdsCatalog(doc: Record<string, unknown>): AdsCatalog {
   const operations: AdsOperation[] = [];
@@ -79,7 +52,7 @@ export function buildAdsCatalog(doc: Record<string, unknown>): AdsCatalog {
       if (content && Object.keys(content).length && !json) continue;
       operations.push({
         operationId: op.operationId, method: method.toUpperCase(), path,
-        summary: text(op.summary) ?? op.operationId, description: text(op.description) ?? "",
+        summary: catalogText(op.summary) ?? op.operationId, description: catalogText(op.description) ?? "",
         capability: typeof caps!.capability === "string" ? caps!.capability : null,
         scope, spendWhenActivating: scope === "ads:write" && /ads:spend/.test(String(caps!.scope_rule ?? "")),
         adminOnly: scope === "ads:read" ? null : ACCESS_PATH.test(path) ? "access" : ACCOUNT_PATH.test(path) ? "account" : null,
@@ -202,7 +175,7 @@ export function prepareAdsCall(op: AdsOperation, input: AdsCallInput): PreparedA
   const activating = fields.filter((field) => body![field.name] != null && !isPausedValue(body![field.name]));
   if (activating.length && input.startDelivery !== true) {
     throw new Error(`${activating.map((field) => `${field.name}: ${String(body![field.name])}`).join(", ")} turns delivery on and can spend money. ` +
-      "Leave it out so Waka creates or keeps it paused, or set startDelivery: true only when the member explicitly asked to start delivery now.");
+      "Leave it out so Setall creates or keeps it paused, or set startDelivery: true only when the member explicitly asked to start delivery now.");
   }
   const defaults: Record<string, string> = {};
   const primary = fields.find((field) => field.name === "status") ?? fields.find((field) => field.name === "statusOption");
@@ -333,40 +306,7 @@ export function searchAdsOperations(catalog: AdsCatalog, q: string, options: { p
     }));
 }
 
-const SCHEMA_KEYS = ["type", "format", "enum", "const", "default", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems", "maxItems", "required"];
-
-function trimSchema(value: unknown, depth: number): unknown {
-  const schema = record(value);
-  if (!schema) return value;
-  const out: Record<string, unknown> = {};
-  for (const key of SCHEMA_KEYS) {
-    if (Object.hasOwn(schema, key)) out[key] = key === "enum" && Array.isArray(schema.enum) ? schema.enum.slice(0, 40) : schema[key];
-  }
-  const description = text(schema.description);
-  if (description) out.description = clip(description, depth <= 1 ? 300 : 160);
-  if (depth >= 5) return out;
-  const properties = record(schema.properties);
-  if (properties) out.properties = Object.fromEntries(Object.entries(properties).map(([key, item]) => [key, trimSchema(item, depth + 1)]));
-  if (schema.items) out.items = trimSchema(schema.items, depth + 1);
-  for (const key of ["oneOf", "anyOf", "allOf"]) {
-    if (Array.isArray(schema[key])) out[key] = (schema[key] as unknown[]).slice(0, 8).map((item) => trimSchema(item, depth + 1));
-  }
-  if (typeof schema.additionalProperties === "boolean") out.additionalProperties = schema.additionalProperties;
-  else if (record(schema.additionalProperties)) out.additionalProperties = trimSchema(schema.additionalProperties, depth + 1);
-  return out;
-}
-
 export function adsOperationDetail(op: AdsOperation) {
-  let body: Record<string, unknown> | null = null;
-  if (op.body) {
-    body = trimSchema(op.body, 0) as Record<string, unknown>;
-    const properties = record(body.properties);
-    if (properties) delete properties.connectionId;
-    if (Array.isArray(body.required)) body.required = body.required.filter((name) => name !== "connectionId");
-  }
-  const param = ({ name, required, description, schema }: Param) => ({
-    name, required, ...(description && { description: clip(description, 300) }), ...(schema && { schema: trimSchema(schema, 1) }),
-  });
   const fields = statusFields(op);
   const notes = [
     "Pass the connection as targetId on integration_execute, never in query or body, and never profileId or accountId.",
@@ -382,7 +322,7 @@ export function adsOperationDetail(op: AdsOperation) {
     notes.push("Can spend money. Set startDelivery: true only when the member explicitly asked to turn delivery on now.");
   }
   if (fields.length && op.method === "POST" && op.scope === "ads:spend") {
-    notes.push(`Waka creates it paused (${fields.map((field) => `${field.name}: ${field.paused}`).join(", ")}) unless startDelivery is true.`);
+    notes.push(`Setall creates it paused (${fields.map((field) => `${field.name}: ${field.paused}`).join(", ")}) unless startDelivery is true.`);
   }
   if (op.scope === "ads:spend" && Object.hasOwn(record(op.body?.properties) ?? {}, "validateOnly")) {
     notes.push("validateOnly: true checks the request without creating anything and needs no approval.");
@@ -390,9 +330,6 @@ export function adsOperationDetail(op: AdsOperation) {
   return {
     operationId: op.operationId, method: op.method, path: op.path, summary: op.summary,
     ...(op.capability && { capability: op.capability }), effect: effectLabel(op),
-    description: clip(op.description, 2_000),
-    pathParams: op.params.filter((item) => item.in === "path").map(param),
-    query: op.params.filter((item) => item.in === "query" && item.name !== "connectionId").map(param),
-    body, bodyRequired: op.bodyRequired, notes,
+    ...operationInputs(op, "connectionId"), notes,
   };
 }

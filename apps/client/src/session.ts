@@ -1,29 +1,49 @@
 import { createHash, randomBytes } from "crypto";
-import { batch, cleanup, computed, effect, lifecycle, locale, network, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
+import { appInfo, batch, cleanup, computed, effect, lifecycle, locale, network, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
 import { t } from "nsh/i18n";
 
 import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../../../packages/protocol/src/api";
 
-/** The local web app. A release build needs the hosted address here, and no `android.usesCleartextTraffic` in nsh.json. */
-const DEFAULT_SERVER = "http://localhost:3000";
+const LOCAL = "http://localhost:3000";
+/** The local web app under `nsh run` and `nsh test`, the hosted one in a package. A `server` in the storage, which only a developer puts there, comes first. */
+const DEFAULT_SERVER = appInfo().development ? LOCAL : "https://setall.com";
 /** Says who this is. A 401 from here always means signed out. */
-const CONTEXT = "/api/me/context?user";
+const CONTEXT = "/api/me/context?user&goals&activity";
 /** Kept from the first time the app is open on this device. */
 const OPENED = "opened";
+/** Where the session is kept. */
+const TOKEN = "token";
+/** Where this device keeps what the member wrote and has not sent. */
+export const WRITTEN = "written";
 /** Where the open sign-in is kept, because the system may close the app while the person is in the browser. */
 const SIGN_IN = "sign-in";
 /** The session the person has left, until the server has ended it. It would go on sending its news to this phone. */
 const LEFT = "left";
 
+/**
+ * Keeps a value on this device, or with null keeps it no longer, and says whether the disk took that. A full one takes nothing, and the
+ * person goes on without: the app has the value until it closes. The log names what is missing and never its value, which can be the session.
+ */
+export const keep = (name: string, value: string | null) =>
+  (value === null ? Storage.removeItem(name) : Storage.setItem(name, value)).then(() => true, (error: { code?: string }) => { console.error(`"${name}" is not on the disk: ${error.code}`); return false; });
+
 let server = DEFAULT_SERVER;
+/** The name of what belongs to one server. On a computer a package and `nsh run` share the storage, and neither may send or remove what the other has there. */
+export const own = (name: string, of = server) => `${name}:${of}`;
+/** What an older version left for this server and could not get its new name yet. */
+const unnamed = new Set<string>();
+/** Keeps what belongs to this server, or with null keeps it no longer. What an older version left in its place goes too, or it would come back. */
+export async function keepOwn(name: string, value: string | null) {
+  if (await keep(own(name), value) && unnamed.has(name) && await keep(name, null)) unnamed.delete(name);
+}
 /** The first screen has its opening still to play. */
 let fresh = false;
 /** The sign-in that is open in the browser. */
-let pending: { state: string; verifier: string; method?: SignInMethod } | null = null;
+let pending: { state: string; verifier: string; method?: SignInMethod; newTeam?: boolean } | null = null;
 
 /** undefined while the stored session loads, null when signed out. */
 export const token = signal<string | null | undefined>(undefined);
-/** The session here has ended, whoever ended it, and with it what Waka tells the person. */
+/** The session here has ended, whoever ended it, and with it what Setall tells the person. */
 export const signedOut = signal(false);
 export const signInError = signal(false);
 /** Grows when the browser sends the person back to choose another way to sign in. */
@@ -48,20 +68,35 @@ export function takeOpening() {
 
 export async function restoreSession() {
   fresh = !await Storage.getItem(OPENED);
-  if (fresh) await Storage.setItem(OPENED, "1");
+  if (fresh) await keep(OPENED, "1");
   server = (await Storage.getItem("server")) ?? DEFAULT_SERVER;
-  pending = JSON.parse(await Storage.getItem(SIGN_IN) ?? "null");
-  token.set(await Storage.getItem("token"));
+  await nameServer();
+  pending = JSON.parse(await Storage.getItem(own(SIGN_IN)) ?? "null");
+  token.set(await Storage.getItem(own(TOKEN)));
   // The link that started the app comes now, too.
   UrlScheme.on("open", ({ url }) => void followLink(url));
   effect(() => { if (online()) untracked(() => void endLeft()); });
 }
 
+/**
+ * Older versions kept these entries without the name of their server. It is the one in the storage, or else the local web app: no version
+ * had another default. An entry goes only when its copy is on the disk. If the disk is full, the next start tries again.
+ */
+async function nameServer() {
+  const from = (await Storage.getItem("server")) ?? LOCAL;
+  for (const name of [SIGN_IN, WRITTEN, LEFT, TOKEN]) {
+    const value = await Storage.getItem(name);
+    if (value === null) continue;
+    const named = (await Storage.getItem(own(name, from)) !== null || await keep(own(name, from), value)) && await keep(name, null);
+    if (!named && from === server) unnamed.add(name);
+  }
+}
+
 /** Has the server end the session that the person has left. Tried again when the network is back and at the next start. */
 async function endLeft() {
-  const as = await Storage.getItem(LEFT);
+  const as = await Storage.getItem(own(LEFT));
   const response = as && await api("/api/auth/sign-out", { method: "POST", body: {}, as }).catch(() => null);
-  if (response && response.status < 500) await Storage.removeItem(LEFT);
+  if (response && response.status < 500) await keepOwn(LEFT, null);
 }
 
 /**
@@ -76,7 +111,14 @@ export const language = () => {
 /** Where the app itself loads a path from. `nsh run` on Android allows plain HTTP to 127.0.0.1, and not to "localhost". */
 export const loadUrl = (path: string) => platform.os === "android" ? serverUrl(path).replace("http://localhost:", "http://127.0.0.1:") : serverUrl(path);
 
-/** Calls the Waka API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
+const DEVICES: Partial<Record<typeof platform.os, string>> = { ios: "iPhone", macos: "Mac", windows: "Windows", android: "Android" };
+/**
+ * Names this device in the person's list of signed-in devices. The server reads it at sign-in (apps/web/lib/device-name.ts), and
+ * one from before the app was called Setall knows only the former name.
+ */
+const userAgent = () => `Waka (${platform.idiom === "pad" ? "iPad" : DEVICES[platform.os] ?? platform.os})`;
+
+/** Calls the Setall API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
 export async function api(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal; as?: string } = {}) {
   const sent = init.as ?? token();
   const bytes = init.body instanceof Blob ? init.body : null;
@@ -87,6 +129,7 @@ export async function api(path: string, init: { method?: string; body?: unknown;
       // iOS and macOS keep the server's cookies, and Better Auth checks the origin of requests that carry one.
       Origin: server,
       "Accept-Language": language(),
+      "User-Agent": userAgent(),
       ...(sent ? { Authorization: `Bearer ${sent}` } : {}),
       ...(init.body === undefined ? {} : { "Content-Type": bytes ? bytes.type || "application/octet-stream" : "application/json" }),
     },
@@ -100,7 +143,7 @@ export async function api(path: string, init: { method?: string; body?: unknown;
   return response;
 }
 
-/** Reads JSON from the Waka API, and throws unless it answers 200. */
+/** Reads JSON from the Setall API, and throws unless it answers 200. */
 export async function get<T>(path: string): Promise<T> {
   const response = await api(path);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -125,7 +168,7 @@ export const myTeam = computed(() => me()?.organizations.find((organization) => 
 export const isAdmin = () => myTeam()?.role === "admin";
 
 /**
- * Scheduled tasks run in the member's own time zone, and Waka's own notices are in their language. Where the account has none
+ * Scheduled tasks run in the member's own time zone, and Setall's own notices are in their language. Where the account has none
  * yet, it gets the phone's, as it gets the browser's on the first visit of the web console.
  */
 export async function saveDefaults() {
@@ -204,18 +247,23 @@ export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
 /** How to sign in to this server, and what the person agrees to. */
 export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/methods");
 
-/** Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). */
-export async function startSignIn(method?: SignInMethod) {
-  pending = { state: secret(), verifier: secret(), method };
-  await Storage.setItem(SIGN_IN, JSON.stringify(pending));
+/**
+ * Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). With
+ * `newTeam` the person sets up a team there first.
+ */
+export async function startSignIn(method?: SignInMethod, newTeam = false) {
+  pending = { state: secret(), verifier: secret(), method, newTeam };
+  await keepOwn(SIGN_IN, JSON.stringify(pending));
   await openSignIn();
 }
 
 /** The page that answers the open sign-in, in whichever browser. */
 export function signInPage() {
-  const { state, verifier, method } = pending!;
+  const { state, verifier, method, newTeam } = pending!;
   const challenge = base64url(createHash("sha256").update(verifier).digest());
-  return `${server}/native-sign-in?${new URLSearchParams({ challenge, state, ...(method && { method }) })}`;
+  const page = `/native-sign-in?${new URLSearchParams({ challenge, state, ...(method && { method }) })}`;
+  // The page for a new team leads on to `next`, by way of the login page when nobody is signed in (createTeamHref in apps/web).
+  return server + (newTeam ? `/onboarding/org?next=${encodeURIComponent(page)}` : page);
 }
 
 export async function openSignIn() {
@@ -244,19 +292,30 @@ export async function finishSignIn(code: string) {
   if (token()) return;
   if (!issued) return signInError.set(true);
   pending = null;
-  await Storage.removeItem(SIGN_IN);
-  await Storage.setItem("token", issued);
+  await keepOwn(SIGN_IN, null);
+  await keepOwn(TOKEN, issued);
   batch(() => { token.set(issued); signedOut.set(false); });
 }
 
-/** `gone` says that the account has ended, too. */
+/** `gone` says that the account has ended, too. The next person on this device must not find what this one wrote. */
 export async function forgetSession(gone = false) {
   batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
-  await Storage.removeItem("token");
+  await keepOwn(TOKEN, null);
+  await keepOwn(WRITTEN, null);
 }
 
-/** A path on the Waka server, or another site's address unchanged. */
+/** A path on the Setall server, or another site's address unchanged. */
 export const serverUrl = (path: string) => new URL(path, server).toString();
+
+/** A page of the web console in the team of this session, because the browser may have another one open. */
+export function webPage(path: string) {
+  const team = me()?.orgId;
+  if (!team) return path;
+  const [page, query] = path.split("?");
+  const params = new URLSearchParams(query);
+  params.set("org", team);
+  return `${page}?${params}`;
+}
 
 /** Opens a link from a reply or a doc in the browser. Replies are untrusted, so other schemes do nothing. */
 export function openLink(link: string) {
@@ -265,7 +324,7 @@ export function openLink(link: string) {
 }
 
 export async function signOut() {
-  await Storage.setItem(LEFT, token()!);
+  await keepOwn(LEFT, token()!);
   await forgetSession();
   await endLeft();
 }

@@ -24,6 +24,7 @@ import triggers from "../tools/event_triggers";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import { dispatchEvents } from "./event-dispatch";
 import { EVENT_SCRIPT_TIMEOUT_MS, MAX_SCRIPT_OUTPUT_CHARS, runEventScript } from "./event-script";
+import { FAKE_DOCKER } from "./script-fixture";
 import { dockerImage, openScriptSandbox, type SandboxLike } from "./script-sandbox";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -32,22 +33,6 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/too
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const evaluate = dynamicEvaluate(triggers);
 
-// Runs the real container commands on this machine, one directory per container. WAKA_SCRIPT_DOCKER=1 uses real containers.
-const FAKE_DOCKER = `#!/bin/bash
-echo "$@" >> "$WAKA_FAKE_DOCKER/log"
-action=$1; shift
-case $action in
-run) mktemp -d "$WAKA_FAKE_DOCKER/box.XXXXXX" ;;
-rm) pkill -f "$2/" ; rm -rf "$2" ;;
-exec)
-  vars=()
-  while true; do case $1 in -i) shift ;; --env) vars+=("$2"); shift 2 ;; *) break ;; esac; done
-  box=$1; shift
-  args=()
-  for arg in "$@"; do args+=("\${arg//\\/tmp\\/event-script/$box/event-script}"); done
-  exec env -i "PATH=$PATH" "\${vars[@]//\\/tmp\\/event-script/$box/event-script}" "\${args[@]}" ;;
-esac
-`;
 const realDocker = process.env.WAKA_SCRIPT_DOCKER === "1";
 let docker = "";
 before(async () => {
@@ -71,6 +56,12 @@ const webhook = { kind: "webhook", name: "Store", authMode: "hmac_sha256" } as c
 const handler = (scriptSource: string) => ({ title: "Large orders", instruction: "Report large orders.", handlerType: "script" as const, scriptSource });
 const noModel = (() => assert.fail("A script handler must not start an agent session.")) as unknown as RouteHandlerArgs["to"];
 
+/** Start the clock of a short limit once the sandbox is open. On a busy machine the limit could end before that, which is not a timeout. */
+async function runWithin(timeoutMs: number, input: { scriptSource: string; payload: string }) {
+  const sandbox = await openScriptSandbox({ timeoutMs, signal: new AbortController().signal });
+  return runEventScript({ ...input, timeoutMs }, { openSandbox: async () => sandbox });
+}
+
 async function workspace(t: TestContext) {
   // tsx loads the Web channel as CommonJS. Chat SDK exposes only its import condition.
   const hook = registerHooks({
@@ -92,7 +83,7 @@ async function workspace(t: TestContext) {
     const runs = [];
     for (let i = 0; i < count; i++) runs.push(...(await enqueueEvent(w.orgId, created.sourceId, 10)).runs);
     assert.equal(runs.length, count);
-    await dispatchEvents(noModel, runs, JSON.stringify(payload), { runScript: input => runEventScript({ ...input, timeoutMs }) });
+    await dispatchEvents(noModel, runs, JSON.stringify(payload), { runScript: input => timeoutMs ? runWithin(timeoutMs, input) : runEventScript(input) });
     return (await db.query.eventHandlerRun.findFirst({ where: { id: runs.at(-1)!.id } }))!;
   }
   const chat = async () => (await db.select().from(tables.chatStateLists).where(like(tables.chatStateLists.listKey, `%${w.memberId}%`)))
@@ -118,7 +109,7 @@ test("a script reads the event three ways, and neither the script nor the event 
 });
 
 test("script output is bounded and cleaned, and failures keep the end of the traceback", async () => {
-  const run = (scriptSource: string, timeoutMs?: number) => runEventScript({ scriptSource, payload: "{}", timeoutMs });
+  const run = (scriptSource: string) => runEventScript({ scriptSource, payload: "{}" });
   const [quiet, long, codes, failed, silent, flood, slow] = await Promise.all([
     run("print('  \\n ')"),
     run("print('a' + '😀' * 9000)"),
@@ -126,7 +117,7 @@ test("script output is bounded and cleaned, and failures keep the end of the tra
     run("import sys\nprint('partial')\nprint('x' * 9000, file=sys.stderr)\nraise ValueError('bad order')"),
     run("import sys\nsys.exit(3)"),
     run("while True: print('x' * 100000)"),
-    run("import time\ntime.sleep(600)", 1500),
+    runWithin(1500, { scriptSource: "import time\ntime.sleep(600)", payload: "{}" }),
   ]);
   assert.deepEqual(quiet, { ok: true, timedOut: false, exitCode: 0, output: null, stderr: "" });
   assert.ok(long.output!.length <= MAX_SCRIPT_OUTPUT_CHARS && long.output!.length > MAX_SCRIPT_OUTPUT_CHARS - 3);
@@ -163,13 +154,100 @@ test("a sandbox is always closed, and its failure is not blamed on the script", 
   assert.equal(closed.mock.callCount(), 4);
 });
 
+test("Docker counts both output streams in bytes and removes the sandbox on overflow", { skip: realDocker }, async t => {
+  const data = join(docker, "output");
+  t.mock.property(process, "env", { ...process.env, WAKA_TEST_COMMAND_OUTPUT: data });
+  const input = { scriptSource: "pass", payload: "{}" };
+  await writeFile(data, "a".repeat(64 * 1024 - 3));
+  const fits = await runEventScript(input);
+  assert.equal(fits.ok && fits.stderr, "中");
+  await writeFile(data, "a".repeat(64 * 1024 - 2));
+  const exceeds = await runEventScript(input);
+  assert.equal(exceeds.ok, false);
+  assert.equal(exceeds.unavailable, false);
+  assert.equal(exceeds.output, null);
+  assert.match(exceeds.error!, /64 KiB.*truncated/);
+  assert.deepEqual((await readdir(docker)).filter(name => name.startsWith("box.")), []);
+});
+
+// Keep the SDK's request, retry and stream handling. Only its HTTP transport is a fixture.
+for (const scenario of ["502", "disconnect", "interrupted logs", "unavailable logs", "at limit", "overflow"]) {
+  test("hosted command starts once: " + scenario, async t => {
+    const headers = { "content-type": "application/x-ndjson" };
+    const lines = (...items: object[]) => items.map(item => JSON.stringify(item) + "\n").join("");
+    const command = { id: "cmd", name: "bash", args: [], sessionId: "session", cwd: "/", startedAt: 1, exitCode: null };
+    const session = { id: "session", cwd: "/", status: "running", timeout: 60000, memory: 2048, vcpus: 1,
+      region: "iad1", requestedAt: 1, createdAt: 1, updatedAt: 1 };
+    const sandbox = { name: "test", status: "running", currentSessionId: session.id, persistent: false, createdAt: 1, updatedAt: 1 };
+    let starts = 0;
+    let streams = 0;
+    let aborted = false;
+    let canceled = false;
+    const box = await Sandbox.create({
+      teamId: "team_test", projectId: "prj_test", token: "fixture",
+      fetch: async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/sandboxes")) return Response.json({ sandbox, session, routes: [] });
+        if (path.endsWith("/cmd") && init?.method === "POST") {
+          starts++;
+          if (scenario === "502") return Response.json({ error: { message: "unavailable" } }, { status: 502 });
+          if (scenario === "disconnect") throw new TypeError("fetch failed");
+          if (!JSON.parse(String(init.body)).wait) return Response.json({ command });
+          streams++;
+          if (scenario.endsWith("logs")) return new Response(lines({ command }, { stream: "stdout", data: "first" }), { headers });
+          const output = lines({ command }, { stream: "stdout", data: "a".repeat(65533) }, { stream: "stderr", data: "中" });
+          if (scenario === "at limit") return new Response(output + lines({ command: { ...command, exitCode: 0 } }), { headers });
+          init.signal?.addEventListener("abort", () => { aborted = true; });
+          // Leave the response open. Crossing the limit must stop the request before the deadline.
+          return new Response(new ReadableStream({
+            start(controller) { controller.enqueue(Buffer.from(output + lines({ stream: "stderr", data: "b" }))); },
+            cancel() { canceled = true; },
+          }), { headers });
+        }
+        if (path.endsWith("/logs")) {
+          // The first log stream ends early. Only a second read sees the whole output.
+          streams++;
+          if (scenario === "unavailable logs") return Response.json({}, { status: 404 });
+          return new Response(lines({ stream: "stdout", data: streams === 1 ? "first" : "first and last" }), { headers });
+        }
+        if (path.endsWith("/cmd/cmd")) return Response.json({ command: { ...command, exitCode: 0 } });
+        throw new Error("Unexpected sandbox request: " + path);
+      },
+    });
+    const deleted = t.mock.fn(async () => {});
+    t.mock.method(Sandbox, "create", async () => ({ runCommand: box.runCommand.bind(box), writeFiles: async () => {}, delete: deleted }));
+    t.mock.property(process, "env", { ...process.env, VERCEL: "1" });
+    const result = await runEventScript({ scriptSource: "pass", payload: "{}", timeoutMs: 5000 });
+    assert.equal(starts, 1);
+    assert.equal(deleted.mock.callCount(), 1);
+    assert.equal(result.timedOut, false);
+    if (scenario === "502" || scenario === "disconnect" || scenario === "unavailable logs") {
+      assert.equal(result.ok, false);
+      assert.equal(result.unavailable, true);
+      assert.equal(result.output, null);
+    } else if (scenario === "interrupted logs") {
+      assert.equal(streams, 2);
+      assert.equal(result.output, "first and last");
+    } else if (scenario === "at limit") {
+      assert.equal(result.ok && result.stderr, "中");
+    } else {
+      assert.ok(aborted, "the SDK request aborted");
+      assert.ok(canceled, "the response body was canceled");
+      assert.equal(result.ok, false);
+      assert.equal(result.unavailable, false);
+      assert.equal(result.output, null);
+      assert.match(result.error!, /64 KiB.*truncated/);
+    }
+  });
+}
+
 test("Vercel runs the same command in a new, disposable sandbox without the server's environment", async t => {
   const calls: Record<string, unknown>[] = [];
   const box = {
     writeFiles: async (files: { path: string }[]) => { calls.push({ files: files.map(file => file.path) }); },
     runCommand: async (command: Record<string, unknown>) => {
       calls.push(command);
-      return { exitCode: 0, stdout: async () => "done", stderr: async () => "" };
+      return { exitCode: 0, stdout: async () => "done", stderr: async () => "note" };
     },
     delete: async () => { calls.push({ deleted: true }); },
   };
@@ -178,6 +256,8 @@ test("Vercel runs the same command in a new, disposable sandbox without the serv
   t.after(() => { delete process.env.VERCEL; });
   const result = await runEventScript({ scriptSource: "pass", payload: "{}", timeoutMs: 5000 }, { openSandbox: openScriptSandbox });
   assert.equal(result.output, "done");
+  assert.equal(result.ok && result.stderr, "note");
+  assert.ok(!calls[1].detached);
   const { signal, ...options } = (create.mock.calls[0].arguments as unknown[])[0] as Record<string, unknown>;
   assert.ok(signal instanceof AbortSignal);
   assert.deepEqual(options, { image: VERCEL_WORKSPACE_IMAGE, timeout: 65_000, persistent: false, resources: { vcpus: 1 } });

@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Setall links to your **Site**, like a client portal. Open it from Docs. Only the site shows connected data. Each site has its own URL. Updates keep old links and data.
+Setall links to your **Site**, like a client portal. Open it from Docs. Only the site shows connected data. Setall gives each site an address automatically. Updates keep old links and data.
 
 Setall uses the site’s language for sign-in and keeps your choice on updates. It follows the browser on request, when the language is unclear or unsupported, or when a restored version has no language set. English is the fallback.
 
@@ -27,9 +27,9 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 ## How to use it
 
-**Ask for a site.** “Build a site where clients see their projects, approve each delivery and leave comments. Studio A is ana@studio-a.example.” Say who will use it and what they should see and enter. Setall shows a card with the title, the clients and the chat that gets messages. Nothing is published until you approve.
+**Ask for a site.** “Build a portal for clients to approve deliveries and comment. Invite ana@studio-a.example for Studio A.” Describe who can see and enter what. Approve the title, clients and chat for messages on the card before publication.
 
-**Sign in.** If you're signed in to Setall with a verified email and have access, open the site's standard link in web chat to go straight in. Each site and address keeps its own sign-in. Publish older sites again first. If asked for a code, use your Setall email. When Setall sends the code, the subject names the site. Clients enter the code sent to their invited email and need no Setall account.
+**Sign in.** With site access and a verified Setall email, open the standard link in web chat to sign in. Republish older sites first. Each site and address has its own login. For a code, use your Setall email and check the site name in the subject. Clients use their invited email and need no Setall account.
 
 **Who sees what.** Teammates who can open the site see and change all of its data. A client sees and changes only the data of their own account, usually their company. Several people can share one account.
 
@@ -39,17 +39,19 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 **Choose teammates.** Use **Share** on the Docs page to open the site to the whole team or specific people. People who leave the team lose access.
 
-**Show live data from a connected account.** Name the account and fields, e.g. “Show each client last week’s ad spend.” Setall checks the read once and lists the account, fields and client scoping on the approval card. Clients see only rows matching their own account; team members see all rows. If a refresh fails, the page shows when the data was last updated. If the account is disconnected, it says updates have stopped. For spreadsheets, use one range with data in rows. In the first row, give each column you display or use to identify clients a unique, nonempty text heading without periods.
+**Show live data.** Name the connected account and fields, like last week’s ad spend per client. Setall tests the read and shows the account, fields and client filters on the approval card. Clients see their own rows, teammates see all. Failed refreshes show the last update. Disconnected accounts show that updates stopped. For spreadsheets use one range with rows of data and unique, nonempty text headings without periods for displayed fields and client IDs.
 
 **Connect your own domain.** Use **Custom domain** in **Share** on the web, or ask Setall in chat. Copy the DNS records to your provider and select **Check again** within two hours. Certificate and sign-in are automatic. Removing a domain keeps the site’s own address. Each team has up to 20 custom domains across Docs and sites.
 
-**Change it (with preview).** “Add a due date to each delivery.” Setall previews changes at a separate address with a separate database. Only the site's creator and team admins can open the preview; clients and other teammates keep seeing the live version and real data is untouched. When ready, publish the preview live or discard it from the Docs page or in chat. You can also ask Setall to publish an update straight to live. Ask to rename the site with an update. Check both names on the approval card. A preview name goes live only when published.
+**Preview a change.** “Add a due date.” Only the creator and team admins see the preview at a separate address with its own database. Everyone else keeps using the live site. Publish or discard the preview in Docs or chat, or ask to publish directly. To rename the site, check both names on the update card. The name changes on publication.
 
 **Use the data in chat.** “Which clients have not approved their delivery?” Setall looks it up. It asks before changing any data.
 
 **Match your brand.** “Use our green.” Sites start in Setall’s own clean look and follow your [brand kit](personalization-and-brand-kit.md) if you have one.
 
-**Get messages.** The site can write to the chat where you asked for it, for example when a client approves a delivery. Tell Setall what you want to hear about. To stop the messages, delete its automation. The site keeps working.
+**Get messages.** Ask for alerts in the original chat, for example when a client approves a delivery. Delete the automation to stop alerts. The site keeps working.
+
+**Wait for a form.** “Count new orders as they arrive and check again at noon.” Site creators and team admins can use a [goal](slack-goals.md) with a private chat and result to check all clients’ rows for missed submissions. Shared goals can finish on the alert alone but cannot read rows. Older sites still send alerts. Update and republish them to add form and record IDs only for one-time events like new submissions. Omit both for repeatable changes so each approval sends an alert. If an ID is missing or invalid, chat still gets the alert. A goal watching that form waits for its next scheduled check.
 
 **Restore an earlier version.** Open the site from the Docs page, choose one under **Version history**, then **Restore this version**. You can also ask Setall. Only the site goes back. Stored data stays. This takes up to two minutes.
 

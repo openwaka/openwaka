@@ -3,6 +3,7 @@ import createMiddleware from "next-intl/middleware";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { lookupDocDomain, routeDocDomain } from "@/lib/api/doc-domain-proxy";
+import { routeSite } from "@/lib/api/site-proxy";
 import { authBaseURL } from "@/lib/auth/origin";
 import { DOC_DOMAIN_ORIGIN, isDocsPublicHost } from "@/lib/docs-origin";
 import { isPhoneOnboardingEnabled } from "@/lib/feature-flags";
@@ -17,6 +18,8 @@ const handleI18nRouting = createMiddleware(routing);
 export async function proxy(request: NextRequest) {
   // Only the proxy may mark a request as coming from a custom Doc domain.
   if (request.headers.has(DOC_DOMAIN_ORIGIN)) return new Response(null, { status: 400 });
+  const site = await routeSite(request);
+  if (site) return site;
   const { pathname, search } = request.nextUrl;
 
   // Static image assets under /solutions/ (e.g. /solutions/<skill>/cover.png) bypass next-intl so direct requests and next/image resolve them from public/.
@@ -110,6 +113,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Next.js requires literal matchers. Legacy Doc reader redirects run first in next.config.ts.
   matcher: [
+    // The suffix is runtime configuration. Include Site bundles, images and icons in host routing.
+    { source: "/:path*", has: [{ type: "host", value: "[a-z0-9]{25}\\..+" }] },
     "/((?!_next/static/|_next/image(?:/|$)|docs-runtime/|doc-reader/frame\\.js$|brands/|editorial/|favicon\\.ico$|(?:icon|apple-icon|opengraph-image)$|solutions/.+\\.(?:png|jpe?g|webp|avif|gif|svg)$).*)",
   ],
 };

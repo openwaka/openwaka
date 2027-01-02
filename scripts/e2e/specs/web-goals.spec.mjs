@@ -963,7 +963,7 @@ test("goals: people the owner chose", async (t) => {
     await owner.main.getByText("Then I call her on Monday").waitFor({ timeout: 30_000 });
     const names = () => owner.page.getByRole("log").evaluate((log) => [...log.querySelectorAll("p")].filter((p) => ["Ada", "Bob", "Cleo"].includes(p.textContent)).map((p) => p.textContent + (p.getBoundingClientRect().width > 2 ? "" : " hidden")));
     t.assert.deepEqual(await names(), ["Bob", "Bob", "Cleo", "Cleo hidden", "Bob"], "the name again for a screen reader only");
-    const left = (page, text) => page.getByRole("log").getByText(text, { exact: true }).evaluate((element) => element.getBoundingClientRect().left - element.closest("[role=log]").getBoundingClientRect().left);
+    const left = (page, text) => page.getByRole("log").getByText(text, { exact: true }).evaluate((element) => element.getBoundingClientRect().left - element.closest("[role=log] > div > div").getBoundingClientRect().left);
     t.assert.ok(await left(owner.page, "On Tuesday") < 100, "someone else’s words begin on the left");
     t.assert.ok(await left(owner.page, "Weekdays only, please") > 300, "one’s own words stay on the right");
     await t.screenshot(owner.page, "people-conversation", { caption: "Three people write in one conversation.", fullPage: false });

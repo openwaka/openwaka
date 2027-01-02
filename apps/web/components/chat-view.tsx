@@ -1406,7 +1406,7 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
   return (
     <Conversation className="min-h-0 flex-1 outline-hidden" initial={highlightedMessageId || chat ? "instant" : "smooth"} aria-label={label} tabIndex={label ? -1 : undefined} onScrollCapture={onScroll}>
       <ScrollToHighlightedMessage messageId={highlightedMessageId} nonce={focusMessageNonce} />
-      <ConversationContent className={cn("gap-7 pb-10", chat ? "pt-8" : column ? "pt-4" : "px-0 pt-4 md:px-2", column)}>
+      <ConversationContent scrollClassName={chat ? undefined : "goal-scroll"} className={cn("gap-7 pb-10", chat ? "pt-8" : column ? "pt-6" : "px-0 pt-6 md:px-2", column)}>
         {messages.map((message, index) => {
           const at = times[index];
           const divider = (message.metadata as { divider?: string } | undefined)?.divider;
@@ -1712,7 +1712,7 @@ function AssistantText({
         </p>
       ) : null}
       {prose ? (
-        <MessageResponse animated isAnimating={isAnimating} className={surface === "chat" ? "[&>*:last-child]:mb-0!" : undefined}>{prose}</MessageResponse>
+        <MessageResponse animated isAnimating={isAnimating} className="[&>*:last-child]:mb-0!">{prose}</MessageResponse>
       ) : null}
       {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
       {access?.request ? <DocAccessCard request={access.request} /> : null}
@@ -1749,7 +1749,7 @@ function AssistantText({
       {failure ? <ReplyFailed failure={failure} onAskAgain={onAskAgain} className={prose ? "mt-3" : undefined} /> : null}
       {stopped && !isAnimating ? <Stopped className={prose ? "mt-2" : undefined} /> : null}
       {prose && !isAnimating && !signIn && !resolvedPrompt && !card
-        ? surface === "chat" ? <MessageFoot text={prose} at={at} /> : <ChatCopy text={prose} className="mt-1.5 -ml-1.5" />
+        ? surface === "chat" ? <MessageFoot text={prose} at={at} /> : <ChatCopy text={prose} className="mt-1 -ml-1.5" />
         : null}
     </div>
   );

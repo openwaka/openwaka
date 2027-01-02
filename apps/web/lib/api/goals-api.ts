@@ -9,6 +9,7 @@ import { webGoalRoom } from "../../agent/lib/web-conversation";
 import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
+import { clearDeniedSlackWatches } from "../../agent/lib/slack-event-access";
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
 import { verifiedTeamsConversation } from "../../agent/lib/teams-directory";
 import { conversationLink } from "../../agent/lib/teams-private-chat";
@@ -533,6 +534,7 @@ export async function changeGoalForMember(actor: OrgActor, id: string, body: unk
     const command = change.action === "cap" ? { action: change.action, capMicros: capMicros! }
       : change.action === "reopen" ? { action: change.action, capMicros } : change;
     const row = await changeVisibleGoal(creator, id, command, syncSubscription);
+    if (change.action === "resume" || change.action === "reopen") await clearDeniedSlackWatches(id);
     captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: change.action === "visibility" ? new Date() : row.updatedAt }, { action: change.action });
     return { ok: true };
   } catch (error) {

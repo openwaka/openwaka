@@ -88,7 +88,8 @@ test("Site sources protect the starter, reject unsafe paths and require membersh
   const link = { ...file("lib/other.ts", ""), type: "symlink" };
   assert.throws(() => siteFiles([page, link]), /Invalid/);
   assert.throws(() => siteFiles([page, ...Array.from({ length: 400 }, (_, i) => file("lib/" + i + ".ts", ""))]), /400/);
-  const files = siteFiles([page, file("package.json", "bad"), file("lib/auth.ts", "bad")]);
+  const files = siteFiles([page, file("package.json", "bad"), file("lib/auth.ts", "bad"), file("lib/waka.ts", "bad")]);
+  assert.match(files.find(f => f.path === "lib/waka.ts")!.bytes.toString(), /formId/);
   assert.ok(!files.some(f => f.bytes.toString() === "bad"));
 });
 

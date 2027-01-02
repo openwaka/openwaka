@@ -70,3 +70,18 @@ export function deployedSso(host: string | null) {
   const secret = process.env.WAKA_SSO_SECRET, id = process.env.WAKA_SITE_ID;
   return host && secret && id && !process.env.WAKA_SITE_PREVIEW ? siteSso(secret, id, "https://" + host) : null;
 }
+
+// Vercel routes on the production Host. Only a signed assertion can select the
+// browser origin for a handoff through the shared domain.
+export function siteHostSignature(secret: string, host: string) {
+  return createHmac("sha256", secret).update("site-host-v1:" + host).digest("base64url");
+}
+
+export function siteHost(headers: Headers) {
+  const direct = headers.get("host"), host = headers.get("x-waka-site-host");
+  const secret = process.env.WAKA_SSO_SECRET;
+  const signature = headers.get("x-waka-site-signature");
+  if (host && secret && signature && /^[\w-]{43}$/.test(signature) && direct === `waka-site-${process.env.WAKA_SITE_ID}.vercel.app` &&
+      timingSafeEqual(Buffer.from(signature), Buffer.from(siteHostSignature(secret, host)))) return host;
+  return direct;
+}

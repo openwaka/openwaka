@@ -414,6 +414,34 @@ test("renaming a Site uses one Update Site card, redirects manage_doc rename, an
   assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Client lounge");
 });
 
+test("Site forms with missing or invalid IDs still send the original notice without either ID", async t => {
+  const source = Buffer.from(siteSkill.files["starter/lib/waka.ts"]!).toString().replace('import "server-only";', "");
+  const { notifyWaka } = await import("data:text/javascript," + encodeURIComponent(stripTypeScriptTypes(source)));
+  t.mock.property(process, "env", { ...process.env, WAKA_EVENT_URL: "https://example.test", WAKA_EVENT_SECRET: "test-only" });
+  const errors = t.mock.method(console, "error", () => {});
+  const deliveries: string[] = [];
+  const bodies: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    deliveries.push(new Headers(init.headers).get("x-waka-event-id")!);
+    bodies.push(await authenticatedPayload(new Request(url, init), "hmac_sha256", "test-only"));
+    return new Response(null);
+  });
+  const event = { type: "submitted", summary: "Received", link: "https://example.test/orders" };
+  const invalid = [{ formId: "orders" }, { data: { id: "42" } },
+    ...[undefined, "", "has spaces", "x".repeat(129), "ok\n", 42].flatMap(bad => [
+      { formId: "orders", data: { id: bad } }, { formId: bad, data: { id: "42" } },
+    ])];
+  for (const ids of invalid) assert.equal(await notifyWaka({ ...event, ...ids }), true);
+  assert.deepEqual(bodies, invalid.map(() => JSON.stringify(event)));
+  assert.equal(new Set(deliveries).size, invalid.length);
+  for (const id of deliveries) assert.match(id, /^[a-f0-9-]{36}$/);
+  const valid = { ...event, formId: "A_.:/#@+=-", data: { id: "x".repeat(128) } };
+  assert.equal(await notifyWaka(valid), true);
+  assert.equal(bodies.at(-1), JSON.stringify(valid));
+  assert.deepEqual(errors.mock.calls.map(call => call.arguments),
+    invalid.map(() => ["Setall event omits both IDs because a form or record ID is missing or invalid"]));
+});
+
 test("the packaged notification and liveData helper sign requests and handle preview mode", async t => {
   const dir = await mkdtemp(join(tmpdir(), "waka-helper-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -426,10 +454,12 @@ test("the packaged notification and liveData helper sign requests and handle pre
   const env: NodeJS.ProcessEnv = { ...process.env, WAKA_EVENT_URL: "https://example.test/webhook", WAKA_EVENT_SECRET: secret };
   t.mock.property(process, "env", env);
   let body: unknown;
+  const deliveries: string[] = [];
   let liveFetchCount = 0;
   let fetchBehavior: "ok" | "stopped" | "error" | "throw" = "ok";
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.endsWith("/webhook")) {
+      deliveries.push(new Headers(init.headers).get("x-waka-event-id")!);
       body = await authenticatedPayload(new Request(url, init), "hmac_sha256", secret);
       return new Response(null);
     }
@@ -453,6 +483,15 @@ test("the packaged notification and liveData helper sign requests and handle pre
   });
   assert.equal(await notifyWaka(event), true);
   assert.equal(body, JSON.stringify(event));
+
+  const submission = { ...event, formId: "review", data: { id: "R-8" } };
+  assert.equal(await notifyWaka(submission), true);
+  assert.equal(body, JSON.stringify(submission));
+  assert.equal(await notifyWaka({ ...submission, summary: "Reformatted" }), true);
+  assert.equal(deliveries[1], deliveries[2]);
+  await notifyWaka({ ...submission, formId: "other" });
+  await notifyWaka({ ...submission, data: { id: "R-9" } });
+  assert.equal(new Set(deliveries).size, 4);
 
   // Preview mode returns preview: true without hitting WAKA_DATA_URL.
   env.WAKA_SITE_PREVIEW = "1";

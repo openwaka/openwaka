@@ -331,12 +331,12 @@ test("Site URLs encode every UUID bit, preserve old aliases and leave previews o
     assert.throws(() => siteUrl(uuid, bad));
 });
 
-test("backfill verifies both aliases, trusts both origins and installs mail once without deploying", async () => {
+test("backfill verifies only the legacy alias, trusts both origins and installs mail once without deploying", async () => {
   const env = { WAKA_SITES_DOMAIN: "sites.example.org", BETTER_AUTH_URL: "https://app.example.org",
     RESEND_API_KEY: "fake", RESEND_EMAIL_DOMAIN: "example.org" };
   const live = { ...project, name: "waka-site-" + uuid, targets: { production: { id: "existing" } } };
   const url = siteUrl(uuid, env.WAKA_SITES_DOMAIN);
-  const alias = { name: new URL(url).hostname, projectId: live.id, verified: false };
+  const alias = { name: new URL(oldOrigin).hostname, projectId: live.id, verified: false };
   const domains: string[] = [], checks: string[] = [];
   let added = false, verifies = 0, ready = false, writes = 0, keys = 0;
   let webhook = { enabled: false };
@@ -344,8 +344,6 @@ test("backfill verifies both aliases, trusts both origins and installs mail once
     const { hostname, pathname: path, origin } = new URL(String(input));
     if (path === "/sign-in") { checks.push(origin); return new Response(null); }
     if (hostname === "api.vercel.com") {
-      if (path.endsWith("/domains/" + new URL(oldOrigin).hostname))
-        return reply({ ...alias, name: new URL(oldOrigin).hostname, verified: true });
       if (path.endsWith("/domains/" + alias.name)) return added ? reply(alias) : new Response(null, { status: 404 });
       if (path.endsWith("/domains")) {
         assert.deepEqual(JSON.parse(String(init?.body)), { name: alias.name });

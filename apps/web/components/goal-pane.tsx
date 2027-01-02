@@ -89,42 +89,44 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
     </p>
   ) : null;
   return (
-    <fieldset aria-disabled={busy || undefined} className="mt-8 text-sm">
-      <legend className="mb-3">{t("goalsSee")}</legend>
-      <div className="grid gap-3">
-        {shown.map(({ audience, title, text }) => {
-          if (audience === "people" && alone) return (
-            <div key={audience} className={SEE}>
-              <span aria-hidden className="mt-1 size-3 rounded-full border-2 border-input-hover" />
-              <span className="min-w-0">
-                <span className="block text-muted-foreground">{title}</span>
-                <Link href="/members" className="rounded-xs text-2sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t("goalsSeePeopleNone")}</Link>
-              </span>
-            </div>
-          );
-          return (
-            <div key={audience}>
-              <label className={cn(SEE, "group/see")}>
-                <input
-                  type="radio"
-                  name={name}
-                  value={audience}
-                  checked={audience === value}
-                  // Turned off it would lose the focus while the change is on its way.
-                  onChange={() => { if (!busy) onChoose(audience); }}
-                  className="mt-1 size-3 appearance-none rounded-full border-2 border-input-hover transition-colors duration-150 group-hover/see:border-subtle-foreground checked:border-4 checked:border-foreground group-hover/see:checked:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                />
+    <div className="mt-6 border-t border-divider-subtle pt-6 dark:border-border">
+      <fieldset aria-disabled={busy || undefined} className="text-sm">
+        <legend className="mb-3 text-2sm font-medium text-muted-foreground">{t("goalsSee")}</legend>
+        <div className="grid gap-3">
+          {shown.map(({ audience, title, text }) => {
+            if (audience === "people" && alone) return (
+              <div key={audience} className={SEE}>
+                <span aria-hidden className="mt-1 size-3 rounded-full border-2 border-input-hover" />
                 <span className="min-w-0">
-                  <span className={cn("block", audience === value ? "font-medium" : "text-muted-foreground")}>{title}</span>
-                  <span className="block text-2sm text-pretty text-muted-foreground">{text}</span>
+                  <span className="block text-muted-foreground">{title}</span>
+                  <Link href="/members" className="rounded-xs text-2sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t("goalsSeePeopleNone")}</Link>
                 </span>
-              </label>
-              {audience === value && names ? <div className={SEE}>{names}</div> : null}
-            </div>
-          );
-        })}
-      </div>
-    </fieldset>
+              </div>
+            );
+            return (
+              <div key={audience}>
+                <label className={cn(SEE, "group/see")}>
+                  <input
+                    type="radio"
+                    name={name}
+                    value={audience}
+                    checked={audience === value}
+                    // Turned off it would lose the focus while the change is on its way.
+                    onChange={() => { if (!busy) onChoose(audience); }}
+                    className="mt-1 size-3 appearance-none rounded-full border-2 border-input-hover transition-colors duration-150 group-hover/see:border-subtle-foreground checked:border-4 checked:border-foreground group-hover/see:checked:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  />
+                  <span className="min-w-0">
+                    <span className={cn("block", audience === value ? "font-medium" : "text-muted-foreground")}>{title}</span>
+                    <span className="block text-2sm text-pretty text-muted-foreground">{text}</span>
+                  </span>
+                </label>
+                {audience === value && names ? <div className={SEE}>{names}</div> : null}
+              </div>
+            );
+          })}
+        </div>
+      </fieldset>
+    </div>
   );
 }
 
@@ -133,8 +135,8 @@ function GoalReaders({ goal }: { goal: GoalDetail }) {
   const { t, locale } = useLocale();
   const id = React.useId();
   return (
-    <section aria-labelledby={id} className="mt-8 text-sm">
-      <h2 id={id} className="mb-3">{t("goalsSee")}</h2>
+    <section aria-labelledby={id} className="mt-6 border-t border-divider-subtle pt-6 text-sm dark:border-border">
+      <h2 id={id} className="mb-3 text-2sm font-medium text-muted-foreground">{t("goalsSee")}</h2>
       <p className="break-words">{new Intl.ListFormat(locale).format([goal.owner, ...goal.people ?? []].map(({ name }) => name))}</p>
       <p className="text-2sm text-pretty text-muted-foreground">{t(goalEnded(goal) ? "goalsSeePeopleEnded" : "goalsSeePeopleDesc")}</p>
       {goal.visibility === "org" ? <><p className="mt-3">{t("goalsSeeTeam")}</p><p className="text-2sm text-pretty text-muted-foreground">{t("goalsSeeTeamDesc")}</p></> : null}
@@ -144,6 +146,8 @@ function GoalReaders({ goal }: { goal: GoalDetail }) {
 
 /** A finger needs a taller button. */
 const ACT = "@max-[640px]/pane:h-10";
+/** Centered 688px reading column inside the full-width conversation scroller, keeping the scrollbar at the pane edge. */
+const GOAL_COLUMN = "mx-auto w-full max-w-[752px] px-8 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4";
 
 /** A goal, or the talk about a new one: the conversation in the middle, its plan and credits beside it. */
 export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
@@ -263,7 +267,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const side = goal ? (
     <>
       <GoalRoute steps={plan} ended={ended} over={goal.state === "done"} tick={tick} end={reached} endNote={terms.join("\n")} unfolded={unfolded} onUnfold={() => setUnfolded(true)} />
-      {goal.credits ? <div className="mt-8"><GoalCredits credits={goal.credits} onEdit={setsCap ? () => setDialog("cap") : undefined} /></div> : null}
+      {goal.credits ? <div className="mt-6 border-t border-divider-subtle pt-6 dark:border-border"><GoalCredits credits={goal.credits} onEdit={setsCap ? () => setDialog("cap") : undefined} /></div> : null}
       {goal.access === "team" && (goal.takeOver || !web) ? null : owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
     </>
   ) : null;
@@ -309,16 +313,18 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
             </GoalFacts>
           ) : null}
         </GoalHeader>}
-        <div className={cn(
-          "mx-auto grid min-h-0 w-full max-w-[1104px] flex-1 grid-rows-[minmax(0,1fr)] gap-12 px-8 @max-[900px]/pane:grid-cols-1 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4",
-          goal ? "grid-cols-[minmax(0,688px)_280px] justify-between" : "grid-cols-[minmax(0,688px)] justify-center",
-        )}>
-          <div className="flex min-w-0 flex-col">
-            {!talking && chat ? <GoalAsk chat={chat} /> : (
+        <div className="flex min-h-0 w-full flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+            {!talking && chat ? (
+              <div className={GOAL_COLUMN}>
+                <GoalAsk chat={chat} />
+              </div>
+            ) : (
               <>
                 <ChatMessages
                   {...chat}
                   surface="goal"
+                  column={GOAL_COLUMN}
                   label={goal?.title ?? t("goalsNewTitle")}
                   messages={shown.map(({ message }) => message)}
                   prompts={shown.map(({ prompt }) => prompt)}
@@ -344,7 +350,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
                     />
                   ) : null}
                 </ChatMessages>
-                <div className="pb-6 @max-[640px]/pane:pb-4">
+                <div className={cn(GOAL_COLUMN, "pb-6 @max-[640px]/pane:pb-4")}>
                   {chat ? chat.composer : goal?.slackUrl ? (
                     <a href={goal.slackUrl} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: !owner && goal.state === "waiting" ? "default" : "outline" }), "@max-[640px]/pane:h-10 @max-[640px]/pane:w-full")}>
                       <ExternalLink aria-hidden strokeWidth={1.7} />
@@ -355,7 +361,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
               </>
             )}
           </div>
-          {goal ? <aside data-enter aria-label={t("goalsFacts")} className="overflow-y-auto px-1 pt-5 pb-8 @max-[900px]/pane:hidden">{side}</aside> : null}
+          {goal ? <aside data-enter aria-label={t("goalsFacts")} className="goal-scroll w-[328px] shrink-0 overflow-y-auto border-l border-divider-subtle px-6 pt-6 pb-8 dark:border-border @max-[900px]/pane:hidden">{side}</aside> : null}
         </div>
       </div>
       {goal ? (
@@ -447,7 +453,7 @@ export function GoalHeader({ back = "/goals", title, badge, actions, scrolled, c
   const { t } = useLocale();
   return (
     <header className="sticky top-0 z-6 bg-background">
-      <div className="mx-auto flex h-16 w-full max-w-[1104px] items-center gap-3 px-8 @max-[900px]/pane:h-auto @max-[900px]/pane:min-h-14 @max-[900px]/pane:py-1 @max-[900px]/pane:px-6 @max-[640px]/pane:gap-2 @max-[640px]/pane:px-4">
+      <div className="flex h-16 w-full items-center gap-3 px-8 @max-[900px]/pane:h-auto @max-[900px]/pane:min-h-14 @max-[900px]/pane:py-1 @max-[900px]/pane:px-6 @max-[640px]/pane:gap-2 @max-[640px]/pane:px-4">
         <Link href={back} className="-mr-1 flex shrink-0 items-center gap-2 rounded-xs text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @max-[900px]/pane:hidden">
           {t("navGoals")}
           <ChevronRight aria-hidden className="size-3.5 text-subtle-foreground" strokeWidth={1.7} />

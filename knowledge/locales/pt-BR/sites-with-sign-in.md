@@ -8,7 +8,7 @@ summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e re
 
 Peça à Setall um portal de clientes, formulário ou lista de pedidos. Ela publica o site e envia o link. Os dados ficam salvos mesmo após mudanças.
 
-O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web. Links antigos continuam funcionando. Ao criar ou atualizar o site, Setall usa o idioma do conteúdo na tela de login e mantém o idioma que você escolher. Se você preferir o idioma do navegador, se o idioma do site for incerto ou não tiver suporte ou se restaurar uma versão sem idioma definido, a tela usa o idioma do navegador e, em último caso, o inglês. Para ver os dados das contas conectadas, abra o próprio site. A página em Documentos não mostra o status da atualização.
+O site aparece na página "Documentos", com a marca **Site**, e recebe automaticamente um endereço próprio na web. Links antigos continuam funcionando. Ao criar ou atualizar o site, Setall usa o idioma do conteúdo na tela de login e mantém o idioma que você escolher. Se você preferir o idioma do navegador, se o idioma do site for incerto ou não tiver suporte ou se restaurar uma versão sem idioma definido, a tela usa o idioma do navegador e, em último caso, o inglês. Para ver os dados das contas conectadas, abra o próprio site. A página em Documentos não mostra o status da atualização.
 
 Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 
@@ -43,6 +43,8 @@ Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 **Marca.** A Setall segue o [kit de marca](personalization-and-brand-kit.md) da equipe, inclusive na tela de entrada.
 
 **Mensagens.** Peça avisos de aprovações no chat original. Exclua a automação para parar os avisos sem interromper o site.
+
+**Acompanhe um formulário.** “Conte os pedidos novos assim que chegarem e confira de novo ao meio-dia.” Quem criou o site ou administra a equipe pode usar uma [meta](slack-goals.md) cuja conversa e resultado só essa pessoa vê. A meta pode consultar os dados de todos os clientes e encontrar envios sem aviso. Metas compartilhadas podem ser concluídas só com o aviso, mas não podem consultar os registros. Sites antigos continuam enviando avisos. Atualize o formulário e publique o site de novo para incluir os IDs do formulário e do registro apenas em eventos únicos, como um novo envio. Omita os dois em mudanças que podem se repetir, como aprovações, para receber cada aviso. Se faltar um ID ou algum for inválido, o aviso chega ao chat, mas a meta que acompanha esse formulário precisa aguardar a próxima verificação agendada.
 
 **Restaure uma versão anterior.** Abra o site na página "Documentos", escolha uma versão em **Histórico de versões** e depois **Restaurar esta versão**. Você também pode pedir à Setall. Só o site em si volta atrás. Os dados guardados ficam como estão agora. Isso leva até dois minutos.
 

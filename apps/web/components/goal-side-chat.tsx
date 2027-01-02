@@ -546,7 +546,7 @@ function GoalSideChatPane({ chat }: { chat: ChatParts }) {
   const isExistingEmpty = Boolean(goal || ctx.task) && shown.length === 0 && !working && !note && !goal?.offer && !goal?.takeOver && written.length === 0;
   const split = useSideChatSplit();
   const mainChatColumn = useChatColumn();
-  const columnClass = split ? "px-4" : mainChatColumn;
+  const columnClass = split ? "px-6" : mainChatColumn;
 
   return (
     <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col" {...chat.drop}>
@@ -609,7 +609,7 @@ function GoalSideChatPane({ chat }: { chat: ChatParts }) {
           ) : null}
         </ChatMessages>
       )}
-      <div className={split ? "shrink-0 px-4 pb-4" : `${mainChatColumn} shrink-0 pb-4`}>
+      <div className={split ? "shrink-0 px-6 pb-5" : `${mainChatColumn} shrink-0 pb-4`}>
         {chat.composer}
       </div>
       {goal?.credits ? (

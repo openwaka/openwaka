@@ -1,25 +1,33 @@
-import { db, readParts, refusedResultOf, RUN_NOTICE_PREFIX, scheduledTriggerOf } from "@waka/db";
+import { db, readParts, refusedResultOf, RUN_NOTICE_PREFIX, scheduledTriggerOf, webThreadId } from "@waka/db";
+import { webLiteral } from "@waka/protocol/web-chat";
 import { sql } from "drizzle-orm";
 
 import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { emailLocale, type Locale } from "../../lib/locale";
 import { consoleUrl } from "../../lib/org-link";
 import { runPath } from "../../lib/run-link";
-import { resolveSlackBotToken } from "../../lib/slack-connection";
+import { resolveSlackBotToken, slackConnectionForTeam } from "../../lib/slack-connection";
 import { escapeSlackTextChunk } from "./approval-ux";
 import { oneLine } from "./quiet-question";
-import { readSlackRoom } from "./slack-channel-meta";
+import { slackThreadTarget } from "./slack-auth";
+import type { SlackGoalLoss } from "./slack-event-access";
+import { slackMessageLink, slackWorkspaceOrigin } from "./slack-message-links";
+import { readSlackRoom, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postMemberDm } from "./slack-dm";
 import { ATTACHMENTS_LOST } from "./slack-external-review";
 
-type Cause = "archived" | "absent" | "paused" | "outside" | "unanswered" | "unverified" | "preview" | "thread" | "refused";
+type Cause = "archived" | "absent" | "left" | "access" | "paused" | "outside" | "unanswered" | "unverified" | "preview" | "thread" | "refused";
 
 const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
   notRun: (task: string, cause: string) => string; notSent: (task: string, cause: string) => string; saved: string; textSaved: string; move: (task: string) => string;
+  goal: (title: string, cause: string, url: string) => string;
   retry: string; again: string; view: string;
 }> = {
   en: {
     archived: channel => `${channel} is archived`,
+    left: channel => `you’re no longer in ${channel}`,
+    access: channel => `I couldn’t verify access to ${channel}`,
+    goal: (title, cause, url) => `I paused the goal “${title}” because ${cause}. Once you and Setall both have access again, say “Resume” in the [original thread](${url}).`,
     absent: channel => `Setall is not in ${channel} any more`,
     paused: () => "an admin paused Setall in channels with people from outside",
     outside: channel => `${channel} now includes people from outside your company`,
@@ -39,6 +47,9 @@ const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
   },
   zh: {
     archived: channel => `${channel} 已归档`,
+    left: channel => `你已不在 ${channel} 里`,
+    access: channel => `我无法确认 ${channel} 的访问权限`,
+    goal: (title, cause, url) => `${cause}，目标「${title}」已暂停。等你和 Setall 都能访问频道后，请在[原话题](${url})说“继续”。`,
     absent: channel => `Setall 已经不在 ${channel} 里`,
     paused: () => "管理员已暂停 Setall 在有外部人员的频道里工作",
     outside: channel => `${channel} 里现在有公司外部的人`,
@@ -58,6 +69,9 @@ const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
   },
   "pt-BR": {
     archived: channel => `${channel} está arquivado`,
+    left: channel => `você não está mais em ${channel}`,
+    access: channel => `não consegui confirmar o acesso a ${channel}`,
+    goal: (title, cause, url) => `Pausei a meta “${title}” porque ${cause}. Quando você e a Setall voltarem a ter acesso, diga “Retome” na [conversa original](${url}).`,
     absent: channel => `a Setall não está mais em ${channel}`,
     paused: () => "um administrador pausou a Setall em canais com pessoas de fora",
     outside: channel => `${channel} agora inclui pessoas de fora da sua empresa`,
@@ -77,6 +91,9 @@ const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
   },
   de: {
     archived: channel => `${channel} ist archiviert`,
+    left: channel => `Sie sind nicht mehr in ${channel}`,
+    access: channel => `Ich konnte den Zugriff auf ${channel} nicht bestätigen`,
+    goal: (title, cause, url) => `${cause}. Deshalb habe ich das Ziel „${title}“ pausiert. Sobald Sie und Setall wieder Zugriff haben, schreiben Sie im [ursprünglichen Thread](${url}) „Fortsetzen“.`,
     absent: channel => `Setall ist nicht mehr in ${channel}`,
     paused: () => "Ein Admin hat Setall in Kanälen mit externen Personen pausiert",
     outside: channel => `In ${channel} sind jetzt auch externe Personen`,
@@ -95,6 +112,49 @@ const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
     view: "Diesen Durchlauf ansehen",
   },
 };
+
+type GoalOwner = { organizationId: string; memberId: string; userId: string };
+
+/** A paused goal has one notice, shared privately with its owner in Slack and web chat. */
+export async function tellGoalOwner(
+  owner: GoalOwner, title: string, thread: string,
+  messageId: string, locale: Locale, team?: string, loss?: SlackGoalLoss,
+) {
+  const { channelId, threadTs } = slackThreadTarget(thread);
+  const connection = team && await slackConnectionForTeam(team, true);
+  const workspace = connection && connection.organizationId === owner.organizationId ? connection : null;
+  const origin = workspace && await slackWorkspaceOrigin(workspace);
+  const url = origin && threadTs && slackMessageLink(origin, channelId, threadTs) ||
+    (team ? `https://app.slack.com/client/${team}/${channelId}/thread/${channelId}-${threadTs}`
+      : `https://slack.com/archives/${channelId}/p${threadTs?.replace(".", "")}`);
+  // Reuse a watch's live answer. A failed scheduled wake only knows that access was lost.
+  const room = !loss && workspace && !channelId.startsWith("D")
+    ? await readSlackRoom(workspace.botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS)) : null;
+  const cause = loss?.cause ?? (room?.archived ? "archived" : room?.isMember === false ? "absent" : "access");
+  const label = copy[locale];
+  const name = (value: string) => oneLine(value).replace(/[\\`*_~<>[\]]/g, "\\$&");
+  const channel = "#" + name(loss?.name ?? room?.channelName ?? loss?.channel ?? channelId);
+  const text = label.goal(name(title), label[cause](channel), url);
+  await sendGoalNotice(owner, messageId, text);
+}
+
+export async function tellOwnerReplyLimited(owner: GoalOwner, messageId: string, locale: Locale, url: string) {
+  const text = {
+    en: `Slack rate limits kept me from verifying [this message](${url}). I didn’t post the goal’s reply. Please reply in the thread if needed.`,
+    zh: `Slack 限流，我没能核实[这条消息](${url})，目标的回复没有发出。如有需要，请直接在话题里回复。`,
+    "pt-BR": `O limite de consultas do Slack me impediu de verificar [esta mensagem](${url}). Não enviei a resposta da meta. Se necessário, responda na conversa.`,
+    de: `Wegen des Slack-Anfragelimits konnte ich [diese Nachricht](${url}) nicht prüfen. Ich habe die Antwort für das Ziel nicht gesendet. Bitte antworten Sie bei Bedarf im Thread.`,
+  }[locale];
+  await sendGoalNotice(owner, messageId, text);
+}
+
+async function sendGoalNotice(owner: GoalOwner, messageId: string, text: string) {
+  const sent = await Promise.allSettled([
+    postMemberDm(owner, text),
+    import("../channels/web").then(web => web.appendReply(webThreadId(owner.memberId), messageId, webLiteral(text))),
+  ]);
+  if (sent.some(result => result.status === "rejected")) console.warn("Goal notice delivery incomplete.");
+}
 
 async function causeOf(reason: string, organizationId: string, channelId: string): Promise<Cause> {
   if (reason === "slack_external_paused") return "paused";

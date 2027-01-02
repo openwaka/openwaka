@@ -316,7 +316,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
 
   // The favicon is the same mark.
   const icon = await page.request.get(new URL("/icon.svg", page.url()).href);
-  t.assert.match(await icon.text(), /#1029D6/);
+  t.assert.match(await icon.text(), /#22C777/);
 
   t.assert.deepEqual([...page.errors, ...en.errors, ...phone.errors, ...pt.errors], []);
 }, { timeout: 240_000 });

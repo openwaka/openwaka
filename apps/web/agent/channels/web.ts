@@ -1923,8 +1923,8 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   if (!response.ok || !response.body) return response;
   const headers = new Headers(response.headers);
   headers.set("cache-control", "no-cache, no-transform");
-  const guard = room && (room.share || await isUnifiedGoalsEnabled(member.orgId));
-  const stream = guard ? guardedStream(response.body, member, threadId, room.share?.id) : response.body;
+  // Unified goals can turn on while an older reply streams. Watch every colleague's reply from its start.
+  const stream = room ? guardedStream(response.body, member, threadId, room.share?.id) : response.body;
   return new Response(stream, { status: response.status, statusText: response.statusText, headers });
 }
 

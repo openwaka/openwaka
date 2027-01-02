@@ -2773,9 +2773,38 @@ test("legacy share review isolates the old card and reply from the new session",
   assert.doesNotMatch(JSON.stringify(await f.get()), /OLD-CARD|OLD-LATE/);
 });
 
-for (const silent of [true, false]) test(`legacy share review closes a ${silent ? "silent" : "resuming"} stream while a writer waits for a reply`, async t => {
+test("legacy share review keeps a file finished during confirmation with the owner", async t => {
   const f = await legacyShare(t);
   await f.enable();
+  const { shareConversationFile } = await import("../../lib/api/chat-file");
+  const { revision, fileCount } = await f.preview();
+  assert.equal(fileCount, 0);
+  const list = LocalDirObjectStore.prototype.list;
+  let late: string | undefined;
+  // The earlier turn stores its file after the confirmation listed the files, before it takes the goal lock. Its reply is not saved yet.
+  t.mock.method(LocalDirObjectStore.prototype, "list", async function* (this: LocalDirObjectStore, ...args: Parameters<typeof list>) {
+    yield* list.apply(this, args);
+    late ??= (await shareConversationFile(f.orgId, f.row.chatId!, { filename: "late.txt", data: Buffer.from("LATE") })).url;
+  });
+  assert.ok((await f.confirm(revision)).ok);
+  assert.ok(late);
+  await f.web.appendReply(f.threadId, "late-file", `[late.txt](<${late}>)`);
+  const open = openFile(f.orgId), share = "&share=" + (await f.detail())!.shareId;
+  for (const id of [f.guest, f.third]) {
+    f.as(id);
+    for (const url of [late, late + share]) assert.equal((await open(url)).status, 404, url);
+  }
+  f.as(f.guest);
+  assert.doesNotMatch(JSON.stringify([await f.get(), await f.detail(f.guest)]), /late\.txt/);
+  f.as(f.userId);
+  assert.equal((await open(late)).status, 200);
+  assert.match(JSON.stringify(await f.get()), /late\.txt/);
+});
+
+for (const silent of [true, false]) test(`legacy share review closes a ${silent ? "silent" : "resuming"} stream that began before unified goals`, async t => {
+  const f = await legacyShare(t);
+  await f.enable();
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
   f.as(f.guest);
   const post = Reflect.get(f.web.channel.routes.find(route => route.method === "POST")!, "handler");
   const id = randomUUID(), turnId = "prior", pause = Promise.withResolvers<void>();
@@ -2802,6 +2831,7 @@ for (const silent of [true, false]) test(`legacy share review closes a ${silent 
     };
     const first = await readUntil("FIRST-PART");
     assert.match(first, /FIRST-PART/);
+    process.env.WAKA_FLAG_UNIFIED_GOALS = "1";
     assert.ok((await f.confirm((await f.preview()).revision)).ok);
     if (!silent) pause.resolve();
     const settled = await Promise.race([readUntil(), new Promise<string>(resolve => setTimeout(() => resolve("TIMED-OUT"), 3000).unref())]);

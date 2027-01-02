@@ -644,7 +644,7 @@
   "goalsRestartShare": "Compartilhar só a partir de agora",
   "goalsRestartConfirm": "Ocultar conteúdo anterior",
   "goalsRestartImpact": "A equipe perderá o acesso às mensagens ({messages}) e aos arquivos ({files}) anteriores, inclusive aos que enviou.",
-  "goalsRestartWarning": "Você continuará vendo tudo. Não é possível recuperar o que já foi visto ou baixado, nem liberar esse histórico novamente.",
+  "goalsRestartWarning": "Você continuará vendo tudo. Respostas e arquivos em andamento ficarão visíveis só para você. Não é possível recuperar o que já foi visto ou baixado, nem liberar esse histórico novamente.",
   "goalsShareBoundary": "Só a conversa e os arquivos a partir deste compartilhamento ficam visíveis. As mensagens anteriores continuam privadas. Não é possível recuperar cópias baixadas.",
   "goalsSharePending": "Compartilhamento com {names} em 6 segundos. Fechar a página não cancela a solicitação.",
   "goalsShareWaiting": "Aguardando o compartilhamento com {names}. Fechar a página não cancela a solicitação.",

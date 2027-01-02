@@ -17,7 +17,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 [![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
 [![CI](https://github.com/setall-ai/setall/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/setall/actions/workflows/ci.yml)
 [![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/setall?logo=github&label=discussions)](https://github.com/setall-ai/setall/discussions)
-[![Follow on X](https://img.shields.io/badge/follow-%40openwaka-000?logo=x)](https://x.com/openwaka)
+[![Follow on X](https://img.shields.io/badge/follow-%40setall__ai-000?logo=x)](https://x.com/setall_ai)
 
 </div>
 
@@ -249,7 +249,7 @@ Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compo
 - **提问和想法：** [GitHub Discussions](https://github.com/setall-ai/setall/discussions)
 - **和团队及其他用户聊天：** [Discord](https://discord.gg/2gqB7tdAzh)
 - **报告 bug：** [GitHub Issues](https://github.com/setall-ai/setall/issues)
-- **动态：** [X](https://x.com/openwaka) 和 [LinkedIn](https://www.linkedin.com/company/openwaka/)
+- **动态：** [X](https://x.com/setall_ai) 和 [LinkedIn](https://www.linkedin.com/company/openwaka/)
 
 欢迎各种形式的贡献：
 

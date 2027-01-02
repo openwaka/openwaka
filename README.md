@@ -17,7 +17,7 @@ If you find me useful, please [**give me a star ⭐**](https://github.com/setall
 [![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
 [![CI](https://github.com/setall-ai/setall/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/setall/actions/workflows/ci.yml)
 [![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/setall?logo=github&label=discussions)](https://github.com/setall-ai/setall/discussions)
-[![Follow on X](https://img.shields.io/badge/follow-%40openwaka-000?logo=x)](https://x.com/openwaka)
+[![Follow on X](https://img.shields.io/badge/follow-%40setall__ai-000?logo=x)](https://x.com/setall_ai)
 
 </div>
 
@@ -247,7 +247,7 @@ If the first build reports missing `WAKA_S3_*` variables, the one-click setup ma
 - **Questions and ideas:** [GitHub Discussions](https://github.com/setall-ai/setall/discussions)
 - **Chat with the team and other users:** [Discord](https://discord.gg/2gqB7tdAzh)
 - **Bugs:** [GitHub Issues](https://github.com/setall-ai/setall/issues)
-- **News:** [X](https://x.com/openwaka) and [LinkedIn](https://www.linkedin.com/company/openwaka/)
+- **News:** [X](https://x.com/setall_ai) and [LinkedIn](https://www.linkedin.com/company/openwaka/)
 
 Contributions of all kinds are welcome:
 

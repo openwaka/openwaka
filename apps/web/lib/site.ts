@@ -8,7 +8,7 @@ export function siteOrigin(env: Parameters<typeof appBaseURL>[0] = process.env):
 export const SITE_ORIGIN = siteOrigin();
 
 export const OPENWAKA_SOCIAL_PROFILES = [
-  { href: "https://x.com/openwaka", label: "X (Twitter)" },
+  { href: "https://x.com/setall_ai", label: "X (Twitter)" },
   { href: "https://www.linkedin.com/company/openwaka/", label: "LinkedIn" },
 ] as const;
 

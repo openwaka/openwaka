@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { PHASE_TEST } from "next/constants";
 import { NextRequest } from "next/server";
 import { localePrefix } from "@/i18n/routing";
-import { AD_PAGES, adHref, demoBookingUrl, isEasternVisitor, isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { AD_PAGES, adHref, demoBookingPages, demoBookingUrl, isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { LOCALES } from "@/lib/locale";
 import { COMPILED_SOLUTION_SLUGS, SKILL_SOLUTION_SLUGS, isSkillSolutionPage } from "@/lib/skill-solutions";
 import { proxy } from "@/proxy";
@@ -18,24 +18,51 @@ describe("demoBookingUrl", () => {
   });
 });
 
-describe("isEasternVisitor", () => {
-  it("draws the line between the two demo hosts at UTC+1 on the visitor's current clock", () => {
+describe("demoBookingPages", () => {
+  const primary = "primary", east = "east", fallback = "fallback";
+
+  it("picks the host by the visitor's current clock, with and without a fallback or an eastern host", () => {
+    const winter = "2027-01-13", summer = "2027-07-14";
     const zone = process.env.TZ;
     try {
-      for (const [timeZone, date, eastern] of [
-        ["Asia/Shanghai", "2027-01-13", true],
-        ["Europe/Berlin", "2027-01-13", true],
-        ["Europe/London", "2027-01-13", false],
-        ["Europe/London", "2027-07-14", true],
-        ["America/Vancouver", "2027-01-13", false],
+      // The main page with all three, with the two hosts only, and without the eastern host.
+      for (const [timeZone, date, all, hosts, noEast] of [
+        ["America/Vancouver", winter, primary, primary, primary],
+        ["America/New_York", winter, primary, primary, primary],
+        ["America/Sao_Paulo", winter, primary, primary, primary],
+        ["America/St_Johns", summer, fallback, primary, fallback],
+        ["Atlantic/Azores", winter, fallback, primary, fallback],
+        ["Europe/London", winter, fallback, primary, fallback],
+        ["Europe/London", summer, fallback, east, fallback],
+        ["Europe/Berlin", winter, fallback, east, fallback],
+        ["Europe/Berlin", summer, fallback, east, fallback],
+        ["Europe/Moscow", winter, fallback, east, fallback],
+        ["Africa/Lagos", winter, fallback, east, fallback],
+        ["Asia/Tehran", winter, fallback, east, fallback],
+        ["Asia/Dubai", winter, east, east, fallback],
+        ["Asia/Kolkata", winter, east, east, fallback],
+        ["Asia/Shanghai", winter, east, east, fallback],
+        ["Asia/Tokyo", winter, east, east, fallback],
+        ["Australia/Sydney", summer, east, east, fallback],
+        ["Australia/Sydney", winter, fallback, east, fallback],
+        ["Pacific/Auckland", winter, fallback, east, fallback],
       ] as const) {
         process.env.TZ = timeZone;
-        assert.equal(isEasternVisitor(new Date(`${date}T12:00:00Z`)), eastern, `${timeZone} on ${date}`);
+        const utcOffset = -new Date(`${date}T12:00:00Z`).getTimezoneOffset() / 60;
+        const where = `${timeZone} on ${date}`;
+        assert.deepEqual(demoBookingPages({ primary, east, fallback }, utcOffset), { main: all, other: all === fallback ? east : fallback }, where);
+        assert.deepEqual(demoBookingPages({ primary, east }, utcOffset), { main: hosts, other: hosts === east ? primary : east }, `${where} without a fallback`);
+        assert.deepEqual(demoBookingPages({ primary, fallback }, utcOffset), { main: noEast, other: noEast === fallback ? primary : fallback }, `${where} without an eastern host`);
       }
     } finally {
       if (zone === undefined) delete process.env.TZ;
       else process.env.TZ = zone;
     }
+  });
+
+  it("offers no other times when they would be on the same page", () => {
+    assert.deepEqual(demoBookingPages({ primary }, 8), { main: primary, other: undefined });
+    assert.deepEqual(demoBookingPages({ primary, east, fallback: east }, 8), { main: east, other: primary });
   });
 });
 

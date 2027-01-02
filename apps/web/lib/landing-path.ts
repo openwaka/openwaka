@@ -13,12 +13,17 @@ export function demoBookingUrl(value: string | undefined) {
   if (value && URL.canParse(value) && new URL(value).protocol === "https:") return value;
 }
 
+export type DemoBookingUrls = { primary: string; east?: string; fallback?: string };
+
 /**
- * Whether the visitor's clock is at UTC+1 or later. The demo hosts work daytime hours in China and Vancouver, and from
- * UTC+1 on the visitor's working day overlaps China's more.
+ * The booking pages for a visitor whose clock is `utcOffset` hours ahead of UTC: `main` for the booking button and `other`
+ * for "See other times", which is missing when there is only one page. With a fallback, the primary host serves UTC-3 and
+ * west of it, the eastern host UTC+4 to UTC+10, and the fallback everyone else. Without one, the two hosts split at UTC+1.
  */
-export function isEasternVisitor(now = new Date()) {
-  return now.getTimezoneOffset() <= -60;
+export function demoBookingPages({ primary, east, fallback }: DemoBookingUrls, utcOffset: number) {
+  const eastern = fallback ? utcOffset >= 4 && utcOffset <= 10 : utcOffset >= 1;
+  const main = (eastern && east) || (utcOffset > -3 && fallback) || primary;
+  return { main, other: [fallback, east, primary].find((url) => url && url !== main) };
 }
 
 /** Solution pages (`/solutions/<page>`), in menu order: the primary team audiences that Waka serves. */

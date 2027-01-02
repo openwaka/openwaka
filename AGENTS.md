@@ -91,6 +91,16 @@ With [billing](docs/billing.md) on, a cost that a team's use creates is paid fro
 - **Exceptions need the owner.** Only the owner can decide that we pay for something. Get that decision before merging, and state it in the PR and in [What is billed](docs/billing.md#what-is-billed).
 - **Reviewing.** For each new model call or outside service, ask who pays, and find the code that charges it.
 
+## Inside a team, default to open
+
+Permission rules have made the product hard to use and the code hard to change. Within one team, start with the simplest access that works, and tighten it only after a real problem shows up.
+
+- **Sharing shares everything.** When someone shares a goal, chat or task with teammates, they see all of it, including earlier messages and files. Say so once where the person shares. Do not add history boundaries, partial views or delayed access.
+- **Public channels are readable.** A full member of the team may read any public Slack or Teams channel that Setall is in, whether or not they joined it. Private channels stay with the people in them.
+- **No guards for imagined risks.** Do not add a role, approval card, confirmation or visibility state because something might go wrong. Name the real case in the PR, or leave it out. When a change touches a guard that no longer earns its complexity, propose removing it.
+- **What never loosens.** Another team, a guest or an outside participant never sees a team's data. Secrets are never shown. Sending or changing something outside Setall under a person's account still follows [approvals](docs/security.md). What nobody shared stays private.
+- **Reviewing.** Ask for less access only when one of those four limits is broken. Otherwise suggest it as a follow-up, not a blocker.
+
 ## Product analytics checklist
 
 For every PR that adds or changes a user-facing feature, include these checks in the implementation and review.

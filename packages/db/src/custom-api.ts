@@ -15,6 +15,12 @@ export const BUILT_IN_API_PREFIX = "waka:";
 export const ownApis = { slug: { notLike: BUILT_IN_API_PREFIX + "%" } };
 const own = notLike(api.slug, BUILT_IN_API_PREFIX + "%");
 
+/** Management includes drafts and paused APIs so their owners can still inspect or delete them. */
+export function visibleCustomApisWhere(organizationId: string, viewerMemberId?: string) {
+  const team = { ownerMemberId: { isNull: true } } as const;
+  return { ...ownApis, organizationId, ...(viewerMemberId ? { OR: [team, { ownerMemberId: viewerMemberId }] } : team) };
+}
+
 export function setupTokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }

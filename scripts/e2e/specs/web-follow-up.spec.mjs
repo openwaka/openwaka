@@ -4,29 +4,9 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 
 import { test, waitFor } from "../harness.mjs";
+import { answered, lastUserText, reply, toolCall as call } from "../model-messages.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const finish = (toolCalls) => ({
-  type: "finish",
-  finishReason: { unified: toolCalls ? "tool-calls" : "stop" },
-  providerMetadata: { gateway: { cost: "0.000080" } },
-  usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-});
-const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
-const call = (toolCallId, toolName, input) => sse({ type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) }) + sse(finish(true));
-
-function lastUserText(prompt) {
-  const user = prompt.filter((message) => message.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
-  return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
-}
-
-/** Whether the tool call has a result in this turn, after the latest user message. */
-function answered(prompt, id) {
-  const start = prompt.findLastIndex((message) => message.role === "user");
-  return prompt.slice(start + 1).some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === id));
-}
 
 /** Add minutes to a "YYYY-MM-DDTHH:MM" wall time and return "YYYY-MM-DD HH:MM". */
 function addMinutes(wall, minutes) {

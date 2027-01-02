@@ -1,4 +1,4 @@
-import { db, ownApis, type ToolPolicyUpdate } from "@waka/db";
+import { db, visibleCustomApisWhere, type ToolPolicyUpdate } from "@waka/db";
 import { defineTool, type ToolContext } from "eve/tools";
 import { policyMetric } from "../../lib/api/connector-tools";
 import { saveServiceTools, serviceTools, validChanges } from "../../lib/api/service-tools";
@@ -19,12 +19,7 @@ type Dimensions = ReturnType<typeof agentDimensions>;
 
 async function apiTools({ organizationId, targetId, viewerMemberId }: { organizationId: string; targetId: string; viewerMemberId?: string }) {
   const api = await db.query.customApi.findFirst({
-    where: {
-      ...ownApis,
-      id: targetId,
-      organizationId,
-      ...(viewerMemberId ? { OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: viewerMemberId }] } : { ownerMemberId: { isNull: true } }),
-    },
+    where: { ...visibleCustomApisWhere(organizationId, viewerMemberId), id: targetId },
   });
   if (!api) return null;
   const tools = await methodTools(api), revision = api.updatedAt.getTime();

@@ -230,6 +230,21 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
     await resume.getByRole("button", { name: "Cancel", exact: true }).click();
     await resume.waitFor({ state: "detached" });
     t.assert.equal(await external.isChecked(), false, "cancelling keeps them paused");
+
+    // Pausing only blocks editing if there is no model to choose.
+    const edit = page.getByRole("button", { name: "Edit", exact: true });
+    for (const models of [catalog, []]) {
+      if (!models.length) {
+        await page.route("**/channels/slack/channels", route => route.fulfill({ json: { ...slackChannels, catalog: [] } }), { times: 1 });
+        await page.getByRole("button", { name: "Refresh" }).click();
+        await page.getByText("This deployment uses a single custom model endpoint.").waitFor();
+      }
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        t.assert.equal(await edit.isEnabled(), models.length > 0);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
     await external.click();
     await resume.getByRole("button", { name: "Turn on", exact: true }).click();
     await page.waitForFunction((element) => element.getAttribute("aria-checked") === "true", await external.elementHandle());

@@ -72,6 +72,8 @@ async function deleteAccount(person: Person, blobStore: MemoryBlobStore | null =
     method: "DELETE", headers, body: JSON.stringify({ confirmText: "DELETE", acknowledgeOrgsToDelete: [] }),
   }));
   assert.equal(response.status, 200, await response.clone().text());
+  const cookies = response.headers.getSetCookie().map(cookie => cookie.split("=")[0]);
+  assert.deepEqual(cookies, ["better-auth.session_token", "better-auth.session_data", "better-auth.dont_remember"]);
   assert.equal(await db.$count(tables.user, eq(tables.user.id, person.userId)), 0);
   return disconnected;
 }

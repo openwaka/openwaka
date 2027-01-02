@@ -13,6 +13,7 @@ import * as apiDetail from "../../app/api/orgs/[orgId]/custom-apis/[id]/route";
 import * as apiPolicies from "../../app/api/orgs/[orgId]/custom-apis/[id]/tools/route";
 import * as apiSetup from "../../app/api/connect-api/[token]/route";
 import * as serviceToolRoutes from "./service-tool-routes";
+import { servicePermissions } from "../../agent/integrations/manage";
 import { customApisForTurn } from "../../agent/integrations/api-requests";
 import { mcpServersForTurn } from "../../agent/integrations/mcp";
 import dynamicIntegrations, { integrationTools } from "../../agent/tools/integrations";
@@ -178,12 +179,20 @@ test("admin switch defaults to on, enforces privacy across personal MCP and API,
   assert.equal(personalApi.scope, "personal");
   assert.equal(personalApi.canManage, true);
 
+  for (const [method, route] of [["DELETE", apiDetail.DELETE], ["PATCH", apiPolicies.PATCH]] as const) {
+    const response = await route(req({}, method), params({ orgId: f.orgId, id: teamApi.id }));
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: "forbidden_role" });
+  }
+
   // Admin & peer CANNOT see, read, edit, delete, or change permissions of member's personal API.
   for (const intruderId of [f.userId, f.peerUser]) {
     f.login(intruderId);
     const listedApis = await (await apiList.GET(req(), params({ orgId: f.orgId }))).json();
     assert.deepEqual(listedApis.apis.map((a: { id: string }) => a.id), [teamApi.id]);
-    assert.equal((await apiDetail.GET(req(), params({ orgId: f.orgId, id: personalApi.id }))).status, 404);
+    const hidden = await apiDetail.GET(req(), params({ orgId: f.orgId, id: personalApi.id }));
+    assert.equal(hidden.status, 404);
+    assert.deepEqual(await hidden.json(), { error: "not_found" });
     assert.equal((await apiDetail.PATCH(req({ enabled: false }, "PATCH"), params({ orgId: f.orgId, id: personalApi.id }))).status, 404);
     assert.equal((await apiDetail.DELETE(req(undefined, "DELETE"), params({ orgId: f.orgId, id: personalApi.id }))).status, 404);
     assert.equal((await apiPolicies.GET(req(), params({ orgId: f.orgId, id: personalApi.id }))).status, 404);
@@ -232,7 +241,9 @@ test("admin switch defaults to on, enforces privacy across personal MCP and API,
   assert.equal(pausedApis.canAddPersonal, false);
 
   assert.deepEqual(await removeMcpServer(f.memberActor, addedPersonalMcp.server.id), { ok: true });
-  assert.equal((await apiDetail.DELETE(req(undefined, "DELETE"), params({ orgId: f.orgId, id: personalApi.id }))).status, 200);
+  const removed = await apiDetail.DELETE(req(undefined, "DELETE"), params({ orgId: f.orgId, id: personalApi.id }));
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json(), { ok: true });
 });
 
 test("Phase 1 runtime restricts personal MCP/API to 1:1 direct chats and personal DM scheduled tasks, and blocks Docs/Goals/channels/paused state", async t => {
@@ -320,9 +331,17 @@ test("Phase 1 runtime restricts personal MCP/API to 1:1 direct chats and persona
     /unavailable/i,
   );
 
+  // While paused, chat can inspect only team APIs, even for the personal API owner.
+  const list = (targetId: string) => servicePermissions(process.env).execute!(
+    { action: "list_permissions", source: "custom_api", targetId } as never, memberDirect as never,
+  );
+  assert.ok(await list(teamApi.id));
+  await assert.rejects(async () => list(personalApi.id), /visible accounts/);
+
   // Turning switch back ON immediately restores personal items.
   await setAllowMemberCustomTools(f.adminActor, true);
   assert.deepEqual((await mcpServersForTurn(memberDirect as never))!.map(s => s.name).sort(), ["My CRM", "Team CRM"]);
+  assert.ok(await list(personalApi.id));
 });
 
 test("personal MCP OAuth lost-grant notifies only the owner, and member removal cleans up personal MCP/API and policies", async t => {

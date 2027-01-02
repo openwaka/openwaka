@@ -1,6 +1,6 @@
-import { db, deleteCustomApi, ownApis } from "@waka/db";
+import { db, deleteCustomApi, visibleCustomApisWhere } from "@waka/db";
 import { captureConversion } from "@/lib/analytics/server";
-import { apiView, editCustomApi } from "@/lib/api/custom-api-config";
+import { apiView, customApiWriteError, editCustomApi } from "@/lib/api/custom-api-config";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { isMemberCustomToolsAllowed } from "@/lib/api/team-settings";
@@ -16,12 +16,7 @@ export async function GET(request: Request, { params }: Params) {
   const isAdmin = isOrgAdminRole(ctx.actor.role);
   const [row, externalPermissionsEnabled, allowMemberCustomTools] = await Promise.all([
     db.query.customApi.findFirst({
-      where: {
-        ...ownApis,
-        id,
-        organizationId: orgId,
-        ...(viewerMemberId ? { OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: viewerMemberId }] } : { ownerMemberId: { isNull: true } }),
-      },
+      where: { ...visibleCustomApisWhere(orgId, viewerMemberId), id },
     }),
     externalChannelsOffered(orgId),
     isMemberCustomToolsAllowed(orgId),
@@ -47,18 +42,8 @@ export async function DELETE(request: Request, { params }: Params) {
   const { orgId, id } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const viewerMemberId = ctx.actor.memberId;
-  const existing = await db.query.customApi.findFirst({
-    where: {
-      ...ownApis,
-      id,
-      organizationId: orgId,
-      ...(viewerMemberId ? { OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: viewerMemberId }] } : { ownerMemberId: { isNull: true } }),
-    },
-    columns: { id: true, ownerMemberId: true },
-  });
-  if (!existing) return json({ error: "not_found" }, 404);
-  if (!existing.ownerMemberId && !isOrgAdminRole(ctx.actor.role)) return json({ error: "forbidden_role" }, 403);
+  const denied = await customApiWriteError(ctx.actor, id);
+  if (denied) return json({ error: denied.error }, denied.status);
   const row = await deleteCustomApi(orgId, id, { userId: ctx.actor.userId });
   if (!row) return json({ error: "not_found" }, 404);
   if (row.credentialsSealed) {

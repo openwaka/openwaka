@@ -54,8 +54,9 @@ test("web: landing mobile menu loads on demand and still opens, closes and switc
 test("web: the homepage plays the workspace demo, switches comparisons and shows the FAQ in zh and en", async (t) => {
   const page = await t.page(null, { locale: "zh" });
   await page.goto("/zh");
-  // The title is two block spans; the accessible name gets a space between them.
-  await page.getByRole("heading", { level: 1, name: /介绍一下，\s*团队新同事 Setall。/ }).waitFor({ timeout: 60_000 });
+  // The slogan stays in English on every language's page; the line under it is said in the page's language.
+  await page.getByRole("heading", { level: 1, name: "Just @Setall. All set.", exact: true }).waitFor({ timeout: 60_000 });
+  await page.getByText("介绍一下，团队新同事 Setall。", { exact: true }).waitFor();
   t.assert.equal(await page.getByRole("link", { name: "免费使用" }).first().getAttribute("href"), "/login");
   const hero = page.locator('section[aria-labelledby="landing-hero"]');
   const repository = hero.getByRole("link", { name: "Viktor 的开源替代方案 GitHub", exact: true });
@@ -240,10 +241,11 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   // English.
   const en = await t.page(null, { locale: "en" });
   await en.goto("/");
-  const enHeroTitle = en.getByRole("heading", { level: 1, name: /Meet Setall,\s*your team’s AI coworker\./ });
+  const enHeroTitle = en.getByRole("heading", { level: 1, name: "Just @Setall. All set.", exact: true });
   await enHeroTitle.waitFor({ timeout: 60_000 });
   await en.getByRole("link", { name: "The Open Source Alternative to Viktor GitHub", exact: true }).waitFor();
-  t.assert.deepEqual(await enHeroTitle.locator(":scope > span").allTextContents(), ["Meet Setall,", "your team’s AI coworker."]);
+  t.assert.deepEqual(await enHeroTitle.locator(":scope > span").allTextContents(), ["Just @Setall.", "All set."]);
+  t.assert.ok(await en.evaluate(() => [...document.fonts].some((font) => font.family.includes("Newsreader Slogan") && font.status === "loaded")), "the slogan's own letters load");
   await en.getByRole("heading", { name: "FAQ" }).waitFor();
   await en.getByRole("heading", { name: "What can you take off your plate?" }).waitFor();
   await t.screenshot(en, "landing-en", { caption: "Homepage · English · desktop" });
@@ -257,7 +259,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   t.assert.match(await enRotate.locator("[aria-hidden].inline-grid > span").first().textContent(), /Monday’s client reports\.$/);
   // The old per-language address moves to the page's one address; the section links stay on the page.
   await en.goto("/landing/en");
-  await en.getByRole("heading", { level: 1, name: /your team’s AI coworker\./ }).waitFor({ timeout: 60_000 });
+  await en.getByText("Meet Setall, your team’s AI coworker.", { exact: true }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(en.url()).pathname, "/");
   t.assert.equal(await en.getByRole("banner").locator('#nav-resources a[href="#faq"]').count(), 1, "the FAQ link stays on the page");
   t.assert.equal(await en.getByRole("contentinfo").getByRole("link", { name: "FAQ" }).getAttribute("href"), "#faq");
@@ -289,7 +291,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   // Portuguese at 1024px: the three menus and direct links fit the header on one line.
   const pt = await t.page(null, { locale: "pt-BR", viewport: { width: 1024, height: 800 } });
   await pt.goto("/pt-br");
-  await pt.getByRole("heading", { level: 1, name: /Conheça a Setall,\s*a colega de IA da equipe\./ }).waitFor({ timeout: 60_000 });
+  await pt.getByText("Conheça a Setall, a colega de IA da equipe.", { exact: true }).waitFor({ timeout: 60_000 });
   await pt.getByRole("link", { name: "A alternativa de código aberto ao Viktor GitHub", exact: true }).waitFor();
   const wrapped = await pt.getByRole("banner").getByRole("navigation").locator(":scope > a, :scope > div > button").evaluateAll((links) => links.filter((link) => link.getBoundingClientRect().height > 24).map((link) => link.textContent));
   t.assert.deepEqual(wrapped, [], "no Portuguese header link wraps at 1024px");
@@ -316,7 +318,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
 
   // The favicon is the same mark.
   const icon = await page.request.get(new URL("/icon.svg", page.url()).href);
-  t.assert.match(await icon.text(), /#1029D6/);
+  t.assert.match(await icon.text(), /#22C777/);
 
   t.assert.deepEqual([...page.errors, ...en.errors, ...phone.errors, ...pt.errors], []);
 }, { timeout: 240_000 });
@@ -394,7 +396,7 @@ test("web: the public language picker fits the header and tablet drawer, and the
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await page.getByRole("heading", { level: 1, name: /Conheça a Setall,\s*a colega de IA da equipe\./ }).waitFor();
+  await page.getByText("Conheça a Setall, a colega de IA da equipe.", { exact: true }).waitFor();
   t.assert.equal(new URL(page.url()).pathname, "/pt-br", "picking a language opens that language's address");
   t.assert.ok((await picker.boundingBox()).width > englishWidth + 20, "the trigger width follows the selected label");
   await picker.click();
@@ -421,7 +423,7 @@ test("web: the public language picker fits the header and tablet drawer, and the
   t.assert.ok(await footerLanguages.evaluate((el) => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth), "the language links fit at 320px");
   await t.screenshot(page, "footer-language-links", { caption: "At 320px the footer lists English, 简体中文, Português (Brasil) and Deutsch as links, with the current language marked.", locator: page.getByRole("contentinfo") });
   await footerLanguages.getByRole("link", { name: "English" }).click();
-  await page.getByRole("heading", { level: 1, name: /your team’s AI coworker\./ }).waitFor();
+  await page.getByText("Meet Setall, your team’s AI coworker.", { exact: true }).waitFor();
   t.assert.equal(new URL(page.url()).pathname, "/");
   t.assert.equal(await page.evaluate(() => localStorage.getItem("waka_locale_preference")), "en", "a footer link saves the choice");
   t.assert.deepEqual(page.errors, []);

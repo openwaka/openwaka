@@ -1,4 +1,4 @@
-# <div align="center"><img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>The Open Source Alternative&nbsp;to&nbsp;Viktor</sup></sub></div>
+# <div align="center"><img src="apps/web/public/brands/setall-mark.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>The Open Source Alternative&nbsp;to&nbsp;Viktor</sup></sub></div>
 
 <div align="center" id="setall">
 
@@ -9,9 +9,9 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 If you find me useful, please [**give me a star ⭐**](https://github.com/setall-ai/setall). It really helps!
 
-<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord.svg" width="228" height="44" alt="Join Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch"><img src="docs/media/deploy-vercel.svg" width="228" height="44" alt="Deploy on Vercel"></a>
+<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord.svg" width="228" height="44" alt="Join Discord"></a>&nbsp;&nbsp;<a href="https://setall.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch"><img src="docs/media/deploy-vercel.svg" width="228" height="44" alt="Deploy on Vercel"></a>
 
-[Try Setall](https://openwaka.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run with Docker](#run-with-docker-compose) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
+[Try Setall](https://setall.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run with Docker](#run-with-docker-compose) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
 
 [![License](https://img.shields.io/badge/license-Setall_License-blue)](#license)
 [![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
@@ -50,8 +50,8 @@ Mention Setall in a Slack thread or send a direct message on WhatsApp, Telegram 
 - **Agencies and account managers** turn a signed proposal into a delivery plan with owners and deadlines.
 
 <p align="center">
-  <img src="docs/images/demo.webp" width="800" alt="Animated sample: Setall emails a store report from Slack after Mia approves, answers a competitor-ads question in WhatsApp with a spreadsheet, and sets up a Monday report in Telegram that a member approves with a tap">
-  <br><sub>Sample conversations from the openwaka.com homepage</sub>
+  <img src="docs/images/demo.webp" width="800" alt="Animated sample: Setall emails a morning store brief from Slack after Mia approves, answers a competitor-ads question in WhatsApp with a spreadsheet, and sets up a Monday store report in Telegram and delivers it there">
+  <br><sub>Sample conversations from the setall.com homepage</sub>
 </p>
 
 | | Web chat | Slack | WhatsApp | Telegram | iMessage |
@@ -162,7 +162,7 @@ For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/de
 
 | I want to… | Start here |
 | --- | --- |
-| Give Setall a task right away | [**Start free on openwaka.com →**](https://openwaka.com/login) Sign in and open web chat. We handle hosting and updates. |
+| Give Setall a task right away | [**Start free on setall.com →**](https://setall.com/login) Sign in and open web chat. We handle hosting and updates. |
 | Run the open source version for my team | [**Deploy on Vercel**](#deploy-on-vercel) for a production URL and control over your code, storage and settings. |
 | Try the full stack on my own machine | [**Run with Docker Compose**](#run-with-docker-compose) to start the app, the database, storage and the sandbox with one command. |
 
@@ -170,7 +170,7 @@ For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/de
 
 Vercel is the only supported production host for the open source version. You can deploy directly from GitHub without running Setall locally first.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://openwaka.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch)
+[![Deploy with Vercel](https://vercel.com/button)](https://setall.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch)
 
 1. **Create the project.** Choose your Vercel team and Git account. Vercel copies the repository. Keep **Root Directory** set to `apps/web` and enable **Include files outside the root directory in the Build Step**.
 2. **Connect storage.** Add Neon Postgres and Amazon S3 from the Vercel Marketplace when prompted. They supply the environment variables for the build.
@@ -208,7 +208,7 @@ For settings, services and limits, see the [Docker Compose guide](docker/README.
 
 | I want to… | Guides |
 | --- | --- |
-| Get my team started | [Product docs](https://openwaka.com/docs) · [First steps](knowledge/manual/getting-started.md) · [Chat channels](docs/channels.md) · [Accounts and roles](docs/auth-and-teams.md) |
+| Get my team started | [Product docs](https://setall.com/docs) · [First steps](knowledge/manual/getting-started.md) · [Chat channels](docs/channels.md) · [Accounts and roles](docs/auth-and-teams.md) |
 | Automate work | [Integrations and MCP](docs/integrations.md) · [Skills](docs/skills.md) · [Automations](docs/scheduled-tasks.md) |
 | Manage a deployment | [Vercel](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docker/README.md) · [Environment variables](docs/deploy/env.md) · [Billing](docs/billing.md) |
 | Review data access | [Security and approvals](docs/security.md) · [Privacy and telemetry](docs/privacy.md) · [Observability](docs/observability.md) |

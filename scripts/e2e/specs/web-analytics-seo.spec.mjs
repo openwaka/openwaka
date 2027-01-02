@@ -109,7 +109,7 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   const follower = await t.page(null, { locale: "zh" });
   await follower.goto("/");
   await follower.getByRole("link", { name: "切换到简体中文" }).click({ timeout: 30_000 });
-  await follower.getByRole("heading", { level: 1, name: /介绍一下，\s*团队新同事 Setall。/ }).waitFor({ timeout: 60_000 });
+  await follower.getByText("介绍一下，团队新同事 Setall。", { exact: true }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(follower.url()).pathname, "/zh");
   t.assert.equal(await follower.evaluate(() => localStorage.getItem("waka_locale_preference")), "zh");
   await t.screenshot(follower, "language-bar-followed", { caption: "点「切换到简体中文」后打开 /zh，提示条不再出现。" });

@@ -2,8 +2,7 @@
 
 .ea-page { min-height: 100vh; }
 .ea-header { height: 80px; padding: 0 48px; display: flex; align-items: center; justify-content: space-between; }
-.ea-brand { display: inline-flex; align-items: center; gap: 8px; font-size: 26px; font-weight: 700; }
-.ea-brand svg { width: 34px; height: 34px; }
+.ea-brand svg { width: clamp(107px,9.5vw,150px); height: auto; }
 .ea-header > a:last-child, .ea-link { color: var(--blue); font-weight: 600; }
 .ea-main { max-width: 1240px; margin: auto; padding: 24px 48px 64px; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,580px); gap: 64px; align-items: start; }
 .ea-art { width: 330px; height: 200px; object-fit: contain; object-position: left center; margin-bottom: 20px; }

@@ -86,7 +86,7 @@ export function RewardSummary({ rewards, fresh }: { rewards: StarterReward[]; fr
   const added = rewardTotals(rewards.filter(({ stage }) => fresh.includes(stage))).unlocked;
   return (
     <section aria-label={t("setupCredits")} className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 sm:gap-5 sm:p-5">
-      <WakaMark blink className="size-12 shrink-0 sm:size-14" />
+      <WakaMark className="size-12 shrink-0 sm:size-14" />
       <div className="min-w-0 flex-1 space-y-3">
         <p className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-3xl font-semibold tracking-tight tabular-nums"><CountUp from={unlocked - added} value={unlocked} /></span>
@@ -115,7 +115,7 @@ export function RewardToasts({ orgId, rewards }: { orgId: string; rewards: Start
       const reason = REASON[stage];
       trackProductEvent("waka_starter_reward_shown", { org_id: team, surface: "toast", stage });
       toast(t("rewardCredits", { credits: format(credits) }), {
-        icon: <span className="relative inline-flex"><WakaMark className="size-5" /><RewardBurst /></span>,
+        icon: <span className="relative inline-flex"><WakaMark cut="extrabold" className="size-5" /><RewardBurst /></span>,
         description: reason ? t(reason) : undefined,
         duration: 8_000,
         action: locked > 0 ? {

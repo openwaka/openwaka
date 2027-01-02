@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { crc32, inflateSync } from "node:zlib";
 import { listZipEntries, readZipEntry } from "@waka/db";
+import sharp from "sharp";
 import { buildTeamsAppPackage, buildTeamsManifestJson } from "./teams-manifest";
 import { teamsPackageId } from "./teams-config";
 
@@ -13,7 +13,7 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
   const manifest = buildTeamsManifestJson(options);
   assert.equal(manifest.id, options.appId);
   assert.equal(manifest.manifestVersion, "1.25");
-  assert.equal(manifest.version, "1.4.11");
+  assert.equal(manifest.version, "1.4.12");
   assert.equal(manifest.developer.name, "Setall");
   assert.equal(manifest.supportsChannelFeatures, "tier1");
   assert.equal(manifest.webApplicationInfo.id, options.appId);
@@ -33,7 +33,7 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
   assert.match(manifest.description.full, /Check important information.*report an inappropriate reply.*@/);
   clock.mock.mockImplementation(() => Date.UTC(2027, 0, 15));
   const upgraded = buildTeamsManifestJson(options);
-  assert.notEqual(upgraded.version, manifest.version);
+  assert.equal(upgraded.version, "1.5.1");
   assert.deepEqual(upgraded.authorization.permissions.resourceSpecific, [
     ...manifest.authorization.permissions.resourceSpecific, { name: "File.ReadWriteSelected.User", type: "Application" },
   ]);
@@ -56,32 +56,22 @@ test("a package ID replaces only the app's ID in Teams catalogs", () => {
   assert.equal(buildTeamsManifestJson({ ...options, packageId: null }).id, options.appId);
 });
 
-test("Teams ZIP contains the manifest and two decodable RGBA icons at the package root", () => {
+test("Teams ZIP contains the manifest, an opaque color icon and a white outline icon at the package root", async () => {
   const bytes = buildTeamsAppPackage(options);
   const files = new Map(listZipEntries(bytes).map(entry => [entry.path, Buffer.from(readZipEntry(bytes, entry))]));
   assert.deepEqual([...files.keys()].sort(), ["color.png", "manifest.json", "outline.png"]);
   assert.deepEqual(JSON.parse(files.get("manifest.json")!.toString()), buildTeamsManifestJson(options));
-  for (const [path, size] of [["color.png", 192], ["outline.png", 32]] as const) {
-    const png = files.get(path)!;
-    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-    assert.equal(png.toString("ascii", 12, 16), "IHDR");
-    assert.equal(png.readUInt32BE(16), size);
-    assert.equal(png.readUInt32BE(20), size);
-    assert.equal(png[24], 8);
-    assert.equal(png[25], 6);
-    for (let pos = 8; pos < png.length;) {
-      const end = pos + png.readUInt32BE(pos) + 8;
-      assert.equal(crc32(png.subarray(pos + 4, end)), png.readUInt32BE(end));
-      pos = end + 4;
-    }
-    const pixels = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
-    assert.equal(pixels.length, size * (1 + 4 * size));
-    assert.equal(pixels[4], 0);
-    assert.ok(pixels.includes(255));
-    if (size === 32) {
-      for (let i = 0; i < pixels.length; i += 129) {
-        for (let j = i + 1; j < i + 129; j += 4) assert.equal(pixels.readUIntBE(j, 3), 0xffffff);
-      }
-    }
-  }
+  const pixels = async (path: string, size: number) => {
+    const { format, width, height } = await sharp(files.get(path)!).metadata();
+    assert.deepEqual({ format, width, height }, { format: "png", width: size, height: size });
+    const data = await sharp(files.get(path)!).ensureAlpha().raw().toBuffer();
+    return Array.from({ length: size * size }, (_, i) => data.readUInt32BE(i * 4));
+  };
+  const color = await pixels("color.png", 192);
+  assert.equal(color[0], 0x22c777ff);
+  assert.ok(color.every(pixel => (pixel & 0xff) === 0xff));
+  const outline = await pixels("outline.png", 32);
+  // Teams rejects any color but white. Its corners are empty, and the drawing reaches full white.
+  assert.ok(outline.every(pixel => pixel >>> 8 === 0xffffff));
+  assert.ok(outline[0] === 0xffffff00 && outline.includes(0xffffffff));
 });

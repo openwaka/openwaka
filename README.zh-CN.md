@@ -1,6 +1,6 @@
 <div align="center" id="setall">
 
-# <img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>Viktor 的开源替代方案</sup></sub>
+# <img src="apps/web/public/brands/setall-mark.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>Viktor 的开源替代方案</sup></sub>
 
 你好，我是 Setall，你们团队的 AI 员工。把我加到常用的聊天应用里，接上你们的工具。<br>
 告诉我你想要什么结果，剩下的交给我。完成后，我会把成果发回这段对话。
@@ -9,9 +9,9 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/setall-ai/setall)。这对我真的很有帮助！
 
-<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-zh.svg" width="200" height="44" alt="加入 Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=zh-CN"><img src="docs/media/deploy-vercel-zh.svg" width="200" height="44" alt="部署到 Vercel"></a>
+<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-zh.svg" width="200" height="44" alt="加入 Discord"></a>&nbsp;&nbsp;<a href="https://setall.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=zh-CN"><img src="docs/media/deploy-vercel-zh.svg" width="200" height="44" alt="部署到 Vercel"></a>
 
-[体验 Setall](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [用 Docker 运行](#用-docker-compose-运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
+[体验 Setall](https://setall.com/login) · [快速开始](#如何雇用一名-ai-员工) · [用 Docker 运行](#用-docker-compose-运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
 
 [![License](https://img.shields.io/badge/license-Setall_License-blue)](#许可证)
 [![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
@@ -50,8 +50,8 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 - **代理商和客户经理**能把签约时的承诺整理成交付计划，列明负责人和截止日期。
 
 <p align="center">
-  <img src="docs/images/demo.webp" width="800" alt="动画示例：Mia 在 Slack 里批准后，Setall 把门店报告发邮件出去；在 WhatsApp 里回答竞品广告问题并附上表格；在 Telegram 里创建每周一的报告任务，成员点一下就批准">
-  <br><sub>示例对话，来自 openwaka.com 首页</sub>
+  <img src="docs/images/demo.webp" width="800" alt="动画示例：Mia 在 Slack 里批准后，Setall 把店铺早报发邮件出去；在 WhatsApp 里回答竞品广告问题并附上表格；在 Telegram 里设好每周一的店铺周报，到时直接发到聊天里">
+  <br><sub>示例对话，来自 setall.com 首页</sub>
 </p>
 
 | | 网页聊天 | Slack | WhatsApp | Telegram | iMessage |
@@ -162,7 +162,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 | 你的目标 | 从这里开始 |
 | --- | --- |
-| 直接交给 Setall 第一个任务 | [**免费使用 Setall →**](https://openwaka.com/login) 登录后打开网页聊天即可，托管和更新由我们负责。 |
+| 直接交给 Setall 第一个任务 | [**免费使用 Setall →**](https://setall.com/login) 登录后打开网页聊天即可，托管和更新由我们负责。 |
 | 给团队部署自己的开源版 | [**在 Vercel 上部署**](#在-vercel-上部署)，获得团队可访问的线上地址，自行管理代码、存储和配置。 |
 | 在自己的机器上试用完整的一套服务 | [**用 Docker Compose 运行**](#用-docker-compose-运行)，一条命令启动应用、数据库、存储和沙盒。 |
 
@@ -170,7 +170,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 开源版目前只支持在 Vercel 上运行生产环境。可以直接从 GitHub 部署，无需先在本地运行。
 
-[![Deploy with Vercel](https://vercel.com/button)](https://openwaka.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch&utm_content=zh-CN)
+[![Deploy with Vercel](https://vercel.com/button)](https://setall.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch&utm_content=zh-CN)
 
 1. **创建项目。** 选择 Vercel 团队和 Git 账号，Vercel 会复制仓库。将 **Root Directory** 保持为 `apps/web`，勾选 **Include files outside the root directory in the Build Step**。
 2. **连接数据库和存储。** 按提示从 Vercel Marketplace 添加 Neon Postgres 和 Amazon S3，它们会提供构建所需的环境变量。
@@ -210,7 +210,7 @@ docker compose logs -f web    # 等待出现 "start Setall"
 
 | 你想做什么 | 相关文档 |
 | --- | --- |
-| 邀请团队使用 | [产品文档](https://openwaka.com/zh/docs) · [聊天渠道](docs/channels.md) · [账号与团队权限](docs/auth-and-teams.md) |
+| 邀请团队使用 | [产品文档](https://setall.com/zh/docs) · [聊天渠道](docs/channels.md) · [账号与团队权限](docs/auth-and-teams.md) |
 | 设置自动化任务 | [应用集成与 MCP](docs/integrations.md) · [技能](docs/skills.md) · [自动任务](docs/scheduled-tasks.md) |
 | 管理部署 | [Vercel 部署](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docker/README.md) · [环境变量](docs/deploy/env.md) · [计费](docs/billing.md) |
 | 了解数据访问范围 | [安全与审批](docs/security.md) · [隐私与遥测](docs/privacy.md) · [可观测性](docs/observability.md) |

@@ -133,8 +133,8 @@ export function SlackSheetSample({ sample, sampleTag }: { sample: ChatSample; sa
         </li>
         <li className="ml-[18px] min-w-0 border-l-2 border-[#E8E8E8] pl-3 sm:ml-[46px]">
           <div className="flex w-full min-w-0 items-start gap-2.5">
-            <span className="flex size-9 shrink-0 overflow-hidden rounded-[8px] bg-[#1029D6]">
-              <WakaMark aria-hidden className="size-9" />
+            <span className="flex size-9 shrink-0 overflow-hidden rounded-[8px]">
+              <WakaMark tile aria-hidden className="size-9" />
             </span>
             <div className="flex min-w-0 flex-1 flex-col items-stretch gap-1">
               <span className="flex flex-wrap items-baseline gap-x-1.5">
@@ -195,8 +195,8 @@ function SlackMessage({ message, replies = 0, repliesText, approval }: {
   return (
     <div className="flex w-full min-w-0 items-start gap-2.5">
       {waka ? (
-        <span className="flex size-9 shrink-0 overflow-hidden rounded-[8px] bg-[#1029D6]">
-          <WakaMark aria-hidden className="size-9" />
+        <span className="flex size-9 shrink-0 overflow-hidden rounded-[8px]">
+          <WakaMark tile aria-hidden className="size-9" />
         </span>
       ) : (
         <SampleAvatar name={message.who} className="size-9 rounded-[8px] text-xs" />
@@ -228,8 +228,8 @@ function SlackMessage({ message, replies = 0, repliesText, approval }: {
         {message.reactions ? <Reactions reactions={message.reactions} /> : null}
         {replies > 0 && repliesText ? (
           <span className="mt-0.5 flex items-center gap-1.5 text-[13px] font-bold text-[#1264A3]">
-            <span className="flex size-5 overflow-hidden rounded-[4px] bg-[#1029D6]">
-              <WakaMark aria-hidden className="size-5" />
+            <span className="flex size-5 overflow-hidden rounded-[4px]">
+              <WakaMark tile cut="extrabold" aria-hidden className="size-5" />
             </span>
             {repliesText.replace("{n}", String(replies))}
           </span>

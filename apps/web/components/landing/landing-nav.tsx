@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ChevronDown, Menu } from "lucide-react";
-import { WakaMark } from "@/components/waka-mark";
+import { SetallLogo } from "@/components/setall-logo";
 import type { LandingCopy } from "@/components/landing/copy";
 import type { NavMenuItem, NavMenus } from "@/components/landing/product-nav";
 import { LANDING_FRAME, PRIMARY_BUTTON } from "@/components/landing/palette";
@@ -102,9 +102,8 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
       <EarlyAccessBanner />
       {/* `relative`: the Solutions menu's panel spans this frame (NavDropdown anchor="frame"). */}
       <div className={`${LANDING_FRAME} relative flex items-center gap-x-2 lg:grid lg:min-w-max lg:grid-cols-[auto_1fr_auto] lg:gap-x-3 lg:pt-0 xl:gap-x-5`}>
-        <LocaleLink href="/" className="flex shrink-0 items-center gap-2">
-          <WakaMark className="size-8 xl:size-9" />
-          <span className="leading-none">Setall</span>
+        <LocaleLink href="/" className="shrink-0">
+          <SetallLogo className="h-auto w-[clamp(107px,9.5vw,150px)]" />
         </LocaleLink>
 
         <nav className="hidden items-center justify-self-center gap-x-3 lg:flex xl:gap-x-6" aria-label={copy.nav.menu}>

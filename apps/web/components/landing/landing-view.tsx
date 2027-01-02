@@ -1,6 +1,7 @@
 import { ArrowUpRight, Check, Plus } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import Image from "next/image";
+import { preload } from "react-dom";
 import { ChannelLogo } from "@/components/brand-icons";
 import { INTEGRATIONS, INTEGRATION_ROWS, LandingFooter } from "@/components/landing/channel-links";
 import { CompareTabs } from "@/components/landing/compare-tabs";
@@ -22,6 +23,7 @@ import { RotatingWords } from "@/components/landing/rotating-words";
 import { SampleAvatar } from "@/components/landing/sample-avatar";
 import { StillCard, TeamMemoryCard } from "@/components/landing/sample-cards";
 import { TeamExamples } from "@/components/landing/team-examples";
+import { SignatureLine } from "@/components/setall-logo";
 import { WakaMark } from "@/components/waka-mark";
 import { Link } from "@/i18n/navigation";
 import { localePath } from "@/i18n/metadata";
@@ -54,6 +56,8 @@ export async function LandingView({ locale }: { locale: Locale }) {
     east: demoBookingUrl(process.env.WAKA_DEMO_BOOKING_EAST_URL),
     fallback: demoBookingUrl(process.env.WAKA_DEMO_BOOKING_FALLBACK_URL),
   } : undefined;
+  // 2 KB, and the first thing read: without it the slogan shows in another face first.
+  preload("/editorial/fonts/newsreader-slogan.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   return (
     <div className="editorial home min-h-svh overflow-x-clip [color-scheme:light] selection:bg-[#1029D6]/15">
@@ -71,11 +75,11 @@ export async function LandingView({ locale }: { locale: Locale }) {
                 {copy.hero.repository}
                 <span>GitHub <ArrowUpRight aria-hidden size={15} /></span>
               </a>
-              <h1 id="landing-hero">
-                {copy.hero.title.map((line) => <span key={line}>{line}</span>)}
-              </h1>
+              {/* The brand's slogan, the same in every language. */}
+              <h1 id="landing-hero" lang="en"><span>Just @Setall.</span> <span>All set.<SignatureLine /></span></h1>
             </div>
             <div className="hero-detail">
+              <p className="hero-lead">{copy.hero.lead}</p>
               <p>
                 {hero.rich("body", {
                   channels: (names) => (

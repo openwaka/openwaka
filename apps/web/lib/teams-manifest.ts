@@ -1,6 +1,6 @@
-import { crc32, deflateSync } from "node:zlib";
 import { writeZip } from "@waka/db";
 import { teamsAiNotice } from "./teams-ai";
+import { TEAMS_COLOR_ICON, TEAMS_OUTLINE_ICON } from "./teams-icons";
 
 type Options = { appId: string; packageId?: string | null; appOrigin: string; docsOrigin?: string | null; botName?: string };
 
@@ -15,7 +15,7 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
   return {
     $schema: "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
     manifestVersion: "1.25",
-    version: fileConsent ? "1.5.0" : "1.4.11",
+    version: fileConsent ? "1.5.1" : "1.4.12",
     supportsChannelFeatures: "tier1",
     id: packageId ?? appId,
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },
@@ -58,55 +58,10 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
   };
 }
 
-function chunk(type: string, data: Buffer) {
-  const bytes = Buffer.alloc(data.length + 12);
-  bytes.writeUInt32BE(data.length);
-  bytes.write(type, 4);
-  data.copy(bytes, 8);
-  bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), bytes.length - 4);
-  return bytes;
-}
-
-// Rasterize the dot and wink from app/icon.svg on a 64-unit canvas. The outline uses a hollow circle.
-function icon(size: 192 | 32) {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size);
-  header.writeUInt32BE(size, 4);
-  header.set([8, 6], 8); // 8-bit RGBA
-  const stride = 1 + size * 4;
-  const pixels = Buffer.alloc(stride * size);
-  const outline = size === 32;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const dx = (x + 0.5) * 64 / size;
-      const dy = (y + 0.5) * 64 / size;
-      const coverage = (distance: number) => Math.min(1, Math.max(0, 0.5 - distance * size / 64));
-      const radius = Math.hypot(dx - 32, dy - 32);
-      const disk = coverage(radius - (outline ? 30 : 32));
-      const eye = coverage(Math.hypot(dx - 23, dy - 32) - 6.5);
-      const u = Math.min(6.5, Math.max(-6.5, dx - 41.5));
-      const wink = coverage(Math.hypot(dx - 41.5 - u, dy - 29.5 - 4 * (u / 6.5) ** 2) - 2.75);
-      const face = Math.max(eye, wink);
-      const offset = stride * y + 1 + x * 4;
-      if (outline) {
-        pixels.set([255, 255, 255, Math.round(255 * Math.max(face, disk - coverage(radius - 26)))], offset);
-      } else {
-        pixels.set([16 + 239 * face, 41 + 214 * face, 214 + 41 * face, Math.round(255 * disk)], offset);
-      }
-    }
-  }
-  return Buffer.concat([
-    Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header), chunk("IDAT", deflateSync(pixels)), chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
-const color = icon(192);
-const outline = icon(32);
-
 export function buildTeamsAppPackage(options: Options) {
   return writeZip([
     { path: "manifest.json", bytes: Buffer.from(JSON.stringify(buildTeamsManifestJson(options))) },
-    { path: "color.png", bytes: color },
-    { path: "outline.png", bytes: outline },
+    { path: "color.png", bytes: TEAMS_COLOR_ICON },
+    { path: "outline.png", bytes: TEAMS_OUTLINE_ICON },
   ]);
 }

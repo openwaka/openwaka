@@ -33,6 +33,21 @@ describe("parseInviteEmails", () => {
     });
   });
 
+  it("keeps bare addresses before display names in input order", () => {
+    assert.deepEqual(parseInviteEmails("a@x.com Team Member <b@x.com>"), {
+      emails: ["a@x.com", "b@x.com"], invalid: [],
+    });
+    assert.deepEqual(parseInviteEmails("bad A@x.com c@x.com Team @ Work <b@x.com> a@x.com Support <invalid>"), {
+      emails: ["a@x.com", "c@x.com", "b@x.com"], invalid: ["bad", "invalid"],
+    });
+  });
+
+  it("reports rejected addresses and empty brackets alongside named addresses", () => {
+    assert.deepEqual(parseInviteEmails("bot@slack.invalid Team@HQ <b@x.com> c@x.com Support <>"), {
+      emails: ["b@x.com", "c@x.com"], invalid: ["bot@slack.invalid", "<>"],
+    });
+  });
+
   it("accepts pasted Name <email> entries and reports pieces that are not emails", () => {
     assert.deepEqual(parseInviteEmails("Ann Lee <ann@x.com>, bob@, carol@x"), { emails: ["ann@x.com"], invalid: ["bob@", "carol@x"] });
     assert.deepEqual(parseInviteEmails("   "), { emails: [], invalid: [] });

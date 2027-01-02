@@ -1872,6 +1872,11 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
 
   await app.press("role:button[Invite people]");
   await app.press("role:radio[Email]");
+  await app.type("label:Emails", ",；");
+  await app.press("role:button[Send invitations]");
+  await app.waitFor("id:invite-dialog >> text:Enter their email address");
+  expect(app.value("label:Emails")).toBe(",；");
+  expect(written).toEqual([["U1", "U3"]]);
   await app.type("label:Emails", "Dan@green.test, eve");
   await app.press("role:button[Send invitations]");
   await app.waitFor("text:Not emails: eve");

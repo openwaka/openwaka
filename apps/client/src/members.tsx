@@ -295,6 +295,7 @@ function InviteDialog(props: { open: boolean; people: People; onClose: () => voi
   async function sendEmails() {
     const { emails, wrong } = readEmails(text());
     if (wrong.length) return trouble.set(t("people.wrong_emails", { emails: wrong.join(t("common.list")) }));
+    if (!emails.length) return trouble.set(t("people.email_required"));
     if (emails.length > MAX_EMAILS) return trouble.set(t("people.too_many", { max: MAX_EMAILS }));
     const left: string[] = [];
     let limit = false;

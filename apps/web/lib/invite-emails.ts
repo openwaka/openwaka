@@ -38,10 +38,10 @@ export function parseInviteEmails(text: string): { emails: string[]; invalid: st
   const emails: string[] = [];
   const invalid: string[] = [];
   const seen = new Set<string>();
-  // Only the words after the last bare address belong to the display name.
+  // Only a quoted name, or the words after the last address or unfinished one such as bob@, belong to the display name.
   const plain = text.replace(/([^,;，；\n<>]*)<([^<>]*)>/g, (_, prefix: string, address: string) => {
-    const words = prefix.split(/\s+/);
-    const lastEmail = words.findLastIndex((word) => EMAIL.test(word));
+    const words = prefix.replace(/"[^"]*"\s*$/, "").split(/\s+/);
+    const lastEmail = words.findLastIndex((word) => EMAIL.test(word) || /^[^@]+@$/.test(word));
     return ` ${words.slice(0, lastEmail + 1).join(" ")} ${address.trim() || "<>"} `;
   });
   for (const raw of plain.split(/[\s,;，；]+/)) {

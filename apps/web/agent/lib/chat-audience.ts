@@ -6,11 +6,13 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { patientTeamsCheck, teamsChecked, teamsUnanswered, teamsVerificationDeadline } from "./teams-channel-members";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
+import { isGoalWake } from "./goal-auth";
 import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, slackUnanswered, slackWorthRetrying, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, isSlackGuest, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
+import { webGoalReportsPrivately, webGoalRoom } from "./web-conversation";
 
 export type SlackReviewRecipient = { userId: string; memberId: string; slackUserId: string };
 type ChatAudience = {
@@ -334,7 +336,7 @@ export function automatedTurn(auth: MemberAuth) {
   return Boolean(auth.current?.attributes.webIntroduction) || scheduledTurn(auth);
 }
 
-function scheduledTurn(auth: MemberAuth) {
+export function scheduledTurn(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
   return Boolean(attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
 }
@@ -438,6 +440,32 @@ export function brandGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
     return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
   }
   return false;
+}
+
+/** A goal may acquire readers while Slack is answering. Keep private channel data out of shared results. */
+export async function privateWebSlackChat(auth: MemberAuth) {
+  const member = memberScope(auth);
+  const attrs = auth.current?.attributes;
+  if (!member || !attrs || attrs.webAudience) return false;
+  return isGoalWake(auth.current) ? webGoalReportsPrivately(member, attrs)
+    : !await webGoalRoom(member, String(attrs.webThreadId));
+}
+
+export function isWebSlackCaller(current: MemberAuth["current"]) {
+  return current?.authenticator === "waka-web" &&
+    ((!scheduledTurn({ current }) && !current.attributes.eventRunId) || isGoalWake(current));
+}
+
+/** Offer the same tools to all speakers, including during the introduction. Verify the speaker only on use. */
+export async function hasWebSlackTools(ctx: TurnAudienceContext) {
+  const auth = ctx.session.auth;
+  if (!isWebSlackCaller(auth.current)) return false;
+  const scope = memberScope(auth);
+  if (!scope?.userId || !scope.memberId) return false;
+  const connected = async () => Boolean(await db.query.slackConnection.findFirst({
+    where: { organizationId: scope.orgId }, columns: { id: true },
+  }));
+  return ctx.memo ? ctx.memo(["web-slack", scope.orgId, ctx.turn?.id], connected) : connected();
 }
 
 // Team resources can also be enabled in Slack Connect. Workspace discovery and DMs cannot.

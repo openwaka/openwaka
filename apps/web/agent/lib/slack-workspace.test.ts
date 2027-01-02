@@ -332,8 +332,10 @@ test("incomplete scheduled identities and other chat apps have no Slack workspac
   Object.assign(current.attributes, { scheduledOccurrenceId: "occurrence" });
   assert.deepEqual(await f.tools(), {});
   Object.assign(current.attributes, { scheduledOccurrenceId: undefined });
-  Object.assign(current, { authenticator: "waka-web" });
+  Object.assign(current, { authenticator: "waka-telegram" });
   assert.deepEqual(await f.tools(), {});
+  Object.assign(current, { authenticator: "waka-web" });
+  assert.deepEqual(Object.keys(await f.tools()).sort(), ["list_slack_channels", "read_slack_channel_file", "read_slack_channel_history"]);
 });
 
 for (const visibility of ["org", "personal"] as const) test(visibility + " Slack runs check the creator before listing or reading joined channels", async t => {

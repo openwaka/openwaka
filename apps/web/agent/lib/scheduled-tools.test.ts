@@ -363,10 +363,11 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
     assert.deepEqual(grants, memory);
   }
   const web = f.makeContext("CROOM");
+  const webSlack = [...history, "list_slack_channels", "post_to_slack_channel"];
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(memberId) });
-  await check(web, ["goal", ...interactive, ...direct], ["organization+", "personal+"]);
+  await check(web, ["goal", ...interactive, ...direct, ...webSlack], ["organization+", "personal+"]);
   process.env.WAKA_FLAG_NATIVE_CLIENT = orgId;
-  await check(web, ["goal", "read_other_chat", ...interactive, ...direct], ["organization+", "personal+"]);
+  await check(web, ["goal", "read_other_chat", ...interactive, ...direct, ...webSlack], ["organization+", "personal+"]);
   await check(f.makeContext("DDM"), ["goal", ...interactive, ...direct, ...slack, ...manage, "send_slack_dm", "answer_slack_dm", "send_slack_form", "post_to_slack_channel"], ["organization+", "personal+"]);
   await check(f.makeContext("CROOM"), ["goal", ...interactive, ...slack, ...manage, "send_slack_dm", "send_slack_form", "post_to_slack_channel", "no_reply"], ["organization+", "channel+"]);
   const personal = await scheduledToolsContext(f, "DDM:123.456", "personal");
@@ -395,7 +396,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const timed = await checkTools(checks[0]);
   const triggered = await checkTools(checks[1]);
   assert.deepEqual(triggered, [...timed, "reply_to_slack_goal_message"].sort());
-  assert.deepEqual(triggered.filter(name => name.includes("slack")), ["reply_to_slack_goal_message"]);
+  assert.deepEqual(timed.filter(name => name.includes("slack")), webSlack.sort());
   triggered.forEach(name => all.add(name));
 
   f.room.external = true;

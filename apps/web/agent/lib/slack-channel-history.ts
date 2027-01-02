@@ -7,7 +7,7 @@ import { z } from "zod";
 import { readImportBytes, SkillImportTooLarge } from "../../lib/api/skill-import-body";
 import { slackHistoryLimits } from "../../lib/slack-config";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { automatedTurn, chatAudience, internalSlackMember, slackReadAccess } from "./chat-audience";
+import { automatedTurn, chatAudience, internalSlackMember, isWebSlackCaller, privateWebSlackChat, slackReadAccess } from "./chat-audience";
 import { isGoalWake } from "./goal-auth";
 import { watchesSlackMessage } from "./slack-goal-access";
 import { readSlackThreadMessage } from "./slack-channel-meta";
@@ -69,7 +69,7 @@ export const joinedFileInput = slackChannelFileInput.extend({ channel });
 
 type Source = {
   label?: string; direct?: boolean; botToken: string; slackTeamId: string; channelId: string;
-  connectionId?: string; orgId?: string;
+  connectionId?: string; orgId?: string; privateWebRead?: () => Promise<boolean>;
   request?: typeof callSlackApi; nowMs?: number; internal?: boolean; onCachedThread?: () => void;
 };
 type Reaction = { name: string; count: number; users: string[] };
@@ -438,6 +438,7 @@ async function loadHistory(source: Source, options: HistoryOptions, exact?: {
   if ("error" in history) {
     return { error: history.error, ...(history.error === "ratelimited" && { message: retryRead(history.error, history.retryAfterSeconds).message }) };
   }
+  if (source.privateWebRead && !await source.privateWebRead()) return { error: "private_channel_isolation" };
   const { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note } = history;
   return { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note };
 }
@@ -480,7 +481,20 @@ async function channelSource(
   current: MemberAuth["current"], requested: string | undefined, request?: typeof callSlackApi, signal?: AbortSignal,
 ): Promise<Source | { error: string; message?: string }> {
   const channel = currentSlackChannel(current, true);
-  if (!channel) return { error: "This action requires an interactive Slack channel." };
+  if (!channel) {
+    if (!isWebSlackCaller(current)) return { error: "This action requires an interactive Slack channel." };
+    if (!requested) return { error: "channel_required", message: "Specify a joined Slack channel to read." };
+    const target = await resolveSlackChannelTarget({ current }, "read", requested, signal);
+    if (!target.ok) return { error: target.error, message: target.message };
+    const { connection } = target;
+    return {
+      channelId: target.channelId, slackTeamId: connection.slackTeamId, botToken: connection.botToken,
+      connectionId: connection.id, orgId: connection.organizationId,
+      privateWebRead: target.audience === "public" ? undefined : () => privateWebSlackChat({ current }),
+      label: target.channelName ? "#" + target.channelName : `<#${target.channelId}>`,
+      direct: false, request, internal: true,
+    };
+  }
   let { channelId } = channel;
   let label: string | undefined;
   let internal = false;
@@ -689,6 +703,7 @@ export async function readSlackChannelFile(
     if ("error" in download) return { error: download.error, message: download.message };
     const result = await downloadSlackFile(file.url_private ?? file.url_private_download, download.botToken, mediaType, maxBytes, abortSignal);
     if (!result.bytes) return { error: result.error };
+    if (download.privateWebRead && !await download.privateWebRead()) return { error: "private_channel_isolation" };
     abortSignal?.throwIfAborted();
     const name = file.name || file.title;
     const filename = win32.basename(typeof name === "string" ? name : "").replace(/[^A-Za-z0-9._-]/g, "_").replace(/^\.+/, "").slice(0, 100) || "file";

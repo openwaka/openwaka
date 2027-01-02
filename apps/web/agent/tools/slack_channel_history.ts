@@ -1,13 +1,14 @@
 import { defineDynamic, defineTool } from "eve/tools";
 
-import { automatedTurn, slackReadAccess, turnChatAudience } from "../lib/chat-audience";
+import { automatedTurn, hasWebSlackTools, scheduledTurn, slackReadAccess, turnChatAudience } from "../lib/chat-audience";
 import {
   currentSlackChannel, historyLimits, joinedFileInput, joinedHistoryInput, reactionHistoryInput, readCurrentSlackChannelFile,
   readCurrentSlackChannelHistory, readSlackChannelFile, readSlackChannelHistory, slackChannelFileInput, slackHistoryInput,
 } from "../lib/slack-channel-history";
 
-function historyTools(internal: boolean, reactions = false) {
-  const scope = internal ? "this DM or a joined Slack channel" : "this Slack channel only";
+function historyTools(internal: boolean, reactions = false, requireChannel = false) {
+  const scope = requireChannel ? "a Slack channel Setall has joined (specify channel, public channels need no requester membership)"
+    : internal ? "this DM or a joined Slack channel" : "this Slack channel only";
   return {
     read_slack_channel_history: defineTool({
       description: `Read earlier messages or a specific thread in ${scope} (default ${historyLimits.defaultLimit}, maximum ${historyLimits.maxLimit}). ` +
@@ -36,7 +37,10 @@ function historyTools(internal: boolean, reactions = false) {
 export default defineDynamic(async ctx => {
   const auth = ctx.session.auth;
   const channel = currentSlackChannel(auth.current, true);
-  if (!channel) return null;
+  if (!channel) {
+    if (!await hasWebSlackTools(ctx)) return null;
+    return historyTools(true, !ctx.session.parent && !scheduledTurn(auth) && !auth.current?.attributes.eventRunId, true);
+  }
   const access = await slackReadAccess(auth, await turnChatAudience(ctx));
   if (!access) return null;
   if (access.member) return historyTools(true, !ctx.session.parent && !automatedTurn(auth) && !auth.current?.attributes.eventRunId);

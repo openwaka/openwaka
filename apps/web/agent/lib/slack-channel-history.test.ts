@@ -285,7 +285,7 @@ test("Unverified Slack rooms have only current-channel tools and recheck auth at
   const file = tools.read_slack_channel_file;
   assert.doesNotMatch(tool.description, /CLOCAL|TLOCAL/);
   for (const principal of [null, { ...current, principalType: "service" },
-    ...["waka-web", "waka-whatsapp", "waka-telegram"].map(authenticator => ({ ...current, authenticator })),
+    ...["waka-imessage", "waka-whatsapp", "waka-telegram"].map(authenticator => ({ ...current, authenticator })),
     ...[{ slackThreadId: "DLOCAL:12.3" }, { slackThreadId: "CLOCAL:12.3:COTHER" }, { slackThreadId: "invalid" },
       { slackTeamId: "" }, { scheduledOccurrenceId: "occurrence" }, { scheduledSegmentId: "segment" }]
       .map(attrs => ({ ...current, attributes: { ...current.attributes, ...attrs } }))]) {

@@ -5,7 +5,7 @@ import { shownPartLine } from "@waka/protocol/shown-part";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
-import { chatAudience, slackReadAccess, teamAudience } from "./chat-audience";
+import { chatAudience, isWebSlackCaller, privateWebSlackChat, slackReadAccess, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { slackAttribution, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember, slackThreadTarget } from "./slack-auth";
@@ -17,7 +17,7 @@ import { slackPermalink } from "./slack-webhook";
 import { slackChannelMentionLookup, slackMentionLookup } from "./team-directory";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
-import { isExternalSlackSender, memberScope, type MemberAuth } from "./tool-support";
+import { isExternalSlackSender, memberScope, requireMember, type MemberAuth } from "./tool-support";
 
 type Room = Awaited<ReturnType<typeof chatAudience>>;
 
@@ -63,7 +63,32 @@ function resolveSlackPostTarget(auth: MemberAuth, channel?: string, signal?: Abo
   return resolveSlackChannelTarget(auth, "post", channel, signal);
 }
 
+export async function webSlackActor(auth: MemberAuth, signal?: AbortSignal) {
+  if (auth.current?.attributes.webIntroduction) return denied("not_allowed", "Slack requires a verified internal chat.");
+  const { orgId, userId, memberId } = await requireMember(auth);
+  if (!userId || !memberId) return denied("not_allowed", "Slack requires a verified team member.");
+  try {
+    const actor = await slackActor({ organizationId: orgId, userId }, signal);
+    return { ok: true as const, ...actor };
+  } catch (error) {
+    if (error instanceof Error && error.message === "slack_not_configured") return denied("not_connected", "Slack is not connected for this team.");
+    return denied("not_allowed", "Could not verify your Slack account in the connected workspace. Make sure your verified email matches your Slack account.");
+  }
+}
+
 export async function resolveSlackChannelTarget(auth: MemberAuth, action: "read" | "post", channel?: string, signal?: AbortSignal) {
+  if (isWebSlackCaller(auth.current)) {
+    if (!channel?.trim()) return action === "read" ? readChannelsOnly : channelsOnly;
+    const actor = await webSlackActor(auth, signal).catch(() => denied("not_allowed", "Slack is unavailable in this chat."));
+    if (!actor.ok) return actor;
+    const target = await resolveJoinedChannel(actor.connection, actor.slackUserId, channel.trim(), {
+      action, source: await privateWebSlackChat(auth) ? "direct" : "private", requireMembership: action === "post",
+    }, actor.signal);
+    if (!target.ok && action === "post" && target.error === "not_in_channel") {
+      return denied("not_in_channel", "You and Setall must both belong to the channel to post from the web.");
+    }
+    return target;
+  }
   const scope = memberScope(auth);
   const source = await chatAudience(auth);
   const slackUserId = action === "read" ? (await slackReadAccess(auth, source))?.member?.slackUserId
@@ -139,7 +164,7 @@ export async function resolveJoinedChannel(
   if (external && (!automatic || !policy?.allowExternalPrompt)) return currentOnly;
   deadline.throwIfAborted();
   return {
-    ok: true as const, channelId, channelName: room.channelName, isPublic: room.isPublic, connection, slackUserId,
+    ok: true as const, audience, channelId, channelName: room.channelName, isPublic: room.isPublic, connection, slackUserId,
     fromTeam: !!source && teamAudience(source),
     internal: (!source || teamAudience(source)) && teamAudience(audience),
     review: audience !== "public" && audience !== "private" && !automatic,

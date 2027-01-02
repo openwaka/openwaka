@@ -3,7 +3,7 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { sameMemberResponder } from "../lib/approval-ux";
-import { turnChatAudience } from "../lib/chat-audience";
+import { hasWebSlackTools, turnChatAudience } from "../lib/chat-audience";
 import { canPostToSlack, postToSlackChannel, reviewSlackPostHere, type SlackPostDraft } from "../lib/slack-post";
 import { parseToolInput } from "../lib/tool-support";
 
@@ -50,6 +50,7 @@ const post = defineTool({
 
 export default defineDynamic(async ctx => {
   const auth = ctx.session.auth;
-  if (auth.current?.authenticator !== "waka-slack" || auth.current.attributes.scheduledOccurrenceId) return null;
+  if (auth.current?.authenticator !== "waka-slack") return await hasWebSlackTools(ctx) ? { post_to_slack_channel: post } : null;
+  if (auth.current.attributes.scheduledOccurrenceId) return null;
   return canPostToSlack(auth, await turnChatAudience(ctx)) ? { post_to_slack_channel: post } : null;
 });

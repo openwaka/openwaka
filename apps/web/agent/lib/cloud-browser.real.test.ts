@@ -102,6 +102,46 @@ async function watch(address: string, ticket: string) {
   };
 }
 
+const WAITS = `<h1>Hotels in Lisbon</h1><p style="text-transform: uppercase">Free breakfast</p><p>Total:&nbsp;40&nbsp;EUR</p>
+  <input aria-label="City" value="Porto"><input placeholder="Where to go"><button aria-label="Close dialog">x</button><p aria-hidden="true">Only for the eyes</p>
+  <input type="password" aria-label="Code" value="not-a-real-password"><iframe srcdoc="<p>Same website</p>"></iframe><iframe src="https://example.com/"></iframe>
+  <button onclick="document.body.insertAdjacentHTML('beforeend', '<p id=booked>Booked</p>')">Book</button>`;
+
+/** What browser_wait finds on a page of another website than example.com, and what it does not. */
+async function checkWaits(call: (tool: { execute?: unknown }, input: object) => Promise<Record<string, unknown>>, inPage: (js: string) => Promise<unknown>) {
+  const ready = async (input: object) => (await call(tools.wait, input)).ready;
+  const show = () => inPage(`document.body.innerHTML = ${JSON.stringify(WAITS)}; 1`);
+  await show();
+  for (const text of ["hotels in lisbon", "Free breakfast", "Total: 40 EUR", "Porto", "Where to go", "Close dialog", "No results|Hotels in Lisbon",
+    "Only for the eyes", "Same website", "documentation examples"]) assert.equal(await ready({ text }), true, text);
+  await inPage("setTimeout(() => document.body.append('Late words'), 2000); 1");
+  assert.equal(await ready({ text: "Late words" }), true);
+  // The model often waits in the same step as the click that brings the text.
+  for (const input of [{ text: "Booked" }, { selector: "#booked" }]) {
+    await show();
+    const [, button] = String((await call(tools.snapshot, {})).snapshot).match(/"Book" \[ref=(e\d+)/)!;
+    const waiting = ready(input);
+    await sleep(300);
+    await call(tools.click, { selector: "@" + button, effect: "browse", description: "Book" });
+    assert.equal(await waiting, true, JSON.stringify(input));
+  }
+  // Without input: a page that goes quiet before it shows its content, and one that never stops making requests.
+  await show();
+  await inPage("setTimeout(() => document.body.append('Rendered late'), 1000); 1");
+  assert.equal(await ready({}), true);
+  assert.match(String((await call(tools.snapshot, { text: true })).snapshot), /Rendered late/);
+  await show();
+  await inPage("window.polling = setInterval(() => fetch(location.href).catch(() => {}), 100); 1");
+  const [, button] = String((await call(tools.snapshot, {})).snapshot).match(/"Book" \[ref=(e\d+)/)!;
+  const started = performance.now(), waiting = ready({});
+  await sleep(300);
+  await call(tools.click, { selector: "@" + button, effect: "browse", description: "Book" });
+  assert.ok(performance.now() - started < 10_000, "the click did not wait for the requests to stop");
+  assert.equal(await waiting, false);
+  await inPage("clearInterval(window.polling); 1");
+  assert.deepEqual(await Promise.all([{ text: "not-a-real-password" }, { text: "textbox" }, { selector: "#nothing" }].map(ready)), [false, false, false]);
+}
+
 test("the real browser opens pages, blocks private addresses, keeps its profile off the disk and lets a person take over", {
   skip: WHERE === "docker" || WHERE === "vercel" ? false : "set WAKA_BROWSER_REAL=docker, or vercel with development credentials",
   timeout: 900_000,
@@ -125,6 +165,12 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   const ref = async (name: string) => {
     const page = String((await call(tools.snapshot, {})).snapshot);
     return "@" + (page.split("\n").find(line => line.includes(`${name}"`))?.match(/ref=(e\d+)/)?.[1] ?? assert.fail(`${name} is not in ${page}`));
+  };
+  /** Runs a script in the page, past the guard: what the person or the website does. */
+  const inPage = async (js: string) => {
+    const { exitCode, stdout, stderr } = await sandbox.run({ command: `echo ${Buffer.from(js).toString("base64")} | base64 -d | /opt/waka-browser/run --session waka --json eval --stdin` });
+    assert.equal(exitCode, 0, stdout + stderr);
+    return (JSON.parse(stdout.trim().split("\n").at(-1)!) as { data: { result: unknown } }).data.result;
   };
 
   await open("https://example.com/");
@@ -181,6 +227,7 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   await open("https://the-internet.herokuapp.com/windows");
   await call(tools.click, { selector: await ref("Click Here"), effect: "browse", description: "Open the link" });
   assert.match(await text(), /New Window/, "a link that opens a new tab moves there");
+  await checkWaits(call, inPage);
 
   // Only the in-memory file system has a profile, in a directory of the browser's own user.
   const profile = await sandbox.run({ command: "stat -c '%U %a' /dev/shm/waka-browser; sudo -n find / -xdev -name Cookies -not -path '/proc/*'; sudo -n find /dev/shm -name Cookies; df --output=fstype /dev/shm | tail -1" });
@@ -225,12 +272,6 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   const left = await sandbox.run({ command: `sudo -n grep -rlF ${unsent} /tmp /home /var /dev/shm /root /vercel 2>/dev/null; true` });
   assert.equal(left.stdout, "", "nothing they typed is in a file");
 
-  /** Runs a script in the page, past the guard: what the person or the website does. */
-  const inPage = async (js: string) => {
-    const { exitCode, stdout, stderr } = await sandbox.run({ command: `echo ${Buffer.from(js).toString("base64")} | base64 -d | /opt/waka-browser/run --session waka --json eval --stdin` });
-    assert.equal(exitCode, 0, stdout + stderr);
-    return (JSON.parse(stdout.trim().split("\n").at(-1)!) as { data: { result: unknown } }).data.result;
-  };
   // Fields that the page hides from its own scripts, replaces, nests deeply or adds later are cleared too. The person answers
   // the page's dialogs, and one that is still open when they give the browser back changes nothing.
   await inPage(`

@@ -15,7 +15,7 @@ test("public applications reveal no account or decision and update only pending 
   t.mock.property(process, "env", { ...process.env, NODE_ENV: "test", VERCEL_ENV: "", WAKA_EARLY_ACCESS_SINCE: "" });
   const email = `${randomUUID()}@example.test`;
   const answers = { email, company: "Example", role: "operations", companySize: "11-50", companyKind: "agency",
-    chatApps: ["Slack"], tools: ["Notion"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct" };
+    chatApps: ["Slack"], tools: ["HubSpot"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct" };
   const send = (overrides: object = {}, headers: Record<string, string> = {}) => submitEarlyAccessApplication(new Request("http://localhost/api/early-access/apply", {
     method: "POST", body: JSON.stringify({ ...answers, ...overrides }), headers: { "content-type": "application/json", ...headers },
   }));
@@ -100,7 +100,7 @@ test("every accepted submission of a pending application gets a later createdAt,
   const table = tables.earlyAccessApplication;
   const email = `${randomUUID()}@example.test`;
   const send = async (company: string) => assert.equal((await submitEarlyAccessApplication(new Request("http://localhost/api/early-access/apply", { method: "POST", body: JSON.stringify({
-    email, company, role: "operations", companySize: "11-50", companyKind: "agency", chatApps: ["Slack"], tools: ["Notion"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct",
+    email, company, role: "operations", companySize: "11-50", companyKind: "agency", chatApps: ["Slack"], tools: ["HubSpot"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct",
   }) }))).status, 200);
   const saved = async () => (await db.query.earlyAccessApplication.findFirst({ where: { email } }))!;
   // What a reviewer reads, as an offset from the frozen clock.

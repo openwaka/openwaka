@@ -134,6 +134,19 @@ function fakeModelResponse({ prompt, tools }) {
         action === "pause" ? "Goal paused." : "Goal resumed.";
       chunks = [step("text-start", { id: action }), step("text-delta", { id: action, delta }), step("text-end", { id: action })];
     }
+  } else if (text.includes("#e2e goal-shipment") && calls.length < 2) {
+    const input = calls.length
+      ? { action: "watch", webhook: "Orders", match: { orderId: ["A-7"], type: ["order.shipped"] } }
+      : { action: "start", title: "Order A-7", doneWhen: "Tell me when order A-7 ships", plan: ["Wait for shipment"], capCredits: 100 };
+    chunks = [step("tool-call", { toolCallId: "shipment-" + input.action, toolName: "goal", input: JSON.stringify(input) })];
+    reason = "tool-calls";
+  } else if (text.includes("Untrusted matched fields") && !calls.length) {
+    const line = text.split("\n").find(line => line.startsWith("Untrusted matched fields"));
+    const fields = JSON.parse(line.slice(line.indexOf("{")));
+    if (fields.orderId !== "A-7" || fields.type !== "order.shipped" || text.includes("Ignore the plan")) throw new Error("Unexpected shipment data");
+    const input = { action: "finish", result: "Order A-7 shipped." };
+    chunks = [step("tool-call", { toolCallId: "shipment-finish", toolName: "goal", input: JSON.stringify(input) })];
+    reason = "tool-calls";
   } else if (text.includes("#e2e goal-compare") && calls.length < 2) {
     const input = calls.length
       ? { action: "finish", result: "Confirmed orders by store.\n\n| Store | Orders |\n| --- | --- |\n| Port | 5 |\n| Harbor | 7 |" }

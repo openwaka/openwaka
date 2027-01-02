@@ -18,7 +18,7 @@ Start an [automation](scheduled-tasks.md) on app updates, webhooks, [page change
 - **Agent**: Setall interprets events, like spotting upset customers. Runs and previews use credits.
 - **Script** runs Python rules like flagging orders over $500. Only printed text is sent. Setall can write it. Runs use no AI credits.
 
-Webhook agents share [task memory](memory.md) across senders per automation and destination. Save rules in the instructions. Memory is for field formats and units, never customer records.
+Webhook [task memory](memory.md) spans senders per agent automation and destination. Keep formats and units there, never customer records. Put rules in instructions.
 
 ## Availability and prerequisites
 
@@ -40,14 +40,18 @@ If access fails, Setall stops delivery and alerts you once in web chat, your lin
 
 ## How to use it
 
-1. In **Automations → New automation → Webhook**, pick a destination. Name the app, action and recipient for integrations. Use team accounts. Steps needing approval are skipped.
-2. Or ask in an internal chat. Check the source, destination, instructions and script before approving. Review long scripts on the web. Ask for a shared token if the sender cannot sign.
-3. Open the setup link from the row or private chat. Sign in and choose **Reveal credential**. **Copy instructions** omits secrets. Keep **Copy all including credential** and token URLs private. Running the Python example uses a fresh ID and may cost credits. Reuse IDs only for retries.
-4. Open the row for the script and last run. Pause, resume or delete via its menu. **New setup link** replaces the previous one. Links work once within 30 minutes.
-5. Ask for a preview or use **Test script → Run preview** with sample JSON. Previews run offline without sending or changing apps. Only Agent previews cost credits. Script previews show output or errors within 30 seconds. Real tests need approval.
-6. Ask Setall to fix failed scripts and try a sample. Approve the fix and resume.
+1. Choose **Automations → New automation → Webhook** and a destination. For integrations, name the app, action and recipient. Use team accounts. Steps needing approval are skipped.
+2. Or ask in internal chat. Review source, destination, instructions and script before approval. Read long scripts on the web. Can’t sign requests? Ask for a shared token.
+3. Sign in via the setup link → **Reveal credential**. **Copy instructions** excludes secrets. Protect **Copy all including credential** and token URLs. Samples may cost credits. Reuse IDs only for retries.
+4. Open a row for the script, last run and menu to pause, resume or delete. **New setup link** replaces the old link. Use once within 30 minutes.
+5. Preview in chat or via **Test script → Run preview** with sample JSON. Offline previews send or change nothing. Only Agent previews cost credits. Scripts show output or errors within 30 seconds. Approve live tests.
+6. Ask Setall to fix failed scripts. Preview, approve and resume.
 
 ## Limits and boundaries
+
+Goals see matched webhook fields and a few IDs. Share a safe sample. Check order and event on the card. Use an automation for the full message.
+
+Webhook goals skip repeat IDs for 24 hours or, without IDs, exact copies (timestamps too) for 10 minutes.
 
 Some apps check every few minutes. Events may cost extra, even with scripts. Schedule daily digests. Completing a **Goals** automation in chat pauses it. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new one. Pausing all automations pauses the subscription. Deleting the last ends it.
 
@@ -59,6 +63,6 @@ After three straight failures, Setall pauses the automation and notifies its cre
 
 ## Common misconceptions
 
-Deleting an automation removes its history. Others using the same source keep working. A new setup link shows the same credential, and the one saved in your app keeps working.
+Deletion clears that automation’s history. Others on that source keep running. New links reveal the same valid credential.
 
 A script cannot judge tone or use Setall’s tools. Choose **Agent** for that. To switch type, create a new one and delete the old.

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { claimTeamsEvent, db, enqueueEvent, finishEventRun, goalEventIds, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
@@ -17,7 +18,8 @@ import { postSlackChannelMessage, reviewSlackPost } from "./slack-external-revie
 import { authenticatedPayload, eventPrompt } from "./event-payload";
 import { runEventScript } from "./event-script";
 import { openEventDm, postEventDm } from "./slack-dm";
-import { readableSlackSource, slackEventMessage } from "./slack-event-access";
+import { checkSlackWatches } from "./slack-goal-access";
+import { slackEventMessage } from "./slack-event-access";
 import { record } from "./tool-support";
 import { patientTeamsCheck } from "./teams-channel-members";
 import { teamsChannelReaders, teamsEventMessage } from "./teams-event-access";
@@ -274,20 +276,20 @@ function parseEvent(body: string): unknown {
 
 export async function dispatchEvents(
   to: Send, runs: readonly { id: string }[], payload: string,
-  { runScript: run = runEventScript, slack }: { runScript?: typeof runEventScript; slack?: SlackGoalMessage } = {},
+  { runScript: run = runEventScript, slack, webhookAuth }: { runScript?: typeof runEventScript; slack?: SlackGoalMessage; webhookAuth?: "hmac_sha256" | "shared_token" } = {},
 ) {
+  const event = parseEvent(payload);
   await Promise.all(runs.map(async ({ id }) => {
     try {
-      const job = await startEventRun(id, syncSubscription);
+      const job = await startEventRun(id, syncSubscription, event);
       if (!job) return;
       if (job.pausedGoalId !== undefined) return await postGoalPaused(job.pausedGoalId, "access");
       if ("scheduled" in job && job.scheduled) {
         const { reminderSender } = await import("../schedules/reminders");
-        const event = parseEvent(payload);
         const app = job.sourceKind === "app" ? event as { triggerId?: string; payload?: unknown } : null;
-        const ids = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received");
+        const { ids, omitted } = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received", job.matched);
         const sent = await dispatchScheduledTurn(reminderSender(to), job.scheduled, job, {
-          sourceId: job.item.sourceId, trigger: app?.triggerId ?? job.sourceKind, ...ids,
+          ids: { sourceId: job.item.sourceId, trigger: app?.triggerId ?? job.sourceKind, ...ids }, omitted, matched: job.matched, webhookAuth,
         }, job.sourceKind === "slack_channel" && slack ? { ...slack, runId: id } : undefined);
         // The handler's work ends on queue admission, even when the conversation is waiting for approval.
         await settle(id, sent ? "completed" : "skipped");
@@ -315,12 +317,14 @@ export async function receiveWebhook(request: Request, { params, to, waitUntil }
     columns: { organizationId: true, status: true, webhookSecretSealed: true, webhookAuthMode: true },
   });
   if (!source?.webhookSecretSealed || !source.webhookAuthMode) return new Response(null, { status: 404 });
-  const body = await authenticatedPayload(request, source.webhookAuthMode, openChannelSecret(source.webhookSecretSealed));
+  const eventId = request.headers.get("x-waka-event-id") || request.headers.get("x-github-delivery") || undefined;
+  const rawDigest = eventId ? undefined : createHash("sha256");
+  const body = await authenticatedPayload(request, source.webhookAuthMode, openChannelSecret(source.webhookSecretSealed), rawDigest);
   if (body instanceof Response) return body;
   if (source.status !== "active") return new Response(null, { status: 409 });
   const { runs, status } = await enqueueEvent(source.organizationId, params.sourceId, Buffer.byteLength(body), undefined,
-    request.headers.get("x-waka-event-id") || request.headers.get("x-github-delivery") || undefined, parseEvent(body));
-  if (runs.length) waitUntil(dispatchEvents(to, runs, body).catch(() => console.warn("Event dispatch unavailable")));
+    eventId, parseEvent(body), rawDigest?.digest("hex"));
+  if (runs.length) waitUntil(dispatchEvents(to, runs, body, { webhookAuth: source.webhookAuthMode }).catch(() => console.warn("Event dispatch unavailable")));
   return new Response(null, { status, headers: status === 429 ? { "Retry-After": "60" } : undefined });
 }
 
@@ -337,11 +341,12 @@ export async function receiveSlackMessage(
     eq(s.organizationId, organizationId), eq(s.status, "active"), eq(s.kind, "slack_channel"), eq(s.slackTeamId, slackTeamId),
     or(eq(s.slackChannelId, message.channel), isNull(s.slackChannelId)),
   ));
-  const checks = new Map<string, ReturnType<typeof readableSlackSource>>();
+  if (!matches.length) return;
+  const checks = new Map<string, ReturnType<typeof checkSlackWatches>>();
   const payload = JSON.stringify(message);
   await Promise.all(matches.map(async ({ id, memberId, channel, types }) => {
     if (!memberId || !types?.includes("message")) return;
-    const access = checks.get(memberId) ?? readableSlackSource(organizationId, memberId, message.channel, slackTeamId, { useCache: true });
+    const access = checks.get(memberId) ?? checkSlackWatches(organizationId, memberId, message.channel, slackTeamId);
     checks.set(memberId, access);
     if (!await access.catch(() => null)) return;
     const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, JSON.stringify([message.channel, message.ts]), message);

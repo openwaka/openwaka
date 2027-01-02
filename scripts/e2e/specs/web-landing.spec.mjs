@@ -321,7 +321,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   t.assert.deepEqual([...page.errors, ...en.errors, ...phone.errors, ...pt.errors], []);
 }, { timeout: 240_000 });
 
-test("web: demo booking opens the host in the visitor's working day and offers the other host's times", async (t) => {
+test("web: demo booking opens the host in the visitor's working day and offers another host's times", async (t) => {
   const plain = await t.page(null);
   await plain.goto("/");
   await plain.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
@@ -330,39 +330,55 @@ test("web: demo booking opens the host in the visitor's working day and offers t
   // The stack refuses outside addresses, so local ones stand in for the hosts' booking pages.
   const west = "https://localhost/west/demo";
   const east = "https://localhost/east/demo";
-  const web = await t.stack.startWeb("web-landing-booking", { WAKA_DEMO_BOOKING_URL: west, WAKA_DEMO_BOOKING_EAST_URL: east });
-  try {
-    for (const { locale, path, timezoneId, viewport, book, other, near, far } of [
-      { locale: "en", path: "/", timezoneId: "America/Vancouver", book: "Book a live demo", other: "See other times", near: west, far: east },
-      { locale: "zh", path: "/zh", timezoneId: "Asia/Shanghai", viewport: { width: 390, height: 844 }, book: "预约真人演示", other: "看其他时间", near: east, far: west },
-    ]) {
-      const page = await t.page(null, { locale, timezoneId, viewport });
-      await page.context().route("https://localhost/**", (route) => route.fulfill({ contentType: "text/html", body: "Booking page" }));
-      await page.goto(web.url + path);
-      const hero = page.locator('section[aria-labelledby="landing-hero"]');
-      const section = page.locator("#live-demo");
-      for (const [link, address] of [
-        [hero.getByRole("link", { name: book }), near],
-        [section.getByRole("link", { name: book }), near],
-        [section.getByRole("link", { name: other }), far],
-      ]) {
-        const popup = page.waitForEvent("popup");
-        // The browser picks the host during hydration, so wait for its address.
-        await link.and(page.locator(`[href="${address}"]`)).click({ timeout: 60_000 });
-        const tab = await popup;
-        await tab.waitForURL(address);
-        await tab.close();
+  const fallback = "https://localhost/fallback/demo";
+  const en = { locale: "en", path: "/", book: "Book a live demo", other: "See other times" };
+  const zh = { locale: "zh", path: "/zh", book: "预约真人演示", other: "看其他时间" };
+  const de = { locale: "de", path: "/de", book: "Live-Demo buchen", other: "Weitere Termine ansehen" };
+  for (const { fallbackUrl, visitors } of [
+    { fallbackUrl: fallback, visitors: [
+      { ...en, timezoneId: "America/Vancouver", near: west, far: fallback },
+      { ...zh, timezoneId: "Asia/Shanghai", viewport: { width: 390, height: 844 }, near: east, far: fallback },
+      { ...de, timezoneId: "Europe/Berlin", near: fallback, far: east },
+      { ...en, timezoneId: "Europe/London", near: fallback, far: east },
+    ] },
+    // Two hosts only: they split at UTC+1.
+    { fallbackUrl: "", visitors: [
+      { ...en, timezoneId: "America/Vancouver", near: west, far: east },
+      { ...de, timezoneId: "Europe/Berlin", near: east, far: west },
+    ] },
+  ]) {
+    const web = await t.stack.startWeb("web-landing-booking", { WAKA_DEMO_BOOKING_URL: west, WAKA_DEMO_BOOKING_EAST_URL: east, WAKA_DEMO_BOOKING_FALLBACK_URL: fallbackUrl });
+    try {
+      for (const { locale, path, timezoneId, viewport, book, other, near, far } of visitors) {
+        const page = await t.page(null, { locale, timezoneId, viewport });
+        await page.context().route("https://localhost/**", (route) => route.fulfill({ contentType: "text/html", body: "Booking page" }));
+        await page.goto(web.url + path);
+        const hero = page.locator('section[aria-labelledby="landing-hero"]');
+        const section = page.locator("#live-demo");
+        for (const [link, address] of [
+          [hero.getByRole("link", { name: book }), near],
+          [section.getByRole("link", { name: book }), near],
+          [section.getByRole("link", { name: other }), far],
+        ]) {
+          const popup = page.waitForEvent("popup");
+          // The browser picks the host during hydration, so wait for its address.
+          await link.and(page.locator(`[href="${address}"]`)).click({ timeout: 60_000 });
+          const tab = await popup;
+          await tab.waitForURL(address);
+          await tab.close();
+        }
+        const name = timezoneId.split("/")[1].toLowerCase() + (fallbackUrl ? "" : "-two-hosts");
+        await t.screenshot(page, `landing-booking-${name}`, { caption: `${timezoneId}: the section after pricing, with another host's times beside the booking button`, locator: section });
+        await hero.scrollIntoViewIfNeeded();
+        await t.screenshot(page, `landing-booking-hero-${name}`, { caption: `${timezoneId}: the hero with booking configured`, locator: hero });
+        t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no horizontal scroll in ${locale}`);
+        t.assert.deepEqual(page.errors, []);
       }
-      await t.screenshot(page, `landing-booking-${locale}`, { caption: `${timezoneId}: the section after pricing, with the other host's times beside the booking button`, locator: section });
-      await hero.scrollIntoViewIfNeeded();
-      await t.screenshot(page, `landing-booking-hero-${locale}`, { caption: `${timezoneId}: the hero with booking configured`, locator: hero });
-      t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no horizontal scroll in ${locale}`);
-      t.assert.deepEqual(page.errors, []);
+    } finally {
+      await web.stop();
     }
-  } finally {
-    await web.stop();
   }
-}, { timeout: 180_000 });
+}, { timeout: 240_000 });
 
 test("web: the public language picker fits the header and tablet drawer, and the footer links every language", async (t) => {
   const page = await t.page(null, { locale: "en", viewport: { width: 1280, height: 800 } });

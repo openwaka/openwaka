@@ -75,22 +75,24 @@ export function GoalListSkeleton() {
 /** One goal: its header, the conversation and the plan beside it. A new goal has only the question. */
 export function GoalPaneSkeleton({ draft = false, inline = false }: { draft?: boolean; inline?: boolean }) {
   return (
-    <div aria-hidden className="@container/pane">
-      {inline ? null : <div className="mx-auto flex h-16 w-full max-w-[1104px] items-center px-8 @max-[900px]/pane:h-14 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4"><Skeleton className="h-4 w-56 max-w-full" /></div>}
+    <div aria-hidden className="@container/pane flex min-h-[calc(100svh-var(--above,0px))] flex-col">
+      {inline ? null : <div className="flex h-16 w-full items-center px-8 @max-[900px]/pane:h-14 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4"><Skeleton className="h-4 w-56 max-w-full" /></div>}
       {draft ? (
-        <div className="mx-auto w-full max-w-[752px] px-8 pt-20 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
+        <div className="mx-auto w-full max-w-[752px] px-8 pt-20 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
           <div className="flex h-9 items-center"><Skeleton className="h-[26px] w-52 max-w-full" /></div>
           <div className="mt-5 h-[160px] rounded-2xl border border-border bg-card" />
         </div>
       ) : (
-        <div className="mx-auto grid w-full max-w-[1104px] grid-cols-[minmax(0,688px)_280px] justify-between gap-12 px-8 @max-[900px]/pane:grid-cols-1 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4">
-          <div className="flex gap-3.5 pt-4 md:px-2">
-            <Skeleton className="size-7 shrink-0 rounded-full" />
-            <div className="flex-1 space-y-2.5 pt-1.5">
-              {["w-3/5", "w-4/5", "w-2/5"].map((width) => <Skeleton key={width} className={cn("h-3.5", width)} />)}
+        <div className="flex min-h-0 w-full flex-1">
+          <div className="min-w-0 flex-1">
+            <div className="mx-auto flex w-full max-w-[752px] gap-3.5 px-8 pt-6 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4">
+              <Skeleton className="size-7 shrink-0 rounded-full" />
+              <div className="flex-1 space-y-2.5 pt-1.5">
+                {["w-3/5", "w-4/5", "w-2/5"].map((width) => <Skeleton key={width} className={cn("h-3.5", width)} />)}
+              </div>
             </div>
           </div>
-          <div className="space-y-5 px-1 pt-6 @max-[900px]/pane:hidden">
+          <div className="w-[328px] shrink-0 space-y-5 border-l border-divider-subtle px-6 pt-6 dark:border-border @max-[900px]/pane:hidden">
             {["w-32", "w-44", "w-40", "w-28"].map((width) => (
               <div key={width} className="grid grid-cols-[12px_minmax(0,1fr)] items-center gap-x-4">
                 <Skeleton className="mx-auto size-2 rounded-full" />

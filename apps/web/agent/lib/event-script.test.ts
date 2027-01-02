@@ -24,6 +24,7 @@ import triggers from "../tools/event_triggers";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import { dispatchEvents } from "./event-dispatch";
 import { EVENT_SCRIPT_TIMEOUT_MS, MAX_SCRIPT_OUTPUT_CHARS, runEventScript } from "./event-script";
+import { FAKE_DOCKER } from "./script-fixture";
 import { dockerImage, openScriptSandbox, type SandboxLike } from "./script-sandbox";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -32,27 +33,6 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/too
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const evaluate = dynamicEvaluate(triggers);
 
-// Runs the real container commands on this machine, one directory per container. WAKA_SCRIPT_DOCKER=1 uses real containers.
-const FAKE_DOCKER = `#!/bin/bash
-echo "$@" >> "$WAKA_FAKE_DOCKER/log"
-action=$1; shift
-case $action in
-run) mktemp -d "$WAKA_FAKE_DOCKER/box.XXXXXX" ;;
-rm) pkill -f "$2/" ; rm -rf "$2" ;;
-exec)
-  vars=()
-  while true; do case $1 in -i) shift ;; --env) vars+=("$2"); shift 2 ;; *) break ;; esac; done
-  box=$1; shift
-  if [[ -n "$WAKA_TEST_COMMAND_OUTPUT" && "$1" == "/bin/bash" ]]; then
-    cat "$WAKA_TEST_COMMAND_OUTPUT"
-    printf '中' >&2
-    exit 0
-  fi
-  args=()
-  for arg in "$@"; do args+=("\${arg//\\/tmp\\/event-script/$box/event-script}"); done
-  exec env -i "PATH=$PATH" "\${vars[@]//\\/tmp\\/event-script/$box/event-script}" "\${args[@]}" ;;
-esac
-`;
 const realDocker = process.env.WAKA_SCRIPT_DOCKER === "1";
 let docker = "";
 before(async () => {

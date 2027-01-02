@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { normalizeMcpHeaders, publicHostname, validateMcpUrl } from "@waka/connector-client/mcp";
-import { db, hasDatabaseError, insertCustomApi, lockCustomApi, ownApis, sealChannelSecret, updateCustomApi, type CustomApi } from "@waka/db";
+import { db, hasDatabaseError, insertCustomApi, lockCustomApi, sealChannelSecret, updateCustomApi, visibleCustomApisWhere, type CustomApi } from "@waka/db";
 import { z } from "zod";
 import { captureProductEvent } from "../analytics/product-server";
 import { captureConversion } from "../analytics/server";
@@ -9,6 +9,15 @@ import { externalChannelsOffered } from "../teams-config";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 import { isMemberCustomToolsAllowed } from "./team-settings";
+
+export async function customApiWriteError(actor: OrgActor, id: string) {
+  const api = await db.query.customApi.findFirst({
+    where: { ...visibleCustomApisWhere(actor.organizationId, actor.memberId), id },
+    columns: { ownerMemberId: true },
+  });
+  if (!api) return { error: "not_found", status: 404 };
+  if (!api.ownerMemberId && !isOrgAdminRole(actor.role)) return { error: "forbidden_role", status: 403 };
+}
 
 const header = z.string().trim().regex(/^[A-Za-z][A-Za-z0-9_-]{0,99}$/)
   .refine(name => !!normalizeMcpHeaders({ [name]: "value" }) && !/^(cookie|set-cookie|origin|referer|forwarded|x-forwarded-.*|proxy-.*|sec-.*)$/i.test(name));
@@ -134,7 +143,7 @@ export async function editCustomApi(actor: OrgActor, id: string, body: unknown) 
   if (!member) return fail("not_found", 404);
   const isAdmin = isOrgAdminRole(member.role);
   const before = await db.query.customApi.findFirst({
-    where: { ...ownApis, id, organizationId, OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: member.id }] },
+    where: { ...visibleCustomApisWhere(organizationId, member.id), id },
   });
   if (!before) return fail("not_found", 404);
   const isPersonal = before.ownerMemberId !== null;

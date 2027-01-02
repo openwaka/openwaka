@@ -25,7 +25,7 @@ export function parseConnectorSignIn(name: string | undefined): { service: strin
   return { service: parts[1], scope, ...(parts[3] !== "new" && { connectionId: parts[3] }) };
 }
 
-const TEXT: Record<Locale, {
+export const signInCopy: Record<Locale, {
   title: Record<SignInScope, (service: string) => string>;
   body: Record<SignInScope, string>;
   note: Record<SignInScope, string>;
@@ -149,7 +149,7 @@ export type TelegramCard = {
 
 /** `instructions` replace the standard text: linking a chat app has its own steps. */
 export function signInCard(input: { locale: Locale; scope: SignInScope; service: string; url: string; instructions?: string }): TelegramCard {
-  const t = TEXT[input.locale];
+  const t = signInCopy[input.locale];
   const service = escapeHtml(input.service);
   return {
     text: `🔗 <b>${t.title[input.scope](service)}</b>\n\n` +
@@ -164,7 +164,7 @@ export function signInRetryPage(ending: SignInEnding, service: string | undefine
   return service && member && (ending === "failed" || ending === "expired") ? consoleUrl(`/connector/${service}`, member.orgId) : null;
 }
 
-export const signInPageLabel = (locale: Locale, service: string) => TEXT[locale].page(service);
+export const signInPageLabel = (locale: Locale, service: string) => signInCopy[locale].page(service);
 
 /** eve's interaction outcomes, grouped the way a member reads them. */
 export function signInEnding(outcome: string): SignInEnding {
@@ -186,7 +186,7 @@ export function signInEndedCard(input: {
   /** The sign-in link while it still works ("later"), or the service's page (signInRetryPage). */
   url?: string | null;
 }): TelegramCard {
-  const t = TEXT[input.locale];
+  const t = signInCopy[input.locale];
   const service = escapeHtml(input.service);
   const lines = [`${ICON[input.ending]} <b>${t.ended[input.ending](service)}</b>`];
   if (input.ending === "connected") {
@@ -201,7 +201,7 @@ export function signInEndedCard(input: {
 
 /** How a sign-in ended, for a chat that shows no cards. */
 export function signInEndedText(input: { locale: Locale; service: string; ending: SignInEnding }): string {
-  const t = TEXT[input.locale];
+  const t = signInCopy[input.locale];
   return `${ICON[input.ending]} ${t.ended[input.ending](input.service)}\n${t.next[input.ending]}`;
 }
 

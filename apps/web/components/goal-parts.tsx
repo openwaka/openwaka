@@ -255,7 +255,7 @@ export function GoalCredits({ credits: { used, cap, checksLeft, talk }, onEdit }
   return (
     <section className="text-sm">
       <div className="flex items-baseline justify-between gap-3">
-        <h2>{t("goalsCredits")}</h2>
+        <h2 className="text-2sm font-medium text-muted-foreground">{t("goalsCredits")}</h2>
         <span className="text-muted-foreground tabular-nums"><b className="font-medium text-foreground">{format(used)}</b> / {format(cap)}</span>
       </div>
       <div aria-hidden className="my-2 h-0.5 overflow-hidden bg-input">

@@ -21,7 +21,10 @@ export function WebhookGuide({ url, shared, credential }: { url: string; shared:
     "url = " + JSON.stringify(clean.href),
     "key = " + (key ? JSON.stringify(key) : 'os.environ["' + variable + '"]'),
     'body = json.dumps({"order": "A-7", "amount": 1200}).encode()',
-    'headers = {"Content-Type": "application/json", "X-Waka-Event-Id": str(uuid.uuid4())}',
+    "# " + t("eventRetryNote"),
+    'event_id = os.getenv("WAKA_EVENT_ID") or str(uuid.uuid4())',
+    'print("WAKA_EVENT_ID=" + event_id, flush=True)',
+    'headers = {"Content-Type": "application/json", "X-Waka-Event-Id": event_id}',
     shared ? 'headers["Authorization"] = "Bearer " + key'
       : 'headers["X-Waka-Signature"] = "sha256=" + hmac.new(key.encode(), body, hashlib.sha256).hexdigest()',
     'request = urllib.request.Request(url, data=body, headers=headers, method="POST")',

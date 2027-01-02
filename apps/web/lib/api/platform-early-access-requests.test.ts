@@ -100,6 +100,25 @@ test("a connected service can send every answer of the public form and its visit
   assert.deepEqual([(await row(email)).targetMarkets, (await row(email)).region], [[], "XK"]);
 });
 
+test("both ways to apply follow the same rules for tools", async t => {
+  t.mock.property(process, "env", { ...environment });
+  const earlier = ["Gmail", "Google Calendar", "Outlook", "Google Drive", "Google Sheets", "Notion", "Google Analytics", "GitHub", "Search Console", "Mailchimp", "LinkedIn", "Calendly", "Airtable", "Figma"];
+  for (const send of [form, (email: string, given: object) => post({ ...answers(email), ...given })]) {
+    const email = `${randomUUID()}@example.test`;
+    for (const invalid of [{ tools: ["None of these", "Shopify"] }, { tools: ["Notion", "None of these"] }, { tools: ["None of these", "other"], toolsOther: "Internal tool" },
+      { tools: ["none of these"] }, { tools: ["Shopify", "unknown"] }, { tools: ["other"] }, { tools: [] }]) {
+      assert.equal((await send(email, invalid)).status, 400, JSON.stringify(invalid));
+    }
+    assert.equal(await row(email), undefined);
+    // Forms opened before the list changed, and services that have not updated, still send the earlier names.
+    for (const tools of [["None of these"], earlier, ["Amazon Seller", "NetSuite"]]) {
+      assert.equal((await send(email, { tools })).status, 200);
+      const saved = await row(email);
+      assert.deepEqual([saved.tools, (await reviewed(saved.id)).tools], [tools, tools]);
+    }
+  }
+});
+
 test("invalid applications are refused and store nothing", async t => {
   t.mock.property(process, "env", { ...environment });
   const email = `${randomUUID()}@example.test`;

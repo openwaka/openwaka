@@ -415,7 +415,7 @@ describe("buildUnifiedGoals", () => {
     const byId = new Map(result.mine.active.map((item) => [item.id, item]));
     assert.equal(byId.get("g_credits")?.waiting?.kind, "credits");
     assert.equal(byId.get("g_credits")?.waiting?.tone, "warning");
-    assert.equal(byId.get("g_access")?.waiting?.kind, "reconnect");
+    assert.equal(byId.get("g_access")?.waiting?.kind, "access_lost");
     assert.equal(byId.get("g_access")?.waiting?.tone, "danger");
     assert.equal(byId.get("g_left")?.waiting?.kind, "takeover");
     assert.equal(byId.get("g_left")?.canComplete, false);

@@ -1,7 +1,5 @@
 import { integrationTools } from "../tools/integrations";
 import { batchRows } from "@waka/protocol/batch-selection";
-import adsApproval from "../hooks/ads-approval";
-import socialApproval from "../hooks/social-approval";
 import batchApproval from "../hooks/connector-batch";
 import { approvedBatchCount, rememberConnectorTarget, consumeConnectorTarget } from "../../lib/connector-approval-target";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
@@ -204,17 +202,20 @@ test("action search adds arguments and tips without risking the hits", async t =
   });
 });
 
-test("withdrawal clears the right native approval pin on either tool surface", async () => {
+test("withdrawal clears the right native approval pin on either tool surface", async t => {
+  const queries = t.mock.method(db, "execute");
   const organizationId = randomUUID(), userId = randomUUID();
   const ctx = context({ organizationId, userId, memberId: randomUUID() });
-  for (const [hook, prefix, native, name, input] of [
-    [adsApproval, "ads-execute-target", "ads_execute", "integration_execute", { actionId: "ads:createCampaign", targetId: "adc_A" }],
-    [socialApproval, "social-disconnect-target", "social_disconnect", "integration_connect", { action: "disconnect", source: "social", targetId: "acc_A" }],
-    [batchApproval, "connector-batch-target", "connector_execute_batch", "integration_execute", {
+  for (const [prefix, native, name, input] of [
+    ["ads-execute-target", "ads_execute", "integration_execute", { actionId: "ads:createCampaign", targetId: "adc_A" }],
+    ["ads-disconnect-target", "ads_disconnect", "integration_connect", { action: "disconnect", source: "ads", targetId: "adc_A" }],
+    ["social-execute-target", "social_execute", "integration_execute", { actionId: "social:createPost" }],
+    ["social-disconnect-target", "social_disconnect", "integration_connect", { action: "disconnect", source: "social", targetId: "acc_A" }],
+    ["connector-batch-target", "connector_execute_batch", "integration_execute", {
       service: "gmail", scope: "team", items: [1, 2].map(() => ({ actionId: "gmail.send_email", input: {} })),
     }],
-    [batchApproval, "connector-permissions-target", "connector_update_tool_permissions", "integration_manage", { action: "update_permissions", service: "gmail" }],
-    [batchApproval, "service-permissions-target", null, "integration_manage", { action: "update_permissions", source: "ads", targetId: "adc_A" }],
+    ["connector-permissions-target", "connector_update_tool_permissions", "integration_manage", { action: "update_permissions", service: "gmail" }],
+    ["service-permissions-target", null, "integration_manage", { action: "update_permissions", source: "ads", targetId: "adc_A" }],
   ] as const) for (const tool of [native, name]) {
     if (!tool) continue;
     const callId = randomUUID(), key = JSON.stringify([ctx.session.id, callId]);
@@ -223,8 +224,15 @@ test("withdrawal clears the right native approval pin on either tool surface", a
       { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
       { type: "call.requested", data: { callId, owner: { turnId: "turn" }, capability: { kind: "tool", name: tool }, input } },
     ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never);
-    const settle = hook.events!["call.settled"] as unknown as (event: unknown, ctx: unknown) => Promise<void>;
+    const settle = batchApproval.events!["call.settled"] as unknown as (event: unknown, ctx: unknown) => Promise<void>;
+    const peer = randomUUID();
+    await rememberConnectorTarget(prefix, organizationId, peer, key, "other");
+    queries.mock.resetCalls();
+    await settle({ type: "call.settled", data: { callId, outcome: "completed" } }, { ...ctx, view });
+    assert.equal(queries.mock.callCount(), 0);
     await settle({ type: "call.settled", data: { callId, outcome: "cancelled" } }, { ...ctx, view });
+    assert.equal(queries.mock.callCount(), 1);
+    assert.equal(await consumeConnectorTarget(prefix, organizationId, peer, key), "other");
     assert.equal(await consumeConnectorTarget(prefix, organizationId, userId, key), null, tool);
   }
 });

@@ -1,16 +1,7 @@
 import { deleteOrganizationForAdmin, resolveDeletionSession } from "@/lib/api/deletion";
+import { deletionBody, noStoreJson } from "@/lib/api/deletion-http";
 
 type Params = { params: Promise<{ orgId: string }> };
-
-function noStoreJson(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "content-type": "application/json",
-      "cache-control": "no-store",
-    },
-  });
-}
 
 export async function DELETE(request: Request, { params }: Params) {
   const { orgId } = await params;
@@ -21,17 +12,10 @@ export async function DELETE(request: Request, { params }: Params) {
   const session = await resolveDeletionSession(request);
   if (!session) return noStoreJson({ error: "unauthorized" }, 401);
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return noStoreJson({ error: "invalid_json" }, 400);
-  }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return noStoreJson({ error: "invalid_input" }, 400);
-  }
+  const body = await deletionBody(request);
+  if (body instanceof Response) return body;
 
-  const { confirmName, code, password } = body as Record<string, unknown>;
+  const { confirmName, code, password } = body;
   if (typeof confirmName !== "string" || !confirmName.trim()) {
     return noStoreJson({ error: "confirm_name_mismatch" }, 400);
   }

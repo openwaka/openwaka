@@ -12,6 +12,7 @@ import { buildReport, parseStory, testSlug } from "./report.mjs";
 import { adInsights, RAISED_ADSET, SHOP_HISTORY_DAYS, shopOrders } from "./connector-data.mjs";
 import { startFakeConnector } from "./fake-connector.mjs";
 import { startFakeSlack } from "./fake-slack.mjs";
+import { answered, hasToolResult, reply, toolCall, toolResultText } from "./model-messages.mjs";
 import { startMemberEvals } from "./member-evals.mjs";
 import { localDatabaseUrl } from "../local-db.mjs";
 import { root } from "../root-env.mjs";
@@ -19,11 +20,25 @@ import { BUILD_DIR, BUILD_ENV, PLACEHOLDERS, assertPlaceholders, withOwnValues }
 import { splitSpecs } from "./split.mjs";
 import { assertLocalOnly, buildStackEnv } from "./stack.mjs";
 
+test("scripted model messages preserve the stream and distinguish previous tool results", () => {
+  const finish = reason => `data: {"type":"finish","finishReason":{"unified":"${reason}"},"providerMetadata":{"gateway":{"cost":"0.000080"}},"usage":{"inputTokens":{"total":10,"noCache":10},"outputTokens":{"total":5,"text":5}}}\n\n`;
+  assert.equal(reply("r", "OK"), 'data: {"type":"text-start","id":"r"}\n\ndata: {"type":"text-delta","id":"r","delta":"OK"}\n\ndata: {"type":"text-end","id":"r"}\n\n' + finish("stop"));
+  assert.equal(toolCall("a", "read", {}), 'data: {"type":"tool-call","toolCallId":"a","toolName":"read","input":"{}"}\n\n' + finish("tool-calls"));
+  const result = { role: "tool", content: [{ toolCallId: "a", output: 0 }] };
+  const prompt = [result, { role: "user", content: "Again" }];
+  assert.ok(hasToolResult(prompt, "a"));
+  assert.equal(answered(prompt, "a"), false);
+  assert.ok(answered([...prompt, result], "a"));
+  assert.equal(toolResultText(prompt, "a"), "0");
+  assert.equal(toolResultText(prompt, "missing"), "");
+});
+
 const base = {
   dev: {
     DATABASE_URL: "postgresql://waka:waka@localhost:5432/waka",
     GOOGLE_CLIENT_ID: "google_dev",
     WAKA_DEMO_BOOKING_URL: "https://calendar.app.google/demo",
+    WAKA_DEMO_BOOKING_FALLBACK_URL: "https://booking.example.com/demo",
     FLAGS: "fixture",
     WAKA_FLAG_SLACK_EXTERNAL_UX: "1",
     SLACK_CLIENT_ID: "slack_dev",
@@ -101,6 +116,7 @@ test("stack env blanks external services", () => {
   const env = buildStackEnv({ ...base });
   assert.equal(env.GOOGLE_CLIENT_ID, "");
   assert.equal(env.WAKA_DEMO_BOOKING_URL, "");
+  assert.equal(env.WAKA_DEMO_BOOKING_FALLBACK_URL, "");
   assert.equal(env.FLAGS, "");
   assert.equal(env.WAKA_FLAG_SLACK_EXTERNAL_UX, "");
   assert.equal(env.SLACK_CLIENT_ID, "");

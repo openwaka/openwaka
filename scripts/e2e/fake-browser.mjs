@@ -85,6 +85,8 @@ else if (args[0] === "guard") {
   fail("The person is using the browser now. Call browser_hand_over to wait for them.");
 } else if (args[0] === "mcp" && state.approved && /_(open|click|fill|select|press)$/.test(args[2]) && !state.approved.includes(new URL(JSON.parse(args[3]).url ?? state.url).host)) {
   fail("This browser may be signed in as the person. Ask them before your first step on each site.");
+} else if (args[0] === "mcp" && state.error && (!state.errorOf || args[2] === "agent_browser_" + state.errorOf)) {
+  fail(state.error);
 } else if (args[0] === "mcp") {
   const input = JSON.parse(args[3]);
   const path = state.url.startsWith(SITE) ? state.url.slice(SITE.length) : "";
@@ -105,6 +107,10 @@ else if (args[0] === "guard") {
       else if (path === "/contact" && input.selector === "@e3") { state.dialog = "Send this message?"; reply({ clicked: input.selector, dialogOpened: true }); }
       else fail("Unknown ref: " + input.selector);
       break;
+    // A test says what a person sees (state.text), which selector matches (state.css) and that requests never stop (state.busy).
+    case "wait_for_load": if (state.busy) fail(`Timed out after ${input.waitTimeoutMs}ms waiting for load state '${input.state}'`); else reply({ waited: "load" }); break;
+    case "get_text": reply({ text: state.text ?? "" }); break;
+    case "wait_for_selector": if (input.selector === state.css) reply({ waited: "selector" }); else fail(`Wait timed out after ${input.waitTimeoutMs}ms`); break;
     case "screenshot": writeFileSync(input.path, "jpeg"); reply({ path: input.path }); break;
     default: reply({});
   }

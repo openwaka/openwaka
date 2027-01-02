@@ -3,22 +3,9 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 
 import { test, waitFor } from "../harness.mjs";
+import { hasToolResult, lastUserText, reply, toolCall } from "../model-messages.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const finish = (toolCalls) => ({
-  type: "finish",
-  finishReason: { unified: toolCalls ? "tool-calls" : "stop" },
-  providerMetadata: { gateway: { cost: "0.000080" } },
-  usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-});
-const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
-
-function lastUserText(prompt) {
-  const user = prompt.filter((message) => message.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
-  return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
-}
 
 const INTRO = "Hi, I'm Setall.";
 const SECRET = "ORBIT-7421";
@@ -57,17 +44,16 @@ test("web: console tasks default to personal task mode with simplified form, sho
     // #e2e A delivered message may be reporting a gap, not a successful check.
     if (gap) {
       const id = "gap-" + gap;
-      if (input.prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === id))) {
+      if (hasToolResult(input.prompt, id)) {
         return void res.end(reply(id + "-reply", gap === "blocked" ? "Could not check the vendor file." : "Checked release notes. Could not check the vendor file."));
       }
-      return void res.end(sse({ type: "tool-call", toolCallId: id, toolName: "report_problem",
-        input: JSON.stringify({ problem: "source_unavailable", outcome: gap, what: "Missing vendor file" }) }) + sse(finish(true)));
+      return void res.end(toolCall(id, "report_problem", { problem: "source_unavailable", outcome: gap, what: "Missing vendor file" }));
     }
     // #e2e task-memory: the first run saves a finding to task memory, the second must recall it.
-    const result = input.prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === "task-note"));
+    const result = hasToolResult(input.prompt, "task-note");
     if (!saved && !result) {
       saved = true;
-      return void res.end(sse({ type: "tool-call", toolCallId: "task-note", toolName: "task__save_memory", input: JSON.stringify({ text: NOTE }) }) + sse(finish(true)));
+      return void res.end(toolCall("task-note", "task__save_memory", { text: NOTE }));
     }
     if (result) return void res.end(reply("first", FIRST));
     const sees = full.includes(NOTE) && /Recent runs of this task, newest first[^"]*succeeded/.test(full) && !full.includes(SECRET);

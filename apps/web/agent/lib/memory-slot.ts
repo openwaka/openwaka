@@ -55,8 +55,10 @@ export function conversationMemory(slot: MemorySlot, description: string, extraR
           }
         };
         const orgId = memberScope(ctx.session.auth)?.orgId;
-        const guarded = memoryBackend(() => workspaceBlobStore(process.env, orgId).objects(), authorize, slot);
-        if (access === "review") return reviewedGoalMemory(ctx, guarded, slotMemory, authorize);
+        const backend = (authorizeMutation: () => Promise<void>) =>
+          memoryBackend(() => workspaceBlobStore(process.env, orgId).objects(), authorizeMutation, slot);
+        if (access === "review") return reviewedGoalMemory(ctx, backend, slotMemory, authorize);
+        const guarded = backend(authorize);
         const tools = await provider.tools!(ctx);
         for (const [name, tool] of Object.entries(tools ?? {})) {
           tool.execute = async (input, options) => {

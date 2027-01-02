@@ -35,6 +35,8 @@ import { receiveWebhook } from "./event-dispatch";
 import { approvalCard } from "./approval-fixture";
 import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
+import { conversationMemory } from "./memory-slot";
+import { memoryBackend } from "./memory-store";
 import { memoryGrant, memoryToolsWritable } from "./memory-scope";
 import { externalOutput } from "./external-output";
 import { sandboxSpace, workspaceDirectory } from "./workspace";
@@ -2377,4 +2379,194 @@ for (const replay of [false, true]) test(`a full mixed goal history warns only a
   assert.equal(detail.historyLost, true);
   await checkHistoryNotice(detail, "lost");
   await checkHistoryNotice({ ...detail, partialHistory: true }, "lost");
+});
+
+async function goalMemory(t: TestContext) {
+  const f = await sharing(t);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "1";
+  const scope = { key: randomUUID(), namespace: "test", value: [f.orgId] };
+  const provider = conversationMemory("organization", "Team memory").provider;
+  const read = async () => (await memoryBackend().read({ key: scope.key, signal: new AbortController().signal }))?.content ?? "";
+  const tools = async (current: Input["auth"]) => {
+    const ctx = {
+      session: { id: f.sessionId, turn: { id: randomUUID(), sequence: 1 }, auth: { current, initiator: current } },
+      channel: { kind: "channel:web" as const, metadata: {} }, abortSignal: new AbortController().signal,
+      memory: { slot: "organization", scope },
+    };
+    return { ctx, tools: await provider.tools(ctx) };
+  };
+  const message = async (words: string, files: object[] = []) => {
+    assert.equal((await f.post(words, {}, randomUUID(), files)).status, 200);
+    return f.inbox.at(-1)!.auth;
+  };
+  const review = async (request: string, change: { text: string } | { index: number }, words = request, files: object[] = []) => {
+    const current = await message(words, files);
+    const { ctx, tools: available } = await tools(current);
+    assert.ok(available);
+    const card = approvalCard("text" in change ? available.save_memory : available.remove_memory, { request, ...change }, ctx);
+    const click = () => card.answer("approve", { ...current, attributes: { ...current.attributes, webGoalAnswer: card.callId } });
+    return { ...card, click };
+  };
+  return { ...f, read, message, tools, review };
+}
+
+test("goal memory binds each card to this message, exact content and a single owner click", async t => {
+  const f = await goalMemory(t);
+  const request = "Remember for the whole team that inventory closes on Friday.";
+  const input = { text: "Inventory   closes\non Friday." };
+  const unsolicited = await f.review(request, input, "PRIVATE-DRAFT Check the figures.");
+  assert.match(await unsolicited.denial(), /owner/);
+  await assert.rejects(unsolicited.unapproved());
+  const hidden = await f.review(request, { text: "Friday<!--hidden-->" });
+  assert.match(await hidden.denial(), /display/);
+  const pending = await f.review(request, input);
+  assert.equal(await pending.request(), "user-approval");
+  assert.match(pending.prompt(), /Everyone on the team.*future conversations\.\nEntry: Inventory closes on Friday\.$/);
+  assert.doesNotMatch(pending.prompt(), /PRIVATE-DRAFT/);
+  await assert.rejects(pending.unapproved(), /approval/);
+  assert.equal((await pending.answer()).status, "rejected", "typed approval has no button interaction");
+  const other = memberAuth("waka-web", { orgId: f.orgId, userId: f.guest, memberId: f.joined }, { webGoalAnswer: pending.callId });
+  assert.equal((await pending.answer("approve", other)).status, "rejected");
+  assert.equal(await f.read(), "");
+  assert.equal((await pending.answer("deny")).status, "allowed");
+  await assert.rejects(pending.execute());
+  assert.equal(await f.read(), "");
+  const changed = await f.review(request, input);
+  assert.equal(await changed.request(), "user-approval");
+  assert.equal((await changed.click()).status, "allowed");
+  await assert.rejects(changed.execute({ request, text: "PRIVATE-DRAFT" }), /changed/);
+  assert.equal(await f.read(), "");
+  const file = await receiveChatUploadPart({ orgId: f.orgId, userId: f.userId, uploadId: randomUUID(),
+    part: 0, parts: 1, name: "PRIVATE-ATTACHMENT.txt", bytes: Buffer.from("PRIVATE-BYTES") });
+  const card = await f.review(request, input, request, [{ type: "file", ...file }]);
+  assert.equal(await card.request(), "user-approval");
+  assert.doesNotMatch(card.prompt(), /PRIVATE-|api\/orgs/);
+  assert.deepEqual((await Promise.all([card.click(), card.click()])).map(r => r.status).sort(), ["allowed", "rejected"]);
+  const results = await Promise.allSettled([card.execute(), card.execute()]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  const stored = await f.read();
+  assert.doesNotMatch(stored, /PRIVATE-|api\/orgs/);
+  assert.equal(stored.split("\n").slice(1).join("\n"), "0: " + card.prompt().split("Entry: ")[1] + "\n");
+});
+
+test("goal memory corrections review the replacement and the exact old entry independently", async t => {
+  const f = await goalMemory(t);
+  const request = "Correct the team memory from Friday to Monday.";
+  const main = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  const { tools, ctx } = await f.tools(main);
+  const seed = (text: string) => tools!.save_memory.execute({ text }, ctx as unknown as ToolContext);
+  await seed("Friday");
+  assert.match(await (await f.review(request, { index: 99 })).denial(), /no longer exists/);
+  const add = await f.review(request, { text: "Monday" });
+  assert.equal(await add.request(), "user-approval");
+  assert.match(add.prompt(), /Entry: Monday/);
+  assert.doesNotMatch(await f.read(), /Monday/);
+  await add.click();
+  await add.execute();
+  const both = await f.read();
+  assert.match(both, /0: Friday\n1: Monday/);
+  for (const [locale, heading] of Object.entries({ en: "Remove this", zh: "从团队记忆中删除", de: "Aus dem Teamgedächtnis", "pt-BR": "Remover da memória" })) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, f.userId));
+    const remove = await f.review(request, { index: 0 });
+    assert.equal(await remove.request(), "user-approval");
+    assert.ok(remove.prompt().startsWith(heading));
+    assert.match(remove.prompt(), / 0: Friday$/);
+    await remove.answer("deny");
+    await assert.rejects(remove.execute());
+    assert.equal(await f.read(), both);
+  }
+  const stale = await f.review(request, { index: 0 });
+  await stale.request();
+  await seed("Unrelated entry");
+  await stale.click();
+  await assert.rejects(stale.execute(), /changed/);
+  assert.match(await f.read(), /0: Friday/);
+  const remove = await f.review(request, { index: 0 });
+  await remove.request();
+  await remove.click();
+  await remove.execute();
+  assert.doesNotMatch(await f.read(), /Friday/);
+  assert.match(await f.read(), /1: Monday\n2: Unrelated entry/);
+});
+
+for (const change of ["share", "share and revoke", "change owner", "leave", "disabling unified goals"] as const) test("goal memory rechecks a waiting card after " + change, async t => {
+  const f = await goalMemory(t);
+  const save = await f.review("Save Friday to team memory", { text: "Friday" });
+  assert.equal(await save.request(), "user-approval");
+  if (change === "disabling unified goals") process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+  else if (change === "leave") await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  else if (change === "change owner") await db.update(tables.reminder).set({ createdByUserId: f.guest }).where(eq(tables.reminder.id, f.row.id));
+  else {
+    await f.people(f.joined);
+    if (change === "share and revoke") await f.people();
+  }
+  await save.click();
+  await assert.rejects(save.execute(), /owner|expired|changed/);
+  assert.equal(await f.read(), "");
+});
+
+test("goal memory preserves ordinary chat and disabled teams and refuses checks, events and shared speakers", async t => {
+  const f = await goalMemory(t);
+  const owner = await f.message("Check the figures.");
+  for (const key of ["scheduledOccurrenceId", "eventRunId"]) {
+    const { tools, ctx } = await f.tools({ ...owner, attributes: { ...owner.attributes, [key]: randomUUID() } });
+    if (tools) {
+      const card = approvalCard(tools.save_memory, { request: "Check the figures.", text: "Private" }, ctx);
+      await card.denial();
+      await assert.rejects(card.execute());
+    }
+  }
+  await f.people(f.joined);
+  for (const id of [f.userId, f.guest]) {
+    f.as(id);
+    assert.equal((await f.tools(await f.message("Save Friday for everyone."))).tools, null);
+  }
+  f.as(f.userId);
+  await f.people();
+  assert.equal(await f.read(), "");
+  const direct = async (auth: Input["auth"], text: string) => {
+    const { tools, ctx } = await f.tools(auth);
+    assert.ok(tools);
+    assert.equal(tools.save_memory.approval, undefined);
+    await tools.save_memory.execute({ text }, ctx as unknown as ToolContext);
+  };
+  await direct(memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) }), "Main chat");
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+  await direct(await f.message("Team fact"), "Flag off");
+  assert.match(await f.read(), /0: Main chat\n1: Flag off/);
+});
+
+test("a Wednesday invite sees Monday's share but no earlier files or messages, and reopening starts fresh", async t => {
+  const f = await sharing(t);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "1";
+  const upload = await receiveChatUploadPart({ orgId: f.orgId, userId: f.userId, uploadId: randomUUID(),
+    part: 0, parts: 1, name: "PRIVATE-SUNDAY.txt", bytes: Buffer.from("PRIVATE-SUNDAY-BYTES") });
+  await f.post("PRIVATE-SUNDAY", {}, randomUUID(), [{ type: "file", ...upload }]);
+  await f.people(f.joined);
+  await f.post("MONDAY-REPORT");
+  const address = f.inbox.at(-1)!.address;
+  f.as(f.guest);
+  await f.post("TUESDAY-REPLY");
+  f.as(f.userId);
+  await f.people(f.joined, f.thirdId);
+  f.as(f.third);
+  await f.post("WEDNESDAY-REPLY");
+  assert.equal(f.inbox.at(-1)!.address, address);
+  const history = JSON.stringify(await f.get());
+  assert.match(history, /MONDAY-REPORT.*TUESDAY-REPLY.*WEDNESDAY-REPLY/);
+  assert.doesNotMatch(history, /PRIVATE-SUNDAY/);
+  const open = openFile(f.orgId);
+  for (const suffix of ["", "?chat=" + f.row.chatId]) assert.equal((await open(upload!.url + suffix)).status, 404);
+  f.as(f.userId);
+  await f.people();
+  await f.post("PRIVATE-THURSDAY");
+  await f.people(f.thirdId);
+  await f.post("FRIDAY-REPORT");
+  assert.notEqual(f.inbox.at(-1)!.address, address);
+  assert.match(JSON.stringify(await f.get()), /PRIVATE-SUNDAY.*MONDAY-REPORT.*PRIVATE-THURSDAY.*FRIDAY-REPORT/);
+  assert.equal(await (await open(upload!.url)).text(), "PRIVATE-SUNDAY-BYTES");
+  f.as(f.third);
+  const reopened = JSON.stringify(await f.get());
+  assert.match(reopened, /FRIDAY-REPORT/);
+  assert.doesNotMatch(reopened, /PRIVATE-|MONDAY-|TUESDAY-|WEDNESDAY-/);
 });

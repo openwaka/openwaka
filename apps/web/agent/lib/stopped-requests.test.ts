@@ -28,7 +28,7 @@ const reply = (turnId: string, runId = "reply"): [string, Record<string, unknown
 test("a request that credits stopped is saved, before it starts or halfway, and its notice says that Setall continues", async (t) => {
   captureEvents(t);
   const f = await stoppedRequestFixture(t);
-  const web = f.chat(f.auth.web(f, { alwaysApprove: "true", batchApproval: "x", goalCap: "5" }));
+  const web = f.chat(f.auth.web(f, { alwaysApprove: "true", batchApproval: "x", goalCap: "5", webGoalRequest: "digest", webGoalAnswer: "answer" }));
   const turn = await web.start("Send the report to Bob\nand thank him");
   assert.ok(turn.cancelled);
   const row = await web.row();

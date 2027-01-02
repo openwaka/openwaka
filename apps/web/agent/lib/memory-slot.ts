@@ -1,10 +1,11 @@
-import { defaultNamespace, defineMemory, type MemoryNamespaceContext, type MemoryRecallMessage, type MemoryTurnStartedContext } from "eve/memory";
+import { defaultNamespace, defineMemory, type MemoryNamespaceContext, type MemoryRecallMessage, type MemoryToolSet, type MemoryTurnStartedContext } from "eve/memory";
 import { fileMemory, type MemoryDocumentBackend } from "eve/memory/file";
 import { toolOutput } from "eve/tools";
 
 import { memoryGrant, memoryToolsWritable, recordOrgMemoryWritable, type MemorySlot } from "./memory-scope";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { memberScope } from "./tool-support";
+import { reviewedGoalMemory } from "./goal-memory";
 import { memoryBackend } from "./memory-store";
 
 // The namespace is part of every memory's address, so nothing Eve may change belongs in it. Dev runs rebuilt code under
@@ -43,11 +44,10 @@ export function conversationMemory(slot: MemorySlot, description: string, extraR
     },
     provider: {
       recall,
-      async tools(ctx) {
+      async tools(ctx): Promise<MemoryToolSet | null> {
         const expected = JSON.stringify(ctx.memory.scope.value);
-        if (!await memoryToolsWritable(slot, ctx.session.id, ctx.session.auth, ctx.memory.scope.value, ctx.abortSignal)) {
-          return null;
-        }
+        const access = await memoryToolsWritable(slot, ctx.session.id, ctx.session.auth, ctx.memory.scope.value, ctx.abortSignal, true);
+        if (!access) return null;
         const authorize = async () => {
           const grant = await memoryGrant(slot, ctx.session.auth, ctx.abortSignal, true);
           if (!grant?.writable || JSON.stringify(grant.scope) !== expected) {
@@ -56,6 +56,7 @@ export function conversationMemory(slot: MemorySlot, description: string, extraR
         };
         const orgId = memberScope(ctx.session.auth)?.orgId;
         const guarded = memoryBackend(() => workspaceBlobStore(process.env, orgId).objects(), authorize, slot);
+        if (access === "review") return reviewedGoalMemory(ctx, guarded, slotMemory, authorize);
         const tools = await provider.tools!(ctx);
         for (const [name, tool] of Object.entries(tools ?? {})) {
           tool.execute = async (input, options) => {

@@ -82,7 +82,7 @@ async function fixture(t: TestContext, { events = [] as Event[], gone = false, e
     id: "session-" + randomUUID(),
     auth: { current: {
       authenticator: "waka-web", principalId: userId, principalType: "user",
-      attributes: { orgId, userId, memberId, webThreadId: "web:thread", webMessageId: "message", continuedRun: "run", alwaysApprove: "card", webAnswers: "card", webModelCommand: "deep" },
+      attributes: { orgId, userId, memberId, webThreadId: "web:thread", webMessageId: "message", continuedRun: "run", alwaysApprove: "card", webAnswers: "card", webModelCommand: "deep", webGoalRequest: "digest", webGoalAnswer: "answer" },
     } },
   };
   const callbackUrl = "https://waka.test/eve/connections/" + randomUUID();

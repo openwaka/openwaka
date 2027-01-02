@@ -8,6 +8,7 @@ import { syncBuiltinESMExports } from "node:module";
 // - api.resend.com -> the fake Resend inbox (fake-email.mjs, WAKA_E2E_RESEND_ORIGIN)
 // - codeload.github.com -> the fake GitHub archive download (fake-github.mjs, WAKA_E2E_GITHUB_ORIGIN)
 // - slack.com/api, files.slack.com and hooks.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
+// - console.neon.tech -> the disposable Site database directory (WAKA_E2E_NEON_ORIGIN)
 // - ai-gateway.vercel.sh -> the fake AI Gateway (WAKA_E2E_GATEWAY_ORIGIN)
 // - api-sandbox.asaas.com -> the fake Asaas of its spec (WAKA_E2E_ASAAS_ORIGIN). The production host is always refused.
 // - sandbox.plaid.com -> the fake Plaid (fake-plaid.mjs, WAKA_E2E_PLAID_ORIGIN)
@@ -54,6 +55,7 @@ const github = localOrigin("WAKA_E2E_GITHUB_ORIGIN");
 const telegram = localOrigin("WAKA_E2E_TELEGRAM_ORIGIN");
 const teams = localOrigin("WAKA_E2E_TEAMS_ORIGIN");
 const slack = localOrigin("WAKA_E2E_SLACK_ORIGIN");
+const neon = localOrigin("WAKA_E2E_NEON_ORIGIN");
 const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
 const asaas = localOrigin("WAKA_E2E_ASAAS_ORIGIN");
 const plaid = localOrigin("WAKA_E2E_PLAID_ORIGIN");
@@ -71,6 +73,10 @@ function targetFor(url) {
   if (host === "api.vercel.com" || host === "status.example.test") {
     if (!vercel) throw new Error("e2e Vercel requires a local fake");
     return vercel;
+  }
+  if (host === "console.neon.tech") {
+    if (!neon) throw new Error("e2e Site database requires a local fake");
+    return neon;
   }
   if (host === "api.dub.co") {
     if (!dub) throw new Error("e2e Dub requires a local fake");

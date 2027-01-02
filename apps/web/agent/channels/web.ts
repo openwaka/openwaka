@@ -817,10 +817,17 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   }
   const held = click && await state.get<HeldAttributes>(heldKey(thread.id, click.interactionId));
   const deviceId = incoming.getStore()?.deviceId;
+  // Bind a proposed team memory to the owner's own words before adding files, skills or earlier discussion.
+  const privateGoal = web?.conversation && !room && !share && await isUnifiedGoalsEnabled(member.orgId);
+  const memory: Record<string, string> = {};
+  if (privateGoal) {
+    if (click) memory.webGoalAnswer = click.interactionId;
+    else memory.webGoalRequest = createHash("sha256").update(message.text.trim()).digest("hex");
+  }
   const options = {
     thread,
     auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(deviceId && { webDeviceId: deviceId }), ...(intro && { webIntroduction: "true" }),
-      ...(smart && { webModelCommand: "deep" }),
+      ...memory, ...(smart && { webModelCommand: "deep" }),
       ...(room && { webAudience: room.audience }), ...(share && { webShare: share }),
       ...(room?.participant ? { webParticipant: "true", ...(open && { webAnswers: open.request.interactionId }) } : { ...batch, ...budget, ...always, ...cap }) }),
   };

@@ -20,7 +20,7 @@ export function approvalCard(tool: { approval?: unknown; execute?: unknown }, to
     request: () => inEve(() => policy.request({ ...ctx, callId, toolInput })),
     prompt: () => policy.prompt({ callId, input: toolInput }),
     answer: (decision: "approve" | "deny" = "approve", responder: Principal = principal) =>
-      policy.response({ session: ctx.session, request: { principal, callId, toolInput }, response: { principal: responder, decision } }),
+      policy.response({ session: ctx.session, request: { principal, callId, toolInput, interactionId: callId }, response: { principal: responder, decision } }),
     execute: async (input = toolInput) => inEve(() => execute(input, { ...ctx, callId, approval: { responder: principal } })),
     unapproved: async () => inEve(() => execute(toolInput, { ...ctx, callId })),
     /** The reason the call is refused before any card is shown. */

@@ -237,6 +237,8 @@ test("clicking a prompt button strips approval attributes so sensitive actions s
     auth: memberAuth("waka-web", member, {
       webThreadId: thread,
       webAnswers: "prev-answer",
+      webGoalRequest: "digest",
+      webGoalAnswer: "answer",
       alwaysApproveTool: "post_to_slack_channel",
       batchSelection: "all",
       budgetMicros: "500000",
@@ -256,6 +258,8 @@ test("clicking a prompt button strips approval attributes so sensitive actions s
   assert.equal(res.status, "dispatched");
   assert.ok(dispatchedAuth);
   assert.equal(dispatchedAuth.webAnswers, undefined);
+  assert.equal(dispatchedAuth.webGoalRequest, undefined);
+  assert.equal(dispatchedAuth.webGoalAnswer, undefined);
   assert.equal(dispatchedAuth.alwaysApproveTool, undefined);
   assert.equal(dispatchedAuth.batchSelection, undefined);
   assert.equal(dispatchedAuth.budgetMicros, undefined);

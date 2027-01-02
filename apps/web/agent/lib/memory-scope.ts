@@ -271,7 +271,8 @@ export async function memoryToolsWritable(
   auth: MemberAuth,
   expectedScope: unknown,
   signal: AbortSignal,
-): Promise<boolean> {
+  includeReviewed = false,
+): Promise<boolean | "review"> {
   const principal = auth.current;
   const identity = memberScope(auth);
   if (!principal || !identity || !hasMemoryStorage()) return false;
@@ -279,12 +280,17 @@ export async function memoryToolsWritable(
   const attrs = principal.attributes;
   const scheduled = !!attrs.scheduledOccurrenceId;
 
-  // Keep team recall available in goal drafts without offering tools that publish personal notes to the team.
-  if (slot === "organization" && principal.authenticator === "waka-web" && parseWebThreadId(attrs.webThreadId)?.conversation &&
-      !attrs.webAudience && await isUnifiedGoalsEnabled(identity.orgId)) return false;
   if (principal.authenticator !== "waka-slack") {
     const grant = await memoryGrant(slot, auth, signal, false);
-    return Boolean(grant?.writable && JSON.stringify(grant.scope) === expected);
+    if (!grant?.writable || JSON.stringify(grant.scope) !== expected) return false;
+    // Keep the same tools for every private turn, even if this message cannot authorize a change.
+    // A pending card must never fall back to a direct write if the flag is disabled.
+    if (slot === "organization" && principal.authenticator === "waka-web" &&
+        parseWebThreadId(attrs.webThreadId)?.conversation && !attrs.webAudience &&
+        (attrs.webGoalRequest || attrs.webGoalAnswer || await isUnifiedGoalsEnabled(identity.orgId))) {
+      return includeReviewed && "review";
+    }
+    return true;
   }
 
   // Slack turn: Eve already ran turn-memoized `scope()` (which verified membership & audience).

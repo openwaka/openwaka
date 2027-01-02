@@ -146,7 +146,7 @@ async function named(requests: RequestText[], { webThreadId, webMessageId }: Ses
 const isFollowUp = (attrs: SessionAuthContext["attributes"]) => attrs.slackFollow !== undefined || attrs.teamsFollow !== undefined;
 
 /** A choice the person made for one message only. Whatever Waka continues later has to ask again. */
-const ONE_TIME = /^(?:batch.+|budget(?:Interaction|Session|Micros)|always(?:Approve|Session)|goalCap|webAnswers)$/;
+const ONE_TIME = /^(?:batch.+|budget(?:Interaction|Session|Micros)|always(?:Approve|Session)|goalCap|webAnswers|webGoalRequest|webGoalAnswer)$/;
 
 /**
  * Whether Waka can safely pick the turn up later: a member's own message to Waka that stopped with every step's result known.

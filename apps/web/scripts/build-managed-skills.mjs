@@ -493,6 +493,24 @@ export async function compileSkillSolutions(repoRoot) {
   return { schemaVersion: SOLUTION_SCHEMA_VERSION, skills };
 }
 
+/** Chat and the gallery need cards. Only the skill overview also needs the instructions. */
+function workbenchPlaybooks(skills) {
+  const cards = {}, steps = {};
+  for (const [slug, { category, setup, featured, order, locales }] of Object.entries(skills)) {
+    const localized = (get) => Object.fromEntries(LOCALES.map((locale) => [locale, get(locales[locale])]));
+    cards[slug] = {
+      category, setup, featured, order,
+      title: localized((copy) => copy.title),
+      tagline: localized((copy) => copy.tagline),
+      deliverable: localized((copy) => copy.deliverable),
+      prompts: localized((copy) => copy.prompts),
+      cover: locales.en.cover && { src: locales.en.cover.src, alt: localized((copy) => copy.cover?.alt ?? copy.title) },
+    };
+    steps[slug] = localized((copy) => copy.howItWorks.steps);
+  }
+  return { cards, steps };
+}
+
 /** Compile every skill folder into the managed-skills runtime bundle (excluding solution.md). */
 export async function compileManagedSkills(repoRoot) {
   const skillsRoot = join(repoRoot, "skills");
@@ -522,6 +540,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       await writeFile(join(dirname(managedDest), "site-starter.json"), JSON.stringify(starter.files));
       await writeFile(managedDest, JSON.stringify(managed));
       await writeFile(solutionsDest, JSON.stringify(solutions));
+      const { cards, steps } = workbenchPlaybooks(solutions.skills);
+      await writeFile(join(dirname(solutionsDest), "skill-cards.json"), JSON.stringify(cards));
+      await writeFile(join(dirname(solutionsDest), "skill-steps.json"), JSON.stringify(steps));
     })
     .catch((error) => {
       console.error(error.message);

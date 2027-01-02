@@ -4,21 +4,51 @@ import { siteLink } from "@/lib/site-link";
 import { cn } from "@/lib/utils";
 import { isSameOriginUrl } from "@waka/protocol/web-chat";
 import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
 import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
+import type { DiagramPlugin } from "@streamdown/mermaid";
 import { ChatMedia } from "@/components/chat-media";
 import { CommunityUrl } from "@/components/community-url";
 import { ChatCode, ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, ChatLink, ChatTable, mailtoAddress, useReplyLabels } from "@/components/chat-reply-parts";
 import { useHtmlTheme } from "@/hooks/use-html-theme";
 import { chatFileRefs, chatFileRef, type ChatFileRef } from "@/lib/chat-file-links";
 import { chatMediaLink } from "@waka/protocol/chat-media";
-import { createContext, memo, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
-import { defaultComponents, Streamdown } from "streamdown";
+import { createContext, memo, useContext, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { defaultComponents, Streamdown, type PluginConfig } from "streamdown";
 
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
-const streamdownPlugins = { cjk, code, math, mermaid };
+// Streamdown already waits for render() and offers the source on failure, including a failed import.
+const mermaid: DiagramPlugin = {
+  name: "mermaid",
+  type: "diagram",
+  language: "mermaid",
+  getMermaid(config) {
+    return {
+      initialize(next) { config = next; },
+      async render(id, source) {
+        const { mermaid } = await import("@streamdown/mermaid");
+        return mermaid.getMermaid(config).render(id, source);
+      },
+    };
+  },
+};
+
+const streamdownPlugins = { cjk, math, mermaid };
+
+/** Streamdown draws the same code panel with plain text until highlighting is ready, or if it fails. */
+function useReplyPlugins(text: string | undefined) {
+  const [plugins, setPlugins] = useState<PluginConfig>(streamdownPlugins);
+  const hasCode = !!text && /```|~~~|<pre\b/i.test(text);
+  useEffect(() => {
+    if (!hasCode || plugins.code) return;
+    void import("@streamdown/code").then(
+      ({ code }) => setPlugins({ ...streamdownPlugins, code }),
+      () => { /* Keep the readable code and its copy and download buttons. */ },
+    );
+  }, [hasCode, plugins.code]);
+  return plugins;
+}
+
 const mermaidOptions = { light: { config: { theme: "default" } }, dark: { config: { theme: "dark" } } } as const;
 const DefaultLink = defaultComponents.a;
 /** Public Doc links live on this origin when the deployment serves Docs on a separate host. */
@@ -128,6 +158,7 @@ const streamdownComponents = { a: MessageLink, code: ChatCode, table: ChatTable,
 function MessageResponseBody({ className, components, children, isAnimating, ...props }: MessageResponseProps) {
   const docsOrigin = useContext(DocsPublicOrigin);
   const theme = useHtmlTheme(), labels = useReplyLabels();
+  const plugins = useReplyPlugins(children);
   // Cards wait for the finished reply, so they do not jump around while it streams in.
   const refs = useMemo(
     () => (isAnimating || typeof children !== "string" ? [] : chatFileRefs(children, docsOrigin)),
@@ -143,7 +174,7 @@ function MessageResponseBody({ className, components, children, isAnimating, ...
         components={components ? { ...streamdownComponents, ...components } : streamdownComponents}
         isAnimating={isAnimating}
         mermaid={mermaidOptions[theme]}
-        plugins={streamdownPlugins}
+        plugins={plugins}
         tableMaxHeight={0}
         translations={labels}
         {...props}

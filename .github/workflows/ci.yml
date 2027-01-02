@@ -122,6 +122,25 @@ jobs:
           echo "$RUNNER_TEMP/xlsx/bin" >> "$GITHUB_PATH"
       - run: node scripts/run-tests-shard.mjs ${{ matrix.shard }}/4
 
+  # The only production build before a merge. It runs beside the other jobs, so it does not lengthen the run.
+  chat-bundle:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @waka/web exec next build --experimental-build-mode compile
+      - run: WAKA_CHECK_CHAT_BUNDLE=1 pnpm --filter @waka/web exec tsx --test lib/chat-bundle.test.ts
+
   slack-baseline:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
@@ -325,7 +344,7 @@ jobs:
         run: '"$RUNNER_TEMP/gitleaks" git --redact --log-opts="--all --full-history -m" .'
 
   ci-pass:
-    needs: [changes, static, test, slack-baseline, user-cases-baseline, everyday-baseline, workflows-baseline, core-baseline, gitleaks]
+    needs: [changes, static, test, chat-bundle, slack-baseline, user-cases-baseline, everyday-baseline, workflows-baseline, core-baseline, gitleaks]
     if: always()
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
@@ -334,6 +353,7 @@ jobs:
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           STATIC: ${{ needs.static.result }}
           TEST: ${{ needs.test.result }}
+          CHAT_BUNDLE: ${{ needs.chat-bundle.result }}
           SLACK_BASELINE: ${{ needs.slack-baseline.result }}
           USER_CASES_BASELINE: ${{ needs.user-cases-baseline.result }}
           EVERYDAY_BASELINE: ${{ needs.everyday-baseline.result }}
@@ -341,7 +361,7 @@ jobs:
           CORE_BASELINE: ${{ needs.core-baseline.result }}
           GITLEAKS: ${{ needs.gitleaks.result }}
         run: |
-          echo "changes=$CHANGES docs_only=$DOCS_ONLY static=$STATIC test=$TEST slack-baseline=$SLACK_BASELINE user-cases-baseline=$USER_CASES_BASELINE everyday-baseline=$EVERYDAY_BASELINE workflows-baseline=$WORKFLOWS_BASELINE core-baseline=$CORE_BASELINE gitleaks=$GITLEAKS"
+          echo "changes=$CHANGES docs_only=$DOCS_ONLY static=$STATIC test=$TEST chat-bundle=$CHAT_BUNDLE slack-baseline=$SLACK_BASELINE user-cases-baseline=$USER_CASES_BASELINE everyday-baseline=$EVERYDAY_BASELINE workflows-baseline=$WORKFLOWS_BASELINE core-baseline=$CORE_BASELINE gitleaks=$GITLEAKS"
           if [[ "$CHANGES" != success || "$STATIC" != success || "$GITLEAKS" != success ]]; then
             exit 1
           fi
@@ -349,6 +369,6 @@ jobs:
           if [[ "$DOCS_ONLY" == true ]]; then
             expected=skipped
           fi
-          for result in "$TEST" "$SLACK_BASELINE" "$USER_CASES_BASELINE" "$EVERYDAY_BASELINE" "$WORKFLOWS_BASELINE" "$CORE_BASELINE"; do
+          for result in "$TEST" "$CHAT_BUNDLE" "$SLACK_BASELINE" "$USER_CASES_BASELINE" "$EVERYDAY_BASELINE" "$WORKFLOWS_BASELINE" "$CORE_BASELINE"; do
             [[ "$result" == "$expected" ]] || exit 1
           done

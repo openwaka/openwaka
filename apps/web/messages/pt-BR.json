@@ -1,21 +1,4 @@
 {
-  "Billing": {
-    "limitError": "O limite por período de cobrança precisa cobrir pelo menos uma recarga ({price}).",
-    "thresholdError": "Escolha um saldo mínimo menor que a quantidade de créditos do pacote selecionado."
-  },
-  "ScheduledTasks": {
-    "firstRun": "Primeira execução {time}",
-    "privateWeb": "Conversa privada com o Setall no Chat na web",
-    "mainWeb": "Conversa principal com o Setall no Chat na web",
-    "privateChat": "Conversa privada com o Setall no {app}",
-    "thread": "tópico original",
-    "current": "neste tópico",
-    "post": "nova mensagem no canal",
-    "teamsPost": "nova mensagem no Teams a cada execução",
-    "group": "chat em grupo",
-    "channel": "canal",
-    "preview": "Primeiro por mensagem direta no Slack para a revisão de quem criou a automação"
-  },
   "Landing": {
     "signIn": "Entrar",
     "openConsole": "Abrir o console",

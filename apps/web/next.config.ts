@@ -29,7 +29,7 @@ const nextConfig: NextConfig = {
     };
     // Solutions pages that left the site. The small-business page gave way to the software and tech page; its sample and
     // first task were the lead-list playbook. The second is a playbook whose article is unpublished
-    // (UNPUBLISHED_SOLUTION_SLUGS in lib/skill-solutions.ts) and may return, so its redirect is temporary.
+    // (UNPUBLISHED_SOLUTION_SLUGS in lib/skill-solution-links.ts) and may return, so its redirect is temporary.
     const retiredSolutionPages = [
       { page: "small-business", destination: "/solutions/b2b-lead-finder", permanent: true },
       { page: "cn-content-research", destination: "/playbooks", permanent: false },

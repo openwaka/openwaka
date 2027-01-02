@@ -70,6 +70,8 @@ __pycache__/
 /apps/web/lib/generated/docs-theme.json
 /apps/web/lib/generated/docs-worker.json
 /apps/web/lib/generated/skill-solutions.json
+/apps/web/lib/generated/skill-cards.json
+/apps/web/lib/generated/skill-steps.json
 
 # Private eval cases (if mounted locally)
 apps/web/evals/private/

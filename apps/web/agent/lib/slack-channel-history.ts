@@ -9,8 +9,9 @@ import { slackHistoryLimits } from "../../lib/slack-config";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { automatedTurn, chatAudience, internalSlackMember, slackReadAccess } from "./chat-audience";
 import { isGoalWake } from "./goal-auth";
-import { watchesSlackMessage } from "./slack-goal-access";
-import { readSlackThreadMessage } from "./slack-channel-meta";
+import { saveSlackReadRetry, sharedSlackRead, watchesSlackMessage, webSlackInput, webSlackReads } from "./slack-goal-access";
+import { readableSlackSource } from "./slack-event-access";
+import { readSlackThreadMessage, slackUnanswered, slackWorthRetrying, verificationDeadline } from "./slack-channel-meta";
 import { MissingScope, requireScopes } from "./slack-channel-manage";
 import { slackMessageLink, slackWorkspaceOrigin } from "./slack-message-links";
 import { parseSlackMessageRef, resolveSlackChannelTarget } from "./slack-post";
@@ -414,21 +415,26 @@ function retryRead(error: string, delay: unknown) {
     "The message may still be in Slack. Do not search personal accounts for it." };
 }
 
+async function retryExactRead(
+  { orgId, goalId, threadTs, messageTs }: { orgId: string; goalId: string; threadTs: string; messageTs: string },
+  channel: string, error: string, delay?: unknown,
+) {
+  const retry = retryRead(error, delay);
+  // Keep an earlier or already queued check, even if the model never calls goal.check.
+  await scheduleGoalCheck(orgId, goalId, new Date(Date.now() + retry.retryAfterSeconds * 1000), true, true);
+  return { error, retryAfterSeconds: retry.retryAfterSeconds, retry: { channel, threadTs, messageTs },
+    message: retry.message + " Do not postpone the next goal check. Retry these exact identifiers then." };
+}
+
 async function loadHistory(source: Source, options: HistoryOptions, exact?: {
   orgId: string; goalId: string; threadTs: string; messageTs: string; signal?: AbortSignal; acceptsSender?: (user: unknown) => boolean;
 }) {
   let history;
   if (exact) {
-    const { orgId, goalId, threadTs, messageTs, signal } = exact;
+    const { threadTs, messageTs, signal } = exact;
     const result = await readSlackThreadMessage(source.botToken, source.channelId, threadTs, messageTs, signal);
     if (result.error === "unavailable") return { error: "Slack refused this read. Check access before continuing." };
-    if (result.error) {
-      const retry = retryRead(result.error, result.retryAfterSeconds);
-      // Keep an earlier or already queued check, even if the model never calls goal.check.
-      await scheduleGoalCheck(orgId, goalId, new Date(Date.now() + retry.retryAfterSeconds * 1000), true, true);
-      return { error: result.error, retryAfterSeconds: retry.retryAfterSeconds, retry: { channel: source.channelId, threadTs, messageTs },
-        message: retry.message + " Do not postpone the next goal check. Retry these exact identifiers then." };
-    }
+    if (result.error) return { ...await retryExactRead(exact, source.channelId, result.error, result.retryAfterSeconds) };
     if (!result.message) return { error: "The triggering Slack message could not be verified.", message: "Missing or deleted. Leave it unconfirmed." };
     if (exact.acceptsSender && !exact.acceptsSender(result.message.user)) return { error: "This message is outside the goal’s watch." };
     history = await formatHistoryResult(source, [result.message], options, { hasMoreUpstream: false, newerMessagesUnread: false });
@@ -527,6 +533,45 @@ export async function readCurrentSlackChannelHistory(
   if (!currentSlackChannel(current)) return { error: "Slack history requires an interactive Slack channel." };
   if (!slackHistoryInput.safeParse(input).success) return { error: "Invalid Slack history parameters." };
   return readSlackChannelHistory(current, input, triggerTs, request);
+}
+
+/** Web goals have no channel history access. Only pass an authorized exact lookup to the shared reader. */
+export async function readWebSlackMessage(current: MemberAuth["current"], input: unknown, signal: AbortSignal) {
+  const requested = webSlackInput.safeParse(input).data;
+  const denied = { error: "Only the exact reply that triggered an active Slack thread watch is available. Ask the owner for the information." };
+  if (!requested) return denied;
+  try {
+    const reads = await webSlackReads(current);
+    if (!reads) return { error: sharedSlackRead };
+    const allowed = reads.find(({ ref }) => ref.channel === requested.channel &&
+      ref.threadTs === requested.threadTs && ref.messageTs === requested.messageTs);
+    if (!allowed) return denied;
+    const { ref, run, orgId, goalId, memberId, acceptsSender } = allowed;
+    const { channel, team } = ref;
+    const deadline = verificationDeadline(signal);
+    const access = await readableSlackSource(orgId, memberId, channel, team, { requireMembership: true, signal: deadline }).catch(() => null);
+    signal.throwIfAborted();
+    const exact = { ...requested, orgId, goalId, signal, acceptsSender };
+    if (!access && slackUnanswered(deadline)) {
+      await saveSlackReadRetry(run, ref);
+      return retryExactRead(exact, channel, slackWorthRetrying(deadline) ? "request_failed" : "ratelimited");
+    }
+    const connection = access && await slackConnectionForTeam(team, true);
+    if (connection?.organizationId !== orgId) return { error: "Could not verify that the goal owner and Setall are still in the Slack channel. Ask the owner for the information." };
+    const result = await loadHistory({ botToken: connection.botToken, slackTeamId: team, channelId: channel },
+      { threadTs: ref.threadTs, limit: 1, budget: TOOL_BUDGET }, exact);
+    if ("retry" in result) await saveSlackReadRetry(run, ref);
+    else {
+      // The owner may have shared the goal or removed the watch while Slack answered.
+      const live = await webSlackReads(current);
+      if (!live) return { error: sharedSlackRead };
+      if (!live.some(read => read.run === run)) return denied;
+      await saveSlackReadRetry(run, null);
+    }
+    return result;
+  } catch {
+    return { error: "Unable to verify this Slack reply. Leave it unconfirmed." };
+  }
 }
 
 export async function readSlackChannelHistory(

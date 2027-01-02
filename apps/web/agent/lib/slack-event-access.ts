@@ -82,11 +82,11 @@ export async function readableSlackSource(
   memberId: string,
   channel: string | null,
   teamId?: string,
-  options?: { useCache?: boolean; onLoss?: (loss: SlackGoalLoss, audience: SlackAudience) => Promise<void>; membershipOnly?: boolean },
+  options?: { useCache?: boolean; onLoss?: (loss: SlackGoalLoss, audience: SlackAudience) => Promise<void>; membershipOnly?: boolean; requireMembership?: boolean; signal?: AbortSignal },
 ): Promise<SlackSourceAccess | null> {
   const team = teamId ?? (await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } }))?.slackTeamId;
   if (!team) return null;
-  const cacheKey = options?.useCache && channel !== null && /^[CG][A-Z0-9]+$/.test(channel)
+  const cacheKey = options?.useCache && !options.requireMembership && channel !== null && /^[CG][A-Z0-9]+$/.test(channel)
     ? slackAccessCacheKey(organizationId, team, memberId, channel)
     : null;
   if (cacheKey) {
@@ -108,7 +108,7 @@ export async function readableSlackSource(
   const connection = await slackConnectionForTeam(team, true);
   if (connection?.organizationId !== organizationId) return finish(null);
   const { botToken, botUserId } = connection;
-  const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
+  const signal = options?.signal ?? AbortSignal.timeout(SLACK_VERIFICATION_MS);
   const owner = await scheduledSlackMember(botToken, team, organizationId, member.user.email, undefined, signal);
   if (owner?.id !== memberId) return finish(null);
   if (channel === null) return { slackTeamId: team, slackChannelId: null, name: "Slack" };
@@ -132,7 +132,7 @@ export async function readableSlackSource(
   if (!members.has(owner.slackUserId)) {
     if (room.audience === "private") await finish(null);
     await lost("left");
-    if (room.audience === "private") return null;
+    if (room.audience === "private" || options?.requireMembership) return null;
   }
   if (options?.membershipOnly) return null;
   // Use the same snapshot for the audience check. Listeners can read public channels without joining.

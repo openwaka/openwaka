@@ -1739,7 +1739,6 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
       for (const ids of [pending, handled]) {
         for (let i = ids.length - 1; i >= 0; i--) if (!visible.has(ids[i]!)) ids.splice(i, 1);
       }
-      if ((await webGoalRoom(member, threadId))?.share?.id !== share.id) return Response.json({ error: "not_found" }, { status: 404 });
     }
   }
   for (const { parts } of messages) for (const part of parts) if (part.type === "text") part.text = commentCardForPage(part.text, waiting);
@@ -1777,7 +1776,12 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
   }) : undefined;
   const result = { messages, running, openCard, ...(watching.size && { pending, handled }) } satisfies ChatHistory;
   if (!parseWebThreadId(threadId)?.conversation) return Response.json(result);
-  if (room) return Response.json({ ...result, goalId: room.id });
+  if (room) {
+    // An owner can start a period while this request is assembling the previous history.
+    const current = await webGoalRoom(member, threadId);
+    if (!current || current.share?.id !== share?.id) return Response.json({ error: "not_found" }, { status: 404 });
+    return Response.json({ ...result, goalId: room.id });
+  }
   await state.set(`present:${threadId}`, true, 120_000);
   const [goal] = await listGoals({ app: "web", organizationId: member.orgId, userId: member.userId, memberId: member.memberId, threadId });
   return Response.json({ ...result, goalId: goal?.id ?? null });
@@ -1919,12 +1923,13 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   if (!response.ok || !response.body) return response;
   const headers = new Headers(response.headers);
   headers.set("cache-control", "no-cache, no-transform");
-  const stream = room?.share ? guardedStream(response.body, member, threadId, room.share.id) : response.body;
+  const guard = room && (room.share || await isUnifiedGoalsEnabled(member.orgId));
+  const stream = guard ? guardedStream(response.body, member, threadId, room.share?.id) : response.body;
   return new Response(stream, { status: response.status, statusText: response.statusText, headers });
 }
 
 /** One access check per second, including while the delivery is silent. Close on failure. */
-function guardedStream(body: ReadableStream<Uint8Array>, member: WebMember, threadId: string, share: string) {
+function guardedStream(body: ReadableStream<Uint8Array>, member: WebMember, threadId: string, share?: string) {
   const reader = body.getReader();
   let stopped = false, timer: ReturnType<typeof setTimeout>;
   const stop = () => {

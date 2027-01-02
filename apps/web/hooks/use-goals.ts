@@ -21,6 +21,16 @@ export function goalRefreshInterval(goal: GoalDetail | undefined) {
   return goal?.app === "slack" || goal?.state === "paused" ? 30_000 : 5_000;
 }
 
+/** A legacy reader can lose the displayed history even when the goal has ended. Only watch the detail, not the entire chat. */
+export const WATCH_SHARED_GOAL = {
+  revalidateOnFocus: true,
+  dedupingInterval: 500,
+  refreshInterval: (data?: Record<string, unknown>) => {
+    const goal = data?.goal as GoalDetail | undefined;
+    return goal?.app === "web" && !goal.mine && !goal.protectedHistory ? 1000 : goalRefreshInterval(goal);
+  },
+};
+
 export const WATCH_GOAL = {
   revalidateOnFocus: true,
   refreshInterval: (data?: Record<string, unknown>) => goalRefreshInterval(data?.goal as GoalDetail | undefined),

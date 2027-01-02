@@ -280,7 +280,7 @@ export {
 export * from "./activity";
 export * from "./event-triggers";
 export * from "./goals";
-export { goalShareColumns, readGoalShare, visibleGoalBoard, pendingGoalShare, type ShareAttempt, type GoalShare } from "./goal-sharing";
+export { beginGoalShare, goalShareColumns, readGoalShare, visibleGoalBoard, pendingGoalShare, type ShareAttempt, type GoalShare } from "./goal-sharing";
 export * from "./google-comments";
 export * from "./service-tool-policy";
 export * from "./member-photo";

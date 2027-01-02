@@ -95,23 +95,27 @@ export async function conversationFileKey(orgId: string, userId: string, chatId:
   }
   const key = prefix + hash + "/" + filename;
   if (await workspaceBlobStore().objects().head(key)) return key;
-  if (share !== undefined) return null;
+  if (share !== undefined && reader.ownerId !== userId) return null;
   const { since, ownerId, ownerMemberId } = reader;
   if (!ownerId) return null;
   const { chatStateLists: lists } = tables;
   const rows = await db.select({ value: lists.value }).from(lists).where(and(eq(lists.keyPrefix, "web"),
     eq(lists.listKey, "msg-history:" + reader.threadId), or(isNull(lists.expiresAt), gt(lists.expiresAt, new Date()))));
+  const allowed = legacyFileAccess(rows, ownerMemberId, since, ownerId === userId);
+  return allowed(chatFileUrl(orgId, hash, filename).pathname) ? chatFileKey(orgId, ownerId, hash, filename) : null;
+}
+
+/** The preview and download must agree on which links can reach a file in the owner's folder. */
+export function legacyFileAccess(rows: { value: string }[], ownerMemberId: string | null, since: Date | null, owner = false) {
   const messages = rows.map(({ value }) => ({ value, ...JSON.parse(value) as { id: string; author: { isMe: boolean; userId: string }; metadata: { dateSent: string } } }));
   const answered = (reply: typeof messages[number]) => messages.filter(asked => !asked.author.isMe && reply.id.startsWith(webReplyPrefix(asked.id)));
   const sent = ({ metadata }: typeof messages[number]) => new Date(metadata.dateSent).getTime();
   const colleagues = messages.filter(({ author }) => !author.isMe && author.userId !== ownerMemberId);
   const before = since?.getTime() ?? Math.min(...colleagues.map(sent));
   const early = (message: typeof messages[number]) => sent(message) < before;
-  const link = chatFileUrl(orgId, hash, filename).pathname + '"';
-  return messages.some(message => message.author.isMe && message.value.includes(link) && (since
+  return (path: string) => messages.some(message => message.author.isMe && message.value.includes(path + '"') && (since
     ? early(message) || answered(message).some(early)
-    : ownerId === userId || early(message) || answered(message).some(({ author }) => author.userId === ownerMemberId)))
-    ? chatFileKey(orgId, ownerId, hash, filename) : null;
+    : owner || early(message) || answered(message).some(({ author }) => author.userId === ownerMemberId)));
 }
 
 /** Whose folder has a file that a person attached in this goal before it was shared. The server records every attachment. */

@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
 
 import { TeammatePicker } from "@/components/connector-access";
-import { GoalCapDialog, GoalPeopleRemoveDialog, GoalShareDialog } from "@/components/goal-dialogs";
+import { GoalCapDialog, GoalPeopleRemoveDialog, GoalRestartDialog, GoalShareDialog } from "@/components/goal-dialogs";
 import { GoalChecksLeft, goalEnded } from "@/components/goal-parts";
 import { scheduleText } from "@/components/reminder-parts";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { changeOrgGoal, fetchOrgGoal, type OrgGoalChange } from "@/lib/api/real-
 import { errorCopyKey } from "@/lib/error-copy";
 import { pageWatch, type EventSource } from "@/lib/event-view-model";
 import { headline } from "@/lib/goal-days";
-import type { GoalDetail, GoalSummary } from "@/lib/goals";
+import type { GoalDetail, GoalSharePreview, GoalSummary } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import { intervalText, localeTag, type Locale } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
@@ -361,7 +361,7 @@ export function GoalVisibilityDialog({
   finalFocus,
 }: {
   open: boolean;
-  goal: Pick<GoalSummary, "id" | "visibility" | "people" | "state" | "protectedHistory"> | null;
+  goal: Pick<GoalSummary, "id" | "app" | "mine" | "visibility" | "people" | "state" | "protectedHistory" | "replacedBy"> | null;
   onClose: () => void;
   onChanged: () => Promise<unknown>;
   finalFocus?: React.RefObject<HTMLElement | null>;
@@ -388,7 +388,7 @@ function GoalVisibilityDialogBody({
   finalFocus,
 }: {
   orgId: string;
-  goal: Pick<GoalSummary, "id" | "visibility" | "people" | "state" | "protectedHistory">;
+  goal: Pick<GoalSummary, "id" | "app" | "mine" | "visibility" | "people" | "state" | "protectedHistory" | "replacedBy">;
   onClose: () => void;
   onChanged: () => Promise<unknown>;
   finalFocus?: React.RefObject<HTMLElement | null>;
@@ -405,6 +405,7 @@ function GoalVisibilityDialogBody({
   const [confirm, setConfirm] = React.useState<"share" | "alone" | "remove" | null>(null);
   const ended = goalEnded(goal);
 
+  const [preview, setPreview] = React.useState<GoalSharePreview | null>(null);
   const firstShare = initialMode === "personal";
   const protectedHistory = firstShare || goal.protectedHistory;
 
@@ -421,6 +422,11 @@ function GoalVisibilityDialogBody({
     setError(null);
     for (const input of inputs) {
       const { status, body } = await changeOrgGoal(orgId, goal.id, input);
+      if (input.action === "preview_restart" && status === 200 && body.preview) {
+        setPreview(body.preview as GoalSharePreview);
+        setBusy(false);
+        return true;
+      }
       if (status === 202 && body.pending) {
         // Only an opening grant can be pending. Switching from team to named readers is immediate.
         onClose();
@@ -567,11 +573,25 @@ function GoalVisibilityDialogBody({
             {!pickerOpen && <p className="text-2sm text-muted-foreground">
               {mode === "personal" ? t("unifiedGoalsVisibilityPrivateNote") : t(protectedHistory ? "goalsShareBoundary" : "unifiedGoalsVisibilitySharedNote")}
             </p>}
+            {!pickerOpen && goal.mine && goal.app === "web" && !goal.replacedBy && !protectedHistory && (
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => void runChanges({ action: "preview_restart" })}>
+                {t("goalsRestartShare")}
+              </Button>
+            )}
             </>}
             {error ? <p role="alert" className="text-2sm text-destructive">{error}</p> : null}
           </div>
         </DialogContent>
       </Dialog>
+
+      {preview && (
+        <GoalRestartDialog preview={preview} onClose={() => setPreview(null)} onConfirm={() => {
+          setPreview(null);
+          void runChanges({ action: "restart_share", revision: preview.revision }).then(ok => {
+            if (ok) onClose();
+          });
+        }} />
+      )}
 
       <GoalShareDialog
         open={confirm === "share"}

@@ -30,7 +30,7 @@ import { cn } from "cn";
 import { EventDestination, appNames, canDeliver, deliveryFields, eventRoot, useEventChoices, type Selection } from "@/components/event-form-fields";
 import { GoalCapDialog, GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
 import { GoalChecksLeft, GoalDeliveryLinks, GoalHistoryNotice, goalEnded, visibleGoalLogLines } from "@/components/goal-parts";
-import { WATCH_GOAL } from "@/hooks/use-goals";
+import { WATCH_SHARED_GOAL } from "@/hooks/use-goals";
 import { useNow } from "@/hooks/use-now";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
@@ -199,7 +199,7 @@ export function GoalDetailModal({
 
   const { data, error, reload } = useOrgResource(
     orgId ? orgResources.goal(orgId, goalId) : null,
-    WATCH_GOAL,
+    WATCH_SHARED_GOAL,
   );
   const goal = data?.goal as GoalDetail | undefined;
 

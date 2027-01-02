@@ -65,6 +65,8 @@ export const waitsLong = ({ state, waitingSince }: Pick<GoalSummary, "state" | "
 /** What continues the goal before its next check: a reply in one email or Slack thread, a new Slack message, or another event from `name`. */
 export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: string };
 
+export type GoalSharePreview = { revision: string; messages: number; fileCount: number; filenames: string[] };
+
 export type GoalDetail = GoalSummary & {
   pendingShare?: import("@waka/db").ShareAttempt;
   shareId?: string;

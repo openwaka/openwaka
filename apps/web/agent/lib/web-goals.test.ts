@@ -2571,3 +2571,178 @@ test("a Wednesday invite sees Monday's share but no earlier files or messages, a
   assert.match(reopened, /FRIDAY-REPORT/);
   assert.doesNotMatch(reopened, /PRIVATE-|MONDAY-|TUESDAY-|WEDNESDAY-/);
 });
+
+async function legacyShare(t: TestContext, team = false) {
+  const f = await sharing(t);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+  const change = (body: unknown, actor: { userId: string; organizationId: string } = f.actor) =>
+    changeGoalForMember(actor, f.row.id, body);
+  const preview = async () => {
+    const result = await change({ action: "preview_restart" });
+    assert.ok(result.ok && result.preview, JSON.stringify(result));
+    return result.preview;
+  };
+  const confirm = (revision: string) => change({ action: "restart_share", revision });
+  const detail = (userId = f.userId) => getGoalForMember({ userId, organizationId: f.orgId }, f.row.id);
+  const enable = async () => {
+    assert.ok((await f.people(f.joined)).ok);
+    if (team) assert.ok((await change({ action: "visibility", visibility: "org" })).ok);
+    process.env.WAKA_FLAG_UNIFIED_GOALS = "1";
+  };
+  return { ...f, change, preview, confirm, detail, enable };
+}
+
+for (const team of [false, true]) test(`legacy share review counts only reader files and retains the owner's copies (${team ? "team" : "named"})`, async t => {
+  const f = await legacyShare(t, team);
+  const { shareConversationFile } = await import("../../lib/api/chat-file");
+  const { threadId, orgId, guest, userId, row, web, joined, thirdId, third } = f;
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, thirdId));
+  const file = (filename: string) => ({ filename, data: Buffer.from("bytes-" + filename) });
+  const upload = (userId: string, name: string) => receiveChatUploadPart({ orgId, userId, name, bytes: file(name).data, uploadId: randomUUID(), part: 0, parts: 1 });
+  const before = await upload(userId, "early.txt");
+  await f.post("OLD-DRAFT", {}, randomUUID(), [{ type: "file", ...before }]);
+  const original = f.inbox.at(-1)!.address;
+  const output = await shareChatFile(orgId, userId, file("early-output.txt"));
+  await web.appendReply(threadId, "before", `[early-output.txt](<${output.url}>)`);
+  await f.enable();
+  f.as(guest);
+  const attached = await upload(guest, "colleague.txt");
+  await f.post("OLD-COLLEAGUE", {}, randomUUID(), [{ type: "file", ...attached }]);
+  assert.equal(f.inbox.at(-1)!.address, original);
+  const delivered = await shareConversationFile(orgId, row.chatId!, file("sent.txt"));
+  await web.appendReply(threadId, "result", `[sent.txt](<${delivered.url}>)`);
+  await changeGoal(f.actor, row.id, { action: "update", progress: `[sent.txt](<${delivered.url}>)` });
+  // A link pasted after the invitation to a file only the owner can open.
+  const hidden = await shareChatFile(orgId, userId, file("owner-only.txt"));
+  await web.appendReply(threadId, "late-link", `[owner-only.txt](<${hidden.url}>)`);
+  await web.appendReply(threadId, "run-expired", "EXPIRED");
+  await f.save("answered:run-expired:", "expired");
+  const originalHistory = await f.get(), originalDetail = await f.detail(guest);
+  const copied = originalHistory.messages.flatMap((message: { parts: unknown[] }) => message.parts).find((p: { filename?: string }) => p.filename === "colleague.txt");
+  const open = openFile(orgId), withChat = (url: string) => url + "?chat=" + row.chatId;
+  const links: string[] = [withChat(before!.url), withChat(output.url), copied.url, delivered.url];
+  for (const url of links) assert.equal((await open(url)).status, 200, url);
+  assert.equal((await open(withChat(hidden.url))).status, 404);
+  const preview = await f.preview();
+  assert.equal(preview.messages, originalHistory.messages.length);
+  assert.equal(preview.messages, 5);
+  assert.equal(preview.fileCount, 4);
+  assert.deepEqual(preview.filenames, ["colleague.txt", "early-output.txt", "early.txt", "sent.txt"]);
+  assert.deepEqual(await f.get(), originalHistory);
+  assert.deepEqual(await f.detail(guest), originalDetail);
+  for (const url of links) assert.equal((await open(url)).status, 200);
+  assert.deepEqual(await f.confirm(preview.revision), { ok: true, shared: true });
+  const id = (await f.detail())!.shareId;
+  assert.ok(id);
+  assert.equal(f.emails.length, 1, "only the original invitation");
+  assert.ok((await f.people(joined, thirdId)).ok);
+  assert.equal((await f.detail())?.shareId, id);
+  const attempts: string[] = [...links, before!.url, output.url, ...links.map(link => link + "&share=" + id)];
+  for (const reader of [guest, third]) {
+    f.as(reader);
+    assert.doesNotMatch(JSON.stringify([await f.get(), await f.detail(reader)]), /OLD-|early|colleague.txt|sent.txt|owner-only/);
+    for (const url of attempts) {
+      assert.equal((await open(url)).status, 404, url);
+    }
+    await f.post("New conversation");
+    assert.notEqual(f.inbox.at(-1)!.address, original);
+  }
+  f.as(userId);
+  assert.match(JSON.stringify(await f.get()), /OLD-COLLEAGUE/);
+  assert.match(JSON.stringify(await f.detail()), /sent.txt/);
+  for (const url of [...links, before!.url, output.url]) assert.match(await (await open(url)).text(), /^bytes-/);
+});
+
+test("legacy share review rejects stale content, counts durable copies and emits once across tabs", async t => {
+  const f = await legacyShare(t);
+  await f.enable();
+  const { shareConversationFile } = await import("../../lib/api/chat-file");
+  const { captureProductEvents, ownProperties } = await import("../../lib/analytics/capture-fixture");
+  const events = captureProductEvents(t);
+  const empty = await f.preview();
+  await f.post("OLD-PLAN");
+  assert.deepEqual(await f.confirm(empty.revision), { ok: false, error: "conflict" });
+  const old = await f.preview();
+  for (let n = 1; n <= 5; n++) await shareConversationFile(f.orgId, f.row.chatId!, { filename: `old-${n}.txt`, data: Buffer.from("retained") });
+  assert.deepEqual(await f.confirm(old.revision), { ok: false, error: "conflict" });
+  const { revision, filenames, fileCount } = await f.preview();
+  assert.equal(fileCount, 5);
+  assert.equal(filenames.length, 4);
+  await events.none();
+  const results = await Promise.all([f.confirm(revision), f.confirm(revision)]);
+  assert.equal(results.filter(r => r.ok).length, 1);
+  assert.deepEqual(results.find(r => !r.ok), { ok: false, error: "conflict" });
+  const id = (await f.detail())?.shareId;
+  assert.ok(id);
+  assert.deepEqual(await f.confirm(revision), { ok: false, error: "conflict" });
+  assert.equal((await f.detail())?.shareId, id);
+  const event = await events.next();
+  assert.deepEqual([event.event, event.distinct_id, event.properties.org_id, event.properties.action], ["waka_goal_changed", f.userId, f.orgId, "restart_share"]);
+  for (const value of [revision, f.row.id, f.joined, id, "OLD-PLAN", ...filenames]) assert.ok(!JSON.stringify(event).includes(value));
+  t.diagnostic(JSON.stringify(ownProperties(event)));
+  await events.none();
+});
+
+for (const reason of ["transfer", "leave", "disable", "private"] as const) test(`legacy share review checks the current owner and scope after ${reason}`, async t => {
+  const f = await legacyShare(t);
+  await f.enable();
+  const { revision } = await f.preview();
+  const command = { action: "restart_share", revision };
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.thirdId));
+  for (const userId of [f.guest, f.third, f.outside]) {
+    const actor = { organizationId: f.orgId, userId };
+    for (const input of [command, { action: "preview_restart" }]) {
+      assert.deepEqual(await f.change(input, actor), { ok: false, error: "not_found" });
+    }
+  }
+  if (reason === "transfer") {
+    assert.ok((await f.change({ action: "offer", memberId: f.joined })).ok);
+    assert.ok((await f.change({ action: "accept" }, { userId: f.guest, organizationId: f.orgId })).ok);
+  } else if (reason === "leave") await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  else if (reason === "disable") process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+  else assert.ok((await f.people()).ok);
+  for (const input of [command, { action: "preview_restart" }]) {
+    assert.deepEqual(await f.change(input), { ok: false, error: reason === "disable" ? "invalid_input" : reason === "leave" ? "not_found" : "conflict" });
+  }
+  assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, "goal-share:" + f.threadId)), 0);
+});
+
+for (const revoke of [false, true]) test(`legacy share review races an ended goal's ${revoke ? "revocation" : "reader edit"}`, async t => {
+  const f = await legacyShare(t);
+  await f.enable();
+  await f.post("BEFORE-END");
+  await changeGoal(f.actor, f.row.id, { action: "finish", result: "Completed" });
+  const { revision } = await f.preview();
+  const [confirmed, changed] = await Promise.all([f.confirm(revision), revoke ? f.people() : f.people(f.joined, f.thirdId)]);
+  assert.ok(changed.ok);
+  const detail = await f.detail();
+  assert.equal(detail?.state, "done");
+  assert.equal(detail?.people?.length, revoke ? 0 : 2);
+  assert.equal(!!detail?.shareId, confirmed.ok);
+  if (revoke) {
+    assert.equal(await f.detail(f.guest), null);
+    assert.equal((await f.confirm(revision)).ok, false);
+  } else {
+    if (!confirmed.ok) assert.ok((await f.confirm((await f.preview()).revision)).ok);
+    f.as(f.third);
+    assert.doesNotMatch(JSON.stringify(await f.get()), /BEFORE-END/);
+  }
+});
+
+test("legacy share review isolates the old card and reply from the new session", async t => {
+  const f = await legacyShare(t, true);
+  await f.enable();
+  const id = randomUUID();
+  await f.asks(id, false);
+  await f.web.appendReply(f.threadId, webReplyPrefix("") + f.sessionId + ":" + id, "OLD-CARD");
+  assert.ok((await f.confirm((await f.preview()).revision)).ok);
+  f.as(f.guest);
+  assert.equal((await f.post("Approve", { answer: { interactionId: id, optionId: "approve" } })).status, 403);
+  f.as(f.userId);
+  assert.equal((await f.post("Approve", { answer: { interactionId: id, optionId: "approve" } })).status, 200);
+  assert.equal(f.inbox.at(-1)?.address, f.threadId);
+  await f.web.appendReply(f.threadId, "late", "OLD-LATE");
+  assert.match(JSON.stringify(await f.get()), /OLD-LATE/);
+  f.as(f.third);
+  assert.doesNotMatch(JSON.stringify(await f.get()), /OLD-CARD|OLD-LATE/);
+});

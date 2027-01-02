@@ -4,6 +4,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 import { z } from "zod";
 
+import { reviewGoalShare } from "./goal-share-review";
 import { goalDeliveries } from "./chat-file";
 import { webGoalRoom } from "../../agent/lib/web-conversation";
 import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
@@ -34,6 +35,8 @@ const handoverSchema = z.union([
 
 const changeSchema = z.union([
   handoverSchema,
+  z.strictObject({ action: z.literal("preview_restart") }),
+  z.strictObject({ action: z.literal("restart_share"), revision: z.string().regex(/^[a-f0-9]{64}$/) }),
   z.strictObject({ action: z.literal("cancel_share"), id: z.uuid() }),
   z.strictObject({ action: z.literal("people"), memberIds: z.array(z.string().min(1)).max(20) }),
   z.strictObject({ action: z.literal("visibility"), visibility: z.enum(["personal", "org"]) }),
@@ -454,7 +457,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
 
 type ChangeError = "invalid_input" | "not_found" | "conflict" | "goal_cap_too_low";
 /** `goalId`: the new goal of the person who took one over. */
-type ChangeResult = { ok: true; goalId?: string; pending?: ShareAttempt; shared?: true; cancelled?: true } | { ok: false; error: ChangeError };
+type ChangeResult = { ok: true; goalId?: string; preview?: import("../goals").GoalSharePreview; pending?: ShareAttempt; shared?: true; cancelled?: true } | { ok: false; error: ChangeError };
 
 /** Offer a goal to someone in it, end that offer, or take the goal over: when it was offered, or once its owner left the team or came back. */
 async function handOver(actor: OrgActor, creator: Creator, id: string, change: z.infer<typeof handoverSchema>): Promise<ChangeResult> {
@@ -495,6 +498,14 @@ export async function changeGoalForMember(actor: OrgActor, id: string, body: unk
   if (!creator) return { ok: false, error: "not_found" };
   const change = input.data;
   if (change.action === "offer" || change.action === "accept") return handOver(actor, creator, id, change);
+  if (change.action === "preview_restart" || change.action === "restart_share") {
+    if (!await isUnifiedGoalsEnabled(actor.organizationId)) return { ok: false, error: "invalid_input" };
+    const result = await reviewGoalShare(creator, id, change.action === "restart_share" ? change.revision : undefined);
+    if (result.ok && "shared" in result) {
+      captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action: "restart_share" });
+    }
+    return result;
+  }
   if (change.action === "cancel_share") {
     if (!await isUnifiedGoalsEnabled(actor.organizationId)) return { ok: false, error: "invalid_input" };
     const result = await changeGoalReaders(creator, id, [], { action: "cancel", id: change.id });

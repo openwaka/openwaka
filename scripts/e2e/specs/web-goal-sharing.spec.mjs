@@ -339,3 +339,118 @@ test("web goal sharing starts a clean conversation and revokes a live reader", a
     await web?.stop();
   }
 }, { timeout: 300_000 });
+
+test("a legacy share starts over only after review and clears an open teammate page", async t => {
+  const owner = await t.user("Owner"), team = await t.team(owner, "Planning"), reader = await t.member(owner, team, "Member A");
+  const memberOf = async user => (await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, user.userId]))[0].id;
+  const id = randomUUID(), chat = randomUUID(), conversation = "goal-" + randomUUID(), member = await memberOf(owner);
+  const thread = "web:" + member + ":" + conversation, progress = "已收齐三份报价", draft = "先按内部预算核对报价";
+  const old = "这里是原始清单", filename = "报价明细.txt", late = "旧版核对结果", pending = "请核对原始清单";
+  await t.query('UPDATE "user" SET locale=\'zh\' WHERE id=ANY($1::text[])', [[owner.userId, reader.userId]]);
+  await t.query(`INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,'web',$3,'p2p',$4)`,
+    [chat, team.id, thread, member]);
+  await t.query(`INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,status,visibility,
+    kind,"localStart","contextMode","timeZone","updatedAt") VALUES ($1,$2,$3,$4,'核对供应商报价','确认采购预算',1250000,$5,'active','personal',
+    'once',date_trunc('minute',now()),'conversation','UTC',now())`,
+    [id, team.id, owner.userId, chat, { progress, plan: [{ step: "收集报价", done: true }], log: [] }]);
+  const requests = [];
+  const gateway = await startGateway({ [draft]: ["", "我会先核对数量。"], [old]: ["", "清单已收到。"], [pending]: ["正在核对", late] },
+    undefined, request => requests.push(request));
+  let web;
+  try {
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
+    web = await t.stack.startWeb("restart", { ...env, ...gateway.env, WAKA_MODEL: DEFAULT_WORKSPACE_MODEL_ID,
+      WAKA_FLAG_UNIFIED_GOALS: "1", WAKA_FLAG_WEB_GOALS: "1", WAKA_BILLING: "", RESEND_API_KEY: "" }, { cleanEnv: true });
+    const base = web.url + "/api/orgs/" + team.id, path = base + "/goals/" + id, chatUrl = web.url + "/eve/v1/web";
+    const http = (user, url, init) => fetch(new URL(url, web.url), { ...init, headers: { cookie: user.cookie, origin: web.url, ...init?.headers } });
+    const post = async (user, text, files = []) => {
+      const res = await http(user, chatUrl, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: user === owner ? conversation : thread,
+          messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text }, ...files] }] }) });
+      const body = await res.text();
+      t.assert.equal(res.status, 200, body);
+      t.assert.doesNotMatch(body, /errorText/);
+      return body;
+    };
+    const history = async user => (await http(user, chatUrl + "?conversation=" + encodeURIComponent(thread))).json();
+    await post(owner, draft);
+    await t.query('INSERT INTO chat_participant ("organizationId","chatId","memberId","addedByUserId") VALUES ($1,$2,$3,$4)',
+      [team.id, chat, await memberOf(reader), owner.userId]);
+    const upload = await http(reader, base + "/uploads?" + new URLSearchParams({ name: filename, type: "text/plain", upload: randomUUID(), part: "0", parts: "1" }),
+      { method: "POST", headers: { "content-type": "application/octet-stream" }, body: "LEGACY-PRICE-819" });
+    t.assert.equal(upload.status, 200);
+    await post(reader, old, [{ type: "file", ...await upload.json() }]);
+    await waitFor(async () => (await history(reader)).messages.length === 4, { message: "the old conversation" });
+    const file = (await history(reader)).messages.flatMap(m => m.parts).find(p => p.filename === filename).url;
+    const launch = user => t.page(user, { locale: "zh-CN", viewport: { width: 1440, height: 900 } });
+    const page = await launch(owner), peer = await launch(reader);
+    const capture = async (target, name, caption) => {
+      for (const width of [1440, 390]) {
+        await target.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        const label = name + "-" + width;
+        await t.screenshot(target, label, { caption });
+        if (process.env.WAKA_PROOF_DIR) await target.screenshot({ path: join(process.env.WAKA_PROOF_DIR, label + ".png") });
+        t.assert.ok(await target.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      }
+      await target.setViewportSize({ width: 1440, height: 900 });
+    };
+    await peer.goto(web.url + "/goals?chat=" + id);
+    await peer.getByText(draft, { exact: true }).first().waitFor();
+    await page.goto(web.url + "/goals?goal=" + id);
+    const open = async () => {
+      await page.getByRole("dialog").getByRole("button", { name: "更多操作" }).click();
+      await page.getByRole("menuitem", { name: "谁可以看" }).click();
+    };
+    await open();
+    const restart = page.getByRole("button", { name: "从现在开始给同事看" });
+    await restart.waitFor({ timeout: 5000 });
+    await capture(page, "restart-entry", "Only the owner can choose to hide earlier history.");
+    await restart.click();
+    const alert = page.getByRole("alertdialog");
+    await alert.getByText(/4 条消息和 1 个文件/).waitFor();
+    await alert.getByText(filename).waitFor();
+    await alert.getByRole("button", { name: "取消" }).click();
+    await page.reload();
+    await open();
+    t.assert.equal((await http(reader, file)).status, 200);
+    t.assert.ok(JSON.stringify(await history(reader)).includes(draft));
+    gateway.hold(pending);
+    const running = post(owner, pending);
+    await waitFor(() => JSON.stringify(requests.at(-1)).includes(pending), { message: "old turn running" });
+    t.assert.ok(JSON.stringify(requests.at(-1)).includes(draft));
+    t.assert.ok(JSON.stringify(requests.at(-1)).includes(old));
+    await restart.click();
+    await alert.getByText(/5 条消息和 1 个文件/).waitFor();
+    await capture(page, "restart-confirm", "The preview counts the conversation and names the teammate’s upload.");
+    const changed = page.waitForResponse(res => res.url() === path && res.request().method() === "PATCH");
+    await alert.getByRole("button", { name: "确认隐藏" }).click();
+    t.assert.equal((await changed).status(), 200);
+    await peer.getByText(draft, { exact: true }).first().waitFor({ state: "detached", timeout: 5000 });
+    await peer.getByText(progress, { exact: true }).first().waitFor();
+    gateway.release(pending);
+    await running;
+    await waitFor(async () => JSON.stringify(await history(owner)).includes(late), { message: "late reply saved for owner" });
+    t.assert.equal((await history(reader)).messages.length, 1);
+    t.assert.equal((await http(reader, file)).status, 404);
+    t.assert.equal(await (await http(owner, file)).text(), "LEGACY-PRICE-819");
+    await capture(peer, "restart-reader", "The open teammate page now begins at the goal summary.");
+    await page.goto(web.url + "/goals?chat=" + id);
+    await page.getByText("从这里开始，Member A也能看到").waitFor();
+    await capture(page, "restart-owner", "The owner keeps the old conversation above the new starting point.");
+    const start = requests.length;
+    await post(reader, "请概括此前的记录");
+    await post(owner, "请列出现在的进度");
+    t.assert.ok(requests.length >= start + 2);
+    for (const marker of [draft, old, pending, late, filename, "LEGACY-PRICE-819", file]) {
+      for (const result of [requests.slice(start), await history(reader), await (await http(reader, path)).json(), await peer.locator("body").innerText()]) {
+        t.assert.ok(!JSON.stringify(result).includes(marker), "old content crossed the boundary: " + marker);
+      }
+    }
+    await page.goto(web.url + "/goals?goal=" + id);
+    await open();
+    t.assert.equal(await restart.count(), 0);
+  } finally {
+    await gateway.stop();
+    await web?.stop();
+  }
+}, { timeout: 180_000 });

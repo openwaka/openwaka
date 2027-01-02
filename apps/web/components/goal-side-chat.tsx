@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatGoalSource, GoalShareStatus } from "@/components/unified-goal-shared";
 import { useChatColumn } from "@/components/workbench-loading";
 import { useWorkbenchOrg } from "@/components/workbench-state";
-import { goalRefreshInterval, useGoals, WATCH_GOAL } from "@/hooks/use-goals";
+import { goalRefreshInterval, useGoals, WATCH_SHARED_GOAL } from "@/hooks/use-goals";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { OrgGoalChange } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -143,7 +143,7 @@ export function GoalSideChat({
 
   const { data, error, reload } = useOrgResource(
     orgId && fetchGoalId ? orgResources.goal(orgId, fetchGoalId) : null,
-    sameGoalModalOpen ? NO_POLL : WATCH_GOAL,
+    sameGoalModalOpen ? NO_POLL : WATCH_SHARED_GOAL,
   );
   const goal = (fetchGoalId ? data?.goal : undefined) as GoalDetail | undefined;
 
@@ -456,7 +456,7 @@ function GoalSideChatTalk({
 
   return (
     <GoalSideChatContext.Provider value={contextValue}>
-      <ChatView key={conversation} chatApps={[]} place={place} />
+      <ChatView key={goal && !goal.mine && goal.protectedHistory ? conversation + ":shared" : conversation} chatApps={[]} place={place} />
     </GoalSideChatContext.Provider>
   );
 }

@@ -23,16 +23,16 @@ import { Input } from "@/components/ui/input";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { errorCopyKey } from "@/lib/error-copy";
 import { typedCap } from "@waka/protocol/goal-plan";
-import type { GoalSummary } from "@/lib/goals";
+import type { GoalSharePreview, GoalSummary } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 
 function Confirm({ open, title, text, confirm, danger = false, onClose, onConfirm }: {
-  open: boolean; title: string; text: string; confirm: string; danger?: boolean; onClose: () => void; onConfirm: () => void;
+  open: boolean; title: string; text: React.ReactNode; confirm: string; danger?: boolean; onClose: () => void; onConfirm: () => void;
 }) {
   const { t } = useLocale();
   return (
     <AlertDialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <AlertDialogContent className="gap-4 p-6 data-[size=default]:sm:max-w-[420px]">
+      <AlertDialogContent className="max-h-[90dvh] gap-4 overflow-y-auto p-6 data-[size=default]:sm:max-w-[420px]">
         <AlertDialogHeader>
           <AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-sm leading-normal">{text}</AlertDialogDescription>
@@ -55,6 +55,22 @@ export function GoalStopDialog({ title, onStop, ...props }: { open: boolean; tit
 export function GoalShareDialog({ ended, onShare, protectedHistory, ...props }: { protectedHistory?: boolean; open: boolean; ended: boolean; onClose: () => void; onShare: () => void }) {
   const { t } = useLocale();
   return <Confirm {...props} title={t("goalsShareTitle")} text={t(protectedHistory ? "goalsShareBoundary" : ended ? "goalsShareDescEnded" : "goalsShareDesc")} confirm={t(protectedHistory ? "save" : "goalsShareConfirm")} onConfirm={onShare} />;
+}
+
+export function GoalRestartDialog({ preview, onClose, onConfirm }: {
+  preview: GoalSharePreview; onClose: () => void; onConfirm: () => void;
+}) {
+  const { t } = useLocale();
+  const { messages, fileCount, filenames } = preview;
+  return <Confirm open title={t("goalsRestartShare")} confirm={t("goalsRestartConfirm")} onClose={onClose} onConfirm={onConfirm}
+    text={<>
+      {t("goalsRestartImpact", { messages, files: fileCount })}
+      {filenames.length > 0 && <span className="mt-2 block text-foreground [overflow-wrap:anywhere]">
+        {filenames.map((name, index) => <bdi className="block" key={index}>{name}</bdi>)}
+        {fileCount > filenames.length && "…"}
+      </span>}
+      <span className="mt-3 block">{t("goalsRestartWarning")}</span>
+    </>} />;
 }
 
 type People = NonNullable<GoalSummary["people"]>;

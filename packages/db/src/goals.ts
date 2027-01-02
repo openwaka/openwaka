@@ -273,6 +273,28 @@ export async function setGoalPeople(actor: Creator, id: string, memberIds: strin
   throw new Error("Unexpected pending share");
 }
 
+/** Lock in the same order as reader edits and departures. A handover closes the old goal but leaves its creator on it. */
+export async function lockLegacyShare(tx: Database, actor: Creator, id: string) {
+  const [goal] = await tx.select({ row: reminder, thread: chat.channelId, chatId: chat.id })
+    .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
+    .where(and(scope(actor), eq(reminder.id, id), eq(chat.platform, "web"))).for("update", { of: reminder });
+  if (!goal) return { error: "not_found" } as const;
+  const [owner] = await tx.select({ id: member.id }).from(member)
+    .where(and(eq(member.id, actor.memberId), eq(member.userId, actor.userId), eq(member.organizationId, actor.organizationId)))
+    .for("key share");
+  if (!owner) return { error: "not_found" } as const;
+  if (!goal.row.board || "shareId" in goal.row.board ||
+      await tx.$count(chatStateCache, and(eq(chatStateCache.keyPrefix, "web"), eq(chatStateCache.cacheKey, "goal-share:" + goal.thread))) ||
+      (goal.row.status === "cancelled" && await tx.$count(reminder, and(eq(reminder.organizationId, actor.organizationId),
+        sql`${reminder.board} ->> 'takenFrom' = ${id}`)))) return { error: "conflict" } as const;
+  const readers = await tx.select({ id: member.id, name: user.name, since: chatParticipant.createdAt })
+    .from(chatParticipant).innerJoin(member, eq(member.id, chatParticipant.memberId)).innerJoin(user, eq(user.id, member.userId))
+    .where(and(eq(chatParticipant.chatId, goal.chatId), eq(member.organizationId, actor.organizationId))).orderBy(member.id);
+  const team = goal.row.visibility === "org";
+  if (!team && !readers.length) return { error: "conflict" } as const;
+  return { ...goal, team, readers };
+}
+
 /** null opens the goal to the whole team without changing its invited writers. */
 export async function changeGoalReaders(actor: Creator, id: string, readers: string[] | null, command?: ShareCommand) {
   const memberIds = readers ?? [];

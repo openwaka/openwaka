@@ -325,7 +325,7 @@ Switching it off, by the team or the operator, stops a run at its next browser s
 
 The [browser sandbox](../apps/web/agent/subagents/browser/sandbox.ts) is separate from the chat's sandbox, so `bash` cannot reach the browser, its cookies or its control socket. Its template installs pinned agent-browser and Chromium versions ([`browser-runtime.ts`](../apps/web/agent/lib/browser-runtime.ts)). The browser runs as a system user without `sudo`, keeps its profile in memory only, and reaches the network through the proxy of its [guard](../apps/web/agent/lib/browser-guard.ts), which refuses [private and special-purpose addresses](../packages/connector-client/src/mcp.ts) after resolving each name. On Vercel, the sandbox's own network policy blocks the same IPv4 ranges as a second layer. Docker has no such policy, so there the proxy is the only layer.
 
-The browser adds about 200 tokens to a main-agent request while it is on. The browser agent's instructions and tools take about 1,850 tokens of each of its own requests.
+The browser adds about 200 tokens to a main-agent request while it is on. The browser agent's instructions and tools take about 1,900 tokens of each of its own requests.
 
 ### Live view and take-over
 

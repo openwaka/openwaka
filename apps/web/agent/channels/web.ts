@@ -1928,7 +1928,7 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   return new Response(stream, { status: response.status, statusText: response.statusText, headers });
 }
 
-/** One access check per second, including while the delivery is silent. Close on failure. */
+/** Recheck access every second, including while the delivery is silent. Close on failure. */
 function guardedStream(body: ReadableStream<Uint8Array>, member: WebMember, threadId: string, share?: string) {
   const reader = body.getReader();
   let stopped = false, timer: ReturnType<typeof setTimeout>;
@@ -1953,7 +1953,10 @@ function guardedStream(body: ReadableStream<Uint8Array>, member: WebMember, thre
       try {
         const chunk = await reader.read();
         if (stopped) return;
-        if (chunk.done) {
+        // An owner can cut off a legacy turn between ticks, even immediately before its next delta.
+        const cutOff = !chunk.done && !share && await state.get("goal-share:" + threadId) != null;
+        if (stopped) return;
+        if (chunk.done || cutOff) {
           stop();
           controller.close();
         } else controller.enqueue(chunk.value);

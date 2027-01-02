@@ -2747,7 +2747,7 @@ test("legacy share review isolates the old card and reply from the new session",
   assert.doesNotMatch(JSON.stringify(await f.get()), /OLD-CARD|OLD-LATE/);
 });
 
-test("legacy share review closes a silent stream while a writer waits for a reply", async t => {
+for (const silent of [true, false]) test(`legacy share review closes a ${silent ? "silent" : "resuming"} stream while a writer waits for a reply`, async t => {
   const f = await legacyShare(t);
   await f.enable();
   f.as(f.guest);
@@ -2763,11 +2763,22 @@ test("legacy share review closes a silent stream while a writer waits for a repl
   };
   const response = await post(request, { from: () => ({ send: () => ({ sessionId: f.sessionId, deliveryId: id, stream }) }), waitUntil() {} } as never);
   try {
-    const body = response.text();
     assert.equal(response.status, 200);
+    const reader = response.body!.getReader();
+    const readUntil = async (marker?: string) => {
+      let text = "";
+      while (!marker || !text.includes(marker)) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        text += new TextDecoder().decode(chunk.value);
+      }
+      return text;
+    };
+    const first = await readUntil("FIRST-PART");
+    assert.match(first, /FIRST-PART/);
     assert.ok((await f.confirm((await f.preview()).revision)).ok);
-    const settled = await Promise.race([body, new Promise<string>(resolve => setTimeout(() => resolve("TIMED-OUT"), 3000).unref())]);
-    assert.match(settled, /FIRST-PART/);
-    assert.doesNotMatch(settled, /TIMED-OUT|LATE-PART/);
+    if (!silent) pause.resolve();
+    const settled = await Promise.race([readUntil(), new Promise<string>(resolve => setTimeout(() => resolve("TIMED-OUT"), 3000).unref())]);
+    assert.doesNotMatch(first + settled, /TIMED-OUT|LATE-PART/);
   } finally { pause.resolve(); }
 });

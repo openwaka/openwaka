@@ -1,30 +1,14 @@
 import { issueDeletionCode, resolveDeletionSession } from "@/lib/api/deletion";
-
-function noStoreJson(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "content-type": "application/json",
-      "cache-control": "no-store",
-    },
-  });
-}
+import { deletionBody, noStoreJson } from "@/lib/api/deletion-http";
 
 export async function POST(request: Request) {
   const session = await resolveDeletionSession(request);
   if (!session) return noStoreJson({ error: "unauthorized" }, 401);
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return noStoreJson({ error: "invalid_json" }, 400);
-  }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return noStoreJson({ error: "invalid_input" }, 400);
-  }
+  const body = await deletionBody(request);
+  if (body instanceof Response) return body;
 
-  const { scope, orgId } = body as { scope?: unknown; orgId?: unknown };
+  const { scope, orgId } = body;
   if (scope !== "account" && scope !== "org") {
     return noStoreJson({ error: "invalid_input" }, 400);
   }

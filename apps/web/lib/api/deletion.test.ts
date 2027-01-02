@@ -153,6 +153,27 @@ describe("self-service account and team deletion", () => {
     }
   });
 
+  it("checks the team path, session and JSON in order and never caches errors", async () => {
+    setDeletionDepsForTests({ sessionResolver: makeSessionResolver(new Map([["valid", { userId: randomUUID(), sessionCreatedAt: new Date() }]])) });
+    const org = (request: Request, orgId = "test-org") => deleteOrg(request, { params: Promise.resolve({ orgId }) });
+    const check = async (response: Response, status: number, error: string) => {
+      assert.equal(response.status, status);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("content-type"), "application/json");
+      assert.deepEqual(await response.json(), { error });
+    };
+    const url = "http://localhost/api/me?orgId=x";
+    await check(await org(req(url, "", "DELETE"), "x"), 400, "invalid_org");
+    await check(await getPreview(req(url, "")), 401, "unauthorized");
+    await check(await getPreview(req(url, "valid")), 400, "invalid_org");
+    for (const route of [sendCode, deleteMe, org]) {
+      const method = route === sendCode ? "POST" : "DELETE";
+      await check(await route(req(url, "", method)), 401, "unauthorized");
+      await check(await route(req(url, "valid", method)), 400, "invalid_json");
+      for (const body of [null, []]) await check(await route(req(url, "valid", method, body)), 400, "invalid_input");
+    }
+  });
+
   it("1. solo account deletion deletes user, solo org, storage, Eve memory, and invalidates sessions", async (t) => {
     const orgId = await seedOrg("Solo Workspace");
     const email = `solo-${randomUUID().slice(0, 8)}@example.test`;

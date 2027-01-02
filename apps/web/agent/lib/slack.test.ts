@@ -1,5 +1,5 @@
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { db, QUIET_TASK_PREFIX, requireRow, sealChannelSecret, settleWaitingApproval, startGoal, tables, whereSql } from "@waka/db";
+import { createEventTrigger, db, webConversationThreadId, QUIET_TASK_PREFIX, requireRow, sealChannelSecret, settleWaitingApproval, startGoal, tables, whereSql } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -36,6 +36,7 @@ import {
 } from "./slack-agent-session";
 import { slackBudgetSelection } from "./batch-channel-controls";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
+import { webGoalWatchesSlackReply } from "./slack-goal-access";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { adminNames } from "./runtime-capabilities";
 import { checkSlackScheduledMember, requireSlackDeliveryTarget, slackSessionAddress } from "./slack-auth";
@@ -1640,6 +1641,11 @@ function slackStart(auth: NonNullable<MemberAuth["current"]>, turnId: string) {
   ];
 }
 
+test("a failed web goal lookup leaves Slack follow-ups enabled", async t => {
+  t.mock.method(db, "execute", async () => { throw new Error("offline"); }, { times: 1 });
+  assert.equal(await webGoalWatchesSlackReply(orgId, teamId, "1.0", { channel: "C1", ts: "2.0", user: "U1" }), false);
+});
+
 test("signed Slack follow-ups can revise open requests without approving them or interrupting on assent or mentions", async t => {
   const connection = await connect();
   t.after(async () => {
@@ -1803,9 +1809,30 @@ test("signed Slack follow-ups can revise open requests without approving them or
   }
   assert.equal((await deliver("And last week")).length, 1);
   const creator = sends[0].auth;
-  const goal = await startGoal({ app: "slack", organizationId: orgId, userId: creator.principalId, memberId: String(creator.attributes.memberId),
-    teamId, threadId: channel + ":" + root }, { title: "Weekly report", instruction: "Prepare a draft",
+  const memberId = String(creator.attributes.memberId);
+  const owner = { app: "web" as const, organizationId: orgId, userId: creator.principalId, memberId,
+    threadId: webConversationThreadId(memberId, "goal-" + randomUUID()) };
+  const instruction = { title: "Orders", instruction: "Track deliveries" };
+  const webGoal = await startGoal(owner, { ...instruction, plan: ["Count"], capMicros: BigInt(1000), visibility: "org" });
+  const source = { kind: "slack_channel" as const, name: "Orders", slackTeamId: teamId, slackChannelId: channel };
+  const match = { threadId: [root], user: [user] };
+  const { handlerId } = await createEventTrigger(owner, source, { ...instruction, goal: { id: webGoal.id, match } });
+  assert.equal((await deliver("52 items")).length, 0, "a matching web goal handles the reply without a second turn");
+  assert.equal((await deliver("<@UBOT> Count them", true)).length, 1);
+  assert.equal((await deliver("Other sender", false, colleague)).length, 1);
+  for (const status of ["paused", "completed", "active"] as const) {
+    await db.update(tables.reminder).set({ status }).where(eq(tables.reminder.id, webGoal.id));
+    assert.equal((await deliver("More items")).length, status === "active" ? 0 : 1, status);
+  }
+  await db.update(tables.eventHandler).set({ status: "paused" }).where(eq(tables.eventHandler.id, handlerId));
+  assert.equal((await deliver("Watch paused")).length, 1);
+  await db.delete(tables.reminder).where(eq(tables.reminder.id, webGoal.id));
+  const slackOwner = { app: "slack" as const, organizationId: orgId, userId: creator.principalId, memberId,
+    teamId, threadId: channel + ":" + root };
+  const goal = await startGoal(slackOwner, { title: "Weekly report", instruction: "Prepare a draft",
     plan: ["Read"], capMicros: BigInt(100) });
+  await createEventTrigger(slackOwner, source, { ...instruction, goal: { id: goal.id, match } });
+  assert.equal((await deliver("Slack goal update")).length, 1);
   const [question] = await deliver("How far along are we?", true, colleague);
   assert.equal(question.address, sends[0].address);
   assert.notEqual(question.auth.principalId, creator.principalId);

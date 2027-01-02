@@ -107,6 +107,7 @@ import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalReplyAuth, goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
 import { sharedSlackThread, slackMemberAuth, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
+import { webGoalWatchesSlackReply } from "../lib/slack-goal-access";
 import { slackEventMessage } from "../lib/slack-event-access";
 import {
   discardSlackTurn, handleSlackReviewAction, isExternalSlackTurn, markExternalSlackTurn, privateSlackNotice, reviewSlackReply,
@@ -464,7 +465,11 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     if (await skipChannelPost(connection.organizationId, channelId, message.ts, message.text)) return null;
     if (await verifiedSlackAudience(room.audience, botToken, slackTeamId, channelId, [botUserId, userId],
       AbortSignal.timeout(SLACK_VERIFICATION_MS)) !== room.audience) return null;
-  } else if (!activity || activity === "muted") return null;
+  } else {
+    if (!activity || activity === "muted") return null;
+    const incoming = !ctx.edit && slackEventMessage(message.raw, connection.botUserId);
+    if (incoming && await webGoalWatchesSlackReply(connection.organizationId, slackTeamId, threadTs, incoming)) return null;
+  }
   const rawRecord = record(message.raw);
   const rawTeam = typeof rawRecord?.user_team === "string" && rawRecord.user_team
     ? rawRecord.user_team

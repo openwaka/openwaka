@@ -471,7 +471,7 @@ test("web: landing navigation and social links match the homepage metadata", asy
   await page.goto("/");
   const header = page.getByRole("banner");
   const footer = page.getByRole("contentinfo");
-  const profiles = ["https://x.com/openwaka", "https://www.linkedin.com/company/openwaka/"];
+  const profiles = ["https://x.com/setall_ai", "https://www.linkedin.com/company/openwaka/"];
   t.assert.equal(await header.getByRole("link", { name: "Integrations", exact: true }).getAttribute("href"), "/integrations");
   const resources = header.getByRole("button", { name: "Resources" });
   await resources.click();

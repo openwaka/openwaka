@@ -17,7 +17,7 @@ Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/setall-ai/setal
 [![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
 [![CI](https://github.com/setall-ai/setall/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/setall/actions/workflows/ci.yml)
 [![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/setall?logo=github&label=discussions)](https://github.com/setall-ai/setall/discussions)
-[![Follow on X](https://img.shields.io/badge/follow-%40openwaka-000?logo=x)](https://x.com/openwaka)
+[![Follow on X](https://img.shields.io/badge/follow-%40setall__ai-000?logo=x)](https://x.com/setall_ai)
 
 </div>
 
@@ -249,7 +249,7 @@ Se faltarem variáveis `WAKA_S3_*` no primeiro build, a instalação com um cliq
 - **Dúvidas e ideias:** [GitHub Discussions](https://github.com/setall-ai/setall/discussions)
 - **Converse com a equipe e outras pessoas que usam o Setall:** [Discord](https://discord.gg/2gqB7tdAzh)
 - **Bugs:** [GitHub Issues](https://github.com/setall-ai/setall/issues)
-- **Novidades:** [X](https://x.com/openwaka) e [LinkedIn](https://www.linkedin.com/company/openwaka/)
+- **Novidades:** [X](https://x.com/setall_ai) e [LinkedIn](https://www.linkedin.com/company/openwaka/)
 
 Toda contribuição é bem-vinda:
 

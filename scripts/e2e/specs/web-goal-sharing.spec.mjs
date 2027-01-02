@@ -425,7 +425,7 @@ test("a legacy share starts over only after review and clears an open teammate p
     const changed = page.waitForResponse(res => res.url() === path && res.request().method() === "PATCH");
     await alert.getByRole("button", { name: "确认隐藏" }).click();
     t.assert.equal((await changed).status(), 200);
-    await peer.getByText(draft, { exact: true }).first().waitFor({ state: "detached", timeout: 5000 });
+    await peer.getByText(draft, { exact: true }).first().waitFor({ state: "detached", timeout: 15_000 });
     await peer.getByText(progress, { exact: true }).first().waitFor();
     gateway.release(pending);
     await running;

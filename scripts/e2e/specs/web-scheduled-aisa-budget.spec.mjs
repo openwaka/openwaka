@@ -4,17 +4,9 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 
 import { test, waitFor } from "../harness.mjs";
+import { hasToolResult, reply, toolCall, toolResultText } from "../model-messages.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
-const finish = (toolCalls) => ({
-  type: "finish",
-  finishReason: { unified: toolCalls ? "tool-calls" : "stop" },
-  providerMetadata: { gateway: { cost: "0.000080" } },
-  usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-});
-const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
-const toolCall = (id, name, input) => sse({ type: "tool-call", toolCallId: id, toolName: name, input: JSON.stringify(input) }) + sse(finish(true));
 
 function messageText(message) {
   const content = Array.isArray(message?.content) ? message.content : [{ type: "text", text: String(message?.content ?? "") }];
@@ -25,20 +17,6 @@ function lastUserText(prompt) {
   // Mid-turn harness announcements (such as the research grounding check) arrive as trailing user messages.
   const user = prompt.filter((message) => message.role === "user" && !messageText(message).includes("Grounding check for this research turn")).at(-1);
   return user ? messageText(user) : "";
-}
-
-function hasToolResult(prompt, toolCallId) {
-  return prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === toolCallId));
-}
-
-function toolResultText(prompt, toolCallId) {
-  for (const message of prompt) {
-    if (message.role !== "tool") continue;
-    for (const part of message.content) {
-      if (part.toolCallId === toolCallId) return JSON.stringify(part.output ?? part);
-    }
-  }
-  return "";
 }
 
 const INTRO = "Hi, I'm Setall.";

@@ -35,7 +35,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByLabel("11–50", { exact: true }).check();
     await page.getByLabel("Agency", { exact: true }).check();
     await page.getByLabel("Slack", { exact: true }).check();
-    await page.getByLabel("Notion", { exact: true }).check();
+    await page.getByLabel("HubSpot", { exact: true }).check();
     await page.getByLabel("What would you give Setall first?").fill("Prepare our weekly report");
     await t.screenshot(page, "Application team answers");
     await page.getByRole("button", { name: "Send application", exact: true }).click();
@@ -115,7 +115,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByLabel("Company or product").fill("Example Company");
     await page.getByLabel("Operations", { exact: true }).check();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    for (const answer of ["11–50", "Agency", "Slack", "Notion"]) await page.getByLabel(answer, { exact: true }).check();
+    for (const answer of ["11–50", "Agency", "Slack", "HubSpot"]) await page.getByLabel(answer, { exact: true }).check();
     await page.getByLabel("What would you give Setall first?").fill("Prepare our weekly report");
     const stored = async () => (await t.query('select region, "targetMarkets" from early_access_application where email = $1', [email]))[0];
     const remove = name => page.getByRole("button", { name, exact: true });
@@ -180,12 +180,102 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByText("Watch your inbox.", { exact: true }).waitFor();
     t.assert.deepEqual(await stored(), { region: "BR", targetMarkets: ["global"] });
   }, { earlyAccess: true, billing: true });
+
+  test(`early access: which business tools the team uses at ${viewport.width}px`, async t => {
+    const email = `${t.uid("tools-")}@example.test`;
+    const page = await t.page(null, { viewport });
+    const group = page.getByRole("group", { name: "Which of these does your team use?", exact: true });
+    const tool = name => group.getByRole("checkbox", { name, exact: true });
+    const values = selector => page.locator(`input[name=tools]${selector}`).evaluateAll(inputs => inputs.map(input => input.value));
+    const stored = async address => (await t.query("select id, tools from early_access_application where email = $1", [address]))[0];
+    const send = async name => {
+      const request = page.waitForRequest(request => request.url().endsWith("/api/early-access/apply"));
+      await page.getByRole("button", { name, exact: true }).click();
+      return (await request).postDataJSON();
+    };
+    await page.goto("/apply");
+    await page.getByLabel("Work email").fill(email);
+    await page.getByLabel("Company or product").fill("Example Company");
+    await page.getByLabel("Operations", { exact: true }).check();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByLabel("11–50", { exact: true }).check();
+    await page.getByLabel("Slack", { exact: true }).check();
+    await page.getByLabel("What would you give Setall first?").fill("Prepare our weekly report");
+    t.assert.deepEqual(await values(""), ["HubSpot", "Salesforce", "Shopify", "Stripe", "Google Ads", "Zendesk", "QuickBooks", "NetSuite", "other", "None of these"], "before a company type is chosen");
+
+    await page.getByLabel("E-commerce", { exact: true }).check();
+    const ecommerce = ["Shopify", "WooCommerce", "Amazon Seller", "TikTok Shop", "Klaviyo", "Meta Ads", "Google Ads", "Gorgias", "QuickBooks", "NetSuite", "Zendesk"];
+    t.assert.deepEqual(await values(""), [...ecommerce, "other", "None of these"]);
+    for (const name of [...ecommerce, "Other", "None of these"]) t.assert.equal(await tool(name).count(), 1, `${name} is the whole accessible name`);
+    for (const name of ["Amazon Seller", "Gorgias", "Zendesk"]) await tool(name).check();
+    for (const image of await group.locator("img").all()) {
+      await image.scrollIntoViewIfNeeded();
+      await t.waitFor(() => image.evaluate(element => element.complete && element.naturalWidth > 0), { message: "a tool icon" });
+    }
+    t.assert.equal(await group.locator("img").count(), ecommerce.length - 2, "Gorgias and NetSuite have no icon");
+    t.assert.equal(await page.locator("form img").count(), ecommerce.length - 2, "no other question has icons");
+    t.assert.equal(new Set(await group.locator("label").evaluateAll(labels => labels.map(label => label.offsetHeight))).size, 1, "icons do not change the height of a choice");
+    await t.screenshot(page, "Tools of an online shop");
+
+    // Another company type or role keeps what was chosen in sight.
+    await page.getByLabel("SaaS", { exact: true }).check();
+    t.assert.deepEqual(await values(""), ["HubSpot", "Salesforce", "Stripe", "Intercom", "PostHog", "Mixpanel", "Google Ads", "QuickBooks", "NetSuite", "Zendesk", "Amazon Seller", "Gorgias", "other", "None of these"]);
+    t.assert.deepEqual(await values(":checked"), ["Zendesk", "Amazon Seller", "Gorgias"]);
+    await t.screenshot(page, "Earlier choices after another company type");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByLabel("Sales", { exact: true }).check();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    t.assert.deepEqual(await values(""), ["HubSpot", "Salesforce", "Stripe", "Intercom", "PostHog", "Mixpanel", "Google Ads", "Attio", "Amazon Seller", "Gorgias", "Zendesk", "other", "None of these"]);
+    t.assert.deepEqual(await values(":checked"), ["Amazon Seller", "Gorgias", "Zendesk"]);
+
+    // "None of these" and every other choice clear each other, also the text of Other.
+    await tool("Other").check();
+    await group.getByLabel("Please specify").fill("Internal tool");
+    await tool("None of these").check();
+    t.assert.deepEqual(await values(":checked"), ["None of these"]);
+    t.assert.equal(await group.getByRole("textbox").count(), 0);
+    await tool("Other").check();
+    t.assert.deepEqual(await values(":checked"), ["other"]);
+    t.assert.equal(await group.getByLabel("Please specify").inputValue(), "");
+    await tool("None of these").check();
+    await tool("HubSpot").check();
+    t.assert.deepEqual(await values(":checked"), ["HubSpot"]);
+    await tool("HubSpot").uncheck();
+    await page.getByRole("button", { name: "Send application", exact: true }).click();
+    await group.getByText("Please complete this field.", { exact: true }).waitFor();
+    t.assert.equal(await stored(email), undefined, "no answer is not an answer");
+    await tool("None of these").check();
+    await t.screenshot(page, "None of these chosen");
+    const sent = await send("Send application");
+    t.assert.deepEqual([sent.tools, sent.toolsOther], [["None of these"], ""]);
+    await page.getByText("Watch your inbox.", { exact: true }).waitFor();
+    const application = await stored(email);
+    t.assert.deepEqual(application.tools, ["None of these"]);
+    const review = await t.request(`/api/platform/early-access/${application.id}`, { headers: { authorization: `Bearer ${t.stack.env.WAKA_PLATFORM_API_TOKEN}` } });
+    t.assert.deepEqual(review.json.application.tools, ["None of these"]);
+
+    // A draft from before the list changed keeps its tools, in sight. Only the label is translated.
+    const draft = { email: `${t.uid("draft-")}@example.test`, company: "Example Company", role: "marketing", companySize: "11-50", companyKind: "agency", chatApps: ["Slack"], tools: ["Notion", "Shopify", "GitHub"], targetMarkets: [], firstTask: "Prepare our weekly report" };
+    await page.evaluate(values => sessionStorage.setItem("waka-early-access-draft", JSON.stringify({ values, step: 2 })), draft);
+    await page.goto("/zh/apply");
+    await page.locator("input[name=tools][value=Shopify]:checked").waitFor({ state: "attached" });
+    t.assert.deepEqual(await values(""), ["Google Ads", "Meta Ads", "TikTok Ads", "Semrush", "HubSpot", "Asana", "ClickUp", "Klaviyo", "Notion", "Shopify", "GitHub", "other", "None of these"]);
+    t.assert.deepEqual(await values(":checked"), ["Notion", "Shopify", "GitHub"]);
+    const chinese = page.getByRole("group", { name: "团队在用以下哪些工具？", exact: true });
+    t.assert.equal(await chinese.getByRole("checkbox", { name: "以上都没有", exact: true }).count(), 1);
+    await t.screenshot(page, "Earlier tools kept in Chinese");
+    await chinese.getByRole("checkbox", { name: "Notion", exact: true }).click();
+    t.assert.ok(!(await values("")).includes("Notion"), "an earlier tool is not offered again once cleared");
+    t.assert.deepEqual((await send("发送申请")).tools, ["Shopify", "GitHub"]);
+    await page.getByText("请留意邮箱。", { exact: true }).waitFor();
+    t.assert.deepEqual((await stored(draft.email)).tools, ["Shopify", "GitHub"]);
+  }, { earlyAccess: true, billing: true });
 }
 
 test("an expired approval becomes an unavailable link after reapplication and sign-in shows review", async t => {
   const email = `${t.uid("reapply-")}@example.test`;
   const answers = { email, company: "Example", role: "operations", companySize: "11-50", companyKind: "agency",
-    chatApps: ["Slack"], tools: ["Notion"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct" };
+    chatApps: ["Slack"], tools: ["HubSpot"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct" };
   const apply = () => fetch(`${t.base}/api/early-access/apply`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(answers),
   });

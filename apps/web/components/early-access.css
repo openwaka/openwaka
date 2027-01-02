@@ -33,7 +33,8 @@
 .ea-choices { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .ea-choice { position: relative; cursor: pointer; }
 .ea-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.ea-choice span { display: block; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; font-size: 14px; font-weight: 400; }
+.ea-choice span { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; font-size: 14px; font-weight: 400; }
+.ea-choice img { flex: none; width: 18px; height: 18px; object-fit: contain; }
 .ea-choice input:checked + span { border-color: var(--blue); color: var(--blue); background: #142cc608; box-shadow: inset 0 0 0 1px var(--blue); }
 .ea-choice input:focus-visible + span, .ea-page :is(button,a,input,textarea):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .ea-markets { position: relative; }

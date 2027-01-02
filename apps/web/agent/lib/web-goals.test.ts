@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks, stripTypeScriptTypes } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { enqueueEvent, siteDatabase, openChannelSecret, changeGoal, claimGoalGrants, db, grantManualCredits, parseWebThreadId, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
+import { enqueueEvent, siteDatabase, openChannelSecret, changeGoal, claimGoalGrants, db, grantManualCredits, LocalDirObjectStore, parseWebThreadId, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
 import { TestClient, dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
@@ -2503,6 +2503,32 @@ for (const change of ["share", "share and revoke", "change owner", "leave", "dis
   }
   await save.click();
   await assert.rejects(save.execute(), /owner|expired|changed/);
+  assert.equal(await f.read(), "");
+});
+
+for (const change of ["share", "share and revoke", "change owner", "disabling unified goals"] as const) test("goal memory rechecks the goal right before writing after " + change, async t => {
+  const f = await goalMemory(t);
+  const save = await f.review("Save Friday to team memory", { text: "Friday" });
+  assert.equal(await save.request(), "user-approval");
+  assert.equal((await save.click()).status, "allowed");
+  const get = LocalDirObjectStore.prototype.get;
+  let changed = false;
+  // The change lands while the approved call reads the current memory, after it saw a private goal.
+  t.mock.method(LocalDirObjectStore.prototype, "get", async function (this: LocalDirObjectStore, ...args: Parameters<typeof get>) {
+    const file = await get.apply(this, args);
+    if (!changed) {
+      changed = true;
+      if (change === "disabling unified goals") process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+      else if (change === "change owner") await db.update(tables.reminder).set({ createdByUserId: f.guest }).where(eq(tables.reminder.id, f.row.id));
+      else {
+        await f.people(f.joined);
+        if (change === "share and revoke") await f.people();
+      }
+    }
+    return file;
+  });
+  await assert.rejects(save.execute(), /owner|expired|changed/);
+  assert.ok(changed);
   assert.equal(await f.read(), "");
 });
 

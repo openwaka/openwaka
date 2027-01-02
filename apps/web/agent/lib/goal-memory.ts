@@ -40,7 +40,7 @@ async function privateOwner(ctx: MemoryToolsContext) {
 
 /** Let Eve validate, normalize and plan the exact conditional write on a read-only backend.
  * Corrections keep Eve's two operations. Saving never authorizes removal of an old entry. */
-export function reviewedGoalMemory(ctx: MemoryToolsContext, backend: MemoryDocumentBackend,
+export function reviewedGoalMemory(ctx: MemoryToolsContext, backend: (authorizeMutation: () => Promise<void>) => MemoryDocumentBackend,
   provider: (backend: MemoryDocumentBackend) => ReturnType<typeof fileMemory>, authorize: () => Promise<void>): MemoryToolSet {
   function tool(name: "save_memory" | "remove_memory") {
     const saving = name === "save_memory";
@@ -54,7 +54,7 @@ export function reviewedGoalMemory(ctx: MemoryToolsContext, backend: MemoryDocum
       const { actor, goal } = await privateOwner(ctx);
       let write: Parameters<MemoryDocumentBackend["write"]>[0] | undefined;
       const tools = await provider({
-        read: backend.read,
+        read: backend(authorize).read,
         async write(change) {
           write = change;
           return { content: change.content, version: "preview" };
@@ -80,7 +80,7 @@ export function reviewedGoalMemory(ctx: MemoryToolsContext, backend: MemoryDocum
         throw new Error("Cannot display this entry exactly. Request a plain text entry.");
       }
       const pin = digest(JSON.stringify([goal, name, prompt, write.key, write.expectedVersion, write.content]));
-      return { actor, pin, prompt, write, result };
+      return { actor, goal, pin, prompt, write, result };
     }
     const review = reviewedApproval(target, (input, { abortSignal }) => plan(input, abortSignal));
     return defineTool({
@@ -100,9 +100,15 @@ export function reviewedGoalMemory(ctx: MemoryToolsContext, backend: MemoryDocum
       },
       async execute(input, options) {
         if (!options.approval) throw new Error("This change requires approval.");
-        const { actor, pin, write, result } = await plan(input, options.abortSignal);
+        const { actor, goal, pin, write, result } = await plan(input, options.abortSignal);
         (await claimReview(target, actor, options))(pin);
-        await backend.write(write);
+        // A share can take effect while the plan is read. Check the goal again right before storage changes.
+        await backend(async () => {
+          await authorize();
+          if (JSON.stringify((await privateOwner(ctx)).goal) !== JSON.stringify(goal)) {
+            throw new Error("The goal changed in the meantime. Nothing was saved or removed.");
+          }
+        }).write(write);
         return result;
       },
       toModelOutput: () => toolOutput.json({ success: true }),

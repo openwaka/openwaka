@@ -13,9 +13,9 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Setall links to your **Site**, like a client portal. Open it from Docs. Only the site shows connected data. Setall gives each site an address automatically. Updates keep old links and data.
+Open your **Site** from Docs to see connected data. Setall assigns its address. Updates keep links and data. If an old link takes you to a new address, you may need to sign in again.
 
-Setall uses the site’s language for sign-in and keeps your choice on updates. It follows the browser on request, when the language is unclear or unsupported, or when a restored version has no language set. English is the fallback.
+Sign-in uses the site’s language and keeps your choice on updates. It uses the browser language on request or if the site language is unclear, unsupported or missing after a restore, then falls back to English.
 
 For a read-only view of a connected account, ask for a [site with live data](sites.md).
 

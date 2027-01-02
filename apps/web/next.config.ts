@@ -1,3 +1,4 @@
+import { siteDomains } from "@waka/db/doc-source";
 import { withBotId } from "botid/next/config";
 import { withEve } from "eve/next";
 import type { NextConfig } from "next";
@@ -14,6 +15,8 @@ const nextConfig: NextConfig = {
   ...(process.env.WAKA_E2E_PREBUILT ? { typescript: { ignoreBuildErrors: true } } : {}),
   // The workbench reads from Postgres. Leave Cache Components disabled.
   cacheComponents: false,
+  // Next's built-in slash redirect runs before Proxy even on invalid wildcard hosts.
+  skipTrailingSlashRedirect: siteDomains().length === 2,
   async redirects() {
     // Published Docs moved from /docs/{docId} to /p/{docId} so /docs can hold the product documentation. Doc IDs are UUIDs
     // (or legacy CUIDs), which no documentation page name matches; the query (such as ?version=) is kept.
@@ -36,8 +39,16 @@ const nextConfig: NextConfig = {
     ];
     // These redirects precede proxy.ts. Let the share host forward non-reader paths intact to the app.
     const shareHost = docsPublicHost()?.replaceAll(".", "\\.");
-    const domain = process.env.WAKA_SITES_DOMAIN?.trim().toLowerCase().replace(/\.$/, "");
-    const outsideSites = domain ? [{ type: "host" as const, value: ".+\\." + RegExp.escape(domain) }] : [];
+    const domains = siteDomains();
+    const outsideSites = domains.flatMap(domain => {
+      const host = ".+\\." + RegExp.escape(domain);
+      if (domains.length === 1) return [{ type: "host" as const, value: host }];
+      const value = host + "\\.?";
+      return [
+        { type: "host" as const, value },
+        { type: "header" as const, key: "x-forwarded-host", value: value + "(?::\\d+)?(?:,.*)?" },
+      ];
+    });
     const appOnly = shareHost ? {
       missing: [
         ...outsideSites,
@@ -46,6 +57,8 @@ const nextConfig: NextConfig = {
       ],
     } : { missing: outsideSites };
     return [
+      // Keep the default slash redirect outside the Site wildcards during a move.
+      ...(domains.length === 2 ? [{ missing: outsideSites, source: "/:path+/", destination: "/:path+", permanent: true }] : []),
       { ...appOnly, source: "/waka-og.png", destination: "/og/en/home.jpg", permanent: true },
       { ...appOnly, source: "/overview", destination: "/chat", permanent: true },
       // Send 308 before the workbench renders its loading state and commits a 200 response.

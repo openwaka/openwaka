@@ -98,6 +98,7 @@ Set these server-only variables on the web and agent runtimes. [Site tools and t
 | `WAKA_SITES_NEON_ORG_ID` | Neon organization that owns those databases. |
 | `WAKA_SITES_ORGS` | Comma-separated Setall team IDs, `paid` (all paid teams when `WAKA_BILLING=1`, or all teams when billing is off; combinable with explicit team IDs such as `paid,org_123`), or `*` for all teams that can create and update Sites. Empty turns this off. Existing Sites stay online. |
 | `WAKA_SITES_DOMAIN` | Optional bare DNS suffix for live Sites, for example `sites.example.org`. Set at web build and runtime and on the agent. See [the cutover steps](#moving-live-sites-to-a-shared-domain). Empty keeps the full Vercel address. Public Docs and previews are independent. |
+| `WAKA_SITES_PREVIOUS_DOMAIN` | Optional single bare DNS suffix for old live Site links, for example `old.example.org`. Same format and deployment scope as `WAKA_SITES_DOMAIN`. Ignored if either is empty or both are the same. |
 | `WAKA_SITES_MAX_PER_ORG` | Optional positive integer cap on active Sites with sign-in per team. Unset or blank leaves the count unlimited (subject to provider project quotas). Deleting an existing Site frees a slot. |
 
 [Hosting](../../apps/web/lib/api/site-hosting.ts) uses Vercel `iad1` and Neon `aws-us-east-1`. The preflight for a new database warns at 80 projects across the Neon organization and refuses creation at 90. Existing projects can still be updated. Keep the four provider settings available while a team has Sites so that [access changes and deletion](../architecture.md#sites-with-sign-in) can reach the providers. The webhook uses the existing public origin and channel secret settings above.
@@ -113,6 +114,13 @@ Set these server-only variables on the web and agent runtimes. [Site tools and t
 Leave the suffix unset for local development without a wildcard. Self-hosted HTTPS ingress must preserve Host, overwrite client forwarding headers and route all Site paths including static assets to the web proxy. Keep the console on a different registrable domain. Never send wildcard traffic to a web deployment with the suffix disabled.
 
 **Rollback.** Pause publication and detach or block the wildcard before clearing the suffix and rebuilding the web app. Clear it on the agent too. The original Vercel addresses and retained direct bindings keep working. Links that depended on the wildcard need the proxy restored. Before removing email settings or rolling back the receiver, pause publication and run `pnpm --filter @waka/web exec tsx scripts/site-addresses.ts disable-mail` with the same app origin and provider credentials. Verify success before removing the receiver. This restores Neon delivery. Publishing with a configured sender enables Setall delivery again.
+
+**Switching between shared domains.**
+
+1. Pause publication and drain builds. Prepare wildcard DNS and TLS for the new suffix as in step 2. Keep both wildcards on the same web deployment and leave the public Docs apex unchanged. Move any exact Site bindings to the wildcard so they cannot bypass the proxy.
+2. Set `WAKA_SITES_DOMAIN=sites.example.org` and `WAKA_SITES_PREVIOUS_DOMAIN=old.example.org` with your own suffixes. Rebuild and deploy the web app with both settings at build and runtime, and update the agent together. Run step 4 for the new current suffix to register the new sign-in origins.
+3. Verify that an old deep link returns one uncached 307 to the same Site path and query on the current host. Only GET and HEAD redirect. Other methods and invalid labels return an empty 404. Check sign-in at the new address, the apex reader and the checks in step 5 before resuming publication.
+4. To roll back, pause publication, swap the two values and redeploy as above with both wildcards still active. Links issued during the switch now redirect back. Repeat the backfill and checks for the restored suffix, including Sites created since the switch, before resuming publication.
 
 ### Custom domains for public Docs
 

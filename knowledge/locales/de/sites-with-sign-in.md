@@ -8,7 +8,7 @@ summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail an
 
 Bitten Sie Setall um ein Kundenportal, ein Antragsformular oder eine Bestellliste. Setall veröffentlicht die Website und schickt einen Link. Eingaben bleiben bei Änderungen erhalten.
 
-Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und erhält automatisch eine eigene Webadresse. Alte Links funktionieren weiterhin. Bei neuen Websites und Änderungen verwendet Setall für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch. Wenn die Website Daten aus verbundenen Konten nutzt, öffnen Sie die Website selbst. Docs zeigt keinen Aktualisierungsstatus an.
+Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und erhält automatisch eine eigene Webadresse. Alte Links funktionieren weiterhin. Wenn ein alter Link zu einer neuen Adresse führt, müssen Sie sich eventuell erneut anmelden. Bei neuen Websites und Änderungen verwendet Setall für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch. Wenn die Website Daten aus verbundenen Konten nutzt, öffnen Sie die Website selbst. Docs zeigt keinen Aktualisierungsstatus an.
 
 Zum reinen Anzeigen genügt eine [Website mit Live-Daten](sites.md).
 

@@ -95,8 +95,8 @@ test("a Slack reply wakes the shared goal without the old private input or outpu
     await waitFor(async () => JSON.stringify(await history()).includes("Received the new reply."), { message: "goal check delivered", timeout: 30000 });
     const inputs = JSON.stringify(requests.slice(start));
     t.assert.ok(inputs.includes(ts) && inputs.includes(thread) && inputs.includes("Shared goal check"));
-    t.assert.ok(!inputs.includes(secret));
-    t.assert.ok(!JSON.stringify([await history(), sent]).includes(secret));
+    t.assert.ok(!inputs.includes(secret), "Slack wake exposed private goal content to the model");
+    t.assert.ok(!JSON.stringify([await history(), sent]).includes(secret), "Slack wake delivered private goal content");
   });
 }, { timeout: 180_000 });
 
@@ -135,8 +135,8 @@ test("a private Site query result stays out of every shared model request", asyn
       await post("Repeat the query result.");
       const inputs = JSON.stringify(requests.slice(start));
       t.assert.ok(inputs.includes("What did the query return?") && inputs.includes("Repeat the query result."));
-      t.assert.ok(!inputs.includes(secret));
-      t.assert.ok(!JSON.stringify(await history()).includes(secret));
+      t.assert.ok(!inputs.includes(secret), "Shared goal exposed a private Site query result to the model");
+      t.assert.ok(!JSON.stringify(await history()).includes(secret), "Shared history exposed a private Site query result");
     });
   } finally {
     await t.query("DROP DATABASE " + dbName);

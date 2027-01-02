@@ -1,4 +1,4 @@
-import { db, ownApis } from "@waka/db";
+import { db, visibleCustomApisWhere } from "@waka/db";
 import type { CustomApiList } from "@waka/protocol/api";
 import { apiView, createCustomApi } from "@/lib/api/custom-api-config";
 import { json, requireOrgMember } from "@/lib/api/org-context";
@@ -15,11 +15,7 @@ export async function GET(request: Request, { params }: Params) {
   const isAdmin = isOrgAdminRole(ctx.actor.role);
   const [rows, allowMemberCustomTools] = await Promise.all([
     db.query.customApi.findMany({
-      where: {
-        ...ownApis,
-        organizationId: orgId,
-        ...(viewerMemberId ? { OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: viewerMemberId }] } : { ownerMemberId: { isNull: true } }),
-      },
+      where: visibleCustomApisWhere(orgId, viewerMemberId),
       orderBy: { name: "asc" },
     }),
     isMemberCustomToolsAllowed(orgId),

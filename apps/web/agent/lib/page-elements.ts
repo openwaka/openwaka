@@ -22,6 +22,10 @@ export function pageElements(snapshot: string, refs: Record<string, { role: stri
   return [...elements.values()];
 }
 
+/** The names, texts and values in a snapshot, without the browser's words for roles and states. Each match stays in its line, so no page makes it slow. */
+export const pageWords = (snapshot: string) => snapshot.replace(/^ *- [\w-]+(?: "((?:[^"\\\n]|\\.)*)")?(?: \[[^\]\n]*\])?/gm,
+  (_line, name = "") => name.replace(/\\[nrt]|\\(.)/g, (_escape: string, char = " ") => char));
+
 const FIELDS = new Set(["textbox", "searchbox", "combobox", "spinbutton", "slider"]);
 
 /** What the page holds and a "Send" would send: filled fields and chosen options. */

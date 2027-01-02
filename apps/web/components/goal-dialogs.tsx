@@ -32,7 +32,7 @@ function Confirm({ open, title, text, confirm, danger = false, onClose, onConfir
   const { t } = useLocale();
   return (
     <AlertDialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <AlertDialogContent className="max-h-[90dvh] gap-4 overflow-y-auto p-6 data-[size=default]:sm:max-w-[420px]">
+      <AlertDialogContent className={cn("gap-4 p-6 data-[size=default]:sm:max-w-[420px]", typeof text !== "string" && "max-h-[90dvh] overflow-y-auto")}>
         <AlertDialogHeader>
           <AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-sm leading-normal">{text}</AlertDialogDescription>

@@ -573,7 +573,7 @@ function GoalVisibilityDialogBody({
             {!pickerOpen && <p className="text-2sm text-muted-foreground">
               {mode === "personal" ? t("unifiedGoalsVisibilityPrivateNote") : t(protectedHistory ? "goalsShareBoundary" : "unifiedGoalsVisibilitySharedNote")}
             </p>}
-            {!pickerOpen && goal.mine && goal.app === "web" && !goal.replacedBy && !protectedHistory && (
+            {!pickerOpen && mode !== "personal" && goal.mine && goal.app === "web" && !goal.replacedBy && !protectedHistory && (
               <Button variant="outline" size="sm" disabled={busy} onClick={() => void runChanges({ action: "preview_restart" })}>
                 {t("goalsRestartShare")}
               </Button>

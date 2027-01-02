@@ -2746,3 +2746,28 @@ test("legacy share review isolates the old card and reply from the new session",
   f.as(f.third);
   assert.doesNotMatch(JSON.stringify(await f.get()), /OLD-CARD|OLD-LATE/);
 });
+
+test("legacy share review closes a silent stream while a writer waits for a reply", async t => {
+  const f = await legacyShare(t);
+  await f.enable();
+  f.as(f.guest);
+  const post = Reflect.get(f.web.channel.routes.find(route => route.method === "POST")!, "handler");
+  const id = randomUUID(), turnId = "prior", pause = Promise.withResolvers<void>();
+  const request = new Request("http://localhost/eve/v1/web", { method: "POST",
+    body: JSON.stringify({ id: f.threadId, messages: [{ role: "user", id, parts: [{ type: "text", text: "Old live message" }] }] }) });
+  const stream = async function* () {
+    yield { type: "delivery.consumed", data: { deliveryId: id, turnId } };
+    yield { type: "content.delta", scope: { turnId }, data: { kind: "text", partId: "a", delta: "FIRST-PART" } };
+    await pause.promise;
+    yield { type: "content.delta", scope: { turnId }, data: { kind: "text", partId: "a", delta: "LATE-PART" } };
+  };
+  const response = await post(request, { from: () => ({ send: () => ({ sessionId: f.sessionId, deliveryId: id, stream }) }), waitUntil() {} } as never);
+  try {
+    const body = response.text();
+    assert.equal(response.status, 200);
+    assert.ok((await f.confirm((await f.preview()).revision)).ok);
+    const settled = await Promise.race([body, new Promise<string>(resolve => setTimeout(() => resolve("TIMED-OUT"), 3000).unref())]);
+    assert.match(settled, /FIRST-PART/);
+    assert.doesNotMatch(settled, /TIMED-OUT|LATE-PART/);
+  } finally { pause.resolve(); }
+});

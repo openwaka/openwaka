@@ -4,15 +4,15 @@ import { slackAudience, verificationApi } from "../agent/lib/slack-channel-meta"
 
 type ListedChannel = Record<string, unknown> & { id?: unknown; name?: string };
 
-/** Every active channel the bot can see, or those of them that `user` is in. At most 10 pages. Slack hides private channels the bot has not joined. */
-async function* listedChannels(botToken: string, limit: number, signal?: AbortSignal, user?: string): AsyncGenerator<ListedChannel> {
+/** Every active channel the bot can see, at most 10 pages. Slack hides private channels the bot has not joined. */
+async function* listedChannels(botToken: string, limit: number, signal?: AbortSignal): AsyncGenerator<ListedChannel> {
   const seen = new Set<string>();
   let cursor = "";
   do {
     seen.add(cursor);
     const page = await callSlackApi({
-      botToken, api: verificationApi(signal), operation: user ? "users.conversations" : "conversations.list",
-      body: { types: "public_channel,private_channel", exclude_archived: true, limit, cursor, ...(user && { user }) },
+      botToken, api: verificationApi(signal), operation: "conversations.list",
+      body: { types: "public_channel,private_channel", exclude_archived: true, limit, cursor },
     });
     if (!page.ok || !Array.isArray(page.channels)) throw new Error("Slack channel list unavailable");
     yield* page.channels;
@@ -42,13 +42,6 @@ export async function joinedSlackChannels(botToken: string, signal?: AbortSignal
     });
   }
   return [...channels.values()].sort((a, b) => Number(b.isExternal) - Number(a.isExternal) || a.name.localeCompare(b.name));
-}
-
-/** The channels this person is in, public ones included. Combine with `joinedSlackChannels` for those Waka is in too. */
-export async function memberSlackChannelIds(botToken: string, user: string, signal?: AbortSignal) {
-  const ids = new Set<string>();
-  for await (const channel of listedChannels(botToken, 999, signal, user)) if (typeof channel?.id === "string") ids.add(channel.id);
-  return ids;
 }
 
 /** The joined channels Waka may read without being asked: public, without guests or people from other companies. */

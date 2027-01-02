@@ -17,6 +17,8 @@ Uma linha no chat mostra a etapa atual e pode citar um app do catálogo, como em
 
 ## Como usar
 
+Com o [Slack](channel-slack.md) conectado, membros plenos podem listar canais públicos em que a Setall entrou e ler mensagens e arquivos sem entrar neles, no chat e nas metas da web. Experimente “Resuma a semana em #vendas”. Para publicar, entre no canal.
+
 Se uma nova pergunta retirar o cartão de aprovação pendente, um aviso aparecerá antes do envio. Use os botões do cartão para aprovar ou recusar.
 
 Com a escolha de modelos liberada, selecione **Equilibrado** ou **Inteligente** na caixa de mensagem para a próxima mensagem, ou digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos. Clique em um comando ou use as setas e pressione Enter ou Tab. Esc fecha o menu. O comando reconhecido fica em destaque na digitação e na mensagem enviada.

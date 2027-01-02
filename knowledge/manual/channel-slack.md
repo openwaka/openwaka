@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [no_reply, connect_chat_app, post_to_slack_channel, list_slack_channels, read_slack_channel_history, read_slack_channel_file, send_slack_dm, answer_slack_dm, slack_channel_settings, update_slack_channel_settings]
 coversSkills: []
-coversChannels: [slack]
+coversChannels: [web, slack]
 ownerDoc: docs/channels.md
 ---
 
@@ -17,7 +17,7 @@ DM or tag @Setall, or reply in a followed thread. Threads start shared. Send [vo
 
 Top-level mentions see up to 20 [posts](data-and-privacy.md) (some 15/min). Verified internal channels go back days, others 24h. Ask for older posts, threads or files (100 MB). Internal summaries can link posts and replies.
 
-Setall lists internal tools in channel greetings and welcomes installers and members opening or messaging empty DMs (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
+Channel greetings list tools. Installers and members opening or messaging empty DMs get a welcome (Auto uses their locale, admin’s, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free. Channel `help` costs credits.
 
 ## Availability and prerequisites
 
@@ -30,9 +30,9 @@ Admin invites use fixed DMs (no guests/bots/removed members, 1d reminder, 7d res
 
 ## How to use it
 
-Posts cost credits. Tag @Setall in guest/external rooms. Admins can require it internally via chat or **Chat apps → Slack → Manage → Edit**.
+Full members can read public channels from [web chat](web-chat.md) and goals. Posts cost credits. Tag @Setall in guest/external rooms. Admins can require it internally via chat or **Chat apps → Slack → Manage → Edit**.
 
-In verified internal chats, DMs and mentions get 👀 immediately. Others get 👀 on tool use, no opener. Progress hides on pause. Both clear when done.
+Internally, 👀 appears on DMs and mentions immediately, otherwise on tool use. Progress hides on pause. Both clear at the end.
 
 Cards may show "Using Notion…" during tool search.
 
@@ -42,9 +42,9 @@ Admins set unlocked [models](model-selection.md) via `!fast` or `!deep`.
 2. Admins add public channels (shared ones singly) at setup or **Chat apps → Slack → Manage → Add to channels**, or [ask Setall to join](slack-channel-management.md). Private rooms need `/invite @Setall`.
 3. Full members press **Stop** or send `!stop` for the latest thread reply (yours only in DMs); `!stop` also ends requests [waiting for credits](top-ups.md). Schedules continue.
 4. Full members can skip @Setall for 7d after each Setall post, file or greeting. `!mute` pauses thread replies for 7d, keeping context. @Setall resumes.
-5. Only you can sign in. Replies and [results](scheduled-tasks.md) usually stay in-thread. In verified internal channels anyone on the team can use [follow-up buttons](slack-notices.md). Only the requester can schedule.
-6. Ask to post or paste a thread link to reply. Posts elsewhere name you if known. Setall must belong, you too in private/shared rooms. Outsiders need auto-posts. Setall blocks posts with other channels' message links in external rooms.
-7. Ask "Summarize #sales daily." Private/shared rooms are read only there or in DM; same for schedules (verified creator needed for other rooms; never DMs). DM history stays in that DM. Ask "Who reacted ✅?" internally (up to 20/emoji).
+5. Only you can sign in. Replies and [results](scheduled-tasks.md) usually stay in-thread. Teammates can use [follow-ups](slack-notices.md) in verified internal channels. Only requesters can schedule.
+6. Ask to post or paste a thread link to reply. Posts elsewhere name you if known. Setall must belong. Join too for web posts or private/shared rooms. Outsiders need auto-posts. External posts cannot link other channels’ messages.
+7. Private/shared channels require membership. In Slack, read them there or by DM, including for schedules (verified creator for other channels, no DMs). DM history stays there. Ask “Who reacted ✅?” internally (20/emoji).
 8. Ask "DM Alice: does Friday work?" Setall sends it or shows a card if unsure. Say "let me approve first" to review. Use handles for namesakes. DMs name you and link channel threads Alice can open; Alice replies there or only to you. Self-messages work. Slack Connect, guest and unverified rooms skip search and teammate DMs, reading local history interactively only. Group DMs take 2–7 full members with you.
 
 Admins disconnect in **Chat apps → Slack → Manage → Connection**, not chat. Disconnecting/uninstalling stops replies and clears caches; unless reconnected, Slack chats, triggers, channel memory and Slack-only members are deleted within 14 business days (workspace switches too, except console chats).

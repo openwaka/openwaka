@@ -18,8 +18,8 @@ const drafts = defineState<{ turnId: string; calls: Record<string, SlackPostDraf
 
 const post = defineTool({
   availableInSubagents: false,
-  description: "Post a new message or reply to a specific thread in a joined Slack channel (when the user asks, or when a goal instruction calls for posting/replying in Slack). " +
-    "In Slack, stay in the current thread for ordinary replies without calling this tool. From web chat or a web goal, specify channel (or pass a Slack message permalink in threadTs). For a targeted reply, set threadTs. Without a link or timestamp, use read_slack_channel_history in the destination channel first to find the root ts. " +
+  description: "Only when the current user explicitly asks for a new channel post or a reply to a specific thread in another joined Slack channel or another thread here. " +
+    "For ordinary replies, stay in this thread without calling this tool. For a targeted reply, set threadTs. Without a link or timestamp, use read_slack_channel_history in the destination channel first to find the root ts. " +
     "When posting an approved DM draft, replace intended @Name mentions with <@USER_ID> using IDs from Slack context, read_slack_channel_history or list_team_members. " +
     "Setall adds the sender's name for another channel or thread. Briefly confirm in the original conversation without repeating the body, and link the message when the result has a url. " +
     "A post that people outside the team could read shows the requester an approval card by itself, so never ask for approval in text. " +
@@ -50,10 +50,7 @@ const post = defineTool({
 
 export default defineDynamic(async ctx => {
   const auth = ctx.session.auth;
-  const room = await turnChatAudience(ctx);
-  if (auth.current?.authenticator === "waka-slack") {
-    if (auth.current.attributes.scheduledOccurrenceId) return null;
-    return canPostToSlack(auth, room) ? { post_to_slack_channel: post } : null;
-  }
-  return await hasWebSlackTools(auth, room) ? { post_to_slack_channel: post } : null;
+  if (auth.current?.authenticator !== "waka-slack") return await hasWebSlackTools(ctx) ? { post_to_slack_channel: post } : null;
+  if (auth.current.attributes.scheduledOccurrenceId) return null;
+  return canPostToSlack(auth, await turnChatAudience(ctx)) ? { post_to_slack_channel: post } : null;
 });

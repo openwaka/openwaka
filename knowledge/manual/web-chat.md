@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Only you and your team’s Setall can read your chats. They share skills, files and connections with your chat apps. Keep [separate chats](several-chats.md) by topic. Automations report where you created them. Until Setall writes, a line shows its step, such as “Checking Notion…”.
+Your private chats share skills, files and connections with your chat apps. Keep [chats](several-chats.md) by topic. Automations report where you created them. You see progress until the reply starts.
 
 ## Availability and prerequisites
 
@@ -27,7 +27,8 @@ Use the card buttons to approve or decline. A warning appears before you send a 
 
 If unlocked, pick **Balanced** or **Smart** in the message box for your next message, or type `!` for [commands](model-selection.md). Click one or use arrows and Enter or Tab. Escape closes the menu.
 
-- Open Chat and type your request. In an empty main chat, Setall first introduces itself in your language with a few examples from your team's skills and connections, plus available chat apps (counted as a normal request).
+- Your first greeting shows examples in your language from team skills, connections and chat apps. It counts as a request.
+- Full [Slack](channel-slack.md) members can list and read public channels Setall joined, even without joining themselves. Ask “Summarize #sales.” To post, join first.
 - The top-right pen starts a [new chat](several-chats.md). The sidebar lists **Recent** chats.
 - Setall may suggest text in grey in the chat’s language (Tab or arrow to insert, Esc or typing to dismiss) and, after a finished task, up to 3 follow-up buttons to keep going or save a repeating automation (schedule and destination on the button; paid data asks to confirm spend; buttons stay 7 days and clear on a new message). Goals have none. Both use credits; admins can turn them off in Members → Settings.
 - Until your first message in the main chat, playbook cards sit above the message box. Click one to put its request in the box.

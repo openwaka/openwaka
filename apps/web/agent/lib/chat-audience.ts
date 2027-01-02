@@ -12,7 +12,7 @@ import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, slackUnanswered, slackWorthRetrying, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, isSlackGuest, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
-import { webGoalRoom } from "./web-conversation";
+import { webGoalReportsPrivately, webGoalRoom } from "./web-conversation";
 
 export type SlackReviewRecipient = { userId: string; memberId: string; slackUserId: string };
 type ChatAudience = {
@@ -442,44 +442,30 @@ export function brandGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
   return false;
 }
 
-/** Private 1:1 web chats and privately-reporting solo web goals may access the caller's private/shared Slack channels; shared or externally-reporting web goals stay isolated to public channels. */
-export async function webSlackAudience(
-  auth: MemberAuth,
-  member: { orgId: string; userId: string; memberId: string },
-): Promise<"direct" | "private"> {
+/** A goal may acquire readers while Slack is answering. Keep private channel data out of shared results. */
+export async function privateWebSlackChat(auth: MemberAuth) {
+  const member = memberScope(auth);
   const attrs = auth.current?.attributes;
-  if (attrs?.webAudience) return "private";
-  if (isGoalWake(auth.current)) {
-    if (!attrs?.goalReportsPrivately) return "private";
-    if (await webGoalRoom(member, String(attrs.webThreadId))) return "private";
-  }
-  return "direct";
+  if (!member || !attrs || attrs.webAudience) return false;
+  return isGoalWake(auth.current) ? webGoalReportsPrivately(member, attrs)
+    : !await webGoalRoom(member, String(attrs.webThreadId));
 }
 
-/** Interactive web chat or a web goal wake (timer or event trigger). Ordinary web scheduled tasks/event runs stay excluded. */
 export function isWebSlackCaller(current: MemberAuth["current"]) {
-  if (current?.authenticator !== "waka-web") return false;
-  const attrs = current.attributes;
-  if (!attrs.scheduledOccurrenceId && !attrs.eventRunId) return true;
-  return isGoalWake(current);
+  return current?.authenticator === "waka-web" &&
+    ((!scheduledTurn({ current }) && !current.attributes.eventRunId) || isGoalWake(current));
 }
 
-/** The member a Slack tool called from the web acts for. The introduction is offered these tools for its prompt cache but may not use them. */
-export async function webSlackMember(auth: MemberAuth, room: ChatAudience) {
-  if (auth.current?.attributes.webIntroduction || !room.teamAllowed) return null;
-  const { orgId, userId, memberId } = await requireMember(auth);
-  return userId && memberId ? { orgId, userId, memberId } : null;
-}
-
-/** Fast turn-assembly check for built-in Slack tools in web chat and web goals (no Slack API call). */
-export async function hasWebSlackTools(auth: MemberAuth, room: ChatAudience) {
+/** Offer the same tools to all speakers, including during the introduction. Verify the speaker only on use. */
+export async function hasWebSlackTools(ctx: TurnAudienceContext) {
+  const auth = ctx.session.auth;
+  if (!isWebSlackCaller(auth.current)) return false;
   const scope = memberScope(auth);
-  if (!scope?.userId || !scope.memberId || !room.teamAllowed || !isWebSlackCaller(auth.current)) return false;
-  const connected = await db.query.slackConnection.findFirst({
-    where: { organizationId: scope.orgId },
-    columns: { id: true },
-  });
-  return Boolean(connected);
+  if (!scope?.userId || !scope.memberId) return false;
+  const connected = async () => Boolean(await db.query.slackConnection.findFirst({
+    where: { organizationId: scope.orgId }, columns: { id: true },
+  }));
+  return ctx.memo ? ctx.memo(["web-slack", scope.orgId, ctx.turn?.id], connected) : connected();
 }
 
 // Team resources can also be enabled in Slack Connect. Workspace discovery and DMs cannot.

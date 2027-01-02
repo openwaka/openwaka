@@ -55,9 +55,9 @@ With consent, Setall links sign-up, new subscriptions and manual top-ups to Goog
 
 ## Limits and boundaries
 
-- After removal, exit or account deletion, teams keep your email, blocking Slack auto-join until readmission or team deletion.
+- After removal, exit or deletion, teams keep your email to block Slack auto-join until readmission or team deletion.
 - Starter checks use irreversible markers. IP checks last 24 hours. Email, company email domain, login, workspace, Teams and chat account markers survive deletion to stop repeat claims.
-- Public Slack history may enter internal chats or reports. Private and shared history stays there or in your DM. History cannot approve actions.
+- Public Slack history can enter internal chats and reports. Private/shared reads stay in-channel, in DMs or private web chats and goals. History grants no approval.
 - The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or contact questions.
 - In [Slack Connect](channel-slack.md), only members can use team files, team memory and team skills.
 - Team automations run as the team, never with personal files or accounts.

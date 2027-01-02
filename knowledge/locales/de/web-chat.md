@@ -17,6 +17,8 @@ Eine Zeile im Chat zeigt den aktuellen Schritt. Bei Apps aus dem Katalog kann do
 
 ## Verwendung
 
+Bei verbundenem [Slack](channel-slack.md) können Vollmitglieder im Webchat und in Webzielen öffentliche Kanäle auflisten, in denen Setall ist, und Nachrichten und Dateien ohne eigenen Beitritt lesen. Beispiel „Fasse die Woche in #vertrieb zusammen.“ Zum Posten müssen Sie selbst beitreten.
+
 Wenn eine Rückfrage die aktuelle Genehmigungskarte zurückziehen würde, erscheint vor dem Senden ein Hinweis. Nutzen Sie die Schaltflächen der Karte zum Genehmigen oder Ablehnen.
 
 Bei freigeschalteter Modellwahl wählen Sie im Nachrichtenfeld **Ausgewogen** oder **Smart** für Ihre nächste Nachricht. Oder geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modellen anzuzeigen. Klicken Sie auf einen Befehl oder wählen Sie ihn mit den Pfeiltasten und Enter oder Tab. Esc schließt das Menü. Erkannte Befehle erscheinen bei der Eingabe und in der gesendeten Nachricht hervorgehoben.

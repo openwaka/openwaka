@@ -396,7 +396,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const timed = await checkTools(checks[0]);
   const triggered = await checkTools(checks[1]);
   assert.deepEqual(triggered, [...timed, "reply_to_slack_goal_message"].sort());
-  assert.deepEqual(triggered.filter(name => name.includes("slack")), ["reply_to_slack_goal_message"]);
+  assert.deepEqual(timed.filter(name => name.includes("slack")), webSlack.sort());
   triggered.forEach(name => all.add(name));
 
   f.room.external = true;

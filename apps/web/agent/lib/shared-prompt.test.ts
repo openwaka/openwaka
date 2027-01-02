@@ -195,6 +195,11 @@ test("private web goal prompt returns unchanged, shared speakers have the same t
   const colleague = await prefix({ orgId: f.orgId, userId, memberId });
   assert.deepEqual(Object.keys(colleague), Object.keys(owner));
   assert.deepEqual(colleague, owner);
+  for (const key of ["slack_channels.ts:list_slack_channels", "slack_channel_history.ts:read_slack_channel_history",
+    "slack_channel_history.ts:read_slack_channel_file", "slack_post.ts:post_to_slack_channel"]) {
+    assert.ok(original[key], key);
+    assert.deepEqual(owner[key], original[key], key);
+  }
   assert.ok(owner["goal.ts:goal"] && owner["docs.ts:read_doc"] && owner["docs.ts:publish_doc"]);
   // What the owner wrote to Waka in other chat apps stays out of a conversation that colleagues read.
   assert.ok(original["other_chats.ts:read_other_chat"] && !owner["other_chats.ts:read_other_chat"]);

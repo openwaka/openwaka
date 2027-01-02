@@ -5,6 +5,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { AdSignIn } from "@/components/landing/ad-sign-in";
 import { EntryLink } from "@/components/landing/entry-link";
 import { keepWords } from "@/components/landing/keep-words";
+import { WakaMark } from "@/components/waka-mark";
 import { localePath, publicPageMetadata } from "@/i18n/metadata";
 import { loginHref, SLACK_DIRECT_INSTALL_PATH, START_PATH } from "@/lib/auth/post-auth-destination";
 import { socialProviders } from "@/lib/auth/social-providers";
@@ -33,16 +34,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const AD_BUTTON = "flex h-14 items-center justify-center gap-2.5 rounded-full bg-white px-6 text-center text-lg leading-6 font-semibold text-[#111111] transition-colors hover:bg-[#F4F4F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
-/** The two eyes of the Waka mark without its circle, in the text's color. */
-function Eyes({ className }: { className: string }) {
-  return (
-    <svg viewBox="16 24 35 15" aria-hidden className={className} fill="currentColor">
-      <circle cx="23" cy="32" r="6.5" />
-      <path d="M35 33.5 Q41.5 25.5 48 33.5" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 export default async function AdPage({ params }: Props) {
   const { locale, page } = await params as { locale: Locale; page: AdPageId };
   const [{ Ads: copy, Landing: { openConsole } }, t] = await Promise.all([getMessages(), getTranslations("Ads")]);
@@ -55,7 +46,7 @@ export default async function AdPage({ params }: Props) {
     <div className="ad-page bg-[#1029D6] text-white">
       <main className="mx-auto flex w-full max-w-[438px] flex-1 flex-col px-6 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] sm:justify-center">
         <p className="flex items-center gap-2.5 text-xl font-bold">
-          <Eyes className="w-9" />
+          <WakaMark aria-hidden className="size-8" />
           Setall
         </p>
         <h1 className="mt-6 text-[clamp(28px,9vw,36px)] leading-[1.12] font-bold tracking-[-0.03em] text-balance [&:lang(zh-Hans)]:tracking-normal">{keepWords(headline)}</h1>
@@ -68,7 +59,7 @@ export default async function AdPage({ params }: Props) {
             <span className="shrink-0">{copy.sample} · 8:30</span>
           </figcaption>
           <div className="mt-3 grid grid-cols-[38px_1fr] items-center gap-x-3 gap-y-3">
-            <span className="flex size-[38px] items-center justify-center self-start rounded-[10px] bg-white text-[#1029D6]"><Eyes className="w-[22px]" /></span>
+            <span className="flex size-[38px] self-start overflow-hidden rounded-[10px]"><WakaMark tile aria-hidden className="size-full" /></span>
             <p className="min-w-0 text-base leading-6 text-white/80"><strong className="block text-lg font-semibold text-white">{result}</strong>{detail}</p>
             <span aria-hidden className="flex size-6 items-center justify-center justify-self-center rounded-[7px] bg-white/80 text-xs font-semibold text-[#1029D6]">{person[0]}</span>
             <p className="min-w-0 text-base text-white/80">{person}: <span className="text-white">{reply}</span></p>

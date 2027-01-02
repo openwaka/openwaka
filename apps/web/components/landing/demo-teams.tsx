@@ -94,8 +94,8 @@ export function TeamsSkin({ copy, scene, live, shown, pick, locale }: SkinProps<
             <span className="flex -space-x-1.5">
               <SampleAvatar name="Mia" className="size-6 rounded-full text-[10px] ring-2 ring-white" />
               <SampleAvatar name="Leo" className="size-6 rounded-full text-[10px] ring-2 ring-white" />
-              <span className="flex size-6 overflow-hidden rounded-full bg-[#1029D6] ring-2 ring-white">
-                <WakaMark className="size-6" />
+              <span className="flex size-6 overflow-hidden rounded-full ring-2 ring-white">
+                <WakaMark tile className="size-6" />
               </span>
             </span>
             <span className="text-xs font-medium text-[#616161]">3</span>
@@ -150,8 +150,8 @@ function TeamsMessage({
   return (
     <div className="flex w-full min-w-0 items-start gap-3">
       {waka ? (
-        <span className="flex size-8 shrink-0 overflow-hidden rounded-full bg-[#1029D6]">
-          <WakaMark aria-hidden className="size-8" />
+        <span className="flex size-8 shrink-0 overflow-hidden rounded-full">
+          <WakaMark tile aria-hidden className="size-8" />
         </span>
       ) : (
         <SampleAvatar name={message.who} className="size-8 rounded-full text-xs" />

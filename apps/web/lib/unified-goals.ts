@@ -26,6 +26,7 @@ type WaitingReasonKind =
   | "delivery_failed"
   | "creator_left"
   | "auto_paused"
+  | "access_lost"
   | "reconnect"
   | "reconnected"
   | "takeover"
@@ -452,7 +453,7 @@ function mapGoal(goal: GoalSummary, teamBalance: TeamBalanceState = "available")
       };
     } else if (goal.pausedFor === "access") {
       waiting = {
-        kind: "reconnect",
+        kind: "access_lost",
         tone: mine ? "danger" : "muted",
         detail: null,
         since: goal.waitingSince ?? goal.createdAt ?? null,

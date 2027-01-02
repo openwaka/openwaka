@@ -133,7 +133,7 @@ function goalWaitingHint(goal: GoalDetail, teamBalance: TeamBalanceState): Waiti
     return { kind: "takeover_returned", tone: "warning", detail: null, since: goal.waitingSince };
   }
   if (goal.pausedFor === "access") {
-    return { kind: "reconnect", tone: goal.mine ? "danger" : "muted", detail: null, since: goal.waitingSince, forOwner: goal.mine ? null : goal.owner.name };
+    return { kind: "access_lost", tone: goal.mine ? "danger" : "muted", detail: null, since: goal.waitingSince, forOwner: goal.mine ? null : goal.owner.name };
   }
   if (goal.state === "waiting") {
     return {
@@ -592,7 +592,7 @@ export function GoalDetailModal({
                       <p className="text-sm font-medium text-foreground">{t("unifiedGoalsScheduledCheck")}</p>
                       <p className="text-2sm text-muted-foreground">
                         {goal.pausedFor === "access"
-                          ? t("unifiedGoalsWaitReconnectShort")
+                          ? t("unifiedGoalsWaitAccessShort")
                           : soon(goal.nextCheckAt, now, timeZone, locale)}
                       </p>
                     </div>
@@ -614,7 +614,7 @@ export function GoalDetailModal({
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium break-words text-foreground">{t(WATCH_KEYS[watch.on], { name: watch.name })}</p>
                         {goal.pausedFor === "access" ? (
-                          <p className="text-2sm text-muted-foreground">{t("unifiedGoalsWaitReconnectShort")}</p>
+                          <p className="text-2sm text-muted-foreground">{t("unifiedGoalsWaitAccessShort")}</p>
                         ) : null}
                       </div>
                     </li>

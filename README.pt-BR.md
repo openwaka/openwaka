@@ -1,6 +1,6 @@
 <div align="center" id="setall">
 
-# <img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>A alternativa de código&nbsp;aberto&nbsp;ao&nbsp;Viktor</sup></sub>
+# <img src="apps/web/public/brands/setall-mark.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>A alternativa de código&nbsp;aberto&nbsp;ao&nbsp;Viktor</sup></sub>
 
 Oi, eu sou o Setall, o funcionário de IA da sua equipe. Me contrate no chat que vocês já usam.<br>
 Conecte seus apps e me diga do que precisa. Eu faço o trabalho e entrego o resultado.

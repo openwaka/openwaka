@@ -1,4 +1,4 @@
-# <div align="center"><img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>The Open Source Alternative&nbsp;to&nbsp;Viktor</sup></sub></div>
+# <div align="center"><img src="apps/web/public/brands/setall-mark.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>The Open Source Alternative&nbsp;to&nbsp;Viktor</sup></sub></div>
 
 <div align="center" id="setall">
 

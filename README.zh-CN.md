@@ -1,6 +1,6 @@
 <div align="center" id="setall">
 
-# <img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>Viktor 的开源替代方案</sup></sub>
+# <img src="apps/web/public/brands/setall-mark.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>Viktor 的开源替代方案</sup></sub>
 
 你好，我是 Setall，你们团队的 AI 员工。把我加到常用的聊天应用里，接上你们的工具。<br>
 告诉我你想要什么结果，剩下的交给我。完成后，我会把成果发回这段对话。

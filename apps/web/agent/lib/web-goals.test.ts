@@ -2403,9 +2403,10 @@ async function goalMemory(t: TestContext) {
     const current = await message(words, files);
     const { ctx, tools: available } = await tools(current);
     assert.ok(available);
-    const card = approvalCard("text" in change ? available.save_memory : available.remove_memory, { request, ...change }, ctx);
-    const click = () => card.answer("approve", { ...current, attributes: { ...current.attributes, webGoalAnswer: card.callId } });
-    return { ...card, click };
+    const interactionId = randomUUID();
+    const card = approvalCard("text" in change ? available.save_memory : available.remove_memory, { request, ...change }, ctx, interactionId);
+    const click = () => card.answer("approve", { ...current, attributes: { ...current.attributes, webGoalAnswer: interactionId } });
+    return { ...card, click, interactionId };
   };
   return { ...f, read, message, tools, review };
 }
@@ -2425,7 +2426,7 @@ test("goal memory binds each card to this message, exact content and a single ow
   assert.doesNotMatch(pending.prompt(), /PRIVATE-DRAFT/);
   await assert.rejects(pending.unapproved(), /approval/);
   assert.equal((await pending.answer()).status, "rejected", "typed approval has no button interaction");
-  const other = memberAuth("waka-web", { orgId: f.orgId, userId: f.guest, memberId: f.joined }, { webGoalAnswer: pending.callId });
+  const other = memberAuth("waka-web", { orgId: f.orgId, userId: f.guest, memberId: f.joined }, { webGoalAnswer: pending.interactionId });
   assert.equal((await pending.answer("approve", other)).status, "rejected");
   assert.equal(await f.read(), "");
   assert.equal((await pending.answer("deny")).status, "allowed");

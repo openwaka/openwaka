@@ -7,7 +7,7 @@ const { ContextContainer, contextStorage } = createRequire(createRequire(import.
 type Principal = NonNullable<ToolContext["session"]["auth"]["current"]>;
 
 /** One tool call that waits for the requester: Eve's request, prompt, answer and execution, without a model. */
-export function approvalCard(tool: { approval?: unknown; execute?: unknown }, toolInput: Record<string, unknown>, context: unknown) {
+export function approvalCard(tool: { approval?: unknown; execute?: unknown }, toolInput: Record<string, unknown>, context: unknown, interactionId?: string) {
   const ctx = context as ToolContext;
   const policy = tool.approval as { request(ctx: unknown): Promise<unknown>; prompt(ctx: unknown): string; response(ctx: unknown): Promise<{ status: string }> };
   const execute = tool.execute as (input: unknown, ctx: unknown) => Promise<Record<string, unknown>>;
@@ -20,7 +20,7 @@ export function approvalCard(tool: { approval?: unknown; execute?: unknown }, to
     request: () => inEve(() => policy.request({ ...ctx, callId, toolInput })),
     prompt: () => policy.prompt({ callId, input: toolInput }),
     answer: (decision: "approve" | "deny" = "approve", responder: Principal = principal) =>
-      policy.response({ session: ctx.session, request: { principal, callId, toolInput, interactionId: callId }, response: { principal: responder, decision } }),
+      policy.response({ session: ctx.session, request: { principal, callId, toolInput, ...(interactionId && { interactionId }) }, response: { principal: responder, decision } }),
     execute: async (input = toolInput) => inEve(() => execute(input, { ...ctx, callId, approval: { responder: principal } })),
     unapproved: async () => inEve(() => execute(toolInput, { ...ctx, callId })),
     /** The reason the call is refused before any card is shown. */

@@ -203,7 +203,7 @@ export function SideChatShell({
           : "inset-0 z-45 w-full",
       )}
     >
-      <header className="flex shrink-0 items-center gap-2 border-b border-border bg-background px-4 py-3">
+      <header className={cn("flex shrink-0 items-center gap-2 border-b border-border bg-background py-3", split ? "px-6" : "px-4")}>
         {!split ? (
           <Button
             type="button"

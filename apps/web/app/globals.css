@@ -582,3 +582,9 @@ body:has([data-slot="dropdown-menu-content"], [data-slot="select-content"]) .toa
     border-radius: 0 0 var(--r-xl) var(--r-xl);
   }
 }
+
+/* Goal conversations and right info rail: thin, quiet scrollbar anchored to the pane edge. */
+.goal-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--input-hover) transparent;
+}

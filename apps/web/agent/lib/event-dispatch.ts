@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { syncSubscription } from "../../lib/app-subscriptions";
-import { claimTeamsEvent, db, enqueueEvent, finishEventRun, goalEventIds, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
+import { claimTeamsEvent, db, enqueueEvent, receivedSlackWebGoal, finishEventRun, goalEventIds, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { calls } from "eve/events";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -19,6 +19,7 @@ import { authenticatedPayload, eventPrompt } from "./event-payload";
 import { runEventScript } from "./event-script";
 import { openEventDm, postEventDm } from "./slack-dm";
 import { checkSlackWatches } from "./slack-goal-access";
+import { slackWebhookContext } from "./slack-webhook";
 import { slackEventMessage } from "./slack-event-access";
 import { record } from "./tool-support";
 import { patientTeamsCheck } from "./teams-channel-members";
@@ -337,19 +338,40 @@ export async function receiveSlackMessage(
   const threadTs = record(event)?.thread_ts;
   const message = { ...incoming, threadId: typeof threadTs === "string" ? threadTs : incoming.ts };
   const s = tables.eventSource;
-  const matches = await db.select({ id: s.id, memberId: s.ownerMemberId, channel: s.slackChannelId, types: s.slackEventTypes }).from(s).where(and(
+  const store = slackWebhookContext.getStore();
+  const reply = message.threadId !== incoming.ts;
+  if (store?.retry && !reply) return;
+  const eventKey = JSON.stringify([message.channel, message.ts]);
+  const matches = db.select({ id: s.id, memberId: s.ownerMemberId, channel: s.slackChannelId, types: s.slackEventTypes }).from(s).where(and(
     eq(s.organizationId, organizationId), eq(s.status, "active"), eq(s.kind, "slack_channel"), eq(s.slackTeamId, slackTeamId),
     or(eq(s.slackChannelId, message.channel), isNull(s.slackChannelId)),
   ));
-  if (!matches.length) return;
+  if (store?.retry) {
+    store.webGoalReceived = matches.then(rows => receivedSlackWebGoal(rows.map(row => row.id), eventKey)).catch(() => false);
+    await store.webGoalReceived;
+    return;
+  }
+  const received = Promise.withResolvers<boolean>();
   const checks = new Map<string, ReturnType<typeof checkSlackWatches>>();
   const payload = JSON.stringify(message);
-  await Promise.all(matches.map(async ({ id, memberId, channel, types }) => {
+  const admissions = matches.then(sources => sources.map(async ({ id, memberId, channel, types }) => {
     if (!memberId || !types?.includes("message")) return;
     const access = checks.get(memberId) ?? checkSlackWatches(organizationId, memberId, message.channel, slackTeamId);
     checks.set(memberId, access);
     if (!await access.catch(() => null)) return;
-    const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, JSON.stringify([message.channel, message.ts]), message);
+    const result = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, eventKey, message);
+    if ("webGoalReceived" in result && result.webGoalReceived) received.resolve(true);
+    return { runs: result.runs, channel };
+  }));
+  // Resolve on the first confirmed admission or once all sources declined, before waiting for dispatch.
+  if (store && reply) {
+    const done = admissions.then(jobs => Promise.allSettled(jobs)).then(() => false, () => false);
+    store.webGoalReceived = Promise.race([received.promise, done]);
+  }
+  await Promise.all((await admissions).map(async job => {
+    const queued = await job;
+    if (!queued) return;
+    const { runs, channel } = queued;
     await dispatchEvents(to, runs, payload, {
       slack: channel ? { teamId: slackTeamId, channel, ts: message.ts, threadId: message.threadId } : undefined,
     });

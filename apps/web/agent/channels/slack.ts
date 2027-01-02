@@ -107,7 +107,6 @@ import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalReplyAuth, goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
 import { sharedSlackThread, slackMemberAuth, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
-import { webGoalWatchesSlackReply } from "../lib/slack-goal-access";
 import { slackEventMessage } from "../lib/slack-event-access";
 import {
   discardSlackTurn, handleSlackReviewAction, isExternalSlackTurn, markExternalSlackTurn, privateSlackNotice, reviewSlackReply,
@@ -467,8 +466,9 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
       AbortSignal.timeout(SLACK_VERIFICATION_MS)) !== room.audience) return null;
   } else {
     if (!activity || activity === "muted") return null;
-    const incoming = !ctx.edit && slackEventMessage(message.raw, connection.botUserId);
-    if (incoming && await webGoalWatchesSlackReply(connection.organizationId, slackTeamId, threadTs, incoming)) return null;
+    if (!ctx.edit && store.webGoalReceived && await Promise.race([
+      store.webGoalReceived, delay(SLACK_VERIFICATION_MS, false, { ref: false }),
+    ])) return null;
   }
   const rawRecord = record(message.raw);
   const rawTeam = typeof rawRecord?.user_team === "string" && rawRecord.user_team
@@ -2364,10 +2364,10 @@ const routes = slack.routes.map((route) => {
           }
         }
         if (!form && payload) {
-          if (payload.event?.type === "message" && !request.headers.has("x-slack-retry-num")) {
+          if (payload.event?.type === "message") {
             args.waitUntil(receiveSlackMessage(args.to, connection, payload.event)
               .catch(() => console.warn("Slack event dispatch unavailable")));
-            args.waitUntil(observeSlackMessage(connection, payload.event)
+            if (!request.headers.has("x-slack-retry-num")) args.waitUntil(observeSlackMessage(connection, payload.event)
               .catch(() => console.warn("Slack message check unavailable")));
           }
           await recordSlackInboundEvent(connection, payload).catch(async (err) => {

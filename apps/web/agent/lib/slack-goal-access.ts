@@ -6,14 +6,12 @@ import { readableSlackSource, SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-ev
 
 // Only a watch on a specific channel has a membership to lose. A workspace-wide listener
 // skipping a channel does not mean its owner lost access to the whole workspace.
-const channelSources = sql`
+const channelWatches = sql`
   FROM event_source s JOIN event_handler h ON h."sourceId" = s.id JOIN reminder r ON r.id = h."reminderId"
   JOIN chat c ON c.id = r."chatId"
   WHERE s.kind = 'slack_channel' AND s.status = 'active' AND h.status = 'active'
     AND s."slackEventTypes" @> '["message"]' AND s."slackChannelId" IS NOT NULL AND s."slackTeamId" IS NOT NULL
-    AND s."ownerMemberId" = c."threadRootId"`;
-
-const channelWatches = sql`${channelSources} AND c.platform = 'slack'`;
+    AND s."ownerMemberId" = c."threadRootId" AND c.platform = 'slack'`;
 
 const watches = sql`${channelWatches} AND r.status = 'active'`;
 
@@ -31,26 +29,6 @@ export async function requireSlackWatchAccess(org: string, member: string, id: s
   }
 }
 
-type Watch = { match: Record<string, (string | number | boolean)[]> };
-
-function matchingAuthors(rows: Watch[], fields: Record<string, string>) {
-  const matches = rows.filter(({ match }) => match && Object.keys(match).length &&
-    Object.entries(match).every(([key, choices]) => key === "user" || choices.includes(fields[key])));
-  if (!matches.length) return false;
-  return (user: unknown) => matches.some(({ match }) => !match.user || (typeof user === "string" && match.user.includes(user)));
-}
-
-export async function webGoalWatchesSlackReply(org: string, team: string, threadId: string, message: { channel: string; ts: string; user: string }) {
-  const rows = await db.execute<Watch>(sql`
-    SELECT h.match ${channelSources} AND c.platform = 'web' AND r.status = 'active'
-      AND s."organizationId" = ${org} AND s."slackTeamId" = ${team} AND s."slackChannelId" = ${message.channel}`, "objects").catch(() => {
-    console.warn("Could not check Slack goal watches");
-    return [];
-  });
-  const accepts = matchingAuthors(rows, { channel: message.channel, threadId, ts: message.ts });
-  return accepts && accepts(message.user);
-}
-
 /** A later timer has no event credentials. Recheck the current goal and its approved watch. */
 export async function watchesSlackMessage(attrs: Record<string, unknown>, team: string, channel: string, threadId: string, ts: string) {
   const { goalId, orgId, memberId, scheduledChatId } = attrs;
@@ -58,8 +36,12 @@ export async function watchesSlackMessage(attrs: Record<string, unknown>, team: 
     SELECT h.match ${watches} AND s."organizationId" = ${orgId} AND s."ownerMemberId" = ${memberId}
       AND s."slackTeamId" = ${team} AND s."slackChannelId" = ${channel}
       AND r.id = ${goalId} AND c.id = ${scheduledChatId}`, "objects");
+  const fields: Record<string, string> = { channel, threadId, ts };
   // Reject unrelated lookups before calling Slack. Only the live message can confirm its author.
-  return matchingAuthors(rows, { channel, threadId, ts });
+  const matches = rows.filter(({ match }) => match && Object.keys(match).length &&
+    Object.entries(match).every(([key, choices]) => key === "user" || choices.includes(fields[key])));
+  if (!matches.length) return false;
+  return (user: unknown) => matches.some(({ match }) => !match.user || (typeof user === "string" && match.user.includes(user)));
 }
 
 export function checkSlackWatches(org: string, member: string, channel: string, team: string, membershipOnly = false) {

@@ -36,7 +36,7 @@ import {
 } from "./slack-agent-session";
 import { slackBudgetSelection } from "./batch-channel-controls";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
-import { webGoalWatchesSlackReply } from "./slack-goal-access";
+import { SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-event-access";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { adminNames } from "./runtime-capabilities";
 import { checkSlackScheduledMember, requireSlackDeliveryTarget, slackSessionAddress } from "./slack-auth";
@@ -1641,11 +1641,6 @@ function slackStart(auth: NonNullable<MemberAuth["current"]>, turnId: string) {
   ];
 }
 
-test("a failed web goal lookup leaves Slack follow-ups enabled", async t => {
-  t.mock.method(db, "execute", async () => { throw new Error("offline"); }, { times: 1 });
-  assert.equal(await webGoalWatchesSlackReply(orgId, teamId, "1.0", { channel: "C1", ts: "2.0", user: "U1" }), false);
-});
-
 test("signed Slack follow-ups can revise open requests without approving them or interrupting on assent or mentions", async t => {
   const connection = await connect();
   t.after(async () => {
@@ -1656,10 +1651,12 @@ test("signed Slack follow-ups can revise open requests without approving them or
   const colleague = "UCOLLEAGUE";
   const channel = "CDETAIL";
   const root = slackTs(Date.now() - 2_000);
+  let ownerLookups = 0;
   const notices: { user: string; text: string }[] = [];
   t.mock.method(globalThis, "fetch", async (input: Request | string | URL, init?: RequestInit) => {
     const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
     const fields = new URLSearchParams(String(init?.body));
+    if (operation === "users.list") { ownerLookups++; throw new Error("Slack unavailable"); }
     if (operation === "users.info") return Response.json({ ok: true, user: { id: fields.get("user"), team_id: teamId, is_restricted: false } });
     if (operation === "chat.postEphemeral") notices.push({ user: fields.get("user")!, text: fields.get("text")! });
     return Response.json({ ok: true, channel: { id: channel, is_channel: true }, messages: [] });
@@ -1680,13 +1677,13 @@ test("signed Slack follow-ups can revise open requests without approving them or
     waitUntil: (promise: Promise<unknown>) => pending.push(promise),
   } as unknown as RouteHandlerArgs<SlackChannelState>;
   let sequence = 1;
-  async function deliver(text: string, mention = false, sender = user) {
+  async function deliver(text: string, mention = false, sender = user, ts = slackTs(Date.now(), ++sequence), retry?: number) {
     const start = sends.length;
     const body = eventBody({
       type: mention ? "app_mention" : "message", channel, channel_type: "channel", user: sender, text,
-      ...(mention && !start ? { ts: root, action_token: "secret-search-token" } : { ts: slackTs(Date.now(), ++sequence), thread_ts: root }),
+      ...(mention && !start ? { ts: root, action_token: "secret-search-token" } : { ts, thread_ts: root }),
     }, { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
-    assert.equal((await slackPostRoute.handler(slackRequest(body, { signedWith: secret }), routes)).status, 200);
+    assert.equal((await slackPostRoute.handler(slackRequest(body, { signedWith: secret, retry }), routes)).status, 200);
     await Promise.all(pending.splice(0));
     return sends.slice(start);
   }
@@ -1816,8 +1813,30 @@ test("signed Slack follow-ups can revise open requests without approving them or
   const webGoal = await startGoal(owner, { ...instruction, plan: ["Count"], capMicros: BigInt(1000), visibility: "org" });
   const source = { kind: "slack_channel" as const, name: "Orders", slackTeamId: teamId, slackChannelId: channel };
   const match = { threadId: [root], user: [user] };
-  const { handlerId } = await createEventTrigger(owner, source, { ...instruction, goal: { id: webGoal.id, match } });
-  assert.equal((await deliver("52 items")).length, 0, "a matching web goal handles the reply without a second turn");
+  const { sourceId, handlerId } = await createEventTrigger(owner, source, { ...instruction, goal: { id: webGoal.id, match } });
+  const goalRuns = () => db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.handlerId, handlerId));
+  assert.equal(ownerLookups, 0);
+  const unavailable = await deliver("Owner lookup failed");
+  assert.equal(ownerLookups, 1);
+  assert.equal(await goalRuns(), 0);
+  await db.insert(tables.chatStateCache).values([{
+    keyPrefix: SLACK_EVENT_ACCESS_CACHE_PREFIX, cacheKey: [orgId, teamId, memberId, channel].join(":"),
+    value: JSON.stringify({ ok: true, value: { slackTeamId: teamId, slackChannelId: channel, name: "#orders" } }),
+    expiresAt: new Date(Date.now() + 60_000),
+  }, { keyPrefix: "event-source", cacheKey: sourceId, value: JSON.stringify(Array(240).fill(Date.now())) }]);
+  const rejectedTs = slackTs(Date.now(), ++sequence);
+  const full = await deliver("Queue full", false, user, rejectedTs);
+  assert.equal(await goalRuns(), 0);
+  assert.deepEqual({ unavailable: unavailable.length, full: full.length }, { unavailable: 1, full: 1 });
+  await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, sourceId));
+  assert.equal((await deliver("Queue full", false, user, rejectedTs, 1)).length, 1, "a retry without a receipt still follows");
+  assert.equal(await goalRuns(), 0, "Slack retries never enqueue");
+  const ts = slackTs(Date.now(), ++sequence);
+  assert.equal((await deliver("52 items", false, user, ts)).length, 0, "the web goal handles the reply without a second turn");
+  assert.equal(await goalRuns(), 1);
+  assert.equal((await deliver("52 items", false, user, ts)).length, 0, "a duplicate has no new runs");
+  assert.equal((await deliver("52 items", false, user, ts, 1)).length, 0, "a Slack retry stays silent");
+  assert.equal(await goalRuns(), 1);
   assert.equal((await deliver("<@UBOT> Count them", true)).length, 1);
   assert.equal((await deliver("Other sender", false, colleague)).length, 1);
   for (const status of ["paused", "completed", "active"] as const) {
@@ -1832,7 +1851,9 @@ test("signed Slack follow-ups can revise open requests without approving them or
   const goal = await startGoal(slackOwner, { title: "Weekly report", instruction: "Prepare a draft",
     plan: ["Read"], capMicros: BigInt(100) });
   await createEventTrigger(slackOwner, source, { ...instruction, goal: { id: goal.id, match } });
-  assert.equal((await deliver("Slack goal update")).length, 1);
+  const slackGoalTs = slackTs(Date.now(), ++sequence);
+  assert.equal((await deliver("Slack goal update", false, user, slackGoalTs)).length, 1);
+  assert.equal((await deliver("Slack goal update", false, user, slackGoalTs, 1)).length, 1, "Slack goal receipts do not suppress follow-up");
   const [question] = await deliver("How far along are we?", true, colleague);
   assert.equal(question.address, sends[0].address);
   assert.notEqual(question.auth.principalId, creator.principalId);

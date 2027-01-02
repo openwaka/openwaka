@@ -50,7 +50,7 @@ Mencione o Setall em uma conversa no Slack ou mande uma mensagem no privado pelo
 - **Agências e gerentes de contas** transformam a proposta assinada em um plano de entregas com prazos e responsáveis.
 
 <p align="center">
-  <img src="docs/images/demo.webp" width="800" alt="Exemplo animado: depois que Mia aprova no Slack, o Setall envia o relatório da loja por e-mail; no WhatsApp, responde sobre os anúncios de um concorrente com uma planilha; no Telegram, agenda um relatório de segunda-feira que a pessoa aprova com um toque">
+  <img src="docs/images/demo.webp" width="800" alt="Exemplo animado: depois que Mia aprova no Slack, o Setall envia por e-mail o resumo da manhã da loja; no WhatsApp, responde sobre os anúncios de um concorrente com uma planilha; no Telegram, agenda um relatório da loja para toda segunda-feira e o entrega ali mesmo">
   <br><sub>Conversas de exemplo da página inicial do setall.com</sub>
 </p>
 

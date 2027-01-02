@@ -50,7 +50,7 @@ Mention Setall in a Slack thread or send a direct message on WhatsApp, Telegram 
 - **Agencies and account managers** turn a signed proposal into a delivery plan with owners and deadlines.
 
 <p align="center">
-  <img src="docs/images/demo.webp" width="800" alt="Animated sample: Setall emails a store report from Slack after Mia approves, answers a competitor-ads question in WhatsApp with a spreadsheet, and sets up a Monday report in Telegram that a member approves with a tap">
+  <img src="docs/images/demo.webp" width="800" alt="Animated sample: Setall emails a morning store brief from Slack after Mia approves, answers a competitor-ads question in WhatsApp with a spreadsheet, and sets up a Monday store report in Telegram and delivers it there">
   <br><sub>Sample conversations from the setall.com homepage</sub>
 </p>
 

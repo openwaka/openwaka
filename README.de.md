@@ -50,7 +50,7 @@ Erwähnen Sie Setall in einem Slack-Thread oder schreiben Sie in WhatsApp oder T
 - **Agenturen und Account Manager** machen aus einem unterschriebenen Angebot einen Umsetzungsplan mit Verantwortlichen und Terminen.
 
 <p align="center">
-  <img src="docs/images/demo.webp" width="800" alt="Animiertes Beispiel: Setall verschickt nach Mias Freigabe einen Shop-Bericht aus Slack per E-Mail, beantwortet in WhatsApp eine Frage zu Konkurrenzanzeigen mit einer Tabelle und richtet in Telegram einen Montagsbericht ein, den ein Mitglied mit einem Fingertipp freigibt">
+  <img src="docs/images/demo.webp" width="800" alt="Animiertes Beispiel: Setall verschickt nach Mias Freigabe das Morgenbriefing zum Shop aus Slack per E-Mail, beantwortet in WhatsApp eine Frage zu Konkurrenzanzeigen mit einer Tabelle und richtet in Telegram einen Montagsbericht zum Shop ein, den es dort auch liefert">
   <br><sub>Beispielunterhaltungen von der Startseite auf setall.com</sub>
 </p>
 

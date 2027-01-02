@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 - **代理商和客户经理**能把签约时的承诺整理成交付计划，列明负责人和截止日期。
 
 <p align="center">
-  <img src="docs/images/demo.webp" width="800" alt="动画示例：Mia 在 Slack 里批准后，Setall 把门店报告发邮件出去；在 WhatsApp 里回答竞品广告问题并附上表格；在 Telegram 里创建每周一的报告任务，成员点一下就批准">
+  <img src="docs/images/demo.webp" width="800" alt="动画示例：Mia 在 Slack 里批准后，Setall 把店铺早报发邮件出去；在 WhatsApp 里回答竞品广告问题并附上表格；在 Telegram 里设好每周一的店铺周报，到时直接发到聊天里">
   <br><sub>示例对话，来自 setall.com 首页</sub>
 </p>
 

@@ -38,6 +38,7 @@ const base = {
     DATABASE_URL: "postgresql://waka:waka@localhost:5432/waka",
     GOOGLE_CLIENT_ID: "google_dev",
     WAKA_DEMO_BOOKING_URL: "https://calendar.app.google/demo",
+    WAKA_DEMO_BOOKING_FALLBACK_URL: "https://booking.example.com/demo",
     FLAGS: "fixture",
     WAKA_FLAG_SLACK_EXTERNAL_UX: "1",
     SLACK_CLIENT_ID: "slack_dev",
@@ -115,6 +116,7 @@ test("stack env blanks external services", () => {
   const env = buildStackEnv({ ...base });
   assert.equal(env.GOOGLE_CLIENT_ID, "");
   assert.equal(env.WAKA_DEMO_BOOKING_URL, "");
+  assert.equal(env.WAKA_DEMO_BOOKING_FALLBACK_URL, "");
   assert.equal(env.FLAGS, "");
   assert.equal(env.WAKA_FLAG_SLACK_EXTERNAL_UX, "");
   assert.equal(env.SLACK_CLIENT_ID, "");

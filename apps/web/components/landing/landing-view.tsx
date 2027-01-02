@@ -48,8 +48,12 @@ export async function LandingView({ locale }: { locale: Locale }) {
     getTranslations("Slack"),
     getTranslations("Teams"),
   ]);
-  const bookingUrl = demoBookingUrl(process.env.WAKA_DEMO_BOOKING_URL);
-  const eastBookingUrl = demoBookingUrl(process.env.WAKA_DEMO_BOOKING_EAST_URL);
+  const primary = demoBookingUrl(process.env.WAKA_DEMO_BOOKING_URL);
+  const booking = primary ? {
+    primary,
+    east: demoBookingUrl(process.env.WAKA_DEMO_BOOKING_EAST_URL),
+    fallback: demoBookingUrl(process.env.WAKA_DEMO_BOOKING_FALLBACK_URL),
+  } : undefined;
 
   return (
     <div className="editorial home min-h-svh overflow-x-clip [color-scheme:light] selection:bg-[#1029D6]/15">
@@ -99,11 +103,11 @@ export async function LandingView({ locale }: { locale: Locale }) {
                   ),
                 })}
               </p>
-              <div className={bookingUrl ? "hero-actions with-booking" : "hero-actions"}>
+              <div className={booking ? "hero-actions with-booking" : "hero-actions"}>
                 <EntryLink ticket placement="hero" className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`} start={copy.start} openConsole={copy.openConsole} />
-                {bookingUrl && <DemoBookingLink href={bookingUrl} eastHref={eastBookingUrl} label={copy.liveDemo.book} placement="hero" />}
-                <div className={bookingUrl ? "basis-full" : "contents"}>
-                  <LaunchFilm label={bookingUrl ? copy.liveDemo.video : copy.seeMore} close={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : locale === "de" ? "Schließen" : "Close"} />
+                {booking && <DemoBookingLink urls={booking} label={copy.liveDemo.book} placement="hero" />}
+                <div className={booking ? "basis-full" : "contents"}>
+                  <LaunchFilm label={booking ? copy.liveDemo.video : copy.seeMore} close={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : locale === "de" ? "Schließen" : "Close"} />
                 </div>
               </div>
             </div>
@@ -261,7 +265,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
             <PlanGrid locale={locale} />
           </div>
         </section>
-        {bookingUrl && (
+        {booking && (
           <section id="live-demo" aria-labelledby="live-demo-title" className={FRAME}>
             <Illustration scene="schedule" />
             <div>
@@ -269,8 +273,8 @@ export async function LandingView({ locale }: { locale: Locale }) {
               <p>{copy.liveDemo.body}</p>
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 lg:flex-col">
-              <DemoBookingLink href={bookingUrl} eastHref={eastBookingUrl} label={copy.liveDemo.book} placement="after_plans" />
-              {eastBookingUrl && <DemoBookingLink href={bookingUrl} eastHref={eastBookingUrl} label={copy.liveDemo.otherTimes} placement="other_times" />}
+              <DemoBookingLink urls={booking} label={copy.liveDemo.book} placement="after_plans" />
+              <DemoBookingLink urls={booking} label={copy.liveDemo.otherTimes} placement="other_times" />
               <a href={AISA_CONTACT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">
                 {copy.liveDemo.contact} <ArrowUpRight aria-hidden size={15} />
               </a>

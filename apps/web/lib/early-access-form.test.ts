@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { applicationTools, offeredTools, toggleChoice, TOOL_ICONS } from "./early-access-form";
+import { applicationTools, toggleChoice, TOOL_ICONS } from "./early-access-form";
 
 /** Every company type with every role, written out. "Other" and "None of these" follow in each. */
 const EXPECTED = {
@@ -72,10 +72,10 @@ test("None of these and the other choices clear each other", () => {
   assert.deepEqual(toggleChoice(["Shopify", "Stripe"], "Shopify"), ["Stripe"]);
 });
 
-test("a saved draft keeps only what the form offers", () => {
-  assert.deepEqual(offeredTools(["Gmail", "Google Calendar", "Outlook", "Google Drive", "Google Sheets", "Notion", "Google Analytics", "GitHub",
-    "Search Console", "Mailchimp", "LinkedIn", "Calendly", "Airtable", "Figma", "unknown", "Shopify", "Sentry", "other"]), ["Shopify", "Sentry", "other"]);
-  assert.deepEqual(offeredTools(["None of these"]), ["None of these"]);
+test("a tool the form offered before stays visible only for who chose it", () => {
+  const shown = applicationTools("agency", "marketing", ["Gmail", "Shopify"]);
+  assert.deepEqual(shown, ["Google Ads", "Meta Ads", "TikTok Ads", "Semrush", "HubSpot", "Asana", "ClickUp", "Klaviyo", "Gmail", "Shopify", "other", "None of these"]);
+  assert.ok(!applicationTools("agency", "marketing", []).includes("Gmail"));
 });
 
 test("every tool has an icon file, except the two that show their name only", () => {

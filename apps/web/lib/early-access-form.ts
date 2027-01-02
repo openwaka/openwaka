@@ -27,11 +27,10 @@ const ROLE_TOOLS = {
 } satisfies Record<typeof APPLICATION_ROLES[number], string[]>;
 /** How many tools a role adds to those of the company type. */
 const ROLE_EXTRAS = 3;
-/** Names the form offered before. Forms already open and connected services still send them, so both APIs accept them. Never offer them. */
+/** Names the form offered before. Open forms, drafts and connected services still have them, so they stay valid once chosen. Never offer them. */
 const EARLIER_TOOLS = ["Gmail", "Google Calendar", "Outlook", "Google Drive", "Google Sheets", "Notion", "Google Analytics", "GitHub",
   "Search Console", "Mailchimp", "LinkedIn", "Calendly", "Airtable", "Figma"];
-const offered = new Set([...Object.values(KIND_TOOLS).flat(), ...Object.values(ROLE_TOOLS).flat(), "other", NO_TOOLS]);
-const accepted = new Set([...offered, ...EARLIER_TOOLS]);
+const accepted = new Set([...Object.values(KIND_TOOLS).flat(), ...Object.values(ROLE_TOOLS).flat(), ...EARLIER_TOOLS, "other", NO_TOOLS]);
 /** Files in public/brands/integrations/. By design, Gorgias and NetSuite show their name only. */
 export const TOOL_ICONS: Record<string, string> = {
   "Amazon Seller": "amazon.svg", Asana: "asana.svg", Attio: "attio.svg", ClickUp: "clickup.svg", Datadog: "datadog.png", "Google Ads": "google-ads.svg",
@@ -90,6 +89,3 @@ export function toggleChoice(selected: string[], value: string) {
   if (selected.includes(value)) return selected.filter(item => item !== value);
   return value === NO_TOOLS ? [NO_TOOLS] : [...selected.filter(item => item !== NO_TOOLS), value];
 }
-
-/** Drops what the form no longer offers from a saved draft. */
-export const offeredTools = (selected: string[]) => selected.filter(value => offered.has(value));

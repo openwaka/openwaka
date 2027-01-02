@@ -6,7 +6,7 @@ import Link from "next/link";
 import { TargetMarketsField } from "./target-markets-field";
 import { WakaMark } from "./waka-mark";
 import { earlyAccessCopy } from "@/lib/early-access-copy";
-import { APPLICATION_CHATS, APPLICATION_KINDS, APPLICATION_ROLES, APPLICATION_SIZES, applicationIdentitySchema, applicationSchema, applicationTools, NO_TOOLS, offeredTools, toggleChoice, TOOL_ICONS } from "@/lib/early-access-form";
+import { APPLICATION_CHATS, APPLICATION_KINDS, APPLICATION_ROLES, APPLICATION_SIZES, applicationIdentitySchema, applicationSchema, applicationTools, NO_TOOLS, toggleChoice, TOOL_ICONS } from "@/lib/early-access-form";
 import { LOCALE_LABELS, LOCALES, type Locale } from "@/lib/locale";
 import { localePrefix } from "@/i18n/routing";
 import { publicMail } from "@/lib/public-mail";
@@ -39,7 +39,7 @@ export function EarlyAccessForm({ locale, source, from, oldAccount }: {
           const valid = Array.isArray(value)
             ? Array.isArray(savedValue) && savedValue.every((item: unknown) => typeof item === "string")
             : typeof savedValue === "string";
-          return [key, !valid ? value : key === "tools" ? offeredTools(savedValue) : savedValue];
+          return [key, valid ? savedValue : value];
         })));
         setStep(draft.step);
       } catch { /* A disabled session store does not prevent applying. */ }

@@ -254,18 +254,21 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     const review = await t.request(`/api/platform/early-access/${application.id}`, { headers: { authorization: `Bearer ${t.stack.env.WAKA_PLATFORM_API_TOKEN}` } });
     t.assert.deepEqual(review.json.application.tools, ["None of these"]);
 
-    // A draft from before the list changed loses the tools the form no longer shows. Only the label is translated.
+    // A draft from before the list changed keeps its tools, in sight. Only the label is translated.
     const draft = { email: `${t.uid("draft-")}@example.test`, company: "Example Company", role: "marketing", companySize: "11-50", companyKind: "agency", chatApps: ["Slack"], tools: ["Notion", "Shopify", "GitHub"], targetMarkets: [], firstTask: "Prepare our weekly report" };
     await page.evaluate(values => sessionStorage.setItem("waka-early-access-draft", JSON.stringify({ values, step: 2 })), draft);
     await page.goto("/zh/apply");
     await page.locator("input[name=tools][value=Shopify]:checked").waitFor({ state: "attached" });
-    t.assert.deepEqual(await values(""), ["Google Ads", "Meta Ads", "TikTok Ads", "Semrush", "HubSpot", "Asana", "ClickUp", "Klaviyo", "Shopify", "other", "None of these"]);
-    t.assert.deepEqual(await values(":checked"), ["Shopify"]);
-    await page.getByRole("group", { name: "团队在用以下哪些工具？", exact: true }).getByRole("checkbox", { name: "以上都没有", exact: true }).check();
-    await t.screenshot(page, "None of these chosen in Chinese");
-    t.assert.deepEqual((await send("发送申请")).tools, ["None of these"]);
+    t.assert.deepEqual(await values(""), ["Google Ads", "Meta Ads", "TikTok Ads", "Semrush", "HubSpot", "Asana", "ClickUp", "Klaviyo", "Notion", "Shopify", "GitHub", "other", "None of these"]);
+    t.assert.deepEqual(await values(":checked"), ["Notion", "Shopify", "GitHub"]);
+    const chinese = page.getByRole("group", { name: "团队在用以下哪些工具？", exact: true });
+    t.assert.equal(await chinese.getByRole("checkbox", { name: "以上都没有", exact: true }).count(), 1);
+    await t.screenshot(page, "Earlier tools kept in Chinese");
+    await chinese.getByRole("checkbox", { name: "Notion", exact: true }).click();
+    t.assert.ok(!(await values("")).includes("Notion"), "an earlier tool is not offered again once cleared");
+    t.assert.deepEqual((await send("发送申请")).tools, ["Shopify", "GitHub"]);
     await page.getByText("请留意邮箱。", { exact: true }).waitFor();
-    t.assert.deepEqual((await stored(draft.email)).tools, ["None of these"]);
+    t.assert.deepEqual((await stored(draft.email)).tools, ["Shopify", "GitHub"]);
   }, { earlyAccess: true, billing: true });
 }
 

@@ -7,7 +7,7 @@ import { chatAudience, hasWebSlackTools, isWebSlackCaller, privateWebSlackChat, 
 import { slackChannelHasMember, SLACK_VERIFICATION_MS } from "../lib/slack-channel-meta";
 import { webSlackActor } from "../lib/slack-post";
 
-const listChannels = (webChat: boolean) => defineTool({
+const listChannelsTool = (webChat: boolean) => defineTool({
   availableInSubagents: false,
   description: webChat
     ? "List Slack channels Setall has joined. Full workspace members can read public channels without joining. Private or shared channels require membership and a private conversation. Search by part of a name. Results may be incomplete. Use #names or mentions, never bare IDs."
@@ -63,6 +63,6 @@ const listChannels = (webChat: boolean) => defineTool({
 
 export default defineDynamic(async ctx => {
   const auth = ctx.session.auth;
-  if (auth.current?.authenticator !== "waka-slack") return await hasWebSlackTools(ctx) ? { list_slack_channels: listChannels(true) } : null;
-  return (await slackReadAccess(auth, await turnChatAudience(ctx)))?.member ? { list_slack_channels: listChannels(false) } : null;
+  if (auth.current?.authenticator !== "waka-slack") return await hasWebSlackTools(ctx) ? { list_slack_channels: listChannelsTool(true) } : null;
+  return (await slackReadAccess(auth, await turnChatAudience(ctx)))?.member ? { list_slack_channels: listChannelsTool(false) } : null;
 });

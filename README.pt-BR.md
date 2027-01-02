@@ -9,9 +9,9 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/setall-ai/setall) no GitHub. Isso faz toda a diferença!
 
-<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-pt-BR.svg" width="246" height="44" alt="Entrar no Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=pt-BR"><img src="docs/media/deploy-vercel-pt-BR.svg" width="246" height="44" alt="Implantar na Vercel"></a>
+<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-pt-BR.svg" width="246" height="44" alt="Entrar no Discord"></a>&nbsp;&nbsp;<a href="https://setall.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=pt-BR"><img src="docs/media/deploy-vercel-pt-BR.svg" width="246" height="44" alt="Implantar na Vercel"></a>
 
-[Experimente](https://openwaka.com/login) · [Primeiros passos](#como-contratar-uma-funcionária-de-ia) · [Rode com Docker](#como-rodar-com-docker-compose) · [Documentação](#documentação) · [Integrações](#mais-de-1700-integrações-com-apps) · [English](README.md) · [简体中文](README.zh-CN.md) · [Deutsch](README.de.md)
+[Experimente](https://setall.com/login) · [Primeiros passos](#como-contratar-uma-funcionária-de-ia) · [Rode com Docker](#como-rodar-com-docker-compose) · [Documentação](#documentação) · [Integrações](#mais-de-1700-integrações-com-apps) · [English](README.md) · [简体中文](README.zh-CN.md) · [Deutsch](README.de.md)
 
 [![License](https://img.shields.io/badge/license-Setall_License-blue)](#licença)
 [![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
@@ -51,7 +51,7 @@ Mencione o Setall em uma conversa no Slack ou mande uma mensagem no privado pelo
 
 <p align="center">
   <img src="docs/images/demo.webp" width="800" alt="Exemplo animado: depois que Mia aprova no Slack, o Setall envia o relatório da loja por e-mail; no WhatsApp, responde sobre os anúncios de um concorrente com uma planilha; no Telegram, agenda um relatório de segunda-feira que a pessoa aprova com um toque">
-  <br><sub>Conversas de exemplo da página inicial do openwaka.com</sub>
+  <br><sub>Conversas de exemplo da página inicial do setall.com</sub>
 </p>
 
 | | Chat na web | Slack | WhatsApp | Telegram | iMessage |
@@ -162,7 +162,7 @@ Em uma instalação própria, configure `AISA_API_KEY` ([variáveis de ambiente]
 
 | Quero… | Por onde começar |
 | --- | --- |
-| Pedir uma tarefa ao Setall agora | [**Comece grátis no openwaka.com →**](https://openwaka.com/login) Entre e abra o chat na web. A gente cuida da hospedagem e das atualizações. |
+| Pedir uma tarefa ao Setall agora | [**Comece grátis no setall.com →**](https://setall.com/login) Entre e abra o chat na web. A gente cuida da hospedagem e das atualizações. |
 | Hospedar a versão de código aberto para a equipe | [**Publique na Vercel**](#como-publicar-na-vercel) para ter uma URL de produção e controlar o código, o armazenamento e as configurações. |
 | Testar o conjunto completo na minha máquina | [**Rode com Docker Compose**](#como-rodar-com-docker-compose) para iniciar o app, o banco de dados, o armazenamento e o sandbox com um só comando. |
 
@@ -170,7 +170,7 @@ Em uma instalação própria, configure `AISA_API_KEY` ([variáveis de ambiente]
 
 A Vercel é a única plataforma com suporte para produção. Você pode publicar o projeto direto do GitHub, sem precisar rodá-lo no seu computador antes.
 
-[![Implantar na Vercel](https://vercel.com/button)](https://openwaka.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch&utm_content=pt-BR)
+[![Implantar na Vercel](https://vercel.com/button)](https://setall.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch&utm_content=pt-BR)
 
 1. **Crie o projeto.** Escolha a equipe na Vercel e a conta Git. A Vercel copia o repositório. Mantenha `apps/web` em **Root Directory** e marque **Include files outside the root directory in the Build Step**.
 2. **Conecte o banco e o armazenamento.** Quando a Vercel solicitar, adicione o Neon Postgres e o Amazon S3 pelo Vercel Marketplace. Eles fornecem as variáveis de ambiente para o build.
@@ -210,7 +210,7 @@ Comece pelo [guia em português](knowledge/locales/pt-BR/getting-started.md). A 
 
 | Quero… | Guias |
 | --- | --- |
-| Começar com a equipe | [Documentação do produto](https://openwaka.com/pt-br/docs) · [Canais de conversa](docs/channels.md) · [Contas e permissões](docs/auth-and-teams.md) |
+| Começar com a equipe | [Documentação do produto](https://setall.com/pt-br/docs) · [Canais de conversa](docs/channels.md) · [Contas e permissões](docs/auth-and-teams.md) |
 | Automatizar tarefas | [Integrações e MCP](docs/integrations.md) · [Habilidades](docs/skills.md) · [Automações](docs/scheduled-tasks.md) |
 | Gerenciar a instalação | [Vercel](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docker/README.md) · [Variáveis de ambiente](docs/deploy/env.md) · [Cobrança](docs/billing.md) |
 | Conferir o acesso aos dados | [Segurança e aprovações](docs/security.md) · [Privacidade e telemetria](docs/privacy.md) · [Observabilidade](docs/observability.md) |

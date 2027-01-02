@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import browser from "@eve/agent-browser";
 import * as official from "@eve/agent-browser/tools";
 import { defineTool, toolOutput, toolOutputPart, type ToolContext, type ToolModelOutput } from "eve/tools";
@@ -311,14 +312,30 @@ export const scroll = reading("Scroll the page.", {
   amount: z.number().int().positive().max(20_000).optional().describe("Pixels."),
 }, (input, ctx) => run("scroll", input, ctx));
 
-export const wait = reading("Wait for a text or an element to appear, or for the page to finish loading.", {
+export const wait = reading("Wait for specific text or an element to appear. browser_open already waits for load, so usually go straight to browser_snapshot.", {
   text: z.string().min(1).optional(),
   selector: z.string().min(1).optional().describe("CSS selector."),
-}, ({ text, selector: element }, ctx) => {
-  const limit = { waitTimeoutMs: 20_000 };
-  if (text) return run("wait_for_text", { text, ...limit }, ctx);
-  if (element) return run("wait_for_selector", { selector: element, ...limit }, ctx);
-  return run("wait_for_load", { state: "networkidle", ...limit }, ctx);
+}, async ({ text, selector: element }, ctx) => {
+  const [name, target]: [keyof typeof official, object] = text ? ["wait_for_text", { text }]
+    : element ? ["wait_for_selector", { selector: element }] : ["wait_for_load", { state: "networkidle" }];
+  const loading = name === "wait_for_load";
+  const waitTimeoutMs = loading ? 3_500 : 10_000;
+  const start = performance.now();
+  try {
+    const result = await run(name, { ...target, waitTimeoutMs }, ctx);
+    // Network idle can precede a delayed render. Give it two seconds total without holding the browser queue.
+    const remaining = 2_000 - (performance.now() - start);
+    if (loading && remaining > 0) await delay(remaining, undefined, { signal: ctx.abortSignal });
+    return result;
+  } catch (error) {
+    ctx.abortSignal.throwIfAborted();
+    // The extension exposes the CLI's condition timeout as a plain Error. Match only that exact failure.
+    const timeout = loading ? `Timed out after ${waitTimeoutMs}ms waiting for load state 'networkidle'` : `Wait timed out after ${waitTimeoutMs}ms`;
+    if (!(error instanceof Error) || error.message !== `agent-browser agent_browser_${name} failed: ${timeout}`) throw error;
+    return { next: loading
+      ? "The page is still making requests. Read it now with browser_snapshot."
+      : `The requested ${text ? "text" : "element"} did not appear within ${waitTimeoutMs / 1_000} seconds. Use browser_snapshot now instead of waiting again.` };
+  }
 });
 
 export const screenshot = reading("Look at the visible part of the page. Use it when the layout or an image matters.", {}, async (_input, ctx) => {

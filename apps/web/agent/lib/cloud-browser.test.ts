@@ -172,6 +172,33 @@ test("browsing asks nothing, and page text stays between the untrusted markers",
   }
 });
 
+test("browser waits bound the command itself and only turn a missed condition into a next step", async t => {
+  const { web, call } = await setup(t);
+  let command = "";
+  const wait = (input: object, text: string) => call(tools.wait, input, {
+    ...web, getSandbox: async () => ({
+      async run(request: { command: string }) {
+        command = request.command;
+        return { exitCode: 1, stderr: "", stdout: JSON.stringify({ isError: true, content: [{ type: "text", text }] }) };
+      },
+    }),
+  });
+  const busy = await wait({}, "Timed out after 3500ms waiting for load state 'networkidle'");
+  assert.match(command, /agent_browser_wait_for_load .*"waitTimeoutMs":3500,/);
+  assert.match(String(busy.next), /requests.*browser_snapshot/);
+  for (const input of [{ text: "Ready" }, { selector: "#ready" }]) {
+    const missed = await wait(input, "Wait timed out after 10000ms");
+    assert.match(command, /"waitTimeoutMs":10000,/);
+    assert.ok(command.includes("text" in input ? "agent_browser_wait_for_text" : "agent_browser_wait_for_selector"));
+    assert.match(String(missed.next), /did not appear.*browser_snapshot/);
+  }
+  await assert.rejects(wait({}, "Browser closed"), /Browser closed/);
+  await assert.rejects(wait({ text: "Ready" }, "Permission denied"), /Permission denied/);
+  await assert.rejects(wait({ selector: "#ready" }, "Wait timed out after 10000ms (transport)"), /transport/);
+  await assert.rejects(wait({}, "net::ERR_TUNNEL_CONNECTION_FAILED"), /cannot reach this address/);
+  await assert.rejects(call(tools.wait, {}, { ...web, abortSignal: AbortSignal.abort() }), { name: "AbortError" });
+});
+
 test("a step that changes something runs once, after the requester approves it on the page they were shown", async t => {
   const { f, web, page, call } = await setup(t);
   await call(tools.open, { url: FORM, ...browse });

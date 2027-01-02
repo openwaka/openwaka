@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { WakaMark } from "./waka-mark";
+import { SetallLogo } from "./setall-logo";
 import { EmailCodeSignIn } from "./email-code-sign-in";
 import { SocialSignIn, anySocialProvider, useSocialCallbackError } from "./social-sign-in";
 import { approvalCopy } from "@/lib/approval-copy";
@@ -75,7 +75,7 @@ export function ApprovalWelcome({ token, state, locale, providers, application: 
   useEffect(() => { if (wrong) trackProductEvent("waka_approval_wrong_account"); }, [wrong]);
 
   return <div className="editorial ea-page aw-page" lang={locale}>
-    <header className="ea-header"><a className="ea-brand" href={localePrefix(locale) || "/"}><WakaMark />Setall</a></header>
+    <header className="ea-header"><a className="ea-brand" href={localePrefix(locale) || "/"}><SetallLogo /></a></header>
     {a ? <>
       <ApprovalCelebration visitKey={a.key} />
       <main className="ea-main aw-main">

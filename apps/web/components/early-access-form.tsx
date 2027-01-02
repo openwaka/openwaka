@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { TargetMarketsField } from "./target-markets-field";
-import { WakaMark } from "./waka-mark";
+import { SetallLogo } from "./setall-logo";
 import { earlyAccessCopy } from "@/lib/early-access-copy";
 import { APPLICATION_CHATS, APPLICATION_KINDS, APPLICATION_ROLES, APPLICATION_SIZES, applicationIdentitySchema, applicationSchema, applicationTools, NO_TOOLS, toggleChoice, TOOL_ICONS } from "@/lib/early-access-form";
 import { LOCALE_LABELS, LOCALES, type Locale } from "@/lib/locale";
@@ -99,7 +99,7 @@ export function EarlyAccessForm({ locale, source, from, oldAccount }: {
   const tools = applicationTools(kind, role, values.tools as string[]);
   const personal = publicMail.has(String(values.email).split("@")[1]?.toLowerCase());
   return <div className="editorial ea-page" lang={locale}>
-    <header className="ea-header"><a className="ea-brand" href={prefix || "/"}><WakaMark />Setall</a><Link href="/login">{c.signIn}</Link></header>
+    <header className="ea-header"><a className="ea-brand" href={prefix || "/"}><SetallLogo /></a><Link href="/login">{c.signIn}</Link></header>
     <main className={`ea-main ${step === 2 && !sent ? "ea-step-two" : ""} ${sent ? "ea-sent" : ""}`}>
       <section className="ea-lead"><Image className="ea-art" src={`/early-access/${sent ? "application-sent" : source}.webp`} width={660} height={400} alt="" priority />
         <h1 ref={sent ? heading : undefined} tabIndex={sent ? -1 : undefined}>{sent ? c.sentTitle : source === "direct" ? c.title : c.ads[source]}{(sent || source === "direct") && <><br /><em>{sent ? c.sentSubtitle : c.offer}</em></>}</h1>

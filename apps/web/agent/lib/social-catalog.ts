@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { looksLikeIana } from "../../lib/time-zone";
+import { catalogText, operationInputs, parseParam, type CatalogOperation, type Param } from "./aisa-catalog";
 import { cardFields, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";
 
@@ -14,8 +15,6 @@ import { record } from "./tool-support";
 type SocialScope = "social:read" | "social:draft" | "social:publish";
 type SocialEffect = "read" | "change";
 
-type Param = { name: string; in: "path" | "query"; required: boolean; description?: string; schema: Record<string, unknown> | null };
-
 /** What AIsa charges for one call, from `x-aisa-pricing`. `per_post` is charged per platform once a post is published. */
 export type SocialPricing =
   | { kind: "free" }
@@ -23,19 +22,10 @@ export type SocialPricing =
   | { kind: "per_post"; xMicros: number; xUrlMicros: number; otherMicros: number }
   | { kind: "unknown" };
 
-export type SocialOperation = {
-  operationId: string;
-  method: string;
-  path: string;
-  summary: string;
-  description: string;
-  capability: string | null;
+export type SocialOperation = CatalogOperation & {
   scope: SocialScope;
   /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it. */
   adminOnly: "identity" | "default" | null;
-  params: Param[];
-  body: Record<string, unknown> | null;
-  bodyRequired: boolean;
   pricing: SocialPricing;
 };
 
@@ -68,23 +58,6 @@ const ANCHORS = ["accountId", "accountIds", "profileId", "postId"];
 const AISA_ID = /^(acc|pst|prf|med)_[0-9A-Za-z]{1,100}$/;
 const POST_PATH = /^\/apis\/v1\/social\/posts(?:\/\{postId\})?$/;
 const X_REMOVAL = "social.twitter_engagement.unpublish_x_post@1";
-
-function text(value: unknown) {
-  return typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim() : null;
-}
-
-function clip(value: string, limit: number) {
-  return value.length <= limit ? value : value.slice(0, limit - 1) + "…";
-}
-
-function parseParam(value: unknown): Param[] {
-  const param = record(value);
-  if (typeof param?.name !== "string" || (param.in !== "path" && param.in !== "query")) return [];
-  return [{
-    name: param.name, in: param.in, required: param.required === true,
-    ...(text(param.description) && { description: text(param.description)! }), schema: record(param.schema),
-  }];
-}
 
 function dollars(value: string | undefined) {
   const amount = value === undefined ? NaN : Number(value);
@@ -140,7 +113,7 @@ export function buildSocialCatalog(doc: Record<string, unknown>): SocialCatalog 
       if (capability === X_REMOVAL && pricing.kind === "fixed") xRemovalMicros = pricing.micros;
       operations.push({
         operationId: op.operationId, method: method.toUpperCase(), path,
-        summary: text(op.summary) ?? op.operationId, description: text(op.description) ?? "",
+        summary: catalogText(op.summary) ?? op.operationId, description: catalogText(op.description) ?? "",
         capability, scope, adminOnly: scope === "social:read" ? null : IDENTITY_PATH.test(path) ? "identity" : method === "put" && DEFAULT_PATH.test(path) ? "default" : null,
         params, body, bodyRequired: record(op.requestBody)?.required === true, pricing,
       });
@@ -638,40 +611,7 @@ export function searchSocialOperations(catalog: SocialCatalog, q: string, option
     }));
 }
 
-const SCHEMA_KEYS = ["type", "format", "enum", "const", "default", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems", "maxItems", "required"];
-
-function trimSchema(value: unknown, depth: number): unknown {
-  const schema = record(value);
-  if (!schema) return value;
-  const out: Record<string, unknown> = {};
-  for (const key of SCHEMA_KEYS) {
-    if (Object.hasOwn(schema, key)) out[key] = key === "enum" && Array.isArray(schema.enum) ? schema.enum.slice(0, 40) : schema[key];
-  }
-  const description = text(schema.description);
-  if (description) out.description = clip(description, depth <= 1 ? 300 : 160);
-  if (depth >= 5) return out;
-  const properties = record(schema.properties);
-  if (properties) out.properties = Object.fromEntries(Object.entries(properties).map(([key, item]) => [key, trimSchema(item, depth + 1)]));
-  if (schema.items) out.items = trimSchema(schema.items, depth + 1);
-  for (const key of ["oneOf", "anyOf", "allOf"]) {
-    if (Array.isArray(schema[key])) out[key] = (schema[key] as unknown[]).slice(0, 8).map((item) => trimSchema(item, depth + 1));
-  }
-  if (typeof schema.additionalProperties === "boolean") out.additionalProperties = schema.additionalProperties;
-  else if (record(schema.additionalProperties)) out.additionalProperties = trimSchema(schema.additionalProperties, depth + 1);
-  return out;
-}
-
 export function socialOperationDetail(op: SocialOperation) {
-  let body: Record<string, unknown> | null = null;
-  if (op.body) {
-    body = trimSchema(op.body, 0) as Record<string, unknown>;
-    const properties = record(body.properties);
-    if (properties) delete properties.profileId;
-    if (Array.isArray(body.required)) body.required = body.required.filter((name) => name !== "profileId");
-  }
-  const param = ({ name, required, description, schema }: Param) => ({
-    name, required, ...(description && { description: clip(description, 300) }), ...(schema && { schema: trimSchema(schema, 1) }),
-  });
   const notes = [
     "Name accounts by accountId (acc_...) from integration_search and posts by their pst_ id. Never pass profileId: Setall adds the team's profile.",
     op.scope === "social:read"
@@ -696,9 +636,6 @@ export function socialOperationDetail(op: SocialOperation) {
   return {
     operationId: op.operationId, method: op.method, path: op.path, summary: op.summary,
     ...(op.capability && { capability: op.capability }), effect: effectLabel(op),
-    description: clip(op.description, 2_000),
-    pathParams: op.params.filter((item) => item.in === "path").map(param),
-    query: op.params.filter((item) => item.in === "query" && item.name !== "profileId").map(param),
-    body, bodyRequired: op.bodyRequired, notes,
+    ...operationInputs(op, "profileId"), notes,
   };
 }

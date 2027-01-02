@@ -320,13 +320,22 @@ async function showsText(text: string, ctx: BrowserContext) {
   const has = (shown: unknown) => wanted.some(part => plain(shown).includes(part));
   const { snapshot: page } = await run("snapshot", { interactive: false, compact: true }, ctx);
   if (has(pageWords(String(page ?? "")))) return true;
-  // The snapshot lacks what a website hides from screen readers. If this fails for a real reason, so does the next step.
-  return has((await run("get_text", { selector: "body" }, ctx).catch(() => null))?.text);
+  // The snapshot lacks what a website hides from screen readers. Not every page has a body, such as an image or frames.
+  return has((await run("get_text", { selector: ":root" }, ctx)).text);
 }
 
 const WAIT_MS = 10_000;
-/** What the browser answers while something is not there yet, or a new page is arriving. Any other error is a real failure. */
-const NOT_YET = /timed out after \d+ms|document changed while|target navigated|cannot find context|context was destroyed/i;
+/** Opening a page already waits for its load event, and some websites never stop making requests. */
+const LOAD_MS = 3_500;
+/** A page can go quiet before it shows what it loaded. */
+const RENDER_MS = 2_000;
+/** What the browser answers while a new page is arriving. */
+const ARRIVING = /document changed while|target navigated|cannot find context|context was destroyed|element not found: :root\./i;
+/** The browser's whole answer when what it waited for did not come. Any other error is a real failure. */
+const MISSED = new Set([
+  "agent-browser agent_browser_wait_for_selector failed: Wait timed out after 1ms",
+  `agent-browser agent_browser_wait_for_load failed: Timed out after ${LOAD_MS}ms waiting for load state 'networkidle'`,
+]);
 
 export const wait = reading("Wait for a text, an element or, without input, the page to load. Only when the latest browser_snapshot shows it still loading.", {
   text: z.string().min(1).optional().describe("One short text. A|B waits for either."),
@@ -335,10 +344,14 @@ export const wait = reading("Wait for a text, an element or, without input, the 
   // Short looks, because the browser runs one command at a time: a long one would hold back a click from the same step.
   const there = (): Promise<unknown> => text ? showsText(text, ctx)
     : element ? run("wait_for_selector", { selector: element, waitTimeoutMs: 1 }, ctx)
-    : run("wait_for_load", { state: "networkidle", waitTimeoutMs: 20_000 }, ctx);
-  const end = Date.now() + WAIT_MS;
+    : run("wait_for_load", { state: "networkidle", waitTimeoutMs: LOAD_MS }, ctx);
+  // Loading is asked once: each time holds the browser for LOAD_MS.
+  const loading = !text && !element, start = Date.now(), end = start + (loading ? 0 : WAIT_MS);
   do {
-    if (await there().catch((error: Error) => { if (!NOT_YET.test(error.message)) throw error; })) return { ready: true };
+    if (await there().catch((error: Error) => { if (!MISSED.has(error.message) && !ARRIVING.test(error.message)) throw error; })) {
+      if (loading) await sleep(Math.max(0, start + RENDER_MS - Date.now()), undefined, { signal: ctx.abortSignal });
+      return { ready: true };
+    }
     await sleep(500, undefined, { signal: ctx.abortSignal });
   } while (Date.now() < end);
   // A browser that stopped comes back empty.

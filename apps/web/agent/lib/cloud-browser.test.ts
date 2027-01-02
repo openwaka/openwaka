@@ -303,7 +303,9 @@ test("a wait finds what the page shows a person or the snapshot shows the model,
   }
   assert.doesNotMatch(commands.join("\n"), /hacked|lisbon/i, "the text stays here");
   assert.deepEqual(await call(tools.wait, { selector: `[title="${ODD}"]` }), { ready: true }, "the shell runs nothing in it");
+  const started = performance.now();
   assert.deepEqual(await call(tools.wait, {}), { ready: true });
+  assert.ok(performance.now() - started >= 1_900, "a quiet page gets time to show what it loaded");
 });
 
 test("a wait that finds nothing says so, and one that cannot go on fails", async t => {
@@ -321,7 +323,13 @@ test("a wait that finds nothing says so, and one that cannot go on fails", async
   change({ elements: [field("e4", "PIN", "•••••")] });
   // The first two are the snapshot's own words for a field.
   for (const input of [{ text: "textbox" }, { text: "ref=e4" }, { text: ODD }, { selector: "#results" }]) assert.deepEqual(await runOut(input), nothing);
-  change({ css: "#results" });
+  change({ busy: true });
+  commands.length = 0;
+  assert.deepEqual(await call(tools.wait, {}), nothing, "the website never stops making requests");
+  const asked = commands.filter(command => command.includes("wait_for_load"));
+  assert.equal(asked.length, 1);
+  assert.match(asked[0]!, /"waitTimeoutMs":3500\b/, "a click from the same step waits no longer than this");
+  change({ busy: undefined, css: "#results" });
   for (const [input, error] of [
     [{ text: "PIN" }, "The document changed while the snapshot was being captured (the page navigated or the frame was removed). Take the snapshot again."],
     [{ selector: "#results" }, "CDP error (Runtime.evaluate): Inspected target navigated or closed"],
@@ -334,6 +342,17 @@ test("a wait that finds nothing says so, and one that cannot go on fails", async
   }
   change({ css: undefined });
 
+  // The browser's other commands still answer.
+  for (const [input, errorOf, error] of [
+    [{ text: "Thank you" }, "get_text", "page_wedged: the active tab stopped responding"],
+    [{ text: "Thank you" }, "snapshot", "Timed out after 30000ms"],
+    [{ selector: "#results" }, "wait_for_selector", "Wait timed out after 1ms (transport)"],
+    [{}, "wait_for_load", "Timed out after 3500ms"],
+  ] as const) {
+    change({ error, errorOf });
+    await assert.rejects(call(tools.wait, input), (failure: Error) => failure.message.endsWith(error), errorOf);
+  }
+  change({ errorOf: undefined });
   for (const input of [{ text: "Thank you" }, { selector: "#results" }]) {
     change({ error: "page_wedged: the active tab stopped responding" });
     await assert.rejects(call(tools.wait, input), /stopped responding/);

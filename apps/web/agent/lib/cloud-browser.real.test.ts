@@ -125,6 +125,20 @@ async function checkWaits(call: (tool: { execute?: unknown }, input: object) => 
     await call(tools.click, { selector: "@" + button, effect: "browse", description: "Book" });
     assert.equal(await waiting, true, JSON.stringify(input));
   }
+  // Without input: a page that goes quiet before it shows its content, and one that never stops making requests.
+  await show();
+  await inPage("setTimeout(() => document.body.append('Rendered late'), 1000); 1");
+  assert.equal(await ready({}), true);
+  assert.match(String((await call(tools.snapshot, { text: true })).snapshot), /Rendered late/);
+  await show();
+  await inPage("window.polling = setInterval(() => fetch(location.href).catch(() => {}), 100); 1");
+  const [, button] = String((await call(tools.snapshot, {})).snapshot).match(/"Book" \[ref=(e\d+)/)!;
+  const started = performance.now(), waiting = ready({});
+  await sleep(300);
+  await call(tools.click, { selector: "@" + button, effect: "browse", description: "Book" });
+  assert.ok(performance.now() - started < 10_000, "the click did not wait for the requests to stop");
+  assert.equal(await waiting, false);
+  await inPage("clearInterval(window.polling); 1");
   assert.deepEqual(await Promise.all([{ text: "not-a-real-password" }, { text: "textbox" }, { selector: "#nothing" }].map(ready)), [false, false, false]);
 }
 

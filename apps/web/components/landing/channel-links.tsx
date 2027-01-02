@@ -66,7 +66,7 @@ export async function LandingFooter({ locale, path, locales = LOCALES }: { local
       </div>
       <div className="flex flex-wrap items-end justify-between gap-6 border-t border-[#E5E5E5] pt-8">
         <Link href={homePath} className="flex items-center gap-4">
-          <WakaMark aria-hidden className="size-12 sm:size-16" />
+          <WakaMark cut="standard" aria-hidden className="size-12 sm:size-16" />
           <span className="text-[48px] leading-none font-bold tracking-[-0.04em] sm:text-[64px]">Setall</span>
         </Link>
         <span className={`flex flex-wrap items-center gap-6 ${MUTED}`}>

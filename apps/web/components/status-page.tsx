@@ -61,7 +61,7 @@ export function NotFoundIllustration() {
       <span aria-hidden className={digit}>
         4
       </span>
-      <WakaMark aria-hidden className="size-[100px] sm:size-[150px]" />
+      <WakaMark cut="standard" aria-hidden className="size-[100px] sm:size-[150px]" />
       <span aria-hidden className={digit}>
         4
       </span>

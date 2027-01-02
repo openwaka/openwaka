@@ -268,16 +268,6 @@ html[data-font="system"] {
   }
 }
 
-/* The open eye in the landing page's WakaMark blinks every five seconds using only transform. Respect reduced motion. */
-@keyframes waka-blink {
-  0%, 90%, 100% { transform: scaleY(1); }
-  94% { transform: scaleY(0.1); }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .waka-blink { transform-box: fill-box; transform-origin: center; animation: waka-blink 5s infinite; }
-}
-
 /* Setup rewards: a credit badge pops in, its sparks fly out and its part of the track fills, once (transform and opacity only). */
 @keyframes reward-pop {
   0% { opacity: 0; transform: scale(0.6); }

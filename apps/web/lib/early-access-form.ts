@@ -8,16 +8,37 @@ export const APPLICATION_KINDS = ["saas", "ecommerce", "agency", "other-tech", "
 export const APPLICATION_CHATS = ["Slack", "Microsoft Teams", "WhatsApp", "Telegram", "other"] as const;
 export const APPLICATION_SOURCES = ["home", "pricing", "product", "solutions", "integrations", "templates", "playbooks", "slack", "teams", "docs", "store", "agency", "saas", "console", "direct", "other"] as const;
 export const applicationSourcePage = z.string().transform(value => /^[a-z0-9-]{1,40}$/.test(value) ? value : "direct");
-const COMMON_TOOLS = ["Gmail", "Google Calendar", "Outlook", "Google Drive", "Google Sheets", "Notion"];
+/** An answer of its own: an empty list means the question was not asked or not answered. */
+export const NO_TOOLS = "None of these";
+const KIND_TOOLS = {
+  ecommerce: ["Shopify", "WooCommerce", "Amazon Seller", "TikTok Shop", "Klaviyo", "Meta Ads", "Google Ads", "Gorgias"],
+  saas: ["HubSpot", "Salesforce", "Stripe", "Intercom", "PostHog", "Mixpanel", "Google Ads"],
+  agency: ["Google Ads", "Meta Ads", "TikTok Ads", "Semrush", "HubSpot", "Asana", "ClickUp"],
+  "other-tech": ["HubSpot", "Salesforce", "Stripe", "Zendesk", "Jira", "Datadog"],
+  other: ["HubSpot", "Salesforce", "Shopify", "Stripe", "Google Ads", "Zendesk"],
+} satisfies Record<typeof APPLICATION_KINDS[number], string[]>;
 const ROLE_TOOLS = {
-  founder: ["Stripe", "QuickBooks", "Shopify", "HubSpot", "Google Analytics", "GitHub"],
-  marketing: ["Google Ads", "Meta Ads", "Google Analytics", "Search Console", "Klaviyo", "Mailchimp", "LinkedIn"],
-  sales: ["HubSpot", "Salesforce", "Attio", "LinkedIn", "Calendly", "Intercom"],
-  operations: ["Shopify", "WooCommerce", "Stripe", "QuickBooks", "Airtable", "ClickUp", "Zendesk"],
-  product: ["GitHub", "Linear", "Jira", "Figma", "PostHog", "Sentry"],
-  other: ["Stripe", "QuickBooks", "Shopify", "HubSpot", "Airtable", "ClickUp"],
+  founder: ["Stripe", "QuickBooks", "HubSpot"],
+  marketing: ["Semrush", "Klaviyo", "Meta Ads"],
+  sales: ["HubSpot", "Salesforce", "Attio"],
+  operations: ["QuickBooks", "NetSuite", "Zendesk"],
+  product: ["Linear", "Jira", "Sentry"],
+  other: ["QuickBooks", "NetSuite"],
 } satisfies Record<typeof APPLICATION_ROLES[number], string[]>;
-const tools = new Set([...COMMON_TOOLS, ...Object.values(ROLE_TOOLS).flat(), "other"]);
+/** How many tools a role adds to those of the company type. */
+const ROLE_EXTRAS = 3;
+/** Names the form offered before. Forms already open and connected services still send them, so both APIs accept them. Never offer them. */
+const EARLIER_TOOLS = ["Gmail", "Google Calendar", "Outlook", "Google Drive", "Google Sheets", "Notion", "Google Analytics", "GitHub",
+  "Search Console", "Mailchimp", "LinkedIn", "Calendly", "Airtable", "Figma"];
+const offered = new Set([...Object.values(KIND_TOOLS).flat(), ...Object.values(ROLE_TOOLS).flat(), "other", NO_TOOLS]);
+const accepted = new Set([...offered, ...EARLIER_TOOLS]);
+/** Files in public/brands/integrations/. By design, Gorgias and NetSuite show their name only. */
+export const TOOL_ICONS: Record<string, string> = {
+  "Amazon Seller": "amazon.svg", Asana: "asana.svg", Attio: "attio.svg", ClickUp: "clickup.svg", Datadog: "datadog.png", "Google Ads": "google-ads.svg",
+  HubSpot: "hubspot.svg", Intercom: "intercom.svg", Jira: "jira.svg", Klaviyo: "klaviyo.svg", Linear: "linear.svg", "Meta Ads": "meta.svg",
+  Mixpanel: "mixpanel.png", PostHog: "posthog.svg", QuickBooks: "quickbooks.svg", Salesforce: "salesforce.svg", Semrush: "semrush.svg", Sentry: "sentry.svg",
+  Shopify: "shopify.svg", Stripe: "stripe.svg", "TikTok Ads": "tiktok.svg", "TikTok Shop": "tiktok.svg", WooCommerce: "woocommerce.svg", Zendesk: "zendesk.svg",
+};
 /** One line of typed text, without control characters. */
 export const applicationLine = z.string().refine(value => !/\p{Cc}/u.test(value), "Control characters are not allowed")
   .transform(value => value.replace(/\s+/gu, " ").trim()).pipe(z.string().max(200));
@@ -48,16 +69,27 @@ export const applicationSchema = applicationIdentitySchema.safeExtend({
   companySize: z.enum(APPLICATION_SIZES),
   companyKind: z.enum(APPLICATION_KINDS), companyKindOther: other,
   chatApps: z.array(z.enum(APPLICATION_CHATS)).min(1).max(5), chatAppsOther: other,
-  tools: z.array(z.string().refine(value => tools.has(value))).min(1).max(tools.size), toolsOther: other,
+  tools: z.array(z.string().refine(value => accepted.has(value))).min(1).max(accepted.size)
+    .refine(value => value.length === 1 || !value.includes(NO_TOOLS)), toolsOther: other,
   firstTask: z.string().transform(value => value.replace(/\r\n?/g, "\n"))
     .refine(value => !/\p{Cc}/u.test(value.replaceAll("\n", "")), "Control characters are not allowed")
     .pipe(z.string().trim().min(1).max(1000)),
   targetMarkets: applicationTargetMarkets.optional(),
   locale: z.enum(LOCALES), sourcePage: applicationSourcePage.default("direct"),
 }).strict().superRefine(requireOtherText("companyKind", "chatApps", "tools"));
-export type ApplicationInput = z.input<typeof applicationSchema>;
 
-/** Keep selections from an earlier role immediately before Other. */
-export function applicationTools(role: typeof APPLICATION_ROLES[number], selected: string[]) {
-  return [...new Set([...COMMON_TOOLS, ...ROLE_TOOLS[role], ...selected.filter(value => value !== "other")]), "other"];
+/** The choices in order. Tools chosen under an earlier company type or role stay visible, so nothing hidden is submitted. */
+export function applicationTools(kind: typeof APPLICATION_KINDS[number], role: typeof APPLICATION_ROLES[number], selected: string[]) {
+  const shown: string[] = KIND_TOOLS[kind];
+  const extras = ROLE_TOOLS[role].filter(value => !shown.includes(value)).slice(0, ROLE_EXTRAS);
+  return [...new Set([...shown, ...extras, ...selected.filter(value => value !== "other" && value !== NO_TOOLS)]), "other", NO_TOOLS];
 }
+
+/** Adds or removes a choice. "None of these" and the other choices clear each other. */
+export function toggleChoice(selected: string[], value: string) {
+  if (selected.includes(value)) return selected.filter(item => item !== value);
+  return value === NO_TOOLS ? [NO_TOOLS] : [...selected.filter(item => item !== NO_TOOLS), value];
+}
+
+/** Drops what the form no longer offers from a saved draft. */
+export const offeredTools = (selected: string[]) => selected.filter(value => offered.has(value));

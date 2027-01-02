@@ -1944,6 +1944,12 @@ people.send_emails:
   pt-BR: "Enviar convites"
   de: "Einladungen senden"
 
+people.email_required:
+  en: "Enter their email address"
+  zh: "请填写对方的邮箱"
+  pt-BR: "Insira o endereço de e-mail"
+  de: "Geben Sie die E-Mail-Adresse ein"
+
 people.wrong_emails:
   en: "Not emails: %{emails}"
   zh: "这些不是邮箱：%{emails}"

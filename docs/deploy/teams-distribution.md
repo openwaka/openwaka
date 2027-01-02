@@ -24,7 +24,7 @@ Open the existing catalog app's details in **Manage apps**, select **Upload file
 
 ## Teams Store listing
 
-Microsoft requires the listing and the package to have the same name and descriptions, so copy them from `manifest.json` in the release ZIP. The [package builder](../../apps/web/lib/teams-manifest.ts) is their only source: change the text there and increase the package version. The listing also links to `/teams`, `/support`, `/privacy` and `/terms`. The last two must stay free of links to pricing or payment, including in the page header and footer.
+Microsoft requires the listing and the package to have the same name and descriptions, so copy them from `manifest.json` in the release ZIP. The [package builder](../../apps/web/lib/teams-manifest.ts) is their only source: change the text there and increase the package version. The ZIP's two icons are in [teams-icons.ts](../../apps/web/lib/teams-icons.ts) and need a higher version too when they change. The listing also links to `/teams`, `/support`, `/privacy` and `/terms`. The last two must stay free of links to pricing or payment, including in the page header and footer.
 
 ## Readiness checklist for a public submission
 

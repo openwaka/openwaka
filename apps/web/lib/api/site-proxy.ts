@@ -1,4 +1,5 @@
-import { db, legacySiteUrl } from "@waka/db";
+import { db, legacySiteUrl, siteUrl } from "@waka/db";
+import { siteDomains } from "@waka/db/doc-source";
 import { hostCookies } from "../../../../site-starter/lib/auth-cookies";
 import { receiver, siteHostSignature } from "../../../../site-starter/lib/site-sso";
 import { authBaseURL } from "../auth/origin";
@@ -78,16 +79,28 @@ const forward = hostCookies(async (clean: Request, request: Request, target: URL
 });
 
 export async function routeSite(request: Request) {
-  const domain = process.env.WAKA_SITES_DOMAIN?.trim().toLowerCase().replace(/\.$/, "");
-  if (!domain) return null;
+  const domains = siteDomains();
+  const [current] = domains;
+  if (!current) return null;
   const url = new URL(request.url);
   const host = (request.headers.get("host") || url.host).toLowerCase();
   const forwarded = request.headers.get("x-forwarded-host")?.toLowerCase();
-  const underDomain = (value: string) => value.replace(/\.?(:\d+)?$/, "").endsWith("." + domain);
+  const underDomain = (value: string) => {
+    const name = value.replace(/\.?(:\d+)?$/, "");
+    return !domains.includes(name) && domains.some(domain => name.endsWith("." + domain));
+  };
   if (!underDomain(host) && !forwarded?.split(",").some(value => underDomain(value.trim()))) return null;
   if (forwarded && forwarded !== host) return empty(400);
+  const domain = host.slice(host.indexOf(".") + 1);
+  if (!domains.includes(domain)) return empty(404);
   const site = siteLink("https://" + host, domain);
-  if (!site || site.origin !== "https://" + host || !host.endsWith("." + domain)) return empty(404);
+  if (!site || site.origin !== "https://" + host) return empty(404);
+  if (domain !== current) {
+    if (request.method !== "GET" && request.method !== "HEAD") return empty(404);
+    // Keep the redirect reversible. The current host checks the Doc and version.
+    const location = siteUrl(site.docId, current) + url.pathname + url.search;
+    return new Response(null, { status: 307, headers: { ...privateHeaders, location } });
+  }
 
   const callback = new URL(`/api/sites/${site.docId}/open`, authBaseURL());
   const origin = request.headers.get("origin");

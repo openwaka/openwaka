@@ -1,4 +1,5 @@
 import { billingEnabled } from "@waka/db/credits";
+import { siteDomains } from "@waka/db/doc-source";
 import createMiddleware from "next-intl/middleware";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
@@ -18,14 +19,15 @@ const handleI18nRouting = createMiddleware(routing);
 export async function proxy(request: NextRequest) {
   // Only the proxy may mark a request as coming from a custom Doc domain.
   if (request.headers.has(DOC_DOMAIN_ORIGIN)) return new Response(null, { status: 400 });
-  const site = await routeSite(request);
-  if (site) return site;
   const { pathname, search } = request.nextUrl;
-
-  // Static image assets under /solutions/ (e.g. /solutions/<skill>/cover.png) bypass next-intl so direct requests and next/image resolve them from public/.
-  if (/^\/solutions\/.+\.(?:png|jpe?g|webp|avif|gif|svg)$/i.test(pathname)) {
+  const asset = !appPath.test(pathname);
+  // Outside a move, only the original 25-character host matcher routes assets through Sites.
+  if (asset && !/^[a-z0-9]{25}\./i.test(request.headers.get("host") || request.nextUrl.host) && !siteDomains()[1]) {
     return NextResponse.next();
   }
+  const site = await routeSite(request);
+  if (site) return site;
+  if (asset) return NextResponse.next();
 
   const custom = await routeDocDomain(request, lookupDocDomain);
   if (custom) return custom;
@@ -113,8 +115,11 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Next.js requires literal matchers. Legacy Doc reader redirects run first in next.config.ts.
   matcher: [
-    // The suffix is runtime configuration. Include Site bundles, images and icons in host routing.
-    { source: "/:path*", has: [{ type: "host", value: "[a-z0-9]{25}\\..+" }] },
+    // The suffix is runtime configuration. Even invalid wildcard labels must reach routeSite for assets.
+    { source: "/:path*", has: [{ type: "host", value: ".+\\..+\\..+" }] },
     "/((?!_next/static/|_next/image(?:/|$)|docs-runtime/|doc-reader/frame\\.js$|brands/|editorial/|favicon\\.ico$|(?:icon|apple-icon|opengraph-image)$|solutions/.+\\.(?:png|jpe?g|webp|avif|gif|svg)$).*)",
   ],
 };
+
+// Reuse the literal path matcher to bypass app routing on non-Site subdomains.
+const appPath = new RegExp("^" + config.matcher[1] + "$", "i");

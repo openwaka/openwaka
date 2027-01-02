@@ -6,13 +6,16 @@ import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser 
 import { unstable_doesMiddlewareMatch, unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { config, proxy } from "../../proxy";
+import { docHostname } from "./doc-hostname";
 import { docDeleteResponse, docManageResponse } from "./docs-api";
 import { testSite } from "./site-fixture";
+import { routeSite } from "./site-proxy";
 import { publishSite } from "./sites";
 
 after(() => db.$client.end());
 
 const domain = "sites.example.org", app = "https://app.example.net";
+const previous = "old.example.org";
 const env = { WAKA_SITES_DOMAIN: domain, WAKA_DOCS_PUBLIC_ORIGIN: "https://" + domain, BETTER_AUTH_URL: app };
 const visit = (origin: string, path: string, headers: Record<string, string> = {}, body?: string) =>
   proxy(new NextRequest(origin + path, { headers: { host: new URL(origin).host, ...headers }, ...(body !== undefined && { method: "POST", body }) }));
@@ -197,15 +200,90 @@ test("a reserved Site exposes only an empty health result and network errors nev
   assert.equal(requests.length, 2);
 });
 
-test("console redirects leave Site paths intact before Proxy runs", async t => {
-  t.mock.property(process, "env", { ...process.env, ...env });
-  const { default: nextConfig } = await import("../../next.config");
-  const origin = siteUrl(randomUUID());
-  for (const path of ["/overview", "/docs/" + randomUUID()]) {
-    const response = await unstable_getResponseFromNextConfig({ url: origin + path, nextConfig });
-    assert.equal(response.headers.get("location"), null);
-    assert.equal((await unstable_getResponseFromNextConfig({ url: app + path, nextConfig })).status, 308);
+test("old GET and HEAD links keep the exact path and query in either direction without caching", async t => {
+  const { id, origin, upstream } = await live(t);
+  const old = siteUrl(id, previous);
+  process.env.WAKA_DOCS_PUBLIC_ORIGIN = "https://" + previous;
+  process.env.WAKA_SITES_PREVIOUS_DOMAIN = " OLD.Example.org. ";
+  const path = "/overview/?x=a%2fb&x=1+2&empty=";
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    calls.push(url.href);
+    return new Response("live");
+  });
+  for (const [from, to] of [[old, origin], [origin, old]]) {
+    for (const method of ["GET", "HEAD"]) {
+      const response = await proxy(new NextRequest(from + path, { method }));
+      assert.equal(response.status, 307);
+      assert.equal(response.headers.get("location"), to + path);
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+    }
+    assert.equal((await visit(from, "//other.example/a%2Fb")).headers.get("location"), to + "//other.example/a%2Fb");
+    assert.equal(await (await visit(to, path)).text(), "live");
+    const docs = await visit(process.env.WAKA_DOCS_PUBLIC_ORIGIN, "/p/id", { cookie: "session=private" });
+    assert.equal(docs.headers.get("x-middleware-next"), "1");
+    assert.equal(docs.headers.has("x-middleware-request-cookie"), false);
+    [process.env.WAKA_SITES_DOMAIN, process.env.WAKA_SITES_PREVIOUS_DOMAIN] =
+      [process.env.WAKA_SITES_PREVIOUS_DOMAIN, process.env.WAKA_SITES_DOMAIN];
   }
+  assert.deepEqual(calls, [upstream + path, upstream + path]);
+});
+
+test("the previous wildcard rejects other labels, writes, conflicting hosts and custom Doc bindings", async t => {
+  t.mock.property(process, "env", { ...process.env, ...env, WAKA_SITES_PREVIOUS_DOMAIN: previous });
+  const old = siteUrl(randomUUID(), previous), host = new URL(old).host;
+  assert.equal(docHostname("docs." + previous), null);
+  for (const name of ["unknown", "x." + host.split(".")[0], "z".repeat(25), "0".repeat(25)]) {
+    for (const path of ["/overview", "/favicon.ico", "/_next/static/a.js"]) {
+      const url = "https://" + name + "." + previous + path;
+      assert.ok(unstable_doesMiddlewareMatch({ config, url }));
+      const response = await proxy(new NextRequest(url));
+      assert.equal(response.status, 404);
+      assert.equal(response.body, null);
+    }
+  }
+  for (const method of ["POST", "PUT", "OPTIONS", "DELETE"]) {
+    const response = await proxy(new NextRequest(old + "/api/waka/open", { method }));
+    assert.equal(response.status, 404);
+    assert.equal(response.body, null);
+  }
+  for (const [url, forwarded] of [[old, "elsewhere.example"], [app, host], [app, "proxy, " + host], [old, host + ", proxy"]]) {
+    assert.equal((await visit(url, "/", { "x-forwarded-host": forwarded })).status, 400);
+  }
+});
+
+test("only a distinct previous suffix with a current domain enables redirection", async t => {
+  const { origin } = await live(t);
+  t.mock.method(globalThis, "fetch", async () => new Response("live"));
+  const old = new Request(siteUrl(randomUUID(), previous));
+  for (const value of ["", " SITES.example.org. "]) {
+    process.env.WAKA_SITES_PREVIOUS_DOMAIN = value;
+    assert.equal(await routeSite(old), null);
+    assert.equal((await visit("https://unknown." + domain, "/favicon.ico")).headers.get("x-middleware-next"), "1");
+    assert.equal(await (await visit(origin, "/")).text(), "live");
+  }
+  process.env.WAKA_SITES_PREVIOUS_DOMAIN = "*.example.org";
+  await assert.rejects(routeSite(old), /WAKA_SITES_PREVIOUS_DOMAIN must be a bare DNS name/);
+  process.env.WAKA_SITES_PREVIOUS_DOMAIN = previous;
+  delete process.env.WAKA_SITES_DOMAIN;
+  assert.equal(await routeSite(old), null);
+  assert.equal(docHostname("docs." + previous), "docs." + previous);
+});
+
+test("console redirects leave both Site wildcards intact before Proxy runs", async t => {
+  t.mock.property(process, "env", { ...process.env, ...env, WAKA_SITES_PREVIOUS_DOMAIN: previous });
+  const { default: nextConfig } = await import("../../next.config");
+  for (const path of ["/overview", "/orders/", "/docs/" + randomUUID()]) {
+    for (const origin of [siteUrl(randomUUID()), siteUrl(randomUUID(), previous), "https://unknown." + previous]) {
+      const response = await unstable_getResponseFromNextConfig({ url: origin + path, nextConfig });
+      assert.equal(response.headers.get("location"), null);
+    }
+    assert.equal((await unstable_getResponseFromNextConfig({ url: app + path, nextConfig })).status, 308);
+    const headers = { "x-forwarded-host": "proxy, unknown." + previous };
+    assert.equal((await unstable_getResponseFromNextConfig({ url: app + path, nextConfig, headers })).headers.get("location"), null);
+  }
+  assert.equal((await unstable_getResponseFromNextConfig({ url: app + "/orders", nextConfig })).headers.get("location"), null);
+  assert.equal((await unstable_getResponseFromNextConfig({ url: env.WAKA_DOCS_PUBLIC_ORIGIN + "/p/id/", nextConfig })).status, 308);
 });
 
 test("only immutable public Site assets are cacheable, without credentials or response cookies", async t => {

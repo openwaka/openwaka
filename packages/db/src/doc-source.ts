@@ -8,14 +8,28 @@ export function siteName(docId: string) {
 }
 export const legacySiteUrl = (docId: string) => `https://${siteName(docId)}.vercel.app`;
 
-export function siteUrl(docId: string, domain = process.env.WAKA_SITES_DOMAIN) {
+function siteDomain(domain: string | undefined, setting = "WAKA_SITES_DOMAIN") {
   const host = domain?.trim().toLowerCase().replace(/\.$/, "");
-  if (!host) return legacySiteUrl(docId);
+  if (!host) return undefined;
   if (host.length > 227 || !host.includes(".") || !/[a-z]$/.test(host) ||
       /(?:^|\.)(?:localhost|vercel\.app)$/.test(host) ||
       host.split(".").some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
-    throw new Error("WAKA_SITES_DOMAIN must be a bare DNS name.");
+    throw new Error(`${setting} must be a bare DNS name.`);
   }
+  return host;
+}
+
+/** Current suffix first, followed by the optional redirect-only suffix. */
+export function siteDomains(env: Record<string, string | undefined> = process.env) {
+  const current = siteDomain(env.WAKA_SITES_DOMAIN);
+  if (!current) return [];
+  const previous = siteDomain(env.WAKA_SITES_PREVIOUS_DOMAIN, "WAKA_SITES_PREVIOUS_DOMAIN");
+  return previous && previous !== current ? [current, previous] : [current];
+}
+
+export function siteUrl(docId: string, domain = process.env.WAKA_SITES_DOMAIN) {
+  const host = siteDomain(domain);
+  if (!host) return legacySiteUrl(docId);
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(docId)) throw new Error("Invalid Site UUID");
   // Encode all 128 bits. Fixed width also keeps short reserved labels out of the namespace.
   const label = BigInt("0x" + docId.replaceAll("-", "")).toString(36).padStart(25, "0");

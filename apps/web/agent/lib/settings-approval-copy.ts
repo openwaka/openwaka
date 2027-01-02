@@ -9,6 +9,7 @@ export const SETTINGS_LABELS = {
   en: {
     publicReaders: "Anyone with the link can read and download this Doc, including live data and future versions. Copies cannot be recalled.", teamReaders: "All signed-in team members can read this Doc and its live data.",
     onlyMe: "Only me",
+    myDepartment: "My department",
     takeBack: "You become the owner. Others lose access and external use stops.",
     teamGrant: "All team members can read data and run allowed actions with your sign-in. Admins can manage this account.",
     externalWarning: "People outside the team may see results when this connection reads data or performs allowed actions in external channels.",
@@ -38,6 +39,7 @@ export const SETTINGS_LABELS = {
   zh: {
     publicReaders: "任何持有链接的人都能阅读和下载文档，包括实时数据和后续版本。已下载的副本无法收回。", teamReaders: "所有已登录的团队成员都可以阅读文档及其中的实时数据。",
     onlyMe: "仅自己",
+    myDepartment: "我的部门",
     takeBack: "你将成为所有者，其他人失去访问权限，外部频道也将停用此账号。",
     teamGrant: "所有团队成员都能用你的登录身份读取数据、执行允许的操作。管理员可以管理此账号。",
     externalWarning: "外部频道使用此连接读取数据或执行允许的操作时，团队外的人可能看到结果。",
@@ -67,6 +69,7 @@ export const SETTINGS_LABELS = {
   "pt-BR": {
     publicReaders: "Qualquer pessoa com o link poderá ler e baixar o documento, inclusive dados ao vivo e versões futuras. Não é possível recuperar cópias.", teamReaders: "Todos os membros da equipe que entrarem na conta poderão ler o documento e os dados ao vivo.",
     onlyMe: "Só eu",
+    myDepartment: "Meu departamento",
     takeBack: "Você assume a conta. Outras pessoas perdem acesso e o uso externo termina.",
     teamGrant: "Toda a equipe poderá ler dados e executar ações permitidas com seu login. Administradores poderão gerenciar a conta.",
     externalWarning: "Pessoas de fora podem ver resultados de leituras e ações permitidas desta conexão em canais externos.",
@@ -96,6 +99,7 @@ export const SETTINGS_LABELS = {
   de: {
     publicReaders: "Alle mit dem Link können das Dokument samt Live-Daten und künftigen Versionen lesen und herunterladen. Kopien lassen sich nicht zurückrufen.", teamReaders: "Alle angemeldeten Teammitglieder können das Dokument samt Live-Daten lesen.",
     onlyMe: "Nur ich",
+    myDepartment: "Meine Abteilung",
     takeBack: "Das Konto gehört dann Ihnen. Andere verlieren den Zugriff und die externe Nutzung endet.",
     teamGrant: "Alle Teammitglieder können mit Ihrer Anmeldung Daten lesen und erlaubte Aktionen ausführen. Admins können das Konto verwalten.",
     externalWarning: "Externe können in externen Kanälen Ergebnisse von Datenabfragen und erlaubten Aktionen dieser Verbindung sehen.",

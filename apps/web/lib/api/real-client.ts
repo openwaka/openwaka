@@ -340,8 +340,8 @@ export function disconnectServiceAccount(orgId: string, source: ServiceSource, t
   return sendJson(serviceUrl(orgId, source, encodeURIComponent(targetId)), "DELETE");
 }
 
-export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "shared" | "team") {
-  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { scope, expectedScope });
+export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "department" | "team", expectedScope: "personal" | "shared" | "department" | "team", department?: string | null) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { scope, expectedScope, ...(scope === "department" && { department }) });
 }
 
 /** Replaces the whole list. An empty one makes the account private again. */
@@ -569,6 +569,11 @@ export async function importSkill(orgId: string, source: SkillImportSource, opti
 
 export async function fetchOrgMembers(orgId: string) {
   return getJson(`/api/orgs/${orgId}/members`);
+}
+
+/** Admins only. `department` is the one the page shows: 409 when the member changed it since. */
+export async function confirmMemberDepartment(orgId: string, memberId: string, department: string, confirmed: boolean) {
+  return sendJson(`/api/orgs/${orgId}/members/${encodeURIComponent(memberId)}/department`, "PATCH", { department, confirmed });
 }
 
 export async function fetchMemberChatApps(orgId: string) {

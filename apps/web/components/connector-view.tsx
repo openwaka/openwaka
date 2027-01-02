@@ -68,7 +68,7 @@ export type CatalogListItem = {
   description: string | null;
   searchAliases: string[];
   categoryIds: string[];
-  accounts: AccountCounts & Partial<Record<ConnectionScope | "shared", AccountCounts>>;
+  accounts: AccountCounts & Partial<Record<ConnectionScope | "shared" | "department", AccountCounts>>;
   accountState?: "loading" | "unavailable";
   /** Ready without an account. It stays first in every order. */
   builtIn?: true;
@@ -742,7 +742,7 @@ function AccountState({ service, directory }: { service: CatalogListItem; direct
   const { active, expired, reconnecting } = accounts;
   if (active > 0) {
     const teamCount = accounts.team?.active;
-    const sharedCount = accounts.shared?.active ?? 0;
+    const sharedCount = (accounts.shared?.active ?? 0) + (accounts.department?.active ?? 0);
     const privateCount = accounts.personal?.active;
     const label = accountState ? t("connectorSectionConnected") : teamCount === undefined || privateCount === undefined
       ? t("connectorAccountsActive", { count: active })

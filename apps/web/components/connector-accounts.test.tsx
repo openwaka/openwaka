@@ -13,7 +13,7 @@ import { authMarks, type AccountRow } from "./connector-shared";
 
 const shared: AccountRow = {
   id: "support", label: "Support", scope: "team", accessScope: "team", status: "active", canManage: true,
-  isOwner: false, sharedWith: [], sharedBy: null, canShareToTeam: false,
+  isOwner: false, department: null, sharedWith: [], sharedBy: null, canShareToTeam: false,
   allowExternalChannels: true, addedAt: "2026-06-15T12:00:00Z",
   addedBy: { id: "alex", name: "Alex", email: "alex@example.test", image: null },
 };
@@ -161,9 +161,9 @@ describe("requests to watch a new account", () => {
 });
 
 describe("account access", () => {
-  const form = (account: AccountRow) => renderToStaticMarkup(
+  const form = (account: AccountRow, department: AccountRow["department"] = null) => renderToStaticMarkup(
     <LocaleProvider initialLocale="en">
-      <ConnectorAccessForm organizationId="org" service="gmail" account={account} onSave={() => {}} />
+      <ConnectorAccessForm organizationId="org" service="gmail" account={account} department={department} admin={false} onSave={() => {}} />
     </LocaleProvider>,
   );
   const options = (html: string) => [...html.matchAll(/<input type="radio"[^>]*value="(\w+)"[^>]*><span[^>]*><span[^>]*>([^<]+)</g)].map(([tag, , label]) => `${label}${tag.includes(' checked=""') ? "*" : ""}${tag.includes(' disabled=""') ? "-" : ""}`);
@@ -175,6 +175,29 @@ describe("account access", () => {
     assert.doesNotMatch(html, />Cancel</);
     assert.deepEqual(options(form({ ...mine, accessScope: "shared", sharedWith: [maya] })), ["Only me", "Specific teammates*", "Whole team"]);
     assert.deepEqual(options(form({ ...mine, canShareToTeam: false })), ["Only me*", "Specific teammates", "Whole team-"]);
+  });
+
+  it("offers the owner's department once it is theirs, and says who decides who is in it", () => {
+    assert.deepEqual(options(form(mine, "finance")), ["Only me*", "Specific teammates", "My department (Finance)", "Whole team"]);
+    const saved = form({ ...mine, accessScope: "department", department: "finance" }, "finance");
+    assert.deepEqual(options(saved), ["Only me", "Specific teammates", "My department (Finance)*", "Whole team"]);
+    assert.match(saved, /in Finance can read data.*change nothing.*admin confirms who is in the department/);
+    assert.doesNotMatch(saved, /get an email/, "the email went out when it was saved");
+    // The owner moved on. The account stays with the department it was shared with, which is no longer theirs.
+    for (const own of ["sales", null] as const) {
+      assert.deepEqual(options(form({ ...mine, accessScope: "department", department: "finance" }, own)), ["Only me", "Specific teammates", "Finance*", "Whole team"]);
+    }
+  });
+
+  it("shows a department's member whose account it is, without a way to remove it", () => {
+    const account: AccountRow = { ...mine, accessScope: "department", department: "finance", isOwner: false, canManage: false, sharedBy: lee };
+    const html = renderToStaticMarkup(
+      <LocaleProvider initialLocale="en"><SharedWithYou organizationId="org" service="gmail" owner={lee} onLeft={() => {}} account={account} /></LocaleProvider>,
+    );
+    assert.match(html, />Shared with your department by Lee, read only</);
+    assert.doesNotMatch(html, /<button/);
+    assert.match(render([account]), /Shared by Lee/);
+    assert.match(render([{ ...account, isOwner: true, sharedBy: null }]), /Shared with Finance/);
   });
 
   it("gives everyone who manages a team account the same three choices and keeps it read-only for other members", () => {
@@ -201,11 +224,14 @@ describe("account access", () => {
   it("says before sharing that teammates can see everything, and names codes and password resets only for a mailbox", () => {
     const { connectorAccessSeesAll: all, connectorAccessSeesAllMail: mail } = DICTIONARY.en;
     const render = (service: string, account: AccountRow) => renderToStaticMarkup(
-      <LocaleProvider initialLocale="en"><ConnectorAccessForm organizationId="org" service={service} account={account} onSave={() => {}} /></LocaleProvider>,
+      <LocaleProvider initialLocale="en"><ConnectorAccessForm organizationId="org" service={service} account={account} department="finance" admin={false} onSave={() => {}} /></LocaleProvider>,
     );
     const chosen: AccountRow = { ...mine, accessScope: "shared", sharedWith: [maya] };
     assert.ok(render("linear", chosen).includes(all));
     assert.ok(render("gmail", chosen).includes(mail));
+    const withDepartment: AccountRow = { ...mine, accessScope: "department", department: "finance" };
+    assert.ok(render("linear", withDepartment).includes(all));
+    assert.ok(render("gmail", withDepartment).includes(mail));
     for (const service of ["linear", "gmail"]) for (const text of [all, mail]) assert.ok(!render(service, mine).includes(text), "a private account shows neither");
     for (const service of ["gmail", "outlook", "zoho_mail", "generic_imap", "agent_mail", "porteden"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAllMail", service);
     for (const service of ["linear", "googledrive", "mailchimp", "outlook_calendar"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAll", service);

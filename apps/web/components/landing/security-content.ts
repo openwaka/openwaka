@@ -34,7 +34,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
           "Setall can access your store, email and other services through accounts you connect in Integrations. The permissions on each account determine what Setall can do.",
         ],
         bullets: [
-          "Any member can add a personal account. Only that member can see and use it, unless they share it with specific teammates or the whole team.",
+          "Any member can add a personal account. Only that member can see and use it, unless they share it with specific teammates, their department or the whole team.",
           "Everyone on the team can use a team account. Admins and the member who added it manage it. Only its owner manages an account shared with specific teammates.",
           "Scheduled team automations use only team accounts, never a personal account, even a shared one.",
           "If the kind of account you requested is unavailable, Setall asks before switching between a personal and a team account.",
@@ -109,7 +109,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         heading: "已连接的账号",
         paragraphs: ["Setall 通过你在「集成」中连接的账号访问店铺、邮箱等服务。Setall 只能在这些账号的权限范围内操作。"],
         bullets: [
-          "每位成员都可以连接个人账号。除非本人共享给指定同事或整个团队，否则只有本人能查看和使用。",
+          "每位成员都可以连接个人账号。除非本人共享给指定同事、所在部门或整个团队，否则只有本人能查看和使用。",
           "团队账号供所有成员使用，由管理员和添加它的成员管理。共享给指定同事的账号仍由本人管理。",
           "按时间运行的团队自动任务只能使用团队账号，不会使用个人账号，包括已共享给同事的账号。",
           "如果指定类型的账号不可用，Setall 会先征求你的同意，再切换到其他类型的账号。",
@@ -183,7 +183,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
           "A Setall acessa a loja, o e-mail e outros serviços pelas contas vinculadas em Integrações. As permissões de cada conta determinam o que a Setall pode fazer.",
         ],
         bullets: [
-          "Qualquer membro pode conectar uma conta pessoal. Só essa pessoa pode ver e usar a conta, a menos que a compartilhe com colegas específicos ou com toda a equipe.",
+          "Qualquer membro pode conectar uma conta pessoal. Só essa pessoa pode ver e usar a conta, a menos que a compartilhe com colegas específicos, com o próprio departamento ou com toda a equipe.",
           "Todos os membros podem usar as contas da equipe. Os administradores e quem adicionou cada conta a gerenciam. Uma conta compartilhada com colegas específicos continua sendo gerenciada só pela pessoa que a conectou.",
           "As automações agendadas da equipe usam apenas contas da equipe, nunca uma conta pessoal, mesmo que compartilhada.",
           "Se o tipo de conta solicitado não estiver disponível, a Setall pede sua autorização antes de trocar uma conta pessoal por uma da equipe ou vice-versa.",
@@ -261,7 +261,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
           "Setall nutzt Shop, E-Mail und andere Dienste nur über die Konten, die Sie auf der Seite Integrationen verbunden haben. Jede Aktion läuft nur mit den Zugriffen, die diese Konten bereits haben.",
         ],
         bullets: [
-          "Private Konten: Jedes Mitglied kann sie hinzufügen. Nur diese Person sieht und nutzt sie, auch Admins nicht, es sei denn, sie teilt das Konto mit bestimmten Teammitgliedern oder dem ganzen Team.",
+          "Private Konten: Jedes Mitglied kann sie hinzufügen. Nur diese Person sieht und nutzt sie, auch Admins nicht, es sei denn, sie teilt das Konto mit bestimmten Teammitgliedern, ihrer Abteilung oder dem ganzen Team.",
           "Team-Konten: Alle Mitglieder können sie nutzen. Admins und die Person, die das Konto hinzugefügt hat, verwalten es. Ein mit bestimmten Teammitgliedern geteiltes Konto verwaltet weiterhin nur die Person, die es verbunden hat.",
           "Zeitgesteuerte Automatisierungen des Teams nutzen nur Team-Konten, nie das private Konto einer Person, auch kein geteiltes.",
           "Setall wechselt nie von selbst auf eine andere Kontoart. Gibt es keines der gewünschten Art, fragt Setall vorher nach.",

@@ -13,6 +13,7 @@ import { handoffLinkUrl, sealToolsLink } from "../connect-link";
 import { invalidateSlackConnections } from "../slack-connection";
 import { listSignInServices, saveOAuthApplication, setOomolProjectClientForTests, setOomolTeamClientForTests } from "./catalog-connection";
 import { CatalogTeamFixture } from "./catalog-team-fixture";
+import { readMemberDepartment } from "./member-department";
 import { finishChatConnect, readHandoffLink, readToolsLink, setConnectCallbackDeliveryForTests, startChatConnect } from "./chat-connect";
 
 const ORIGIN = "http://localhost:3000";
@@ -188,6 +189,8 @@ test("where she works is asked until she answers or skips it, and only her answe
   }
   await events.none();
   assert.equal(await members(), 2);
+  const { actor } = (await readToolsLink(token))!;
+  assert.deepEqual(await readMemberDepartment(actor!), { department: "marketing", departmentWaiting: true }, "her answer opens no accounts by itself");
 });
 
 test("whoever wants no messages says so without joining the team, and can take it back", async (t) => {

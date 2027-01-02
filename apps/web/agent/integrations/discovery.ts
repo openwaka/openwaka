@@ -1,12 +1,12 @@
-import { db, readConnectionToolPolicy, toolPolicyStore } from "@waka/db";
+import { db, departmentReader, readConnectionToolPolicy, toolPolicyStore } from "@waka/db";
 import type { ToolContext } from "eve/tools";
 import type { z } from "zod";
 import { HIDDEN_CHAT_APP_MESSAGE, isHiddenCatalogService } from "../../lib/connector-connect-mode";
 import { preferredPlatform } from "../../lib/integration-platforms";
-import { defaultConnectorToolPolicy } from "../lib/connector-approval";
+import { connectorReadsOnly, defaultConnectorToolPolicy } from "../lib/connector-approval";
 import { fitHints } from "../lib/connector-search";
 import { requireMember } from "../lib/tool-support";
-import { connectorAudience, UNKNOWN_ACTION, UnknownActionError, visibleConnectorAccounts } from "./connectors";
+import { connectorAudience, departmentLimits, UNKNOWN_ACTION, UnknownActionError, visibleConnectorAccounts } from "./connectors";
 import type { Dispatch } from "./dispatch";
 import { actionSource, isAsaasService, notConfigured, type describeInput, type searchInput } from "./routing";
 
@@ -26,7 +26,7 @@ async function appAccounts(ctx: ToolContext, service?: string) {
   return accounts.map(a => {
     const visible = a.scope === "team" || audience === "direct";
     return { source: "oomol", service: a.provider, targetId: visible ? a.id : null,
-      label: visible ? a.label : null, scope: a.scope, status: a.status, sharedBy: a.sharedBy,
+      label: visible ? a.label : null, scope: a.scope, status: a.status, sharedBy: a.sharedBy, ...departmentLimits(a),
       connectedBy: names.get(a.connectedByUserId ?? "") ?? null };
   });
 }
@@ -147,7 +147,7 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
           (!input.scope || a.scope === input.scope) &&
           (!input.account || a.label === input.account) && (!input.targetId || a.id === input.targetId)).map(async a => ({
           scope: a.scope, account: audience === "direct" || a.scope === "team" ? a.label : undefined,
-          mode: await readConnectionToolPolicy(a.id, [String(action.actionId ?? actionId), actionId]) ?? fallback,
+          mode: departmentReader(a) && !connectorReadsOnly(action, actionId) ? "off" as const : await readConnectionToolPolicy(a.id, [String(action.actionId ?? actionId), actionId]) ?? fallback,
         })));
         return { ...(tip && { tip }), ...action, actionId, defaultMode: fallback, permissions };
       }

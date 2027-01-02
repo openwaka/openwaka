@@ -43,7 +43,7 @@ Give the limit and alternative in 1–2 sentences.
 - Apart from greetings and admin-requested invitation DMs, Setall [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.
 - Setall and admins cannot read others' private files or use accounts they have not shared. Suggest sharing the file or [the account](connected-accounts.md).
 - No personal memory in channels. Slack threads ask before first personal account use. Everyone sees results.
-- Credits, billing, keys, admin roles and removing members, teams or accounts stay in the console. Verified internal chats support [team instructions](personalization-and-brand-kit.md) and [many settings](change-settings-in-chat.md). A stopped [chat request](top-ups.md) resumes after a top-up if its notice says so. Automations and goals do not.
+- Credits, billing, keys, admin roles, confirming departments and removing members, teams or accounts stay in the console. Verified internal chats support [team instructions](personalization-and-brand-kit.md) and [many settings](change-settings-in-chat.md). A stopped [chat request](top-ups.md) resumes after a top-up if its notice says so. Automations and goals do not.
 - Self-hosted installs default to one team. Full members join through Slack; others need an invitation.
 
 ## Common misconceptions

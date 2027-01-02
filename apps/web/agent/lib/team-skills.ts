@@ -10,9 +10,9 @@ export function requiredToolGuidance(tools: string[]): string {
 }
 
 // Account hints are optional. A failed lookup does not mean the user needs to connect.
-export async function skillConnectionAccounts(orgId: string, userId: string | null, personalOnly: boolean, externalOnly: boolean) {
+export async function skillConnectionAccounts(orgId: string, userId: string | null, personalOnly: boolean, externalOnly: boolean, department: boolean) {
   try {
-    return await chatConnectionAccounts(orgId, userId, personalOnly, undefined, externalOnly);
+    return await chatConnectionAccounts(orgId, userId, personalOnly, undefined, externalOnly, department);
   } catch {
     console.warn("Could not read connected accounts for skill guidance");
     return null;
@@ -64,12 +64,13 @@ async function readSkillIndex(
   userId: string | null,
   personalOnly: boolean,
   externalOnly: boolean,
+  department: boolean,
 ): Promise<SkillIndex> {
   let accounts: ConnectionAccount[] | null | undefined;
   const skills: SkillIndex = [];
   async function add(skill: Extract<ReturnType<typeof validateSkillFile>, { ok: true }>, name: string,
     files: SkillIndex[number]["files"], archive?: string) {
-    if (skill.connectors.length && accounts === undefined) accounts = await skillConnectionAccounts(orgId, userId, personalOnly, externalOnly);
+    if (skill.connectors.length && accounts === undefined) accounts = await skillConnectionAccounts(orgId, userId, personalOnly, externalOnly, department);
     skills.push({
       name, description: skill.description,
       content: skill.body + requiredToolGuidance(skill.allowedTools) + connectorGuidance(skill.connectors, accounts, externalOnly),
@@ -110,10 +111,11 @@ export async function teamSkillPackages(
   memoize?: MemoizeIndex,
   personalOnly = false,
   externalOnly = false,
+  department = false,
 ) {
   const fs = new ObjectFileSystem({ blobs, scope: { kind: "org", organizationId: orgId } });
   const archives = pluginArchives(blobs.objects());
-  const read = () => readSkillIndex(fs, blobs, archives, orgId, userId, personalOnly, externalOnly);
+  const read = () => readSkillIndex(fs, blobs, archives, orgId, userId, personalOnly, externalOnly, department);
   let fresh: SkillIndex | undefined;
   const index = memoize && await memoize(async () => {
     fresh = await read();

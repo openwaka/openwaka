@@ -30,11 +30,11 @@ Also see [connected accounts](connected-accounts.md), [Docs](online-docs.md), [a
 
 Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In an internal Teams room, everyone can read the approval card. This is unavailable in Slack Connect channels, chats with guests, unverified chats and automations.
 
-Personal settings need a console account. Slack-only or Teams-only names come from that app.
+Personal settings need a console account. Slack- or Teams-only names come from that app.
 
 ## How to use it
 
-In one-to-one chat: “Set my department to Finance” or “Clear my department.” Only yours, in this team. Access stays the same.
+In one-to-one chat: “Set my department to Finance” or “Clear my department.” Yours only, in this team. Once an admin confirms, [its accounts](department-accounts.md) open.
 
 Attach or remove your Setall picture; [Profile limits](console-overview.md) apply.
 
@@ -43,8 +43,8 @@ Attach or remove your Setall picture; [Profile limits](console-overview.md) appl
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”
 - In one of your [other web chats](several-chats.md): “Rename this chat to Office chairs”, “Pin it” or “Archive it.” Say “Unpin it” or “Take it out of the archive” to undo. An archived chat returns when Setall next writes there. Your main chat and goals stay as they are. Setall cannot delete chats.
-- “Rename our team to North Wind and answer in Portuguese.” Setall changes both. When it [asks first](approval-modes.md), the card shows both values and how many members a new model affects.
-- “Call yourself Momo” or “Use this picture for our team.” Attach the picture. “Use your normal name again” restores the default.
+- “Rename our team to North Wind and answer in Portuguese.” When it [asks first](approval-modes.md), the card shows both values and how many members a new model affects.
+- “Call yourself Momo” or “Use this picture for our team.” “Use your normal name again” restores the default.
 - “Turn off the Ad library skill for the team.”
 - “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” See [System routines and cover](proactive-updates.md).
 - “Does our Orders MCP server still work?” Setall tests the connection and lists its tools.
@@ -54,7 +54,7 @@ Attach or remove your Setall picture; [Profile limits](console-overview.md) appl
 - “Invite ana@example.com and leo@example.com.” Setall asks first for anyone outside your company or 10 or more people. The limit is 20.
 - “Who hasn’t accepted our invitation?” or “Revoke the invitation for leo@example.com.”
 - “Only let ana@example.com use Setall in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams.
-- “Ask our admins for more credits.” It names who gets the email. You can ask every 10 minutes.
+- “Ask our admins for more credits.” It names who gets the email. Wait 10 minutes to ask again.
 
 If settings change after the card appears, ask again.
 

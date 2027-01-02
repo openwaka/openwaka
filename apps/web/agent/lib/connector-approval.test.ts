@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { connectorNeedsApproval, defaultConnectorToolPolicy, outgoingConnectorAction } from "./connector-approval";
+import { connectorNeedsApproval, connectorReadsOnly, defaultConnectorToolPolicy, outgoingConnectorAction } from "./connector-approval";
 
 const write = { operationType: "write" };
 const read = { operationType: "read" };
@@ -316,4 +316,18 @@ test("a tool that nobody set always asks for listed actions and audiences, not f
   const cyclic: Record<string, unknown> = { to: guest };
   cyclic.self = cyclic;
   assert.equal(policy("gmail.send_email", cyclic), "auto");
+});
+
+test("only an action whose type and title both say so counts as a read", () => {
+  for (const id of ["github.list_issues", "gmail.get_message", "instagram.posts.list", "ga4.run_report", "drive.search_files", "shop.get_payment_settings", "x.read_post"]) {
+    assert.equal(connectorReadsOnly(read, id), true, id);
+    for (const operationType of ["write", "destructive", undefined, null, "", "READ", "unknown"]) assert.equal(connectorReadsOnly({ operationType }, id), false, `${operationType} ${id}`);
+  }
+  for (const id of [
+    "gmail.send_email", "gmail.archive_thread", "crm.find_or_create_contact", "crm.get_or_create_label", "db.run_query", "db.execute_sql", "github.graphql_query",
+    "shop.custom_api_call", "http.raw_request", "drive.delete_file", "slack.set_topic",
+  ]) assert.equal(connectorReadsOnly(read, id), false, id);
+  assert.equal(connectorReadsOnly({ ...read, displayName: "Delete a file" }, "drive.get_file"), false, "either title is enough");
+  assert.equal(connectorReadsOnly({ ...read, description: "Send it to the person once you have it" }, "drive.get_file"), true, "a description may mention other steps");
+  assert.equal(connectorReadsOnly({}, "github.list_issues"), false);
 });

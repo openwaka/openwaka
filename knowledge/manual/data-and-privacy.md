@@ -19,7 +19,6 @@ Even without mentions, Setall may save up to 20 top-level posts per joined Slack
 
 Private, even from admins:
 
-- Department: view or clear in Profile or DM. Deleted with membership, account or team. Analytics counts changes, never values.
 - Direct chats and your [Activity](activity.md) page. If you leave, admins can read and [take over](slack-goals.md) your unfinished web goals.
 - Slack listeners, private automations, files and memory. Only direct chats use personal memory.
 - Accounts you have not [shared](connected-accounts.md).
@@ -32,6 +31,7 @@ Shared with your team:
 - Docs default to team access. Setall logs last open (no names) for 30 days and access requests, senders and decisions for 14 days. Restricted Docs allow creators, admins and selected teammates. Anyone can read public links, including approved Slack drafts.
 - [Sites](sites.md) show approved fields from an account. In [sites with sign-in](sites-with-sign-in.md), teammates with access see all data, clients only their own.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
+- Department: admins see it, others only if you [share an account with it](department-accounts.md). Deleted with your membership, never in analytics.
 - The [directory](team-members-and-roles.md) lists names, emails and Slack IDs in verified internal chats and automations, including non-Setall Slack members. Teams lists only names and emails from shared rooms.
 
 ## Availability and prerequisites
@@ -73,4 +73,4 @@ With consent, Setall links sign-up, new subscriptions and manual top-ups to Goog
 ## Common misconceptions
 
 - "Admins see everything." Only team settings, shared resources and departed members' goals.
-- "Leaving deletes team files." They stay.
+- "Leaving deletes team files." No.

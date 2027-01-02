@@ -3576,6 +3576,12 @@ connectors.team:
   pt-BR: "Toda a equipe"
   de: "Ganzes Team"
 
+connectors.department:
+  en: "Shared with a department"
+  zh: "与一个部门共享"
+  pt-BR: "Compartilhada com um departamento"
+  de: "Mit einer Abteilung geteilt"
+
 connectors.shared:
   en: "Shared with teammates"
   zh: "与部分同事共享"

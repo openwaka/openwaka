@@ -8,6 +8,7 @@ import { mcpServerPath } from "../../lib/mcp-oauth-lock";
 import { chatLink } from "../../lib/org-link";
 import { asaasAudience } from "../integrations/asaas";
 import { interactiveSlackRoom, personalCustomToolsMember, turnChatAudience } from "../lib/chat-audience";
+import { departmentAccountsAllowed } from "../lib/connector-accounts";
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../lib/connected-summary";
 import { isExternalSlackSender, memberScope } from "../lib/tool-support";
 
@@ -37,11 +38,13 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
   const includePersonal = !externalOnly && !isExternalSender && Boolean(scope.userId) && room.audience === "direct";
   const personalCustomOwner = !externalOnly && !personalOnly ? await personalCustomToolsMember(ctx.session.auth, room) : undefined;
 
+  const department = includePersonal && departmentAccountsAllowed(ctx.session.auth, room.audience);
   const summary = await ctx.memo(
-    ["connected-context", ctx.turn?.id ?? null, scope.orgId, includePersonal ? scope.userId : null, personalCustomOwner ?? null, personalOnly, externalOnly],
+    ["connected-context", ctx.turn?.id ?? null, scope.orgId, includePersonal ? scope.userId : null, personalCustomOwner ?? null, personalOnly, externalOnly, ...(department ? ["department"] : [])],
     () => activeConnectedSummary({
       orgId: scope.orgId,
       userId: includePersonal ? scope.userId : null,
+      department,
       personalOnly,
       includeMcp: true,
       externalOnly,

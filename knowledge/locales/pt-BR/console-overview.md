@@ -34,7 +34,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. S
 
 ## Como usar
 
-- Perfil → Departamento: escolha seu departamento nesta equipe; a escolha é salva imediatamente. Não definido limpa o campo. Só você pode consultar ou mudar, também em conversa individual com a Setall. Não muda acesso nem compartilhamento.
+- Perfil → Departamento: escolha seu departamento nesta equipe; a escolha é salva imediatamente. Não definido limpa o campo. Só você pode mudar, também em conversa individual com a Setall. Depois que um admin confirmar, você pode ler dados com as [contas compartilhadas com esse departamento](department-accounts.md).
 - Perfil → Avatar: envie ou substitua sua imagem, ou escolha Remover para voltar à inicial. Use PNG, JPEG, WebP ou GIF de até 10 MB e 40 milhões de pixels. A Setall recorta um pequeno quadrado central; animações usam o primeiro quadro. Colegas de todas as suas equipes veem a imagem no app web após entrar. Veja [Dados e privacidade](data-and-privacy.md).
 - Perfil → Aparência: escolha o tema claro, escuro ou igual ao dispositivo; a fonte Inter ou a do sistema; a barra lateral estreita, larga (com a lista de chats) ou só com ícones; e o chat padrão ou amplo. No celular há apenas tema e fonte. Cada escolha vale na hora e só neste navegador. Docs publicados mantêm a própria aparência.
 - Apps de mensagens: conecte ou desconecte as próprias contas. Só admins conectam o Slack da equipe. As configurações de cada app e Desconectar ficam em **Gerenciar**.
@@ -44,7 +44,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. S
 - Documentos: criador e admins renomeiam, excluem ou alteram acesso.
 - Só admins criam, importam, editam, ativam, desativam ou excluem habilidades da equipe, publicam [as enviadas por membros](skill-submissions.md) e ativam ou desativam as incluídas.
 - Equipe: escolha seu [modelo pessoal](model-selection.md) (quando disponível). Só admins alteram configurações comuns, transferem administração ou excluem a equipe.
-- Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md) na aba "Configurações".
+- Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções, confirmam departamentos, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md) na aba "Configurações".
 - Cobrança: todos veem saldo e plano e podem pedir créditos ao admin. Só admins alteram plano, compram créditos, configuram recarga automática e veem faturas. Uso mostra consumo pessoal e, para admins, o da equipe.
 - Perfil → Contexto pessoal: edite as notas que a Setall usa para responder aos seus pedidos nesta equipe. Em canais internos, ela adapta o estilo sem revelar detalhes privados. Colegas e administradores não podem ver as notas. Com a cobrança ativa, Uso mostra seu consumo. Veja também [como mudar configurações no chat](change-settings-in-chat.md).
 

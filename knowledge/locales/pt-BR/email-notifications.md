@@ -26,6 +26,7 @@ E-mails para você:
 E-mails para os admins da equipe:
 
 - Quando alguém entra na equipe pelo link de convite.
+- Quando um membro que não é admin [compartilha uma conta conectada com o próprio departamento](department-accounts.md).
 - Quando uma conta conectada da equipe expira ou um servidor MCP personalizado da equipe precisa de um novo login.
 - Cobrança: pagamento recebido (créditos do plano ou uma recarga), falha na renovação, um lembrete cerca de um dia antes do fim do período de carência de uma renovação não paga, uma assinatura encerrada, faturas e lembretes de recarga, alertas de orçamento e de uso, e pedidos de mais créditos feitos por membros.
 

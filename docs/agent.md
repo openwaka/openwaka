@@ -128,7 +128,7 @@ Notes:
 
 ### Settings from chat
 
-In a verified one-to-one interactive chat, `user_settings` also reads, sets or clears the requester's [department in this team](auth-and-teams.md#account-settings). It shares Profile's validation and persistence, needs no approval, grants no access and is omitted from shared-room settings results. Shared rooms cannot change it.
+In a verified one-to-one interactive chat, `user_settings` also reads, sets or clears the requester's [department in this team](auth-and-teams.md#account-settings). It shares Profile's validation and persistence, needs no approval and is omitted from shared-room settings results. Shared rooms cannot change it. It decides which [accounts shared with a department](integrations.md#who-can-use-an-account) the requester can read with once an admin has confirmed it, which the console does and the agent cannot. `departmentWaiting` in the result says that this is still open.
 
 `user_settings` changes the requester's own profile picture from a workspace file, or removes it with null. It uses the [same validation and persistence as Profile](auth-and-teams.md#member-pictures), runs only in verified internal interactive chats and never changes a chat app's picture. Like the requester's name, it needs no approval card.
 

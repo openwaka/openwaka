@@ -33,6 +33,7 @@ import {
 } from "@/lib/api/real-client";
 import { appEventExamples } from "@/lib/app-event-examples";
 import { dayText } from "@/lib/dates";
+import { DEPARTMENT_NAME } from "@/lib/departments";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { docHref } from "@/lib/landing-path";
@@ -317,10 +318,10 @@ export function AccountSections({
     );
   }
 
-  const withAccess = (scope: AccountRow["accessScope"]) => accounts.filter((account) => account.accessScope === scope);
+  const withAccess = (...scopes: AccountRow["accessScope"][]) => accounts.filter((account) => scopes.includes(account.accessScope));
   const sections = [
     { id: "connector-team", title: t("connectorSectionTeam"), rows: withAccess("team") },
-    { id: "connector-shared", title: t("connectorSectionShared"), rows: withAccess("shared") },
+    { id: "connector-shared", title: t("connectorSectionShared"), rows: withAccess("shared", "department") },
     { id: "connector-private", title: t("connectorSectionPrivate"), rows: withAccess("personal") },
   ];
   return sections.map(({ id, title, rows }) => (
@@ -398,6 +399,7 @@ export function AccountItem({ href, label, status, onReconnect, statusNote, chil
 /** Who shares a shared account, or how many teammates have it; who added any other account. */
 function AccountPerson({ account }: { account: AccountRow }) {
   const { t } = useLocale();
+  if (account.department && account.isOwner) return <span>{t("connectorSharedWithDepartment", { department: t(DEPARTMENT_NAME[account.department]) })}</span>;
   if (account.accessScope === "shared" && account.isOwner) {
     const count = account.sharedWith.length;
     return <span>{t(count === 1 ? "connectorSharedWithOne" : "connectorSharedWith", { count })}</span>;
@@ -418,7 +420,7 @@ function AccountPerson({ account }: { account: AccountRow }) {
  */
 export function ConnectorAccountView({ service, accountId }: { service: string; accountId: string }) {
   const { t, locale } = useLocale();
-  const { organizationId } = useDemo();
+  const { organizationId, canManageOrg } = useDemo();
   const router = useRouter();
   const { body, error, reload } = useServiceAccounts(service);
   const params = useSearchParams();
@@ -527,8 +529,8 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
               onLeft={() => router.push(`/connector/${encodeURIComponent(service)}`)} />
           ) : (
             // Start again from the saved access whenever it changes.
-            <ConnectorAccessForm key={[account.id, account.accessScope, ...account.sharedWith.map((person) => person.memberId)].join()}
-              organizationId={organizationId} service={service} account={account} state={saves.access} onSave={(request) => change("access", request)} />
+            <ConnectorAccessForm key={[account.id, account.accessScope, account.department, body.department, ...account.sharedWith.map((person) => person.memberId)].join()}
+              organizationId={organizationId} service={service} account={account} department={body.department} admin={canManageOrg} state={saves.access} onSave={(request) => change("access", request)} />
           )}
           {body.externalPermissionsEnabled && account.scope === "team" ? (
             <div className={PANEL}>
@@ -560,7 +562,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
 
         <TabsContent value="tools">
           {organizationId && <ToolPolicyTable key={organizationId + account.id} url={connectorToolsUrl(organizationId, service, account.id)} help={t("connectorToolHelp")}
-            readOnly={sharedBy ? t("connectorToolReadOnlyShared", { name: teammateName(sharedBy) }) : t("connectorToolReadOnly")} />}
+            readOnly={sharedBy ? t(account.department ? "connectorSharedWithYourDepartment" : "connectorToolReadOnlyShared", { name: teammateName(sharedBy) }) : t("connectorToolReadOnly")} />}
         </TabsContent>
         {canManage ? <TabsContent value="settings">
           <div className={PANEL}>

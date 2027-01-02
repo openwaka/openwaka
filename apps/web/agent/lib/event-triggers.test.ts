@@ -801,6 +801,14 @@ test("limited app triggers stay private, recover after access returns and keep h
   await db.insert(tables.connectionMemberAccess).values(grant);
   assert.equal(await fire(randomUUID()), 202);
   assert.equal((await eventTriggers(actor)).sources[0].lastError, null);
+  // A department may read with an account in chat. No event starts a run for its members, also where a grant was left behind.
+  await db.update(tables.member).set({ department: "finance", confirmedDepartment: "finance" }).where(eq(tables.member.organizationId, orgId));
+  await db.update(tables.connection).set({ department: "finance" }).where(eq(tables.connection.id, connection.id));
+  assert.equal(await fire(randomUUID()), 204);
+  assert.match((await eventTriggers(actor)).sources[0].lastError!, /access/);
+  assert.match(await review().then((save) => save(), String).then(String, String), /active account you can use|unavailable|changed/);
+  await db.update(tables.connection).set({ department: null }).where(eq(tables.connection.id, connection.id));
+  assert.equal(await fire(randomUUID()), 202);
   assert.deepEqual(await disconnectConnectorAccount(peer, "gmail", connection.id, { disconnect: async () => {} }), { ok: true });
   const item = (await eventTriggers(actor)).items[0];
   assert.match(item.source.lastError!, /disconnected/);

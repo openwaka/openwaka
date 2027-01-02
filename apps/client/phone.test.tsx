@@ -120,7 +120,7 @@ test("keeps the docs and the chat apps on the screen when they cannot be read ag
 const none = { active: 0, reconnecting: 0, expired: 0 };
 const service = (name: string, active = 0): ConnectorService => ({
   service: name.toLowerCase(), displayName: name, iconUrl: null, description: `About ${name}`, searchAliases: [], categoryIds: [],
-  accounts: { ...none, active, personal: { ...none, active }, team: none, shared: none },
+  accounts: { ...none, active, personal: { ...none, active }, team: none, department: none, shared: none },
 });
 /** Opens one of the pages behind the member's picture. */
 async function openPage(app: App, name: string, id: string) {

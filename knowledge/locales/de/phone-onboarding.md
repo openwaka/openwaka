@@ -36,7 +36,7 @@ Auf dem Smartphone gibt es zwei kurze Wege für den Start. Hat ein Admin Setall 
 - Möchten Sie keine Nachrichten mehr, wählen Sie **Keine Nachrichten mehr von Setall** ganz unten auf der Seite hinter **Loslegen**. Damit enden Einladungen, Erinnerungen und Direktnachrichten der [Systemroutinen](proactive-updates.md), und Ihr Update pausiert. Setall antwortet weiter, wenn Sie schreiben. **Rückgängig** hebt das wieder auf. Trennt Ihr Team die Verbindung zu Slack, vergisst Setall diese Wahl.
 - Kann Setall Ihnen in Slack nicht schreiben, nennt die Seite mit dem Bericht den Grund und bietet den Webchat an.
 - Google erlaubt keine Anmeldung in Apps wie Instagram. Wählen Sie dort **In Safari öffnen** oder kopieren Sie den Link in Ihren Browser. Der Link funktioniert einmal innerhalb einer Stunde und meldet Sie an. Geben Sie ihn deshalb nicht weiter.
-- Ihr Bereich entscheidet nur, welche Tools zuerst stehen. Er wird als Ihre Abteilung gespeichert, beim Überspringen als „Sonstiges“, und lässt sich im Profil oder im Einzelchat ändern. Ihr Team sieht ihn nicht, und er gibt keine Berechtigung.
+- Ihr Bereich entscheidet nur, welche Tools zuerst stehen. Er wird als Ihre Abteilung gespeichert, beim Überspringen als „Sonstiges“, und lässt sich im Profil oder im Einzelchat ändern. Sobald ein Admin sie bestätigt, können Sie mit [für diese Abteilung freigegebenen Konten](department-accounts.md) lesen, sonst nichts. Admins sehen sie. Das übrige Team sieht sie erst, wenn Sie ein Konto für die Abteilung freigeben.
 
 ## Häufige Irrtümer
 

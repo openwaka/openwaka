@@ -7,7 +7,7 @@ import { isSlackPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmai
 import { dayText } from "@/lib/dates";
 
 import { useState } from "react";
-import { Link2, Loader2, Mail, Send, UserMinus, UserPlus, X } from "lucide-react";
+import { Link2, Loader2, Mail, Send, Undo2, UserMinus, UserPlus, X } from "lucide-react";
 import { errorCopyKey } from "@/lib/error-copy";
 
 import { EmptyState } from "@/components/empty-state";
@@ -25,7 +25,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { confirmMemberDepartment } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
+import { DEPARTMENT_NAME, isDepartment } from "@/lib/departments";
 import { useLocale } from "@/lib/i18n";
 import type { MemberChatAppsRow } from "@/lib/member-chat-apps";
 import type { InvitationRow, MemberRow } from "@/lib/members-data";
@@ -36,7 +38,7 @@ type AuthError = { code?: string; message?: string; status?: number } | null | u
 type MembersTab = "members" | "invites" | "settings";
 type RoleFilter = "all" | Role;
 /** What is asked before it is done. */
-type Confirm = { kind: "remove" | "admin"; member: MemberRow } | { kind: "revoke"; invitation: InvitationRow };
+type Confirm = { kind: "remove" | "admin" | "department"; member: MemberRow } | { kind: "revoke"; invitation: InvitationRow };
 
 /** Override the DataTable defaults with a 42px header, 13px header text and 16px horizontal row padding. */
 const HEAD = "h-[42px] text-2sm";
@@ -87,6 +89,19 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
     return run(`role:${member.id}`, () => authClient.organization.updateMemberRole({ memberId: member.id, role, organizationId }));
   }
 
+  /** A member may change their department meanwhile. The list is read again either way, so the admin sees the one they have now. */
+  async function saveDepartment(member: MemberRow, confirmed: boolean) {
+    if (!organizationId || busy || !member.department) return null;
+    const { department } = member;
+    setNote(null);
+    const failure = await run(`department:${member.id}`, async () => {
+      const { status, body } = await confirmMemberDepartment(organizationId, member.id, department, confirmed);
+      return status === 200 ? {} : { error: { status, code: typeof body.error === "string" ? body.error : undefined } };
+    });
+    if (failure) reload();
+    return failure;
+  }
+
   /** Resending extends an active invitation's expiry and sends another email. Replace an expired invitation before revoking the old one. */
   async function onResend(invitation: InvitationRow) {
     if (!organizationId || busy) return;
@@ -126,13 +141,17 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       ? await run("confirm", () => authClient.organization.removeMember({ memberIdOrEmail: confirm.member.id, organizationId }))
       : confirm.kind === "revoke"
         ? await run("confirm", () => authClient.organization.cancelInvitation({ invitationId: confirm.invitation.id }))
-        : await changeRole(confirm.member, "admin");
+        : confirm.kind === "department"
+          ? await saveDepartment(confirm.member, true)
+          : await changeRole(confirm.member, "admin");
     if (failure) return setConfirmError(failure);
     setConfirmOpen(false);
   }
 
   if (!organizationId) return null;
 
+  const nameOf = (member: MemberRow) => member.user.name || visibleEmail(member.user.email);
+  const departmentName = ({ department }: MemberRow) => (isDepartment(department) ? t(DEPARTMENT_NAME[department]) : "—");
   const members = loaded.error ? null : (loaded.data?.members ?? null);
   const invitations = loaded.error ? null : (loaded.data?.invitations ?? null);
   const chatApps = loaded.error ? null : (loaded.data?.chatApps ?? null);
@@ -200,10 +219,30 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
     </>);
   };
 
+  const renderDepartment = (member: MemberRow) => (<>
+    <span className="flex items-center gap-2">
+      <span className={cn("text-2sm", member.departmentWaiting || !member.department ? "text-muted-foreground" : "text-foreground")}>{departmentName(member)}</span>
+      {member.departmentWaiting ? (
+        <Button variant="outline" size="xs" disabled={busy !== null} onClick={() => ask({ kind: "department", member })}
+          aria-label={t("membersDepartmentConfirmTitle", { name: nameOf(member), department: departmentName(member) })}>
+          {t("membersDepartmentConfirm")}
+        </Button>
+      ) : null}
+    </span>
+    {note?.id === `department:${member.id}` ? <p role="alert" className="mt-1 max-w-56 text-2sm text-destructive">{note.text}</p> : null}
+  </>);
+
   const renderActions = (member: MemberRow) => {
     if (member.userId === myUserId) return <span className="inline-block size-8" aria-hidden />;
+    const confirmed = isDepartment(member.department) && member.department !== "other" && !member.departmentWaiting;
     return (
       <RowActionsMenu label={t("rowActions")} disabled={busy !== null}>
+        {confirmed ? (
+          <DropdownMenuItem onClick={() => void saveDepartment(member, false).then((failure) => failure && setNote({ id: `department:${member.id}`, text: `${t("membersErrorDepartment")}. ${failure}`, failed: true }))}>
+            <Undo2 />
+            {t("membersDepartmentWithdraw")}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem variant="destructive" onClick={() => ask({ kind: "remove", member })}>
           <UserMinus />
           {t("membersRemove")}
@@ -230,6 +269,19 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       cellClassName: CELL,
       cell: renderRole,
     },
+    ...(isAdmin
+      ? [
+          {
+            id: "department",
+            header: t("accountDepartment"),
+            // The ones waiting for an admin come first.
+            sortValue: (member) => (member.department ? `${member.departmentWaiting ? 0 : 1}${departmentName(member)}` : null),
+            headClassName: `${HEAD} w-[180px]`,
+            cellClassName: CELL,
+            cell: renderDepartment,
+          } satisfies DataTableColumn<MemberRow>,
+        ]
+      : []),
     {
       id: "chatApps",
       header: t("membersColChatApps"),
@@ -302,13 +354,16 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       resetKey={`${roleFilter}|${query}`}
       loading={members === null}
       renderMobileRow={(member) => (
-        <div className="flex items-center gap-3">
-          {renderIdentity(member)}
-          <div className="flex shrink-0 items-center gap-1">
-            {renderRole(member)}
-            {isAdmin ? renderActions(member) : null}
+        <>
+          <div className="flex items-center gap-3">
+            {renderIdentity(member)}
+            <div className="flex shrink-0 items-center gap-1">
+              {renderRole(member)}
+              {isAdmin ? renderActions(member) : null}
+            </div>
           </div>
-        </div>
+          {member.department ? <div className="mt-2 pl-[46px]">{renderDepartment(member)}</div> : null}
+        </>
       )}
       empty={
         <EmptyState title={t("membersSearchEmpty")} action={clearFilters} />
@@ -390,10 +445,10 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
     </div>
   );
 
-  const nameOf = (member: MemberRow) => member.user.name || visibleEmail(member.user.email);
   const question = !confirm ? null
     : confirm.kind === "remove" ? { title: t("membersRemoveConfirmTitle", { name: nameOf(confirm.member) }), body: t("membersRemoveConfirmBody"), action: t("membersRemove") }
     : confirm.kind === "revoke" ? { title: t("membersRevokeTitle", { email: confirm.invitation.email }), body: t("membersRevokeBody"), action: t("membersCancelInvite") }
+    : confirm.kind === "department" ? { title: t("membersDepartmentConfirmTitle", { name: nameOf(confirm.member), department: departmentName(confirm.member) }), body: t("membersDepartmentConfirmBody"), action: t("membersDepartmentConfirm"), safe: true }
     : { title: t("membersAdminTitle", { name: nameOf(confirm.member) }), body: t("membersAdminMeans"), action: t("membersAdminBtn"), safe: true };
 
   const tabCount = (count: number | undefined) =>

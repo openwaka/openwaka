@@ -386,7 +386,7 @@ pnpm e2e web-smoke --list        # list tests without starting the stack
 | `--bail` | Stop at the first failure |
 | `--list` | List the tests and exit |
 
-Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-sharing --report` to follow one account from private to shared to team and back as the member who connected it, a chosen teammate, another member and an admin, on desktop and in Chinese at 375 px. The [spec](../scripts/e2e/specs/web-connector-sharing.spec.mjs) copies its screenshots to `/tmp/openwaka-connector-sharing-screenshots/`. [Sharing tests](../apps/web/lib/api/connector-sharing.test.ts) cover the same roles across the API, direct chats, shared rooms and scheduled tasks.
+Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-sharing --report` to follow one account from private to shared to team and back as the member who connected it, a chosen teammate, another member and an admin, on desktop and in Chinese at 375 px. A second case shares an account with a department and follows its owner, a colleague before and after an admin confirms them, and people outside it. The [spec](../scripts/e2e/specs/web-connector-sharing.spec.mjs) copies its screenshots to `/tmp/openwaka-connector-sharing-screenshots/`. [Sharing tests](../apps/web/lib/api/connector-sharing.test.ts) cover the same roles across the API, direct chats, shared rooms and scheduled tasks.
 
 Run `pnpm e2e web-connector-watch` to check the [requests offered after an account is added](integrations.md#connecting-an-account): popup and full-page sign-in, English and Chinese, desktop and 375 px, and every case that must offer nothing. [Connector tool tests](../apps/web/agent/lib/integration-tools.test.ts) cover the same offer in chat.
 

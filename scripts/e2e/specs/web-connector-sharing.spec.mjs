@@ -1,4 +1,5 @@
 // A member shares their own account with one teammate, then with the whole team, keeps managing it and takes it back.
+// Another shares theirs with their department. An admin confirms who is in it, and those members only read with it.
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir } from "node:fs/promises";
 import { test } from "../harness.mjs";
@@ -235,6 +236,169 @@ test("a member shares an account with chosen teammates, then with the whole team
   t.assert.equal(await region(page, "Team").count(), 0);
   await shot(t, page, "20-creator-took-back", "Back to Only me: the account is private again and off everyone else's list.");
   for (const screen of [page, guest, phone, guestPhone, other, manager]) t.assert.deepEqual(screen.errors, []);
+}, { timeout: 240_000 });
+
+test("a member shares an account with their department, whose members read with it once an admin confirmed them", async (t) => {
+  const admin = await t.user("Alex Chen");
+  const team = await t.team(admin, "Northwind");
+  const owner = await t.member(admin, team, "Olivia Park");
+  const mate = await t.member(admin, team, "Maya Silva");
+  const peer = await t.member(admin, team, "Lee Wong");
+  /** What the person does in Profile. */
+  const choose = (person, department) => t.api(person, `/api/orgs/${team.id}/member-department`, { method: "PATCH", body: { department } });
+  const ownerMemberId = (await t.query(`SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, owner.userId]))[0].id;
+  const id = randomUUID();
+  await t.query(
+    `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId",
+      "remoteProjectId", "providerConfigId", "remoteUserId", "ownerMemberId", "updatedAt")
+     VALUES ($1, $2, 'linear', 'Finance board', 'active', $3, 'ca_finance', 'proj-e2e', 'pc_linear', $4, $4, now())`,
+    [id, team.id, owner.userId, ownerMemberId],
+  );
+  const service = "/connector/linear", account = `${service}/${id}`, api = `/api/orgs/${team.id}/connectors/linear/accounts/${id}`;
+  const seenBy = async (person) => (await t.api(person, `/api/orgs/${team.id}/connectors/linear/accounts`)).accounts.map((row) => row.id);
+  const status = async (person, path, options = {}) => (await t.request(path, { cookie: person.cookie, ...options })).status;
+  const region = (page, name) => page.getByRole("region", { name, exact: true });
+  const option = (screen, name) => screen.getByRole("radio", { name, exact: true });
+  const options = (screen) => screen.getByRole("radio").count();
+
+  // Without a department there is nothing to share with.
+  const page = await t.page(owner, { viewport: { width: 1280, height: 860 } });
+  await page.goto(account);
+  await option(page, "Only me").waitFor();
+  t.assert.equal(await options(page), 3);
+  t.assert.equal(await status(owner, api, { method: "PATCH", body: { scope: "department", expectedScope: "personal", department: "finance" } }) >= 400, true);
+
+  // A department waits for an admin before it opens accounts or can be shared with.
+  for (const [person, department] of [[owner, "finance"], [mate, "finance"], [peer, "sales"]]) {
+    t.assert.deepEqual(await choose(person, department), { department, departmentWaiting: true });
+  }
+  await page.reload();
+  await option(page, "Only me").waitFor();
+  t.assert.equal(await options(page), 3);
+  t.assert.equal(await status(owner, api, { method: "PATCH", body: { scope: "department", expectedScope: "personal", department: "finance" } }), 409);
+
+  const boss = await t.page(admin, { viewport: { width: 1280, height: 860 } });
+  await boss.goto("/members");
+  const row = (name) => boss.getByRole("row").filter({ hasText: name });
+  const confirm = async (name) => {
+    await row(name).getByRole("button", { name: `Confirm ${name} in Finance?`, exact: true }).click();
+    const dialog = boss.getByRole("alertdialog");
+    await dialog.getByText(/read data with every account that teammates share with this department/).waitFor();
+    if (name === "Olivia Park") await shot(t, boss, "28-members-confirm", "Before confirming, the admin reads what it gives access to.");
+    await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await row(name).getByRole("button", { name: `Confirm ${name} in Finance?`, exact: true }).waitFor({ state: "detached" });
+  };
+  await row("Olivia Park").getByText("Finance", { exact: true }).waitFor();
+  t.assert.equal(await boss.getByRole("button", { name: /^Confirm .* in / }).count(), 3);
+  await shot(t, boss, "27-members-waiting", "The Members page shows admins each department that waits for them.");
+  await confirm("Olivia Park");
+
+  await page.reload();
+  await option(page, "My department (Finance)").check();
+  await page.getByText(/A team admin confirms who is in the department/).waitFor();
+  const told = (screen) => screen.getByText("Team admins will get an email about this.", { exact: true });
+  await told(page).waitFor();
+  t.assert.equal(await options(page), 4);
+  t.assert.deepEqual(await seenBy(mate), [], "choosing the department changes nothing until it is saved");
+  await shot(t, page, "21-owner-department", "The owner chooses their department and reads who that covers before saving.");
+  const since = t.mail.cursor();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const notice = await t.mail.waitFor((mail) => mail.to === admin.email, { since, message: "the admin's email about the department" });
+  t.assert.equal(notice.subject, "Olivia Park shared Linear with Finance");
+  t.assert.doesNotMatch(notice.text, /Finance board/);
+  await told(page).waitFor({ state: "detached" });
+
+  // A colleague who chose the department does not see the account until an admin confirmed them, and reads so in Profile.
+  const guest = await t.page(mate, { viewport: { width: 1280, height: 860 } });
+  await guest.goto(account);
+  await guest.getByText("Account not found.").waitFor();
+  t.assert.deepEqual(await seenBy(mate), []);
+  await guest.goto("/account");
+  await guest.getByText(/^Waiting for a team admin to confirm it\./).waitFor();
+  await guest.getByRole("combobox", { name: "Department", exact: true }).scrollIntoViewIfNeeded();
+  await shot(t, guest, "29-profile-waiting", "Profile says that the department waits for an admin.");
+  await guest.goto("/members");
+  await guest.getByRole("row").filter({ hasText: "Olivia Park" }).waitFor();
+  t.assert.equal(await guest.getByText("Department", { exact: true }).count(), 0, "only admins see departments");
+  t.assert.equal(await status(mate, `/api/orgs/${team.id}/members/${ownerMemberId}/department`, { method: "PATCH", body: { department: "finance", confirmed: false } }), 403);
+  await confirm("Maya Silva");
+  t.assert.deepEqual(await seenBy(mate), [id]);
+  await guest.goto("/account");
+  await guest.getByText("You can read data with accounts that teammates share with this department.", { exact: true }).waitFor();
+  // The admin can take it back, which counts at once.
+  await row("Maya Silva").getByRole("button", { name: "More actions" }).click();
+  await boss.getByRole("menuitem", { name: "Undo department confirmation" }).click();
+  await row("Maya Silva").getByRole("button", { name: "Confirm Maya Silva in Finance?", exact: true }).waitFor();
+  t.assert.deepEqual(await seenBy(mate), []);
+  await confirm("Maya Silva");
+  t.assert.deepEqual([await seenBy(owner), await seenBy(peer), await seenBy(admin)], [[id], [], []]);
+  await page.goto(service);
+  await region(page, "Shared").getByText("Shared with Finance", { exact: true }).waitFor();
+  await shot(t, page, "22-owner-department-list", "The owner's list names the department.");
+
+  // A colleague can look and read, and manages nothing.
+  await guest.goto(account);
+  await guest.getByText("Shared with your department by Olivia Park, read only", { exact: true }).waitFor();
+  t.assert.equal(await guest.getByRole("radio").count(), 0);
+  for (const name of ["Save", "Reconnect", "Disconnect", "Remove from my list"]) t.assert.equal(await guest.getByRole("button", { name, exact: true }).count(), 0, name);
+  await shot(t, guest, "23-colleague-access", "A colleague in the department has a read-only page.");
+  await guest.getByRole("tab", { name: "Tools" }).click();
+  await guest.getByRole("group", { name: "Delete issue", exact: true }).getByRole("button", { name: "Off", pressed: true }).waitFor();
+  await guest.getByText("Shared with your department by Olivia Park, read only", { exact: true }).waitFor();
+  await shot(t, guest, "24-colleague-tools", "Tools that can change something are off for colleagues, whatever the owner allows for themselves.");
+  for (const body of [{ scope: "personal", expectedScope: "department" }, { sharedMemberIds: [] }, { label: "Mine" }]) t.assert.ok(await status(mate, api, { method: "PATCH", body }) >= 400);
+  t.assert.ok(await status(mate, api, { method: "DELETE" }) >= 400);
+  for (const outsider of [peer, admin]) {
+    const other = await t.page(outsider);
+    await other.goto(account);
+    await other.getByText("Account not found.").waitFor();
+  }
+
+  // An admin's own department needs no confirmation. Their own change is told to nobody, and the page does not say otherwise.
+  const own = randomUUID();
+  const adminMemberId = (await t.query(`SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, admin.userId]))[0].id;
+  await t.query(
+    `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId",
+      "remoteProjectId", "providerConfigId", "remoteUserId", "ownerMemberId", "updatedAt")
+     VALUES ($1, $2, 'linear', 'Admin board', 'active', $3, 'ca_admin', 'proj-e2e', 'pc_linear', $4, $4, now())`,
+    [own, team.id, admin.userId, adminMemberId],
+  );
+  t.assert.deepEqual(await choose(admin, "marketing"), { department: "marketing", departmentWaiting: false });
+  await boss.goto(`${service}/${own}`);
+  await option(boss, "My department (Marketing)").check();
+  await boss.getByText(/A team admin confirms who is in the department/).waitFor();
+  t.assert.equal(await told(boss).count(), 0);
+
+  // The same pages in Chinese, on a desktop and a phone.
+  for (const person of [owner, mate, admin]) await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["zh", person.userId]);
+  for (const [size, viewport] of [["desktop", { width: 1280, height: 860 }], ["mobile", MOBILE]]) {
+    const mine = await t.page(owner, { locale: "zh", viewport });
+    await mine.goto(account);
+    await option(mine, "我的部门（财务）").waitFor();
+    t.assert.equal(await option(mine, "我的部门（财务）").isChecked(), true);
+    t.assert.ok(await fits(mine));
+    await shot(t, mine, `25-owner-department-${size}-zh`, "The saved department in Chinese.");
+    const theirs = await t.page(mate, { locale: "zh", viewport });
+    await theirs.goto(account);
+    await theirs.getByText("由 Olivia Park 共享给你的部门，只能读取", { exact: true }).waitFor();
+    t.assert.ok(await fits(theirs));
+    await shot(t, theirs, `26-colleague-access-${size}-zh`, "The colleague's read-only page in Chinese.");
+    const members = await t.page(admin, { locale: "zh", viewport });
+    await members.goto("/members");
+    await members.getByRole("button", { name: "确认 Lee Wong 属于「销售」部门？", exact: true }).filter({ visible: true }).waitFor();
+    t.assert.ok(await fits(members));
+    await shot(t, members, `29-members-${size}-zh`, "Departments on the Members page in Chinese, one of them waiting.");
+    t.assert.deepEqual([...mine.errors, ...theirs.errors, ...members.errors], []);
+  }
+
+  // Changing department ends the access at once, and coming back needs an admin again.
+  for (const department of ["sales", "finance"]) {
+    t.assert.deepEqual(await choose(mate, department), { department, departmentWaiting: true });
+    t.assert.deepEqual(await seenBy(mate), []);
+    t.assert.ok(await status(mate, `${api}/tools`) >= 400);
+  }
+  for (const screen of [page, guest, boss]) t.assert.deepEqual(screen.errors, []);
 }, { timeout: 240_000 });
 
 test("sharing a mailbox says that teammates can also see sign-in codes and password resets", async (t) => {

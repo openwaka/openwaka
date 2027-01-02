@@ -87,7 +87,7 @@ test("leads a new member who looks at the tools first back to the choice of thei
   const app = await start({
     [`GET ${ORG}/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
     [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [], pending: [], handled: [] } satisfies ChatHistory },
-    [`GET ${ORG}/connectors`]: { body: { runtime: "ready", canManage: true, categories: [], services: [{ service: "gmail", displayName: "Gmail", iconUrl: null, description: "Mail", searchAliases: [], categoryIds: [], accounts: { ...one, personal: one, shared: none, team: none } }] } },
+    [`GET ${ORG}/connectors`]: { body: { runtime: "ready", canManage: true, categories: [], services: [{ service: "gmail", displayName: "Gmail", iconUrl: null, description: "Mail", searchAliases: [], categoryIds: [], accounts: { ...one, personal: one, department: none, shared: none, team: none } }] } },
   }, COMPUTER, {});
   await app.waitFor("id:updates");
   await app.press("role:button[Integrations]");

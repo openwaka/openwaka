@@ -12,13 +12,13 @@ Mesmo sem menção, a Setall pode guardar até 20 mensagens principais por canal
 
 Privados até para admins:
 
-- Seu departamento opcional em cada equipe, consultável em Perfil ou na conversa individual. Não definido limpa o campo. Sair, ser removido ou excluir a conta ou a equipe também apaga essa informação. A análise conta salvamentos e remoções, nunca o departamento escolhido.
 - Conversas individuais, gatilhos pessoais do Slack, automações, arquivos e memória pessoais. Só conversas individuais usam memória pessoal. Se você sair da equipe, admins podem ler e [assumir](slack-goals.md) suas metas em aberto na web.
 - Contas que você não [compartilhou](connected-accounts.md) e sua página [Atividade](activity.md).
 - Pedidos que [esperam créditos](top-ups.md), guardados por até 24 horas. As outras pessoas veem só a quantidade.
 
 Compartilhados na equipe:
 
+- Seu departamento opcional em cada equipe. Os admins o veem em Membros para confirmá-lo. As outras pessoas só o veem se você [compartilhar uma conta com ele](department-accounts.md). Não definido limpa o campo. Sair, ser removido ou excluir a conta ou a equipe também apaga essa informação. A análise conta salvamentos, remoções e confirmações, nunca o departamento.
 - Sua imagem de perfil escolhida, em todas as suas equipes no app web após entrar. A Setall guarda só uma cópia quadrada pequena, sem metadados como localização. Imagens de provedores de login não são importadas. Docs públicos e convites mantêm sua inicial. Remova a imagem em Perfil ou exclua sua conta para apagar a cópia. A imagem dos apps de mensagens não muda.
 - Webhooks, automações da equipe, arquivos, habilidades, contas conectadas, de anúncios e de redes sociais, memória, [instruções e kit de marca](personalization-and-brand-kit.md) da equipe. Use um chat privado para preferências individuais.
 - Docs ficam visíveis para a equipe por padrão. A Setall registra por 30 dias quando um Doc foi aberto pela última vez, nunca por quem, e por 14 dias quem pediu acesso e a resposta. Só o autor, admins e colegas escolhidos leem Docs restritos. Links públicos, inclusive após aprovação no Slack, permitem a leitura por qualquer pessoa.

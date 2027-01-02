@@ -11,7 +11,7 @@ import { Logo } from "./services";
 import { openLink, webPage } from "./session";
 import { Card, Chip, Cta, dense, divided, Page, PageHeader, ROW, TextButton, Trouble } from "./ui";
 
-/** Who can use an account, in the order of the page. */
+/** Who can use an account, in the order of the page. One shared with a department is listed with the shared ones, as in the console. */
 const SCOPES = ["team", "shared", "personal"] as const;
 const DOT = { active: "bg-success-dot", reconnecting: "bg-muted-foreground", expired: "bg-destructive" };
 
@@ -45,7 +45,7 @@ export function ServicePage(props: { state: ConnectorsState; asked: string[]; on
   state.watch();
   const asking = signal(false);
   const service = () => state.open();
-  const accounts = (scope: typeof SCOPES[number]) => state.detail()?.accounts.filter(({ accessScope }) => accessScope === scope) ?? [];
+  const accounts = (scope: typeof SCOPES[number]) => state.detail()?.accounts.filter(({ accessScope }) => (accessScope === "department" ? "shared" : accessScope) === scope) ?? [];
   const updates = () => props.jobs?.list()?.mine.filter((job) => job.service === service()?.service && job.task?.schedule) ?? [];
   const again = () => { const current = service(); if (current) void state.loadDetail(current); };
   const trouble = () => state.fault() && t(`connectors.fault_${state.fault()!}`);

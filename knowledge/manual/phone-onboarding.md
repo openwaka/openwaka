@@ -43,7 +43,7 @@ From an ad:
 - For no more messages, choose **Stop messages from Setall** at the bottom of the page behind **Get started**. This ends invitations, reminders and direct messages from [System routines](proactive-updates.md), and pauses your update. Setall still answers when you write. **Undo** brings them back. If your team disconnects Slack, Setall forgets this choice.
 - If Setall cannot write to you in Slack, the page with your report says why and offers web chat instead.
 - Google allows no sign-in inside apps such as Instagram. Choose **Open in Safari** there, or copy the link to your browser. The link works once, within an hour, and signs you in, so keep it to yourself.
-- Your role only decides which tools come first. It is saved as your department, or as Other if you skip, and you can change it in Profile or in one-to-one chat. Your team does not see it, and it gives no permission.
+- Your role only decides which tools come first. It is saved as your department, or as Other if you skip, and you can change it in Profile or in one-to-one chat. Once an admin confirms it, you can read with [accounts shared with that department](department-accounts.md). It gives you nothing else. Admins see it, and the rest of your team does not until you share an account with it.
 
 ## Common misconceptions
 

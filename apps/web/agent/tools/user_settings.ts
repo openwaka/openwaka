@@ -40,7 +40,7 @@ const inputSchema = z.object({
   taskSummaries: z.boolean().optional().describe("Only if get returns taskSummaries in a one-to-one chat, turn weekly automation summaries on or off for your account. This does not pause tasks."),
   timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
   defaultModel: z.string().nullable().optional().describe("A model id from get. Null follows the team's default."),
-  department: z.enum(DEPARTMENTS).nullable().optional().describe("update only, in a one-to-one chat: your department in this team. Null clears it. Changes no access or sharing."),
+  department: z.enum(DEPARTMENTS).nullable().optional().describe("update only, in a one-to-one chat: your department in this team. Null clears it. A new one no longer opens the accounts shared with the earlier one, and opens those shared with it only once a team admin confirms it on the Members page. departmentWaiting in the result says whether that is still open."),
   defaultEmailOrg: z.string().trim().min(1).nullable().optional().describe("update only, in a one-to-one chat: a team id from emailTeams in get for incoming email tasks. Null resets to the default."),
   website: z.string().trim().min(1).optional().describe("Only for remove_signed_in_website. A website from signedInWebsites in get."),
   device: z.string().min(1).optional().describe("Only for sign_out_device. An id from signedInDevices in get."),

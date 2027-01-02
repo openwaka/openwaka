@@ -4,7 +4,7 @@ import {
 } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { connectorToolName, defaultConnectorToolPolicy } from "../../agent/lib/connector-approval";
+import { connectorReadsOnly, connectorToolName, defaultConnectorToolPolicy } from "../../agent/lib/connector-approval";
 import { connectorActionId } from "../../agent/lib/connector-batch";
 import { withPlaidCatalog } from "../plaid/connector";
 import { managesTeamAccount } from "./org-role";
@@ -43,13 +43,13 @@ export async function connectorToolCatalog(service: string, signal: AbortSignal,
   return new Map(actions.filter(action => action.service === service).map(({ id, ...action }) => [id, { actionId: id, ...action }]));
 }
 
-/** Defaults are those of a request in a person's chat. */
-export async function accountTools(connectionId: string, catalog: Awaited<ReturnType<typeof connectorToolCatalog>>) {
+/** Defaults are those of a request in a person's chat. `readsOnly`: for someone who may only read with this account, every change is off. */
+export async function accountTools(connectionId: string, catalog: Awaited<ReturnType<typeof connectorToolCatalog>>, readsOnly = false) {
   const overrides = await listConnectionToolPolicies(connectionId);
   return Array.from(new Set([...catalog.keys(), ...overrides.keys()]), (actionId): ConnectorTool => {
     const action = catalog.get(actionId);
     const defaultMode = defaultConnectorToolPolicy(action ?? {}, actionId);
-    const overrideMode = overrides.get(actionId) ?? null;
+    const overrideMode = readsOnly && !connectorReadsOnly(action ?? {}, actionId) ? "off" : overrides.get(actionId) ?? null;
     return {
       actionId, name: connectorToolName(action, actionId),
       description: action?.description ?? "", available: Boolean(action), defaultMode, overrideMode,

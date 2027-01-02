@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
     ? { organizationId: orgId, OR: [{ ownerMemberId: { isNull: true as const } }, { ownerMemberId: viewerMemberId }] }
     : { organizationId: orgId, ownerMemberId: { isNull: true as const } };
   const [apps, servers, apis, services, asaas, asaasOffered, plugins, allowMemberCustomTools] = await Promise.all([
-    listConnectionAccounts(orgId, undefined, ctx.actor.userId),
+    listConnectionAccounts(orgId, undefined, ctx.actor.userId, undefined, { department: true }),
     db.query.mcpServer.findMany({ where: { ...visible, pluginInstallationId: { isNull: true } }, columns: { id: true, name: true, ownerMemberId: true, enabled: true, oauthCiphertext: true } }),
     db.query.customApi.findMany({ where: { ...ownApis, ...visible }, columns: { id: true, name: true, ownerMemberId: true, enabled: true, credentialsSealed: true } }),
     part === "local" ? { accounts: [], unavailable: [] } : readServices(orgId, request.signal),

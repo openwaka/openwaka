@@ -22,6 +22,7 @@ import {
   saveConnectorCustom,
   startConnectorOAuth,
 } from "@/lib/api/real-client";
+import type { Department } from "@/lib/departments";
 import type { AdminApproval } from "@/lib/microsoft-approval";
 import { OAUTH_RETURN_KEY, receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -70,8 +71,10 @@ export type AccountRow = {
   /** Who owns it: a shared account is still its owner's personal account. */
   scope: ConnectionScope;
   /** Who can use it. */
-  accessScope: ConnectionScope | "shared";
+  accessScope: ConnectionScope | "shared" | "department";
   isOwner: boolean;
+  /** The department that may read with it, for accessScope "department". */
+  department: Department | null;
   /** Filled in for the owner only. */
   sharedWith: AccountTeammate[];
   /** The owner, on an account a teammate shares with the current member. */
@@ -95,6 +98,8 @@ export type ServiceAccountsBody = {
   externalPermissionsEnabled?: boolean;
   appEventsAvailable?: boolean;
   service: CatalogCard;
+  /** The current member's own, or null. */
+  department: Department | null;
   accounts: AccountRow[];
   oauthSettings?: import("@/lib/api/catalog-connection").OAuthApplicationSettings | null;
 };

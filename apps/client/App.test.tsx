@@ -64,7 +64,7 @@ const slack = (changes: Partial<SlackStatus> = {}) => ({ configured: true, conne
 const none = { active: 0, reconnecting: 0, expired: 0 };
 /** The accounts are the member's own, unless `accounts` says otherwise. */
 const service = (id: string, displayName: string, accounts = {}, searchAliases: string[] = [], categoryIds: string[] = []) =>
-  ({ service: id, displayName, iconUrl: null, description: `${displayName} data`, searchAliases, categoryIds, accounts: { ...none, team: none, shared: none, personal: { ...none, ...accounts }, ...accounts } }) satisfies ConnectorService;
+  ({ service: id, displayName, iconUrl: null, description: `${displayName} data`, searchAliases, categoryIds, accounts: { ...none, team: none, department: none, shared: none, personal: { ...none, ...accounts }, ...accounts } }) satisfies ConnectorService;
 const catalog = (services: ConnectorService[], canManage = true, categories: ConnectorCatalog["categories"] = []) => ({ body: { runtime: "ready", canManage, categories, services } satisfies ConnectorCatalog });
 const member = (name: string, role = "member") => ({ id: name, userId: name, role, createdAt: "2026-12-24T09:00:00Z", user: { name, email: `${name.split(" ")[0]!.toLowerCase()}@green.test`, image: null } }) satisfies MemberList["members"][number];
 
@@ -1628,6 +1628,19 @@ test("connects an account from a service's own page, with a name and a choice of
   await app.waitFor("id:service >> text:Private");
   await app.press("id:service >> role:button[Integrations]");
   await app.waitFor("id:tools");
+});
+
+test("lists an account that a colleague shares with their department among the shared ones", async () => {
+  const app = await openIntegrations({
+    [`GET ${CONNECTORS}`]: catalog([service("books", "Books", { active: 1, personal: none, department: { ...none, active: 1 } })]),
+    [`GET ${CONNECTORS}/books/accounts`]: { body: { canManage: false, service: connector("Books", ["oauth"]),
+      accounts: [account({ label: "Ledger", accessScope: "department", canManage: false, sharedBy: { name: "Bob Ray" } })] } },
+  });
+  if (!app) return;
+  await app.waitFor("id:service-books >> text:1 Shared");
+  await app.press("id:service-books");
+  await app.waitFor("id:service >> text:Shared");
+  await app.waitFor("id:service >> text:Shared by Bob Ray");
 });
 
 test("has a message for the colleague who runs a tool, and remembers that the member asked", async () => {

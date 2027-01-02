@@ -18,8 +18,9 @@ type Params = { params: Promise<{ orgId: string; service: string; id: string }> 
 const CHANGES = ["label", "scope", "sharedMemberIds", "leaveShared", "allowExternalChannels", "commentRequests"];
 
 /**
- * Account managers can rename the account and choose who can use it: only them, specific teammates or the team. The
- * member who connected a team account manages it like an admin does. A teammate an account is shared with can only leave.
+ * Account managers can rename the account and choose who can use it: only them, specific teammates, their own department or the team. The
+ * member who connected a team account manages it like an admin does. A teammate an account is shared with can only leave, and
+ * one who has it through the department changes nothing.
  * Use in external Slack channels is an admin setting.
  */
 export async function PATCH(request: Request, { params }: Params) {
@@ -39,9 +40,9 @@ export async function PATCH(request: Request, { params }: Params) {
   if (CHANGES.filter((key) => key in fields).length > 1) return json({ error: "invalid_input" }, 400);
   if ("accessScope" in fields && (fields.accessScope !== "shared" || !("sharedMemberIds" in fields))) return json({ error: "invalid_input" }, 400);
   if ("scope" in fields) {
-    const result = await updateServiceAccountScope(ctx.actor, parsedService, id, fields.scope, fields.expectedScope);
+    const result = await updateServiceAccountScope(ctx.actor, parsedService, id, fields.scope, fields.expectedScope, fields.department);
     if (!result.ok) return json({ error: result.error }, result.status);
-    return json({ scope: result.scope, accessScope: result.scope });
+    return json({ scope: result.scope, accessScope: result.accessScope });
   }
   if ("sharedMemberIds" in fields) {
     const result = await shareServiceAccount(ctx.actor, parsedService, id, fields.sharedMemberIds);

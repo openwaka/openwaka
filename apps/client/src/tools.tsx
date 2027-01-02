@@ -338,11 +338,11 @@ const CARDS = 60;
 const total = ({ active, reconnecting, expired }: ConnectorCounts) => active + reconnecting + expired;
 /** "2 Private", in the form that the number takes. */
 const countText = (scope: "team" | "shared" | "personal", count: number) => count === 1 ? t(`connectors.one_${scope}`) : t(`connectors.count_${scope}`, { count });
-/** "1 Team · 2 Private", or that a sign-in ran out. */
+/** "1 Team · 2 Private", or that a sign-in ran out. An account shared with a department counts as shared, as in the console. */
 function stateOf({ accounts }: ConnectorService) {
   if (!total(accounts)) return null;
   if (!accounts.active && accounts.expired) return { text: t("connectors.expired"), look: "text-destructive" };
-  const parts = (["team", "shared", "personal"] as const).flatMap((scope) => { const count = total(accounts[scope]); return count ? [countText(scope, count)] : []; });
+  const parts = (["team", "shared", "personal"] as const).flatMap((scope) => { const count = total(accounts[scope]) + (scope === "shared" ? total(accounts.department) : 0); return count ? [countText(scope, count)] : []; });
   return { text: parts.join(" · "), look: "text-success" };
 }
 

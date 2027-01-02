@@ -16,6 +16,7 @@ import type { SettingSave } from "@/hooks/use-setting-saves";
 import { fetchOrgMembers, leaveConnectorAccount, saveConnectorAccountScope, shareConnectorAccount } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
+import { DEPARTMENT_NAME, type Department } from "@/lib/departments";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { accountContentNotice } from "@/lib/mailbox-services";
@@ -27,13 +28,14 @@ type Member = { role: string; id: string; userId: string; user: { name: string; 
 /** The API accepts at most this many teammates for one account. */
 const MAX_TEAMMATES = 50;
 
-const OPTIONS: AccessScope[] = ["personal", "shared", "team"];
+const OPTIONS: AccessScope[] = ["personal", "shared", "department", "team"];
 const OPTION_HINT: Record<AccessScope, TranslationKey> = {
   personal: "connectorScopePersonalHint",
   shared: "connectorAccessTeammatesHint",
+  department: "connectorAccessDepartmentHint",
   team: "connectorScopeTeamHint",
 };
-const OPTION_LABEL: Record<AccessScope, TranslationKey> = {
+const OPTION_LABEL: Record<Exclude<AccessScope, "department">, TranslationKey> = {
   personal: "connectorAccessMe",
   shared: "connectorAccessTeammates",
   team: "connectorAccessTeam",
@@ -48,14 +50,19 @@ function failureKey({ status, body }: { status: number; body: Record<string, unk
 }
 
 /**
- * Who can use an account. Its managers pick one of three options: the owner, or for a team account its creator and the
- * admins. Taking a team account back makes it the picker's own. Other members see the options disabled. Nothing changes
- * until the choice is saved. `state` is how the last save went: saving starts this form again.
+ * Who can use an account. Its managers pick one option: the owner, or for a team account its creator and the admins.
+ * Their department is offered once they have one, and stays on an account shared with an earlier one. Taking a team
+ * account back makes it the picker's own. Other members see the options disabled. Nothing changes until the choice is
+ * saved. `state` is how the last save went: saving starts this form again.
  */
-export function ConnectorAccessForm({ organizationId, service, account, state, onSave }: {
+export function ConnectorAccessForm({ organizationId, service, account, department, admin, state, onSave }: {
   organizationId: string | null;
   service: string;
   account: AccountRow;
+  /** The current member's own. */
+  department: Department | null;
+  /** The current member is an admin. Nobody is emailed about an admin's own change. */
+  admin: boolean;
   state?: SettingSave;
   onSave: (request: () => ReturnType<typeof saveConnectorAccountScope>) => void;
 }) {
@@ -67,6 +74,8 @@ export function ConnectorAccessForm({ organizationId, service, account, state, o
   const saving = state?.status === "saving";
   const listChanged = selected.length !== savedIds.length || selected.some((id) => !savedIds.includes(id));
   const changed = choice === "shared" ? listChanged : choice !== account.accessScope;
+  const shownDepartment = account.department ?? department;
+  const departmentName = shownDepartment ? t(DEPARTMENT_NAME[shownDepartment]) : "";
   const sharesWithTeam = choice === "team" && account.isOwner;
   const seesAll = t(accountContentNotice(service));
 
@@ -74,7 +83,7 @@ export function ConnectorAccessForm({ organizationId, service, account, state, o
     if (!organizationId || !changed || saving) return;
     onSave(() => choice === "shared"
       ? shareConnectorAccount(organizationId, service, account.id, selected)
-      : saveConnectorAccountScope(organizationId, service, account.id, choice, account.accessScope));
+      : saveConnectorAccountScope(organizationId, service, account.id, choice, account.accessScope, shownDepartment));
   };
   const cancel = () => {
     setChoice(account.accessScope);
@@ -86,7 +95,7 @@ export function ConnectorAccessForm({ organizationId, service, account, state, o
       <fieldset disabled={!account.canManage || saving}>
         <legend className="mb-3 text-sm font-medium"><span className="flex items-center gap-2">{t("connectorAccessWho")}<SaveStatus state={state} /></span></legend>
         <div className={settingsPanel}>
-          {OPTIONS.map((option) => (
+          {OPTIONS.filter((option) => option !== "department" || shownDepartment).map((option) => (
             <label key={option} className="flex items-start gap-3 px-5 py-3 transition-colors has-enabled:hover:bg-accent/50 has-disabled:not-has-checked:opacity-50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring has-focus-visible:outline-solid max-sm:px-4">
               <input
                 type="radio"
@@ -101,8 +110,8 @@ export function ConnectorAccessForm({ organizationId, service, account, state, o
                 className="mt-0.5 size-4 shrink-0 accent-primary outline-none"
               />
               <span className="min-w-0 space-y-0.5">
-                <span id={`${id}-${option}`} className="block text-sm font-medium text-foreground">{t(OPTION_LABEL[option])}</span>
-                <span id={`${id}-${option}-hint`} className="block text-2sm text-muted-foreground">{t(OPTION_HINT[option])}</span>
+                <span id={`${id}-${option}`} className="block text-sm font-medium text-foreground">{option !== "department" ? t(OPTION_LABEL[option]) : shownDepartment === department ? t("connectorAccessDepartment", { department: departmentName }) : departmentName}</span>
+                <span id={`${id}-${option}-hint`} className="block text-2sm text-muted-foreground">{t(OPTION_HINT[option], { department: departmentName })}</span>
               </span>
             </label>
           ))}
@@ -118,6 +127,11 @@ export function ConnectorAccessForm({ organizationId, service, account, state, o
         <div role="status" className="space-y-1 rounded-lg bg-muted px-4 py-3 text-sm">
           <p>{t("connectorAccessTeamConfirm")}</p>
           <p>{seesAll}</p>
+        </div>
+      ) : choice === "department" ? (
+        <div className="space-y-1 rounded-lg bg-muted px-4 py-3 text-sm">
+          <p>{seesAll}</p>
+          {changed && !admin ? <p>{t("connectorAccessDepartmentEmail")}</p> : null}
         </div>
       ) : choice === "personal" && changed ? <p className="text-2sm text-muted-foreground">{t("connectorScopeSavePersonal")}</p> : null}
       {account.canManage ? (
@@ -225,7 +239,7 @@ export function TeammatePicker({ organizationId, saved, selected, disabled, onCh
   );
 }
 
-/** What a teammate sees on an account shared with them: whose it is, and a way to give it up. */
+/** What a teammate sees on an account shared with them: whose it is, and a way to give it up unless they have it through their department. */
 export function SharedWithYou({ organizationId, service, account, owner, onLeft }: {
   organizationId: string | null;
   service: string;
@@ -254,12 +268,12 @@ export function SharedWithYou({ organizationId, service, account, owner, onLeft 
       <div className="flex min-w-0 items-center gap-3">
         <PersonAvatar id={owner.userId} label={name} className="size-7 text-xs" />
         <div className="min-w-0 space-y-0.5">
-          <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{t("connectorSharedWithYou", { name })}</p>
+          <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{t(account.department ? "connectorSharedWithYourDepartment" : "connectorSharedWithYou", { name })}</p>
           {confirming ? <p role="status" className="text-[13px] text-muted-foreground">{t("connectorLeaveConfirm", { name })}</p> : null}
           {confirming && failure ? <p role="alert" className="text-2sm text-destructive">{failure}</p> : null}
         </div>
       </div>
-      {confirming ? (
+      {account.department ? null : confirming ? (
         <div className="flex shrink-0 gap-2">
           <Button type="button" size="sm" variant="outline" disabled={leaving} onClick={() => setConfirming(false)}>{t("cancel")}</Button>
           <Button type="button" size="sm" variant="destructive" autoFocus disabled={leaving} onClick={() => void leave()}>{t("connectorOAuthRemoveConfirmBtn")}</Button>

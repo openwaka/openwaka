@@ -13,7 +13,7 @@ import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, isSlackGuest, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
 export type SlackReviewRecipient = { userId: string; memberId: string; slackUserId: string };
-type ChatAudience = {
+export type ChatAudience = {
   audience: SlackAudience;
   room?: [string, string];
   channelName?: string;

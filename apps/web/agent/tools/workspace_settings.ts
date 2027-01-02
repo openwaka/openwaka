@@ -670,7 +670,7 @@ const settingsTool = (plugins: boolean) => defineTool({
     "invite_members (as members only), list_invitations (pending ones), resend_invitations, revoke_invitations, turn_off_invite_link, " +
     "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
     (plugins ? "get_settings also lists installed plugins. Admins can check_plugin_update to compare an installed GitHub plugin with its saved branch (read-only). Use update_plugin only on an explicit request to install that GitHub update, or toggle_plugin to turn it on or off. Both require approval. Never substitute another repository or web search for an unavailable plugin source. " : "") +
-    "Change something only when explicitly asked. When a change needs approval, the requester sees a card by itself. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
+    "Change something only when explicitly asked. When a change needs approval, the requester sees a card by itself. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, confirming departments, removing members, billing and deletion happen in the web console.",
   inputSchema: plugins ? inputSchema : inputSchema.omit({ plugin: true }).extend({ action: inputSchema.shape.action.exclude(["toggle_plugin", "check_plugin_update", "update_plugin"]) }),
   availableInSubagents: false,
   approval: reviewedApproval("workspace-settings-target", async (toolInput, ctx, key) => {

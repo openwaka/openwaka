@@ -3,6 +3,7 @@ import { mcpServersByReadiness } from "../../lib/mcp-oauth-lock";
 import { oomolProjectConfigFromEnv, oomolTeamConfigFromEnv } from "@waka/connector-client";
 
 import type { Locale } from "../../lib/locale";
+import { departmentReader } from "@waka/db";
 import { chatConnectionAccounts } from "./connector-accounts";
 
 export const MAX_GREETING_ITEMS = 6;
@@ -43,6 +44,8 @@ type ActiveConnectedAccount = {
   label: string;
   scope: "team" | "personal";
   sharedBy?: string;
+  /** Through their department: they may only read with it. */
+  readOnly?: true;
 };
 
 export type ConnectedSummary = {
@@ -104,6 +107,8 @@ export function hasConnectedItems(summary: ConnectedSummary | undefined): boolea
 export async function activeConnectedSummary(input: {
   orgId: string;
   userId: string | null;
+  /** Adds the accounts shared with the member's department. Pass departmentAccountsAllowed. */
+  department?: boolean;
   personalOnly?: boolean;
   includeMcp?: boolean;
   externalOnly?: boolean;
@@ -119,7 +124,7 @@ export async function activeConnectedSummary(input: {
 
   const [rawAccounts, mcp, apis] = await Promise.all([
     connectorsEnabled
-      ? chatConnectionAccounts(input.orgId, input.userId, personalOnly, undefined, externalOnly).catch(() => [])
+      ? chatConnectionAccounts(input.orgId, input.userId, personalOnly, undefined, externalOnly, input.department).catch(() => [])
       : Promise.resolve([]),
     includeMcp
       ? mcpServersByReadiness(input.orgId, externalOnly ? { externalOnly: true } : ownerMemberId ? { ownerMemberId } : undefined).catch(() => null)
@@ -139,6 +144,7 @@ export async function activeConnectedSummary(input: {
       label,
       scope: account.scope,
       ...(account.sharedBy ? { sharedBy: sanitizeDisplayText(account.sharedBy) } : {}),
+      ...(departmentReader(account) && { readOnly: true as const }),
     });
   }
 
@@ -188,7 +194,7 @@ function groupConnectedAccounts(accounts: ActiveConnectedAccount[]): ConnectedSe
 function formatAccountEntry(account: ActiveConnectedAccount, includeScope: boolean): string {
   const sameAsService = !account.label || account.label.toLowerCase() === account.serviceName.toLowerCase();
   if (includeScope) {
-    const access = account.sharedBy ? `${account.scope}, shared by ${account.sharedBy}` : account.scope;
+    const access = account.sharedBy ? `${account.scope}, shared by ${account.sharedBy}${account.readOnly ? " with the department, read only" : ""}` : account.scope;
     return sameAsService
       ? `${account.serviceName} (${access})`
       : `${account.serviceName} ("${account.label}", ${access})`;

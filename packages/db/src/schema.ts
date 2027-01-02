@@ -135,6 +135,10 @@ export const connection = pgTable("connection", {
   ownerMemberId: text(),
   remoteUserId: text().notNull(),
   allowExternalChannels: boolean().default(false).notNull(),
+  // The department the owner shares the account with: members whom an admin confirmed in it can read with it in their
+  // private chats. Null for every other access. The account keeps its owner, so code that ignores this column treats
+  // it as private, and the check stops such code from giving it to the whole team while a department is set.
+  department: text(),
 }, (table) => [
   foreignKey({
     columns: [table.connectedByUserId],
@@ -155,10 +159,11 @@ export const connection = pgTable("connection", {
   // Target of connection_member_access's composite foreign key.
   uniqueIndex("connection_org_id_key").on(table.organizationId, table.id),
   check("connection_external_team_only_check", sql`(("ownerMemberId" IS NULL) OR (NOT "allowExternalChannels"))`),
+  check("connection_department_owner_check", sql`(("department" IS NULL) OR ("ownerMemberId" IS NOT NULL))`),
 ]);
 
 // Teammates the owner shares an account with. Access is derived: no owner is the whole team, an owner without rows here is
-// private, an owner with rows is shared. organizationId repeats the account's team so the foreign key keeps them equal.
+// private, an owner with rows is shared, and connection.department replaces the rows. organizationId repeats the account's team so the foreign key keeps them equal.
 // Rows go with the account, the teammate or the team, and are deleted when the account becomes a team account.
 export const connectionMemberAccess = pgTable("connection_member_access", {
   connectionId: text().notNull(),
@@ -427,8 +432,10 @@ export const member = pgTable("member", {
   userId: text().notNull(),
   role: text().default("member").notNull(),
   defaultModel: text(),
-  /** Self-reported department for this membership, one of the web app's DEPARTMENTS or null when not set. Grants no access; deleted with the membership. */
+  /** Self-reported department for this membership, one of the web app's DEPARTMENTS or null when not set. Opens no account by itself, see confirmedDepartment; deleted with the membership. */
   department: text(),
+  /** The department an admin confirmed for this member. While it equals `department`, they can read with accounts whose connection.department is the same. Null, or a department they left, opens nothing. */
+  confirmedDepartment: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   foreignKey({

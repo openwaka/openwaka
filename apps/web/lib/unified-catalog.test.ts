@@ -79,9 +79,9 @@ describe("unifyCatalog", () => {
 
   it("adds up the accounts of every provider and keeps their scope", () => {
     const own = { active: 1, reconnecting: 0, expired: 0 };
-    const services = catalog.services.map((item) => item.service === "tiktok_business" ? { ...item, accounts: { ...own, team: none, shared: none, personal: own } } : item);
+    const services = catalog.services.map((item) => item.service === "tiktok_business" ? { ...item, accounts: { ...own, team: none, department: none, shared: none, personal: own } } : item);
     const tiktok = unifyCatalog({ ...catalog, services }, integrations, t).services.find(({ service }) => service === "tiktok")!;
-    assert.deepEqual(tiktok.accounts, { active: 2, reconnecting: 0, expired: 1, team: { active: 1, reconnecting: 0, expired: 1 }, shared: none, personal: own });
+    assert.deepEqual(tiktok.accounts, { active: 2, reconnecting: 0, expired: 1, team: { active: 1, reconnecting: 0, expired: 1 }, department: none, shared: none, personal: own });
     assert.ok(tiktok.searchAliases.includes("tiktok_business"));
   });
 

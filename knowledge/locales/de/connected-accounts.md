@@ -10,6 +10,7 @@ Jedes verbundene Konto gehört zu Ihrem Team. Nutzen können es:
 
 - **Nur ich** (privat). Jedes Mitglied kann eines hinzufügen. Niemand sonst kann es sehen, auch Admins nicht.
 - **Ausgewählte Personen** (geteilt). Der Inhaber wählt bis zu 50 Personen. Andere, auch Admins, sehen das Konto nicht. Ein Entzug gilt sofort.
+- **Meine Abteilung** (geteilt). Wen ein Admin in der Abteilung bestätigt hat, kann [damit lesen](department-accounts.md), nur in privaten Chats.
 - **Ganzes Team** (Teamkonto). Alle Mitglieder und Team-Automatisierungen können es nutzen. Jedes Mitglied kann eines hinzufügen oder sein eigenes Konto in eines umwandeln.
 
 Inhaber verwalten Zugriff, Namen, Anmeldung und Tool-Rechte privater und geteilter Konten. Teamkonten verwalten Admins und bis zur erneuten Verbindung durch einen Admin auch die Person, die sie hinzugefügt hat. Tool-Rechte bleiben bei Zugriffsänderungen erhalten.
@@ -22,7 +23,7 @@ Wenn Sie zurückkehren, zeigt **Verbunden** (in der Vorschau **Hinzugefügt**) b
 
 Unter **Integrationen** zählen **Alle** und **Verbunden** aktive Konten pro Dienst und Typ. Öffnen Sie den Dienst für Status und Herkunft. Gruppensummen enthalten auch **Verbindet neu…** und **Anmeldung abgelaufen**.
 
-Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre eigenen und verlieren externen Zugriff. Bei externen Berechtigungen können nur Admins im Chat oder unter **Zugriff** die Option **In externen Kanälen erlauben** ein- oder ausschalten (Standard aus, Kennzeichen **External**).
+Verwaltete Teamkonten werden mit einer der ersten drei Optionen Ihre eigenen und verlieren externen Zugriff. Bei externen Berechtigungen können nur Admins im Chat oder unter **Zugriff** die Option **In externen Kanälen erlauben** ein- oder ausschalten (Standard aus, Kennzeichen **External**).
 
 ## Verwendung
 
@@ -30,9 +31,9 @@ Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre
 - Nennen Sie das Konto beim Namen, wenn es darauf ankommt: „Poste das auf dem EU-Shop-Konto“.
 - Wenn Gmail die gewünschte Absenderadresse durch die Adresse des Postfachs ersetzen könnte, nennt Setall Ihnen diese Adresse und lässt Sie vor der Freigabe wählen. Sie können bestätigen, dass die gewünschte Adresse ein verifizierter Alias ist.
 - Unter **Zugriff** Personen per Name oder E-Mail auswählen und speichern oder Setall per DM bitten. **Ganzes Team** mit **Mit ganzem Team teilen** bestätigen. Sie und Admins können die Freigabe ändern.
-- Bei einem mit Ihnen geteilten Konto sehen Sie, wem es gehört, und können die Tool-Berechtigungen lesen. **Aus meiner Liste entfernen** oder eine Bitte im Direktchat beendet Ihren Zugriff.
+- Bei einem mit Ihnen geteilten Konto sehen Sie, wem es gehört, und können die Tool-Berechtigungen lesen. **Aus meiner Liste entfernen** oder eine Bitte im Direktchat beendet einen Zugriff, den Sie namentlich erhalten haben.
 - Passt mehr als ein Konto und ist die Wahl wichtig, fragt Setall, welches er nutzen soll.
-- Direktchats erlauben alle drei Typen. In geprüften internen Slack-Kanälen und Gruppen-DMs wählen Sie mit „mein Postfach“ Ihr Konto oder ein mit Ihnen geteiltes. Sonst bevorzugt Setall passende Teamkonten, dann Ihr Konto. [Slack Connect](channel-slack.md) erlaubt nur Teamkonten mit **External**. Ungeprüfte Räume bleiben gesperrt.
+- Direktchats erlauben alle Typen. In geprüften internen Slack-Kanälen und Gruppen-DMs wählen Sie mit „mein Postfach“ Ihr Konto oder ein mit Ihnen geteiltes. Sonst bevorzugt Setall passende Teamkonten, dann Ihr Konto. [Slack Connect](channel-slack.md) erlaubt nur Teamkonten mit **External**. Ungeprüfte Räume bleiben gesperrt.
 - Unter Integrationen umbenennen, neu verbinden oder trennen. Im Chat bis zu 20 je Dienst umbenennen oder eines mit Ihrer Freigabe trennen. Persönliche Konten und Tool-Rechte nur im Direktchat verwalten. Umbenennen erhält Zugriff, Trennen entfernt Konto und [Website-Daten](sites.md).
 
 Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten dort oder im Chat erneut. Bei anderen nennt Setall die zuständige Person und den Link zur Seite. Das einzige abgelaufene Konto behält Namen und Zugriff, außer Sie wünschen ein weiteres. Bei mehreren wählen Sie eines. Anmeldung binnen einer Stunde abschließen. Brauchen nur einige Punkte einer Anfrage ein nicht verbundenes Konto, liefert Setall zuerst die übrigen und bietet dann die Verbindung an. Verbinden Sie Chatdienste unter „Chat-Apps“. Für abgelaufene [alte Chat-Verbindungen](old-chat-connections.md) unter „Integrationen“ ist keine erneute Anmeldung möglich. Nach dem Trennen können Sie sie weder erneut hinzufügen noch über „Chat-Apps“ wiederherstellen.
@@ -56,7 +57,7 @@ Im Einzelchat können Sie Setall bitten, einer Person den Zugriff auf Ihr Konto 
 
 ## Häufige Irrtümer
 
-- „Ein Admin kann mein privates oder geteiltes Konto nutzen.“ Nur Sie und die von Ihnen gewählten Personen können es sehen oder nutzen.
+- „Ein Admin kann mein privates oder geteiltes Konto nutzen.“ Das können nur Sie und die, mit denen Sie es teilen.
 - „Ist mein privates Konto abgelaufen, nutzt Setall stattdessen das Teamkonto.“ Setall wechselt nicht von selbst zu einer anderen Kontoart. Er fragt zuerst.
 - „Andere können ein von mir geteiltes Konto ändern.“ Sie können es nur nutzen oder aus ihrer Liste entfernen.
 - „Ein Admin kann mein Konto in ein Teamkonto umwandeln.“ Das können nur Sie.

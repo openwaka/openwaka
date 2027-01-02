@@ -14,5 +14,5 @@ export async function PATCH(request: Request, { params }: Params) {
   const ctx = await requireOrgMember(request, (await params).orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const saved = await saveMemberDepartment(ctx.actor, await request.json().catch(() => null));
-  return saved.ok ? json({ department: saved.department }) : json({ error: saved.error }, saved.status);
+  return saved.ok ? json({ department: saved.department, departmentWaiting: saved.departmentWaiting }) : json({ error: saved.error }, saved.status);
 }

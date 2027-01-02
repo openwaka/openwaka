@@ -148,6 +148,18 @@ export function protectedEffect(action: Record<string, unknown>, id: string) {
   if (labels.some(label => sharedLinks.some(pattern => pattern.test(label)))) return "share";
 }
 
+// A title that names a change, or a free query or request that can hold one, contradicts a catalog entry that says "read".
+const changeVerb = "(?:add|append|approve|archive|assign|cancel|change|clear|close|confirm|copy|create|delete|disable|duplicate|edit|enable|import|insert|invite" +
+  "|merge|modify|move|mutate|patch|pay|post|publish|put|refund|remove|rename|replace|reply|reset|restore|revoke|send|set|share|start|stop|submit|trigger" +
+  "|unarchive|update|upload|upsert|void|write)";
+const mayChange = new RegExp(String.raw`^(?:\w+ (?:or|and) )?${changeVerb}\b|^(?:creates|deletes|removes|sends|writes)\b` +
+  String.raw`|^(?:run|execute|call)\b(?! (?:\w+ )*reports?\b)|\b(?:raw|custom|generic|proxy|graphql|sql|api) (?:request|query|call)s?\b`);
+
+/** Whether an action certainly only reads. One without a type, or with a title that does not fit it, counts as a change. */
+export function connectorReadsOnly(action: Record<string, unknown>, actionId: string) {
+  return action.operationType === "read" && !operationLabels({ ...action, description: "" }, actionId).some(title => mayChange.test(title));
+}
+
 /** By default destructive catalog entries, and writes that overwrite a file or cells, need approval. For other writes,
  * match outgoing operations, including issuing a fiscal document, in catalog IDs, titles or the leading description. A
  * calendar write only becomes an invitation when it has recipients or requests notifications. Reads and ordinary

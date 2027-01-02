@@ -9,7 +9,9 @@ import { getAuth } from "../auth/auth";
 import { authBaseURL } from "../auth/origin";
 import { normalizeInviteBatch } from "../invite-emails";
 import type { Locale } from "../locale";
+import { memberDepartment, type MemberDepartment } from "./member-department";
 import type { OrgActor } from "./org-context";
+import { isOrgAdminRole } from "./org-role";
 
 export type MemberChatApps = {
   memberId: string;
@@ -25,18 +27,22 @@ export type MemberChatApps = {
   imessage: boolean;
 };
 
-/** One row on the Members page. */
-export type OrgMember = { id: string; userId: string; role: string; createdAt: string; user: { name: string; email: string; image: string | null } };
+/** One row on the Members page. Only admins get the department, which they confirm there. */
+export type OrgMember = { id: string; userId: string; role: string; createdAt: string; user: { name: string; email: string; image: string | null } } & Partial<MemberDepartment>;
 
 /** The team's members by join time. Not capped at the first 100 the way Better Auth's member list is. */
 export async function listOrgMembers(actor: OrgActor): Promise<{ members: OrgMember[] }> {
   const rows = await db.query.member.findMany({
     where: { organizationId: actor.organizationId },
     orderBy: { createdAt: "asc", id: "asc" },
-    columns: { id: true, userId: true, role: true, createdAt: true },
+    columns: { id: true, userId: true, role: true, createdAt: true, department: true, confirmedDepartment: true },
     with: { user: { columns: { name: true, email: true, image: true } } },
   });
-  return { members: rows.map((row) => ({ ...row, user: { ...row.user, image: memberPhotoUrl(row.userId, row.user.image) }, createdAt: row.createdAt.toISOString() })) };
+  const admin = isOrgAdminRole(actor.role);
+  return { members: rows.map(({ department, confirmedDepartment, ...row }) => ({
+    ...row, user: { ...row.user, image: memberPhotoUrl(row.userId, row.user.image) }, createdAt: row.createdAt.toISOString(),
+    ...(admin && memberDepartment({ department, confirmedDepartment })),
+  })) };
 }
 
 /**

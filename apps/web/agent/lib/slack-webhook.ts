@@ -21,6 +21,7 @@ export const slackWebhookContext = new AsyncLocalStorage<{
   resolveSession?: (address: string) => Promise<SessionReader | undefined>;
   retry?: boolean;
   covering?: Promise<boolean>;
+  webGoalReceived?: Promise<boolean>;
   typedText?: string;
   keepInteractionOpen?: boolean;
   approvalChoice?: { alwaysApprove: string } | { budgetInteraction: string; budgetMicros: string };

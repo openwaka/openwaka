@@ -3291,6 +3291,26 @@ test("Slack replies and signed webhooks match exact fields before waking, with n
   assert.equal(await db.$count(tables.eventHandler, eq(tables.eventHandler.reminderId, row.id)), 0);
 });
 
+test("Slack thread routing knows about a queued web goal before the goal send finishes", async t => {
+  const w = await workspace(t);
+  w.room.members.push("USENDER");
+  const connection = (await db.query.slackConnection.findFirst({ where: { organizationId: w.orgId } }))!;
+  const owner = { ...w.actor, memberId: w.memberId, app: "web" as const, threadId: webConversationThreadId(w.memberId, "goal-" + randomUUID()) };
+  const goal = await startGoal(owner, { ...instruction, plan: ["Review"], capMicros: BigInt(1000), visibility: "org" });
+  await createEventTrigger(owner, { kind: "slack_channel", name: "Orders", slackTeamId: connection.slackTeamId, slackChannelId: "CPUBLIC" },
+    { ...instruction, goal: { id: goal.id, match: { threadId: ["1.0"] } } });
+  const decisions: (boolean | undefined)[] = [];
+  const to = (() => ({ send: async () => {
+    const admission = slackWebhookContext.getStore()?.webGoalReceived;
+    decisions.push(await Promise.race([admission, new Promise<false>(resolve => setImmediate(resolve, false))]));
+  } })) as unknown as RouteHandlerArgs["to"];
+  const fire = () => slackWebhookContext.run({}, () => receiveSlackMessage(to, connection, {
+    type: "message", channel: "CPUBLIC", user: "ULISTENER", ts: "1.2", thread_ts: "1.0", text: "New order",
+  }));
+  await Promise.all([fire(), fire()]);
+  assert.deepEqual(decisions, [true]);
+});
+
 test("a matching event queues a web goal in its own conversation as the creator", async t => {
   const w = await workspace(t);
   const threadId = webConversationThreadId(w.memberId, "goal-" + randomUUID());

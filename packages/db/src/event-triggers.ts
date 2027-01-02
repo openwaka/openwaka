@@ -530,6 +530,22 @@ export function incomingGmailId(payload: unknown, accountLabel: string | null) {
   if (typeof id === "string" && id.length > 0 && id.length <= 512) return id;
 }
 
+const WEB_GOAL_RECEIPT = "web-goal";
+
+function channelReceiptKey(sourceId: string, eventKey: string) {
+  return hash(JSON.stringify([sourceId, eventKey]));
+}
+
+/** Slack retries never enqueue. A receipt for a standalone handler alone does not cover a thread reply. */
+export async function receivedSlackWebGoal(sourceIds: string[], eventKey: string) {
+  if (!sourceIds.length) return false;
+  return !!await db.query.chatStateCache.findFirst({
+    where: { keyPrefix: "channel-event", cacheKey: { in: sourceIds.map(id => channelReceiptKey(id, eventKey)) },
+      value: WEB_GOAL_RECEIPT, expiresAt: { gt: new Date() } },
+    columns: { cacheKey: true },
+  });
+}
+
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
 type EventArgs = [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string, payload?: unknown, webhookDigest?: string] | [delivery: AppDelivery, bytes: number];
 export async function enqueueEvent(...input: EventArgs | [watch: { organizationId: string; sourceId: string; bytes: number; tx: Database }]) {
@@ -546,11 +562,11 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
     const handlerId = args[3];
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"event:" + organizationId}, 0))`);
     const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: sourceId, status: "active" }, columns: {
-      kind: true, appSubscriptionId: true, connectionId: true, createdByUserId: true, ownerMemberId: true, appTriggerId: true,
+      kind: true, slackChannelId: true, appSubscriptionId: true, connectionId: true, createdByUserId: true, ownerMemberId: true, appTriggerId: true,
     } });
     if (!parent) return { status: 409, runs: [] } as const;
     const receipt = delivery ? { keyPrefix: "app-event", cacheKey: delivery.id }
-      : args[4] && { keyPrefix: "channel-event", cacheKey: hash(JSON.stringify([sourceId, args[4]])) };
+      : args[4] && { keyPrefix: "channel-event", cacheKey: channelReceiptKey(sourceId, args[4]) };
     let gmailId: string | undefined;
     const payload = delivery?.payload ?? args[5];
     if (delivery && receipt) {
@@ -571,7 +587,11 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       }
     }
     let targets = await tx.select({ handlerId: handler.id, handlerType: handler.handlerType, delivery: handler.deliveryChannel,
-      goal: handler.reminderId, match: handler.match, status: reminder.status }).from(handler)
+      goal: handler.reminderId, match: handler.match, status: reminder.status,
+      webGoal: parent.kind === "slack_channel" && parent.slackChannelId ? sql<boolean>`EXISTS (
+        SELECT 1 FROM ${chats} WHERE ${chats.id} = ${reminder.chatId} AND ${chats.platform} = 'web'
+          AND ${chats.threadRootId} = ${parent.ownerMemberId}
+      )` : sql<boolean>`false` }).from(handler)
       .leftJoin(reminder, eq(reminder.id, handler.reminderId)).where(and(
       eq(handler.organizationId, organizationId), eq(handler.sourceId, sourceId), eq(handler.status, "active"),
       handlerId ? eq(handler.id, handlerId) : undefined,
@@ -583,17 +603,23 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
     // A Site retries the same submission for both the goal and its original chat notification.
     const once = (t: typeof targets[number]) => t.goal || t.delivery === "chat" ||
       (parent.kind === "webhook" && sourceId.startsWith("site_") && t.handlerType === "script");
+    // A 202 with no runs can also mean no matching goal. Only an admitted web goal owns a Slack reply.
     const channelReceipt = !delivery && receipt && targets.some(once);
-    if (channelReceipt && await tx.query.chatStateCache.findFirst({ where: { ...receipt, expiresAt: { gt: new Date() } }, columns: { cacheKey: true } })) {
+    const previous = channelReceipt && await tx.query.chatStateCache.findFirst({
+      where: { ...receipt, expiresAt: { gt: new Date() } }, columns: { value: true },
+    });
+    const webGoalReceived = previous ? previous.value === WEB_GOAL_RECEIPT : targets.some(t => t.webGoal);
+    const received = webGoalReceived ? { webGoalReceived: true } : {};
+    if (previous) {
       targets = targets.filter(t => !once(t));
-      if (!targets.length) return { status: 202, runs: [] } as const;
+      if (!targets.length) return { status: 202, runs: [], ...received } as const;
     }
     const now = Date.now();
     const key = { keyPrefix: "event-source", cacheKey: sourceId };
     const row = await tx.query.chatStateCache.findFirst({ where: key, columns: { value: true } });
     const recent = row ? (JSON.parse(row.value) as number[]).filter(time => time > now - 60_000) : [];
     if (recent.length >= LIMIT || (await tx.$count(run, and(eq(run.organizationId, organizationId), pending))) + targets.length > LIMIT) {
-      return { status: 429, runs: [] } as const;
+      return { status: 429, runs: [], ...(previous && received) } as const;
     }
     const scriptTargets = targets.filter(target => target.handlerType === "script").length;
     const scriptKey = { keyPrefix: "event-script-org", cacheKey: organizationId };
@@ -607,14 +633,15 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       const scriptRow = await tx.query.chatStateCache.findFirst({ where: scriptKey, columns: { value: true } });
       scriptRecent = scriptRow ? (JSON.parse(scriptRow.value) as number[]).filter(time => time > now - 60_000) : [];
       if (pendingScripts + scriptTargets > SCRIPT_CONCURRENT_LIMIT || scriptRecent.length + scriptTargets > SCRIPT_MINUTE_LIMIT) {
-        return { status: 429, runs: [] } as const;
+        return { status: 429, runs: [], ...(previous && received) } as const;
       }
     }
     // Reserve only after both capacity checks. A retry of a 429 must still be admitted.
     if (receipt && (delivery || targets.some(once))) {
       const expiresAt = new Date(now + 86_400_000);
-      const saved = await tx.insert(chatStateCache).values({ ...receipt, value: "1", expiresAt }).onConflictDoUpdate({
-        target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, new Date(now)),
+      const value = webGoalReceived ? WEB_GOAL_RECEIPT : "1";
+      const saved = await tx.insert(chatStateCache).values({ ...receipt, value, expiresAt }).onConflictDoUpdate({
+        target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt, value }, setWhere: lt(chatStateCache.expiresAt, new Date(now)),
       }).returning({ id: chatStateCache.cacheKey });
       if (!saved.length) return { status: 204, runs: [] } as const;
     }
@@ -646,7 +673,7 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
     const runs = targets.length ? await tx.insert(run).values(targets.map(({ handlerId: id }) => ({
       handlerId: id, organizationId, sourceId, createdAt: new Date(now), status: "queued" as const, eventSummary: parent.kind + " · " + bytes + " bytes",
     }))).returning({ id: run.id }) : [];
-    return { status: 202, runs } as const;
+    return { status: 202, runs, ...received } as const;
   };
   return input.length === 1 ? admit(input[0].tx) : transaction(admit);
 }

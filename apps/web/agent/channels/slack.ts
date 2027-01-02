@@ -464,7 +464,12 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     if (await skipChannelPost(connection.organizationId, channelId, message.ts, message.text)) return null;
     if (await verifiedSlackAudience(room.audience, botToken, slackTeamId, channelId, [botUserId, userId],
       AbortSignal.timeout(SLACK_VERIFICATION_MS)) !== room.audience) return null;
-  } else if (!activity || activity === "muted") return null;
+  } else {
+    if (!activity || activity === "muted") return null;
+    if (!ctx.edit && store.webGoalReceived && await Promise.race([
+      store.webGoalReceived, delay(SLACK_VERIFICATION_MS, false, { ref: false }),
+    ])) return null;
+  }
   const rawRecord = record(message.raw);
   const rawTeam = typeof rawRecord?.user_team === "string" && rawRecord.user_team
     ? rawRecord.user_team
@@ -2359,10 +2364,10 @@ const routes = slack.routes.map((route) => {
           }
         }
         if (!form && payload) {
-          if (payload.event?.type === "message" && !request.headers.has("x-slack-retry-num")) {
+          if (payload.event?.type === "message") {
             args.waitUntil(receiveSlackMessage(args.to, connection, payload.event)
               .catch(() => console.warn("Slack event dispatch unavailable")));
-            args.waitUntil(observeSlackMessage(connection, payload.event)
+            if (!request.headers.has("x-slack-retry-num")) args.waitUntil(observeSlackMessage(connection, payload.event)
               .catch(() => console.warn("Slack message check unavailable")));
           }
           await recordSlackInboundEvent(connection, payload).catch(async (err) => {

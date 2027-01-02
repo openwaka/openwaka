@@ -15,3 +15,11 @@
   font-style: italic;
   font-display: swap;
 }
+/* Only the letters of the slogan "Just @Setall. All set.", cut from Newsreader Italic. */
+@font-face {
+  font-family: "Newsreader Slogan";
+  src: url("/editorial/fonts/newsreader-slogan.woff2") format("woff2");
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+}

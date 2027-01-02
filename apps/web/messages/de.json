@@ -58,10 +58,7 @@
     "hero": {
       "repository": "Die Open-Source-Alternative zu Viktor",
       "badge": "In Slack, Microsoft Teams, WhatsApp und Telegram",
-      "title": [
-        "Das ist Setall,",
-        "der KI-Kollege im Team."
-      ],
+      "lead": "Das ist Setall, der KI-Kollege im Team.",
       "body": "„Ist der Kundenbericht fertig?“ „Was muss nachbestellt werden?“ „Was ist diese Woche live gegangen?“ Fragen Sie Setall im Web oder in <channels>Slack, Microsoft Teams, WhatsApp oder Telegram</channels>. Er holt die Zahlen aus den Tools Ihres Teams und schickt den fertigen Bericht zurück. In Slack und Teams fragt das Team im selben Thread nach.",
       "note": "Chatten im Browser · Keine Installation nötig · Anzeigen-, Creator- und Marktforschungsdaten inklusive"
     },

@@ -58,10 +58,7 @@
     "hero": {
       "repository": "A alternativa de código aberto ao Viktor",
       "badge": "No Slack, no Microsoft Teams, no WhatsApp e no Telegram",
-      "title": [
-        "Conheça a Setall,",
-        "a colega de IA da equipe."
-      ],
+      "lead": "Conheça a Setall, a colega de IA da equipe.",
       "body": "“O relatório do cliente está pronto?” “O que precisa de reposição?” “O que entrou no ar esta semana?” Pergunte à Setall pelo navegador ou pelo <channels>Slack, Microsoft Teams, WhatsApp ou Telegram</channels>. Ela busca os números nas ferramentas da equipe e devolve o relatório pronto. No Slack e no Teams, os colegas continuam na mesma conversa.",
       "note": "Converse pelo navegador, sem instalar nada. Dados de anúncios, criadores e pesquisa de mercado já incluídos."
     },

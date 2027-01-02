@@ -4,7 +4,6 @@ import { copy, load } from "../copy.mjs";
 import { test } from "../harness.mjs";
 
 const { signInCodeEmail } = await load("lib/auth/sign-in-code-email.ts");
-const headline = (lines) => new RegExp(lines.map((line) => RegExp.escape(line)).join("\\s*"));
 
 test("locale: Portuguese browser suggestion, landing, sign-up email and saved preference", async t => {
   const page = await t.page(null, { locale: "pt-BR", viewport: { width: 390, height: 844 } });
@@ -14,12 +13,12 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await page.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["pt-BR", "pt", "en"] }));
   // `/` stays English for every browser; a bar in Portuguese offers the Portuguese address.
   await page.goto("/");
-  await page.getByRole("heading", { level: 1, name: /your team’s AI coworker\./ }).waitFor({ timeout: 60_000 });
+  await page.getByText("Meet Setall, your team’s AI coworker.", { exact: true }).waitFor({ timeout: 60_000 });
   const offer = page.getByRole("complementary", { name: "Esta página também está disponível em português." });
   await offer.getByRole("link", { name: "Ver em português" }).waitFor({ timeout: 30_000 });
   await t.screenshot(page, "01-landing-suggestion-pt", { caption: "A Brazilian Portuguese browser on / sees English with a bar that offers the Portuguese page." });
   await offer.getByRole("link", { name: "Ver em português" }).click();
-  await page.getByRole("heading", { level: 1, name: headline(pt.Landing.hero.title) }).waitFor({ timeout: 60_000 });
+  await page.getByText(pt.Landing.hero.lead, { exact: true }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(page.url()).pathname, "/pt-br");
   await page.waitForFunction(() => document.documentElement.lang === "pt-BR");
   t.assert.equal(await offer.count(), 0, "no bar once the page is in the preferred language");
@@ -33,7 +32,7 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   }, { message: "the menu button to work" });
   await page.getByRole("dialog").getByRole("combobox", { name: "Idioma" }).click();
   await page.getByRole("option", { name: "简体中文" }).click();
-  await page.getByRole("heading", { level: 1, name: headline(zh.Landing.hero.title) }).waitFor();
+  await page.getByText(zh.Landing.hero.lead, { exact: true }).waitFor();
   await page.goto("/login");
   await page.getByRole("combobox", { name: "语言" }).click();
   await page.getByRole("option", { name: "Português (Brasil)" }).click();

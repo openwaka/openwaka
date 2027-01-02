@@ -49,7 +49,7 @@ export type LandingCopy = {
   tagline: string;
   byAisa: string;
   nav: { joinDiscord: string; community: string; github: string; what: string; channels: string; integrations: string; pricing: string; faq: string; menu: string };
-  hero: { repository: string; badge: string; title: readonly [string, string]; body: string; note: string };
+  hero: { repository: string; badge: string; lead: string; body: string; note: string };
   demo: {
     /** The tab list's name. */
     apps: string;

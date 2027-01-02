@@ -58,10 +58,7 @@
     "hero": {
       "repository": "Viktor 的开源替代方案",
       "badge": "Slack、Microsoft Teams、WhatsApp、Telegram 里都能用",
-      "title": [
-        "介绍一下，",
-        "团队新同事 Setall。"
-      ],
+      "lead": "介绍一下，团队新同事 Setall。",
       "body": "“客户周报好了吗？”“哪些货该补了？”“这周上线了什么？”在网页或 <channels>Slack、Microsoft Teams、WhatsApp、Telegram</channels> 里问问 Setall。这位 AI 同事会从团队的工具里取数，把报告做好发回来。在 Slack 和 Teams 里，同事还能在同一条消息下接着问。",
       "note": "打开网页就能聊 · 无需安装 · 内置广告、达人和市场调研数据"
     },

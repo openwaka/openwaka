@@ -58,10 +58,7 @@
     "hero": {
       "repository": "The Open Source Alternative to Viktor",
       "badge": "In Slack, Microsoft Teams, WhatsApp and Telegram",
-      "title": [
-        "Meet Setall,",
-        "your team’s AI coworker."
-      ],
+      "lead": "Meet Setall, your team’s AI coworker.",
       "body": "“Is the client report ready?” “What needs restocking?” “What shipped this week?” Ask Setall on the web or in <channels>Slack, Microsoft Teams, WhatsApp or Telegram</channels>. It pulls the numbers from your team’s tools and sends back the finished report. In Slack and Teams, teammates follow up in the same thread.",
       "note": "Chat in your browser · No installation required · Ad, creator and market research data included"
     },

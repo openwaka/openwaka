@@ -11,6 +11,7 @@ import type { ToolContext } from "eve/tools";
 import dynamicAskQuestion from "../tools/ask_question";
 import { openConnectLink } from "../../lib/connect-link";
 import { connectorTools } from "../integrations/connectors";
+import { signInEndedCard, signInEndedText } from "./telegram-sign-in";
 import type { connectorSignIn } from "./connector-sign-in";
 import {
   SLACK_SIGN_IN_CANCEL_ACTION_ID,
@@ -82,6 +83,17 @@ after(async () => {
 });
 
 describe("Slack sign-in cards and response_url settlement", () => {
+  it("offers another button in Slack and another link in Telegram and plain text", () => {
+    for (const [locale, button, link] of [["en", "button", "link"], ["zh", "按钮", "新链接"], ["pt-BR", "botão", "link"], ["de", "Schaltfläche", "Link"]] as const) {
+      for (const ending of ["expired", "failed"] as const) {
+        const input = { locale, ending, scope: "personal", service: "Mail" } as const;
+        assert.ok(JSON.stringify(slackSignInEndedCard(input).blocks).includes(button));
+        assert.ok(signInEndedCard(input).text.split("\n").at(-1)!.includes(link));
+        assert.ok(signInEndedText(input).split("\n").at(-1)!.includes(link));
+      }
+    }
+  });
+
   it("parses connector and chat-app sign-in names", () => {
     assert.deepEqual(parseSignInTarget("connector:posthog:team:new:0123456789abcdef"), {
       kind: "connector",

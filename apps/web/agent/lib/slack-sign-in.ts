@@ -7,7 +7,7 @@ import { aisaSignInLocale } from "./aisa-sign-in";
 import { chatAppSignInInstructions } from "./chat-app-sign-in";
 import { instructionsLocale, type SignInScope } from "./connector-sign-in";
 import { reviewModalCopy } from "./slack-review-modal";
-import { parseConnectorSignIn, signInEnding, signInPageLabel, type ConnectedAccount, type SignInEnding, type SignInMember } from "./telegram-sign-in";
+import { parseConnectorSignIn, signInCopy, signInEnding, signInPageLabel, type ConnectedAccount, type SignInEnding, type SignInMember } from "./telegram-sign-in";
 
 /**
  * Slack connect card rendering, cancellation, and settlement.
@@ -131,101 +131,38 @@ function truncatePlainText(value: string, max = 75): string {
 }
 
 const COPY: Record<Locale, {
-  title: Record<SignInScope, (service: string) => string>;
   connectButton: (service: string) => string;
   cancelButton: string;
   waiting: (requester: string) => string;
-  scopeName: Record<ConnectScope, string>;
-  ended: Record<SignInEnding, (service: string) => string>;
-  next: Record<SignInEnding, string>;
+  retry: string;
   resumingStatus: (service: string) => string;
 }> = {
   zh: {
-    title: { personal: (s) => `连接你的 ${s} 账号`, team: (s) => `为团队连接 ${s}`, choose: (s) => `连接 ${s}` },
     connectButton: (s) => `连接 ${s}`,
     cancelButton: "取消",
     waiting: (who) => `等待 ${who} 点按钮连接，其他人点了不会打开。`,
-    scopeName: { personal: "个人账号", team: "团队账号" },
-    ended: {
-      connected: (s) => `${s} 已连接`,
-      cancelled: (s) => `已取消连接 ${s}`,
-      expired: (s) => `连接 ${s} 的链接已过期`,
-      failed: (s) => `没能连上 ${s}`,
-      later: (s) => `${s} 还没连上`,
-    },
-    next: {
-      connected: "正在接着处理你刚才的请求…",
-      cancelled: "需要时再让我连接就行。",
-      expired: "跟我说「再试一次」，我就重新发按钮。",
-      failed: "跟我说「再试一次」，我就重新发按钮。",
-      later: "我先看你的新消息。链接还能用，连好后我会在这里告诉你。",
-    },
+    retry: "跟我说「再试一次」，我就重新发按钮。",
     resumingStatus: (s) => `已连接 ${s}，正在继续处理…`,
   },
   en: {
-    title: { personal: (s) => `Connect your ${s} account`, team: (s) => `Connect ${s} for the team`, choose: (s) => `Connect ${s}` },
     connectButton: (s) => `Connect ${s}`,
     cancelButton: "Cancel",
     waiting: (who) => `Waiting for ${who} to connect. The button works only for them.`,
-    scopeName: { personal: "Personal account", team: "Team account" },
-    ended: {
-      connected: (s) => `${s} connected`,
-      cancelled: (s) => `${s} connection cancelled`,
-      expired: (s) => `The ${s} link expired`,
-      failed: (s) => `Couldn't connect ${s}`,
-      later: (s) => `${s} isn't connected yet`,
-    },
-    next: {
-      connected: "Picking up your request now…",
-      cancelled: "Ask me again whenever you need it.",
-      expired: "Say “try again” and I'll send a new button.",
-      failed: "Say “try again” and I'll send a new button.",
-      later: "I'm answering your new message first. The link still works, and I'll tell you here once it's connected.",
-    },
+    retry: "Say “try again” and I'll send a new button.",
     resumingStatus: (s) => `Connected to ${s}. Resuming…`,
   },
   "pt-BR": {
-    title: { personal: (s) => `Conecte sua conta ${s}`, team: (s) => `Conecte ${s} para a equipe`, choose: (s) => `Conecte ${s}` },
     connectButton: (s) => `Conectar ${s}`,
     cancelButton: "Cancelar",
     waiting: (who) => `Aguardando ${who} conectar. O botão só funciona para essa pessoa.`,
-    scopeName: { personal: "Conta pessoal", team: "Conta da equipe" },
-    ended: {
-      connected: (s) => `${s} conectado`,
-      cancelled: (s) => `Conexão com ${s} cancelada`,
-      expired: (s) => `O link do ${s} expirou`,
-      failed: (s) => `Não foi possível conectar ${s}`,
-      later: (s) => `${s} ainda não está conectado`,
-    },
-    next: {
-      connected: "Continuando seu pedido agora…",
-      cancelled: "É só me pedir de novo quando precisar.",
-      expired: "Diga “tentar de novo” e eu envio um novo botão.",
-      failed: "Diga “tentar de novo” e eu envio um novo botão.",
-      later: "Vou responder primeiro à sua nova mensagem. O link continua valendo, e eu aviso aqui quando estiver conectado.",
-    },
+    retry: "Diga “tentar de novo” e eu envio um novo botão.",
     resumingStatus: (s) => `${s} conectado. Continuando…`,
   },
   de: {
-    title: { personal: (s) => `${s}-Konto verbinden`, team: (s) => `${s} für das Team verbinden`, choose: (s) => `${s} verbinden` },
     connectButton: (s) => `${s} verbinden`,
     cancelButton: "Abbrechen",
     waiting: (who) => `Wartet auf ${who}. Die Schaltfläche funktioniert nur für diese Person.`,
-    scopeName: { personal: "Persönliches Konto", team: "Team-Konto" },
-    ended: {
-      connected: (s) => `${s} verbunden`,
-      cancelled: (s) => `Verbindung mit ${s} abgebrochen`,
-      expired: (s) => `Der Link für ${s} ist abgelaufen`,
-      failed: (s) => `${s} konnte nicht verbunden werden`,
-      later: (s) => `${s} ist noch nicht verbunden`,
-    },
-    next: {
-      connected: "Ich mache mit Ihrer Anfrage weiter…",
-      cancelled: "Fragen Sie einfach erneut, wenn Sie so weit sind.",
-      expired: "Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen eine neue Schaltfläche.",
-      failed: "Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen eine neue Schaltfläche.",
-      later: "Ich antworte zuerst auf Ihre neue Nachricht. Der Link gilt weiter, und ich melde mich hier, sobald die Verbindung steht.",
-    },
+    retry: "Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen eine neue Schaltfläche.",
     resumingStatus: (s) => `${s} verbunden. Es geht weiter…`,
   },
 };
@@ -251,7 +188,7 @@ export function slackSignInOpenCard(input: {
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
-  const title = t.title[input.scope](service);
+  const title = signInCopy[input.locale].title[input.scope](service);
   const body = [`*${title}*`, input.requester ? t.waiting(`<@${input.requester}>`) : input.instructions && escapeMrkdwn(input.instructions)]
     .filter(Boolean).join("\n\n");
   const elements: Record<string, unknown>[] = [
@@ -349,15 +286,16 @@ export function slackSignInEndedCard(input: {
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
-  const headline = `${ICON[input.ending]} *${t.ended[input.ending](service)}*`;
+  const { ended, scopeName, next } = signInCopy[input.locale];
+  const headline = `${ICON[input.ending]} *${ended[input.ending](service)}*`;
   const lines = [headline];
   const label = input.shared && input.account?.scope === "personal" ? undefined : input.account?.label;
   if (input.ending === "connected") {
     const scope = input.account?.scope ?? input.scope;
-    const detail = [label && escapeMrkdwn(label), scope !== "choose" && t.scopeName[scope]].filter(Boolean).join(" · ");
+    const detail = [label && escapeMrkdwn(label), scope !== "choose" && scopeName[scope]].filter(Boolean).join(" · ");
     if (detail) lines.push(detail);
   }
-  lines.push(t.next[input.ending]);
+  lines.push(input.ending === "expired" || input.ending === "failed" ? t.retry : next[input.ending]);
   const url = input.shared ? undefined : input.url;
   const button = input.ending === "later"
     ? { action_id: SLACK_SIGN_IN_OPEN_ACTION_ID, label: t.connectButton(input.service), value: input.interactionId }
@@ -370,7 +308,7 @@ export function slackSignInEndedCard(input: {
         ...(url && { url }), ...(button.value && { value: button.value }),
       }] }] : []),
     ],
-    text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && label ? ` (${label})` : ""}`,
+    text: `${ended[input.ending](input.service)}${input.ending === "connected" && label ? ` (${label})` : ""}`,
   };
 }
 
